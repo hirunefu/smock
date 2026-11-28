@@ -372,6 +372,8 @@ scripts/test-weakening-report.sh     # the weakening report, on small git histor
 scripts/test-changed-lines.sh        # the changed-lines job of the branch checks, with a fake mutation runner on small git histories (needs python3, git and jq)
 python3 scripts/check-merge.py <branch>   # whether the branch checks on the branch's head let it be merged into main, and its weakening report (needs git and gh)
 scripts/test-check-merge.sh          # the merge check, with a fake gh and canned runs on a small git history (needs python3, git and jq)
+python3 scripts/check-l4-packages.py   # every name in the L4 list, mutation/l4-packages.txt, is a package with site counts in mutation/site-counts/, and none comes twice
+scripts/test-check-l4-packages.sh    # that check, on small trees (needs python3)
 scripts/check-mutation-canary-workflow.sh   # the mutation canary workflow runs only by hand or when the weekly mutation run calls it, and installs its commit's toolchain before the replay (needs yq and jq)
 scripts/test-check-mutation-canary-workflow.sh   # that check, on copies of the workflow changed one thing at a time (needs yq and jq)
 scripts/check-mutation-runs-workflow.sh   # the bulk mutation runs run only on their weekly and monthly schedules and by hand, named by their mode, in shards within the width and a job's 6 hours, on amd64, with the weekly run's canary, properties with random seeds and coverage from the e2e tests (needs yq and jq)
@@ -1158,7 +1160,10 @@ A package climbs four levels:
   weekly run executes exactly this set, so it verifies L4.
   `mutation/l4-packages.txt` lists the packages at L4. It started empty,
   and a package joins it only with the maintainer's approval, in the
-  ticket that takes it to L4.
+  ticket that takes it to L4. `scripts/check-l4-packages.py`, in CI's
+  job `scripts`, fails a push on which the list names something that has
+  no site counts in `mutation/site-counts/`, and so is no package, or
+  names a package twice.
 
 All 19 pure packages go to L4, in two stages: first `yaml`, `http1`,
 `xml`, `re2`, `grpc`, `cookies`, `settings`, `metrics`, `usage` and
