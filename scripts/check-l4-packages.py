@@ -18,7 +18,11 @@ check reads the list with the merge check's own reading
 (scripts/check-merge.py, l4_names), which is also how the release's check
 of the weekly run (scripts/check-weekly-run.py) reads it. A name is a path
 below the checkout: names of directories joined by /, none of them empty,
-. or .. (cmd/smock for the package in cmd/smock).
+. or .. (cmd/smock for the package in cmd/smock). A name has its file of
+site counts only when it spells each part as that file's path does, each
+letter in the same case, as git and the weekly run's report spell a
+package's directory: also on a filesystem that ignores case, Settings is
+no package.
 
 It prints each problem as <list>:<line>: <name>: <what is wrong>, and then
 a count. It exits with 1 when it found a problem, and with 2 when the list
@@ -51,6 +55,22 @@ def plural(count, word):
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
+def has_counts(root, parts):
+    """Whether the tree under root has the file of site counts of the
+    package whose directory is the path of parts, spelt as given: each
+    part is looked for among the names of its directory, so that a
+    filesystem that ignores case does not match another case."""
+    path = os.path.join(root, COUNTS)
+    for part in parts[:-1] + [parts[-1] + ".jsonl"]:
+        try:
+            if part not in os.listdir(path):
+                return False
+        except OSError:
+            return False
+        path = os.path.join(path, part)
+    return os.path.isfile(path)
+
+
 def problems_of(text, root):
     """The problems of the list's text, each as (line, name, what is
     wrong), given the tree's files of site counts under root, and how many
@@ -66,7 +86,7 @@ def problems_of(text, root):
         parts = name.split("/")
         if any(part in ("", ".", "..") for part in parts):
             problems.append((number, name, "is not a package's directory, a path below the checkout"))
-        elif not os.path.isfile(os.path.join(root, COUNTS, *parts[:-1], parts[-1] + ".jsonl")):
+        elif not has_counts(root, parts):
             problems.append((number, name,
                              f"{COUNTS}/ has no {name}.jsonl, so no package has that directory"))
     return problems, len(names)

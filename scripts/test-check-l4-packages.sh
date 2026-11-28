@@ -166,6 +166,26 @@ says no-package "$root/$list:$n: prng: mutation/site-counts/ has no prng.jsonl, 
 says no-package "check-l4-packages: 4 names, 3 problems"
 lines no-package 4
 
+# A package's directory in another case, in its last part or a part
+# before: git and the weekly run's report spell a directory in one case
+# only, so it is no package, also on a filesystem that ignores case.
+tree
+file "$list" <<'TXT'
+Settings
+YAML
+cmd/Smock
+CMD/smock
+http1
+TXT
+check case
+exits case 1
+says case "$root/$list:1: Settings: mutation/site-counts/ has no Settings.jsonl, so no package has that directory"
+says case "$root/$list:2: YAML: mutation/site-counts/ has no YAML.jsonl, so no package has that directory"
+says case "$root/$list:3: cmd/Smock: mutation/site-counts/ has no cmd/Smock.jsonl, so no package has that directory"
+says case "$root/$list:4: CMD/smock: mutation/site-counts/ has no CMD/smock.jsonl, so no package has that directory"
+says case "check-l4-packages: 5 names, 4 problems"
+lines case 5
+
 # A line of the header that has lost its #, which the checks would read as
 # a package.
 tree
