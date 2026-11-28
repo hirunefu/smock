@@ -571,6 +571,26 @@ test "a literal block scalar keeps its lines; chomping decides the final line br
       #|"# Strip\n  # Comments:\nstrip: |-\n  # text\n  \n # Clip\n  # comments:\n\nclip: |\n  # text\n \n # Keep\n  # comments:\n\nkeep: |+\n  # text\n\n # Trail\n  # comments." -> {"strip":"# text","clip":"# text\n","keep":"# text\n\n"}
     ),
   )
+  // Empty lines before the first line of text are content: that line is
+  // "l-nb-literal-text(n) ::= l-empty(n,BLOCK-IN)* s-indent(n) nb-char+"
+  // (YAML 1.2.2, section 8.1.2, production 171), and each empty line ends
+  // with a line feed (`b-as-line-feed`, production 70), as Example 8.8
+  // shows. "It is an error for any of the leading empty lines to contain
+  // more spaces than the first non-empty line" (section 8.1.1.1), and only
+  // more: a leading empty line of as many spaces is no error, however many
+  // such lines come. Here, at the top of the document, an empty line of no
+  // spaces before a first line at column 0, where a root scalar's content
+  // may start (as in Example 9.5, section 9.1.5), and in a mapping, two
+  // empty lines of two spaces before a first line of two. Each empty line
+  // is a line feed, and the line break after the text is kept (clipped,
+  // section 8.1.1.2).
+  inspect(
+    each(["|\n\na\n", "a: |\n  \n  \n  b\n"]),
+    content=(
+      #|"|\n\na\n" -> "\na\n"
+      #|"a: |\n  \n  \n  b\n" -> {"a":"\n\nb\n"}
+    ),
+  )
 }
 
 ///|
