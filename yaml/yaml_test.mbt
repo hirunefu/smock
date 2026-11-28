@@ -279,6 +279,21 @@ test "quoted scalars fold line breaks: one becomes a space, each empty line a ne
       #|"' 1st non-empty\n\n 2nd non-empty \n\t3rd non-empty '" -> " 1st non-empty\n2nd non-empty 3rd non-empty "
     ),
   )
+  // Line folding drops white space only around a line break. The first
+  // line of a quoted scalar is white space and then a character that is
+  // not white space, any number of times (`nb-ns-double-in-line` and
+  // `nb-ns-single-in-line`, YAML 1.2.2, sections 7.3.1 and 7.3.2,
+  // productions 114 and 123, in `nb-double-multi-line` and
+  // `nb-single-multi-line`, productions 116 and 125), and all of it is
+  // content: the examples above keep their one leading space, and a root
+  // scalar that starts with two spaces keeps both, in either style.
+  inspect(
+    each(["\"  a\"", "'  a'"]),
+    content=(
+      #|"\"  a\"" -> "  a"
+      #|"'  a'" -> "  a"
+    ),
+  )
   // Empty lines after an escaped line break are line feeds:
   // "s-double-escaped(n) ::= s-white* c-escape b-non-content
   // l-empty(n,FLOW-IN)* s-flow-line-prefix(n)" (YAML 1.2.2, production
@@ -554,6 +569,26 @@ test "a literal block scalar keeps its lines; chomping decides the final line br
       #|"a: |+\n  x\n  " -> {"a":"x\n"}
       #|"a: >\n  x\n  " -> {"a":"x\n"}
       #|"# Strip\n  # Comments:\nstrip: |-\n  # text\n  \n # Clip\n  # comments:\n\nclip: |\n  # text\n \n # Keep\n  # comments:\n\nkeep: |+\n  # text\n\n # Trail\n  # comments." -> {"strip":"# text","clip":"# text\n","keep":"# text\n\n"}
+    ),
+  )
+  // Empty lines before the first line of text are content: that line is
+  // "l-nb-literal-text(n) ::= l-empty(n,BLOCK-IN)* s-indent(n) nb-char+"
+  // (YAML 1.2.2, section 8.1.2, production 171), and each empty line ends
+  // with a line feed (`b-as-line-feed`, production 70), as Example 8.8
+  // shows. "It is an error for any of the leading empty lines to contain
+  // more spaces than the first non-empty line" (section 8.1.1.1), and only
+  // more: a leading empty line of as many spaces is no error, however many
+  // such lines come. Here, at the top of the document, an empty line of no
+  // spaces before a first line at column 0, where a root scalar's content
+  // may start (as in Example 9.5, section 9.1.5), and in a mapping, two
+  // empty lines of two spaces before a first line of two. Each empty line
+  // is a line feed, and the line break after the text is kept (clipped,
+  // section 8.1.1.2).
+  inspect(
+    each(["|\n\na\n", "a: |\n  \n  \n  b\n"]),
+    content=(
+      #|"|\n\na\n" -> "\na\n"
+      #|"a: |\n  \n  \n  b\n" -> {"a":"\n\nb\n"}
     ),
   )
 }
@@ -1136,6 +1171,9 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // own line" and "a leading empty line of a block scalar has more spaces
   // than its first line"; the maintainer confirmed them as the code has them
   // on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // No document states the words of "unexpected content; check the
+  // indentation" either; the maintainer confirmed them as the code has them
+  // on 2026-11-28 (the thirty-first round of #275's answers, #323).
   inspect(
     each([
       "a:\n  b: 1\n c: 2", "a:\n    b: 1\n  c: 2", "stubs:\n  - id: a\n     mock: m",
@@ -1215,11 +1253,14 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // document can be followed only after `...` or by a `---` (`l-yaml-stream`,
   // production 211), so the text is an error, at the whole document, the
   // deepest node reached (`ParseError`); PyYAML 6.0.3 refuses both texts
-  // too. No document states the message, so only the pointer is shown.
+  // too. No document states the message; the maintainer confirmed its words
+  // as the code has them on 2026-11-28 (the thirty-first round of #275's
+  // answers, #323), as for the first inspect of this test, so each row
+  // shows the pointer and then the message.
   let pointer = (text : String) => {
     try @yaml.parse(text) catch {
-      @yaml.ParseError(pointer~, ..) =>
-        "\{text.escape()} -> error at \"\{pointer}\""
+      @yaml.ParseError(pointer~, message~) =>
+        "\{text.escape()} -> error at \"\{pointer}\": \{message}"
     } noraise {
       tree => "\{text.escape()} -> \{tree.stringify()}"
     }
@@ -1227,8 +1268,8 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   inspect(
     ["|\n a\nb\n", "--- >\n a\nb\n"].map(pointer).join("\n"),
     content=(
-      #|"|\n a\nb\n" -> error at ""
-      #|"--- >\n a\nb\n" -> error at ""
+      #|"|\n a\nb\n" -> error at "": unexpected content; check the indentation
+      #|"--- >\n a\nb\n" -> error at "": unexpected content; check the indentation
     ),
   )
 }
@@ -1413,6 +1454,33 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
       #|"\ta: 1" -> error : tabs are not allowed in indentation
       #|" \ta: 1" -> error : tabs are not allowed in indentation
       #|"---\n\ta: 1" -> error : tabs are not allowed in indentation
+    ),
+  )
+  // The same tab before a root that is no block collection: a plain or
+  // quoted scalar, a flow collection or a block scalar. YAML 1.2.2 reads
+  // that tab as white space that separates, not as indentation: the root
+  // is `s-l+block-node(-1,BLOCK-IN)` (production 207), and before such a
+  // node comes `s-separate(n+1,c)` (productions 197 and 199), which may be
+  // `s-separate-in-line`, `s-white+` (production 66; "such white space may
+  // safely include tab characters", section 6.2). So these texts are valid
+  // YAML, as yaml-test-suite's Q5MG (a tab and then `{}`) and 6CA3 (a tab
+  // and then `[`) are. `parse` rejects them on purpose: its documentation
+  // lists "a tab in the white space at the start of a line, even where YAML
+  // reads it as separation rather than as indentation", and
+  // docs/definition-files.md ("Writing Definition files in YAML") and
+  // docs/openapi/references-and-yaml.md list it too, for both modes;
+  // yaml-test-suite/safe.txt and openapi.txt give Q5MG and 6CA3 that
+  // reason. The message and the pointer are those above.
+  inspect(
+    each(["\ta", " \ta", "\t\"a\"", "\t'a'", "\t[a]", "\t{a: 1}", "\t|\n x\n"]),
+    content=(
+      #|"\ta" -> error : tabs are not allowed in indentation
+      #|" \ta" -> error : tabs are not allowed in indentation
+      #|"\t\"a\"" -> error : tabs are not allowed in indentation
+      #|"\t'a'" -> error : tabs are not allowed in indentation
+      #|"\t[a]" -> error : tabs are not allowed in indentation
+      #|"\t{a: 1}" -> error : tabs are not allowed in indentation
+      #|"\t|\n x\n" -> error : tabs are not allowed in indentation
     ),
   )
   // The same tab on the line after a `-` with nothing else on its line: the
