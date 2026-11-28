@@ -279,6 +279,21 @@ test "quoted scalars fold line breaks: one becomes a space, each empty line a ne
       #|"' 1st non-empty\n\n 2nd non-empty \n\t3rd non-empty '" -> " 1st non-empty\n2nd non-empty 3rd non-empty "
     ),
   )
+  // Line folding drops white space only around a line break. The first
+  // line of a quoted scalar is white space and then a character that is
+  // not white space, any number of times (`nb-ns-double-in-line` and
+  // `nb-ns-single-in-line`, YAML 1.2.2, sections 7.3.1 and 7.3.2,
+  // productions 114 and 123, in `nb-double-multi-line` and
+  // `nb-single-multi-line`, productions 116 and 125), and all of it is
+  // content: the examples above keep their one leading space, and a root
+  // scalar that starts with two spaces keeps both, in either style.
+  inspect(
+    each(["\"  a\"", "'  a'"]),
+    content=(
+      #|"\"  a\"" -> "  a"
+      #|"'  a'" -> "  a"
+    ),
+  )
   // Empty lines after an escaped line break are line feeds:
   // "s-double-escaped(n) ::= s-white* c-escape b-non-content
   // l-empty(n,FLOW-IN)* s-flow-line-prefix(n)" (YAML 1.2.2, production
