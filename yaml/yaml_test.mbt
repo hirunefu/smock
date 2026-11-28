@@ -1136,6 +1136,9 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // own line" and "a leading empty line of a block scalar has more spaces
   // than its first line"; the maintainer confirmed them as the code has them
   // on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // No document states the words of "unexpected content; check the
+  // indentation" either; the maintainer confirmed them as the code has them
+  // on 2026-11-28 (the thirty-first round of #275's answers, #323).
   inspect(
     each([
       "a:\n  b: 1\n c: 2", "a:\n    b: 1\n  c: 2", "stubs:\n  - id: a\n     mock: m",
@@ -1215,11 +1218,14 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // document can be followed only after `...` or by a `---` (`l-yaml-stream`,
   // production 211), so the text is an error, at the whole document, the
   // deepest node reached (`ParseError`); PyYAML 6.0.3 refuses both texts
-  // too. No document states the message, so only the pointer is shown.
+  // too. No document states the message; the maintainer confirmed its words
+  // as the code has them on 2026-11-28 (the thirty-first round of #275's
+  // answers, #323), as for the first inspect of this test, so each row
+  // shows the pointer and then the message.
   let pointer = (text : String) => {
     try @yaml.parse(text) catch {
-      @yaml.ParseError(pointer~, ..) =>
-        "\{text.escape()} -> error at \"\{pointer}\""
+      @yaml.ParseError(pointer~, message~) =>
+        "\{text.escape()} -> error at \"\{pointer}\": \{message}"
     } noraise {
       tree => "\{text.escape()} -> \{tree.stringify()}"
     }
@@ -1227,8 +1233,8 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   inspect(
     ["|\n a\nb\n", "--- >\n a\nb\n"].map(pointer).join("\n"),
     content=(
-      #|"|\n a\nb\n" -> error at ""
-      #|"--- >\n a\nb\n" -> error at ""
+      #|"|\n a\nb\n" -> error at "": unexpected content; check the indentation
+      #|"--- >\n a\nb\n" -> error at "": unexpected content; check the indentation
     ),
   )
 }
