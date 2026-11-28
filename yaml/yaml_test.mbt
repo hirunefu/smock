@@ -1421,6 +1421,33 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
       #|"---\n\ta: 1" -> error : tabs are not allowed in indentation
     ),
   )
+  // The same tab before a root that is no block collection: a plain or
+  // quoted scalar, a flow collection or a block scalar. YAML 1.2.2 reads
+  // that tab as white space that separates, not as indentation: the root
+  // is `s-l+block-node(-1,BLOCK-IN)` (production 207), and before such a
+  // node comes `s-separate(n+1,c)` (productions 197 and 199), which may be
+  // `s-separate-in-line`, `s-white+` (production 66; "such white space may
+  // safely include tab characters", section 6.2). So these texts are valid
+  // YAML, as yaml-test-suite's Q5MG (a tab and then `{}`) and 6CA3 (a tab
+  // and then `[`) are. `parse` rejects them on purpose: its documentation
+  // lists "a tab in the white space at the start of a line, even where YAML
+  // reads it as separation rather than as indentation", and
+  // docs/definition-files.md ("Writing Definition files in YAML") and
+  // docs/openapi/references-and-yaml.md list it too, for both modes;
+  // yaml-test-suite/safe.txt and openapi.txt give Q5MG and 6CA3 that
+  // reason. The message and the pointer are those above.
+  inspect(
+    each(["\ta", " \ta", "\t\"a\"", "\t'a'", "\t[a]", "\t{a: 1}", "\t|\n x\n"]),
+    content=(
+      #|"\ta" -> error : tabs are not allowed in indentation
+      #|" \ta" -> error : tabs are not allowed in indentation
+      #|"\t\"a\"" -> error : tabs are not allowed in indentation
+      #|"\t'a'" -> error : tabs are not allowed in indentation
+      #|"\t[a]" -> error : tabs are not allowed in indentation
+      #|"\t{a: 1}" -> error : tabs are not allowed in indentation
+      #|"\t|\n x\n" -> error : tabs are not allowed in indentation
+    ),
+  )
   // The same tab on the line after a `-` with nothing else on its line: the
   // parser has reached that item, whose node is to come, so the error names
   // the item ("For a syntax error, it names the deepest node the parser
