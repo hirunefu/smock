@@ -98,6 +98,23 @@ test "RE2 syntax left out of the subset is rejected as not supported in it" {
       #|[[:alpha:]x] => position 1: POSIX class [:alpha:] is not supported in smock's RE2 subset
     ),
   )
+  // Every \p and \P escape is named as a Unicode class the subset leaves
+  // out, whatever its name (CompileError's doc comment): an empty name, with
+  // text after its braces, and names RE2 does not have, which RE2 2024-07-02
+  // through google-re2 1.1.20240702 refuses ("invalid character class
+  // range: \p{}", and so for the others). The maintainer confirmed the words
+  // "Unicode class \p{...} is not supported in smock's RE2 subset" for every
+  // \p and \P on 2026-11-29 (the thirty-second round of #275's answers,
+  // #326).
+  inspect(
+    errors(["\\p{}x", "\\P{}", "\\pX", "\\p{Foo}"]),
+    content=(
+      #|\p{}x => position 0: Unicode class \p{} is not supported in smock's RE2 subset
+      #|\P{} => position 0: Unicode class \P{} is not supported in smock's RE2 subset
+      #|\pX => position 0: Unicode class \pX is not supported in smock's RE2 subset
+      #|\p{Foo} => position 0: Unicode class \p{Foo} is not supported in smock's RE2 subset
+    ),
+  )
 }
 
 ///|
