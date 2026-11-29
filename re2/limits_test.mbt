@@ -82,11 +82,12 @@ test "a pattern whose compiled program is too large is a compile error" {
       content="position 0: pattern too large: it compiles to more than 100000 instructions",
     )
   }
-  // The largest program and the smallest one past it. A pattern of n
-  // characters that are not metacharacters compiles to n + 1 instructions:
-  // one per character (README, Limits) and the `Match` that ends every
-  // program (compile_node's doc comment). compile's doc comment: a program
-  // of more than 100 000 instructions raises CompileError.
+  // The largest program and the smallest one past it. The README's Limits:
+  // "A pattern of n characters that are not metacharacters (none of
+  // `\ . * + ? ( ) | [ { ^ $`) compiles to exactly n + 1 instructions: one
+  // per character and one that ends the program. So 99 999 such characters
+  // compile, and 100 000 do not." compile's doc comment: a program of more
+  // than 100 000 instructions raises CompileError.
   let largest = repeat("x", 99999)
   assert_true(@re2.compile(largest).full_match(ascii(largest)))
   let refused = try @re2.compile(repeat("x", 100000)) catch {

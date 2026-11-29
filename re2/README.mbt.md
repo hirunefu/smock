@@ -148,7 +148,11 @@ Compiling is bounded as well as matching:
 - nested counted repetitions multiply their counts, and the product is at
   most 1000, as in RE2 (`(a{10}){100}` compiles, `(a{10}){101}` does not);
 - a compiled program has at most 100 000 instructions (about one per
-  character, class and assertion, after expanding counted repetitions);
+  character, class and assertion, after expanding counted repetitions).
+  A pattern of n characters that are not metacharacters (none of
+  `\ . * + ? ( ) | [ { ^ $`) compiles to exactly n + 1 instructions: one per
+  character and one that ends the program. So 99 999 such characters
+  compile, and 100 000 do not;
 - groups nest at most 100 deep.
 
 ## Linear time
