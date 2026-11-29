@@ -333,10 +333,11 @@ followed by `}, status: sold}`, close two collections, as when
 of the flow collection is indented more than the block collection, unless
 it is a comment line or a blank line: one indented no more that starts
 with anything else, such as an entry, is an error, as it is in YAML
-1.2.2. YAML 1.2.2 asks for every line of the flow collection to be
-indented by at least one space more than the block collection (section
-8.2.3), but most YAML parsers read the closing line without, as smock
-does, when the white space before its bracket is spaces; some give an
-error for a tab there. Every parser that reads the document reads the
-same value, the one it has with that space, and one that holds to YAML
-1.2.2 gives an error, so no tool reads it differently without one.
+1.2.2. YAML 1.2.2 asks for every line of the flow collection other than
+a comment line or a blank line to be indented by at least one space more
+than the block collection (sections 6.7 and 8.2.3), but most YAML parsers
+read the closing line without, as smock does, when the white space before
+its bracket is spaces; some give an error for a tab there. Every parser
+that reads the document reads the same value, the one it has with that
+space, and one that holds to YAML 1.2.2 gives an error, so no tool reads
+it differently without one.

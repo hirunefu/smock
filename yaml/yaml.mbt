@@ -108,13 +108,14 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// collection, unless it is a comment line or a blank line: one indented
 /// no more that starts with anything else, such as an entry, is rejected,
 /// as YAML 1.2.2 rejects it. YAML 1.2.2 asks for every line of the flow
-/// collection to be indented by at least one space more than the block
-/// collection (section 8.2.3). `parse` reads the closing line without that
-/// space, as the value the text has with it. Most YAML parsers read the
-/// line so when the white space before its bracket is spaces; some refuse
-/// a tab there. This keeps the subset's promise: every parser that reads
-/// the text reads that value, and one that holds to YAML 1.2.2 refuses it,
-/// so no parser reads it differently without an error.
+/// collection other than a comment line or a blank line to be indented
+/// by at least one space more than the block collection (sections 6.7 and
+/// 8.2.3). `parse` reads the closing line without that space, as the value
+/// the text has with it. Most YAML parsers read the line so when the white
+/// space before its bracket is spaces; some refuse a tab there. This keeps
+/// the subset's promise: every parser that reads the text reads that value,
+/// and one that holds to YAML 1.2.2 refuses it, so no parser reads it
+/// differently without an error.
 ///
 /// With `openapi=true`, `parse` reads the text as OpenAPI asks YAML to be
 /// read: by the YAML 1.2 core schema, with every key a string. This mode is
