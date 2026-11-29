@@ -304,13 +304,22 @@ Some valid YAML is an error too, on purpose, as it is in Definition files
 YAML](../definition-files.md#writing-definition-files-in-yaml)): a file
 with no document, a key that is a collection, a `key: value` pair in a
 flow sequence without braces, a key of a flow mapping written over
-several lines, a tab in the white space at the start of a line, even
-where YAML would read it as a separator rather than as indentation, and
-a line of white space whose tab comes before a block scalar's
-indentation, with nothing after it but empty lines, comments and the
-`...` that may end the document. YAML reads that line as a comment after
-the document; smock gives the error for a tab in indentation, as libyaml
-and PyYAML do.
+several lines, a tab in the white space at the start of a line where a
+block node or entry starts, which is any line outside a flow collection
+that is not empty, not a comment line and does not continue a value,
+even where YAML would read it as a separator rather than as
+indentation, and a line of white space whose tab comes before a block
+scalar's indentation, with nothing after it but empty lines, comments
+and the `...` that may end the document. YAML reads that line as a
+comment after the document; smock gives the error for a tab in
+indentation, as libyaml and PyYAML do.
+
+Inside a flow collection, and on a line that continues a plain or quoted
+value, a tab after the spaces that indent the line is read as a
+separator, as YAML reads it: `enum: [`, a line of a space, a tab and
+`available`, and a line of a space and `]` read `enum` as
+`["available"]`. So is a tab before the bracket of the line that the
+next paragraph describes.
 
 One kind of line that YAML 1.2.2 does not allow is read, on purpose, as
 it is in Definition files: inside a flow collection in a block

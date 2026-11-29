@@ -76,14 +76,25 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// collection, such as `[a, b]: 1`; a `key: value` pair in a flow sequence
 /// without braces (a single pair mapping), such as `[a: 1]`; a key of a
 /// flow mapping written over several lines, such as a plain key whose `:`
-/// is on the next line; a tab in the white space at the start of a line,
-/// even where YAML reads it as separation rather than as indentation; and
-/// a line of white space whose tab comes before a block scalar's
+/// is on the next line; a tab in the white space at the start of a line
+/// where a block node or entry starts, which is any line outside a flow
+/// collection that is not empty, not a comment line and does not continue
+/// a scalar, even where YAML reads the tab as separation rather than as
+/// indentation, as when `a:` is followed by a line of a space, a tab and
+/// `x`; and a line of white space whose tab comes before a block scalar's
 /// indentation, with nothing after it but empty lines, comments and the
 /// `...` that may end the document, as when `a: |` and `  x` are followed
 /// by a last line of a space and a tab. YAML 1.2.2 reads that line as a
 /// comment line after the document (`l-yaml-stream`, production 211);
 /// `parse` rejects it as a tab in indentation, as libyaml and PyYAML do.
+///
+/// Inside a flow collection, and on a continuation line of a plain or
+/// quoted scalar, a tab after the spaces that the line must start with is
+/// read as separation, as YAML 1.2.2 reads it (`s-flow-line-prefix`,
+/// production 69): `a: [`, a line of a space, a tab and `x`, and a line of
+/// a space and `]` read `a` as `["x"]`, and `a: x` and a line of a space, a
+/// tab and `y` read `a` as `"x y"`. So is a tab before the bracket of a
+/// closing line that the next paragraph describes.
 ///
 /// Read on purpose, though YAML 1.2.2 does not allow it: inside a flow
 /// collection that is a node of a block collection, a line indented no

@@ -648,14 +648,23 @@ only a safe subset of YAML (`yaml/`):
   collection, such as `[a, b]: 1`; a `key: value` pair in a flow sequence
   without braces, such as `[a: 1]` (write `[{a: 1}]`); a key of a flow
   mapping written over several lines, such as a plain key whose `:` is on
-  the next line; a tab in the white space at the start of a line, even
-  where YAML would read it as a separator rather than as indentation; and
-  a line of white space whose tab comes before a block scalar's
+  the next line; a tab in the white space at the start of a line where a
+  block node or entry starts, which is any line outside a flow collection
+  that is not empty, not a comment line and does not continue a value,
+  even where YAML would read it as a separator rather than as
+  indentation, as in a line of a space, a tab and `hello` after `body:`;
+  and a line of white space whose tab comes before a block scalar's
   indentation, with nothing after it but empty lines, comments and the
   `...` that may end the document, as when `body: |` and `  hello` are
   followed by a last line of a space and a tab. YAML reads that line as a
   comment after the document; smock rejects it as a tab in indentation,
   as libyaml and PyYAML do.
+- Inside a flow collection, and on a line that continues a plain or
+  quoted value, a tab after the spaces that indent the line is read as a
+  separator, as YAML reads it: `hosts: [`, a line of a space, a tab and
+  `a.example`, and a line of a space and `]` read `hosts` as
+  `["a.example"]`. So is a tab before the bracket of the line that the
+  next point describes.
 - One kind of line that YAML 1.2.2 does not allow is read, on purpose:
   inside a flow collection in a block collection, a line indented no more
   than the block collection that starts with a closing `]` or `}`, after

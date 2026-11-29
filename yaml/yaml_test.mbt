@@ -1543,11 +1543,12 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
     ),
   )
   // A tab in the white space at the start of the first line is rejected
-  // too ("a tab in the white space at the start of a line", among the valid
-  // YAML that `parse` rejects on purpose). No node has been reached there,
-  // so the error names the whole document: "For a syntax error, it names
-  // the deepest node the parser reached. It is `""` for the whole
-  // document" (`ParseError`), the empty pointer of RFC 6901, section 5.
+  // too ("a tab in the white space at the start of a line where a block
+  // node or entry starts", among the valid YAML that `parse` rejects on
+  // purpose). No node has been reached there, so the error names the whole
+  // document: "For a syntax error, it names the deepest node the parser
+  // reached. It is `""` for the whole document" (`ParseError`), the empty
+  // pointer of RFC 6901, section 5.
   inspect(
     each(["\ta: 1", " \ta: 1", "---\n\ta: 1"]),
     content=(
@@ -1565,8 +1566,10 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // safely include tab characters", section 6.2). So these texts are valid
   // YAML, as yaml-test-suite's Q5MG (a tab and then `{}`) and 6CA3 (a tab
   // and then `[`) are. `parse` rejects them on purpose: its documentation
-  // lists "a tab in the white space at the start of a line, even where YAML
-  // reads it as separation rather than as indentation", and
+  // lists "a tab in the white space at the start of a line where a block
+  // node or entry starts, which is any line outside a flow collection that
+  // is not empty, not a comment line and does not continue a scalar, even
+  // where YAML reads the tab as separation rather than as indentation", and
   // docs/definition-files.md ("Writing Definition files in YAML") and
   // docs/openapi/references-and-yaml.md list it too, for both modes;
   // yaml-test-suite/safe.txt and openapi.txt give Q5MG and 6CA3 that
@@ -1594,6 +1597,51 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
     content=(
       #|"-\n\tx" -> error /0: tabs are not allowed in indentation
       #|"- a\n-\n\tb" -> error /1: tabs are not allowed in indentation
+    ),
+  )
+  // Elsewhere a tab at the start of a line is read: "Inside a flow
+  // collection, and on a continuation line of a plain or quoted scalar, a
+  // tab after the spaces that the line must start with is read as
+  // separation, as YAML 1.2.2 reads it" (parse's documentation; the
+  // thirty-fourth round of #275's answers, 2026-11-29, #323). The first
+  // five rows are those, and each value is YAML 1.2.2's: such a line starts
+  // with `s-flow-line-prefix(n)`, which is `s-indent(n)` and then
+  // `s-separate-in-line`, white space that may hold a tab (production 69),
+  // with n = 1 under the key `a` and n = 0 at the top. It is the line
+  // prefix inside a flow sequence or mapping (`s-separate-lines`,
+  // production 81, in productions 137 and 140) and in the line folding of
+  // a plain, a double-quoted and a single-quoted scalar (`s-flow-folded`,
+  // production 74, in productions 134, 113 and 124), where the line break
+  // becomes a space. The `yaml` package of npm, 2.8.1, reads each text so.
+  // The last row is a tab before the bracket of a closing line: "So is a
+  // tab before the bracket of a closing line that the next paragraph
+  // describes" (the same documentation). Its value is the one the text has
+  // with that line indented one space more than the mapping, as that
+  // paragraph says, which YAML 1.2.2 reads as the first row's.
+  inspect(
+    both([
+      "a: [\n \tx\n ]", "{\n\ta: 1\n}", "a: x\n \ty", "a: \"x\n \ty\"", "a: 'x\n \ty'",
+      "a: [\n  x\n\t]",
+    ]),
+    content=(
+      #|"a: [\n \tx\n ]"
+      #|  safe: {"a":["x"]}
+      #|  openapi: {"a":["x"]}
+      #|"{\n\ta: 1\n}"
+      #|  safe: {"a":1}
+      #|  openapi: {"a":1}
+      #|"a: x\n \ty"
+      #|  safe: {"a":"x y"}
+      #|  openapi: {"a":"x y"}
+      #|"a: \"x\n \ty\""
+      #|  safe: {"a":"x y"}
+      #|  openapi: {"a":"x y"}
+      #|"a: 'x\n \ty'"
+      #|  safe: {"a":"x y"}
+      #|  openapi: {"a":"x y"}
+      #|"a: [\n  x\n\t]"
+      #|  safe: {"a":["x"]}
+      #|  openapi: {"a":["x"]}
     ),
   )
 }
