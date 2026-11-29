@@ -331,7 +331,7 @@ an enclosing flow collection, as when `example: {owner: {id: 1` is
 followed by `}, status: sold}`, close two collections, as when
 `example: [[1, 2` is followed by `]]`, or open another. Every other line
 of the flow collection is indented more than the block collection, unless
-it is a comment line or an empty line: one indented no more that starts
+it is a comment line or a blank line: one indented no more that starts
 with anything else, such as an entry, is an error, as it is in YAML
 1.2.2. YAML 1.2.2 asks for every line of the flow collection to be
 indented by at least one space more than the block collection (section

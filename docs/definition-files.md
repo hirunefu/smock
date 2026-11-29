@@ -675,7 +675,7 @@ only a safe subset of YAML (`yaml/`):
   by `}, method: GET}`, close two collections, as when `json: [[1, 2` is
   followed by `]]`, or open another. Every other line of the flow
   collection is indented more than the block collection, unless it is a
-  comment line or an empty line: one indented no more that starts with
+  comment line or a blank line: one indented no more that starts with
   anything else, such as an entry, is rejected, as YAML 1.2.2 rejects it.
   YAML 1.2.2 asks for every line of the flow collection to be indented by
   at least one space more than the block collection (section 8.2.3), but

@@ -105,7 +105,7 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// collection, as when `a: {b: {c: 1` is followed by `}, d: 2}`, close two
 /// collections, as when `a: [[x` is followed by `]]`, or open another. Any
 /// other line of the flow collection is indented more than the block
-/// collection, unless it is a comment line or an empty line: one indented
+/// collection, unless it is a comment line or a blank line: one indented
 /// no more that starts with anything else, such as an entry, is rejected,
 /// as YAML 1.2.2 rejects it. YAML 1.2.2 asks for every line of the flow
 /// collection to be indented by at least one space more than the block

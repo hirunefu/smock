@@ -724,7 +724,7 @@ test "flow collections are arrays and objects, and may span lines" {
   // (productions 69, 81, 137, 138, 140 and 141), as the `yaml` package of
   // npm, 2.8.1, reads it too. The documentation goes on: "Any other line of
   // the flow collection is indented more than the block collection, unless
-  // it is a comment line or an empty line: one indented no more that starts
+  // it is a comment line or a blank line: one indented no more that starts
   // with anything else, such as an entry, is rejected, as YAML 1.2.2
   // rejects it". The last two rows are such lines, a line of entries and
   // the line after a closing line: YAML 1.2.2 needs a space before either
