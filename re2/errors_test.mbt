@@ -297,22 +297,27 @@ test "malformed patterns are rejected where the problem is" {
     error_of("[\\b"),
     content="position 1: escape \\b inside a character class is not RE2 syntax",
   )
-  // After `(?`, a character that is no letter, no part of the flags' syntax
-  // and no start of another dialect's group, such as `=` or `#` (named in
-  // "syntax RE2 does not have ..."), makes invalid flags: `, {, @ and [,
-  // the characters just outside the two ranges of ASCII letters. RE2
+  // After `(?`, only the groups that the parser names and refuses have texts
+  // of their own, such as `=` or `#` (named in "syntax RE2 does not have
+  // ..."). Any other character that is no letter and no part of the flags'
+  // syntax makes invalid flags (the messages ledger's M79, as the maintainer
+  // decided on 2026-11-29, the thirty-fourth round of #275's answers, #326):
+  // `, {, @ and [, the characters just outside the two ranges of ASCII
+  // letters, `{` though RE2's syntax page lists Perl's (?{code}), and the (
+  // of the syntax page's conditional branch, (?(cond)true|false). RE2
   // 2024-07-02 through google-re2 1.1.20240702 refuses each ("invalid perl
   // operator: (?`", and so for the others). No document states the words of
   // "invalid flags (?<text>", at the group's (; the maintainer confirmed
   // them as the code has them on 2026-11-29 (the thirty-second round of
   // #275's answers, #326).
   inspect(
-    errors(["(?`)", "(?{)", "(?@)", "(?[)"]),
+    errors(["(?`)", "(?{)", "(?@)", "(?[)", "(?(a)b|c)"]),
     content=(
       #|(?`) => position 0: invalid flags (?`
       #|(?{) => position 0: invalid flags (?{
       #|(?@) => position 0: invalid flags (?@
       #|(?[) => position 0: invalid flags (?[
+      #|(?(a)b|c) => position 0: invalid flags (?(
     ),
   )
   // A bracket class that a backslash at the end of the pattern leaves open,
