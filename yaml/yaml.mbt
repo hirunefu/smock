@@ -9,7 +9,10 @@
 /// names the member by its text with the lines folded, as a scalar over
 /// several lines is read: `a\n b: 1` gives `/a b`. For a syntax error, it
 /// names the deepest node the parser reached. It is `""` for the whole
-/// document.
+/// document. A key of a block mapping counts as a node reached once the
+/// parser has read past the `:` after it, and a key of a flow mapping as
+/// soon as the key is read: `a: 1\nb` gives `/a`, and `a: {"x" 1}` gives
+/// `/a/x`.
 #derive(Debug, Eq)
 pub(all) suberror ParseError {
   ParseError(pointer~ : String, message~ : String)

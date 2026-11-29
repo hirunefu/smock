@@ -355,6 +355,11 @@ test "comments run from a # after white space to the end of the line" {
   // space or a tab, which section 6.6 allows, and a `#` inside a plain
   // scalar, which section 7.3.3 allows after a character that is not white
   // space (`[ lookbehind = ns-char ] c-comment`, production 130).
+  // The pointer of `a: 1\n"b"#c: 2` names the member before the key `b`,
+  // whose `:` the parser has not read: "A key of a block mapping counts as
+  // a node reached once the parser has read past the `:` after it"
+  // (`ParseError`; the thirty-fourth round of #275's answers, 2026-11-29,
+  // #323).
   inspect(
     each([
       "key: \"value\"# invalid comment", "---\n[ a, b, c, ]#invalid\n", "---\n[ a, b, c,#invalid\n]\n",
@@ -1265,6 +1270,10 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // No document states the words of "bad indentation" and "expected a key
   // followed by ':'" either; the maintainer confirmed them as the code has
   // them on 2026-11-29 (the thirty-third round of #275's answers, #323).
+  // The pointer of `a: 1\nb` names the member `a`, since `b` has no `:`:
+  // "A key of a block mapping counts as a node reached once the parser has
+  // read past the `:` after it" (`ParseError`; the thirty-fourth round of
+  // #275's answers, 2026-11-29, #323).
   inspect(
     each([
       "a:\n  b: 1\n c: 2", "a:\n    b: 1\n  c: 2", "stubs:\n  - id: a\n     mock: m",
@@ -1615,6 +1624,10 @@ test "unterminated quotes and flow collections give an error at the deepest node
   // mapping with no ':' after it. The messages are those #280's acceptance
   // criteria name; the pointer is the deepest node reached, as `parse`
   // documents.
+  // In the third, that node is the key `x`, though no `:` follows it: "a
+  // key of a flow mapping [counts as a node reached] as soon as the key is
+  // read" (`ParseError`; the thirty-fourth round of #275's answers,
+  // 2026-11-29, #323).
   inspect(
     each(["a: [1}", "a: {x: 1]", "a: {\"x\" 1}"]),
     content=(
