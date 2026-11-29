@@ -93,7 +93,7 @@ fn Dfa::new(insts : FixedArray[Inst]) -> Dfa {
   starts[0] = true
   let split = (lo : Int32, hi : Int32) => {
     if lo < 128 && hi >= 0 {
-      starts[if lo < 0 { 0 } else { lo }] = true
+      starts[lo] = true
       if hi < 127 {
         starts[hi + 1] = true
       }
