@@ -245,6 +245,12 @@ let core_limits : Array[String] = [
 
 ///|
 test "in the OpenAPI mode, hexadecimal and octal integers above 2^53 - 1, .inf and .nan are errors" {
+  // No document states the words of "is above 2^53 - 1; write it in
+  // decimal, or quote this value", "is infinity, which JSON cannot hold;
+  // quote this value" and "is NaN, which JSON cannot hold; quote this
+  // value", each after the value quoted; the maintainer confirmed them as
+  // the code has them on 2026-11-29 (the thirty-third round of #275's
+  // answers, #323).
   inspect(
     openapi_values(core_limits),
     content=(
@@ -346,6 +352,10 @@ test "in the OpenAPI mode, indentation indicators set a block scalar's indentati
   // No document states the words of "tabs are not allowed in indentation",
   // which the last case gets; the maintainer confirmed them as the code has
   // them on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // No document states the words of "bad indentation", which the two lines
+  // indented less than the indicator gives get, either; the maintainer
+  // confirmed them as the code has them on 2026-11-29 (the thirty-third
+  // round of #275's answers, #323).
   inspect(
     openapi_each(indentation_indicators),
     content=(
@@ -690,6 +700,12 @@ test "every input the OpenAPI mode accepts here, the safe subset rejects, or rea
   // `2001-12-14`, is rejected with "quote this value"". The words "may be
   // read as a number; quote this value" are the code's, which the
   // maintainer confirmed on 2026-11-17 (#275).
+  // No document states the words of "may be read as null; quote this
+  // value", "may be read as a timestamp; quote this value", "may be read as
+  // a merge key; quote this value" and "may be read as a value key; quote
+  // this value", each after the value quoted; the maintainer confirmed them
+  // as the code has them on 2026-11-29 (the thirty-third round of #275's
+  // answers, #323).
   // `a: .` and `a: .e3` hold points with no digit, strings in both modes
   // (docs/definition-files.md, "Points with no digit are strings too").
   inspect(

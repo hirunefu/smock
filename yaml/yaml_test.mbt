@@ -859,6 +859,10 @@ fn as_value(values : Array[String]) -> String {
 
 ///|
 test "booleans of YAML 1.1 and non-lowercase booleans and nulls must be quoted" {
+  // No document states the words of "may be read as null; quote this
+  // value", which `~`, `Null`, `NULL` and `nULL` get after the value quoted;
+  // the maintainer confirmed them as the code has them on 2026-11-29 (the
+  // thirty-third round of #275's answers, #323).
   inspect(
     as_value([
       "yes", "Yes", "YES", "yEs", "no", "No", "NO", "on", "On", "ON", "off", "Off",
@@ -1026,6 +1030,11 @@ test "numbers that are not in JSON syntax must be quoted" {
 
 ///|
 test "timestamps and the YAML 1.1 merge and value keys must be quoted" {
+  // No document states the words of "may be read as a timestamp; quote
+  // this value", "may be read as a merge key; quote this value" and "may be
+  // read as a value key; quote this value", each after the value quoted;
+  // the maintainer confirmed them as the code has them on 2026-11-29 (the
+  // thirty-third round of #275's answers, #323).
   inspect(
     as_value([
       "2001-12-14", "2001-12-14t21:59:43.10-05:00", "2001-12-14 21:59:43.10 -5",
@@ -1206,6 +1215,9 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // No document states the words of "unexpected content; check the
   // indentation" either; the maintainer confirmed them as the code has them
   // on 2026-11-28 (the thirty-first round of #275's answers, #323).
+  // No document states the words of "bad indentation" and "expected a key
+  // followed by ':'" either; the maintainer confirmed them as the code has
+  // them on 2026-11-29 (the thirty-third round of #275's answers, #323).
   inspect(
     each([
       "a:\n  b: 1\n c: 2", "a:\n    b: 1\n  c: 2", "stubs:\n  - id: a\n     mock: m",

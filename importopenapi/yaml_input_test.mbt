@@ -255,6 +255,12 @@ test "each YAML problem is an error at its JSON Pointer, with smock/yaml's messa
   // surrogate must be followed by a low surrogate" and "tabs are not allowed
   // in indentation"; the maintainer confirmed them as the code has them on
   // 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // No document states the words of smock/yaml's "is above 2^53 - 1; write
+  // it in decimal, or quote this value", "is infinity, which JSON cannot
+  // hold; quote this value" and "is NaN, which JSON cannot hold; quote this
+  // value", each after the value quoted, either; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-third round of
+  // #275's answers, #323).
   let cases = [
     // an anchor
     (
