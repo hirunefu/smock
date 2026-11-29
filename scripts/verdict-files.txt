@@ -1,11 +1,11 @@
 # The files that decide a verdict: of the four ledgers, of the merge and
-# release checks that read them, of the checks of the keep list and of the
-# ledgers, and of the suites that run against a list of cases that may
-# fail, with the scripts that install or build those suites' tools, and
-# the tests of the scripts listed here (CONTRIBUTING.md, "The weakening
-# report"). On each push to a branch other than main, the weakening report
-# (scripts/weakening-report.py) lists every change to them, for the
-# maintainer to read before merging the branch.
+# release checks that read them, of the checks of the L4 list, of the keep
+# list and of the ledgers, and of the suites that run against a list of
+# cases that may fail, with the scripts that install or build those
+# suites' tools, and the tests of the scripts listed here (CONTRIBUTING.md,
+# "The weakening report"). On each push to a branch other than main, the
+# weakening report (scripts/weakening-report.py) lists every change to
+# them, for the maintainer to read before merging the branch.
 #
 # A line is a path, spaces, and what the file is. A path that ends in /
 # names every file under that directory, and a * stands for any text
@@ -35,6 +35,8 @@ scripts/changed-lines.py               the changed-lines job: the shards' budget
 scripts/test-changed-lines.sh          the tests of the changed-lines job (#395)
 exclusions.*                           the exclusion list of surviving mutants and uncovered points, with each entry's category, reason and reviewer (#302)
 mutation/l4-packages.txt               the list of packages at L4 (#312)
+scripts/check-l4-packages.py           the check of the list of packages at L4, which fails when a name it gives is no package with site counts, or is given twice (#275)
+scripts/test-check-l4-packages.sh      the tests of the check of the list of packages at L4 (#275)
 mutation/kept-tests.*                  the keep list: the tests kept for reasons the kill matrix cannot see (#351)
 scripts/check-kept-tests.py            the check of the keep list, which fails when a test that the list names is no longer there (#395)
 scripts/test-check-kept-tests.sh       the tests of the check of the keep list (#395)
