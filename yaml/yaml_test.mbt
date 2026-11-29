@@ -355,6 +355,11 @@ test "comments run from a # after white space to the end of the line" {
   // space or a tab, which section 6.6 allows, and a `#` inside a plain
   // scalar, which section 7.3.3 allows after a character that is not white
   // space (`[ lookbehind = ns-char ] c-comment`, production 130).
+  // The pointer of `a: 1\n"b"#c: 2` names the member before the key `b`,
+  // whose `:` the parser has not read: "A key of a block mapping counts as
+  // a node reached once the parser has read past the `:` after it"
+  // (`ParseError`; the thirty-fourth round of #275's answers, 2026-11-29,
+  // #323).
   inspect(
     each([
       "key: \"value\"# invalid comment", "---\n[ a, b, c, ]#invalid\n", "---\n[ a, b, c,#invalid\n]\n",
@@ -679,10 +684,11 @@ test "flow collections are arrays and objects, and may span lines" {
   // though YAML 1.2.2 asks for that line to be indented by at least one
   // space more than the mapping (section 8.2.3; productions 69, 81, 137 and
   // 197). `parse` reads it on purpose, in both modes: "Read on purpose,
-  // though YAML 1.2.2 does not allow it: a flow collection that is a node
-  // of a block collection, whose closing `]` or `}` starts a line indented
-  // no more than that block collection" (parse's documentation; #453, the
-  // thirty-third round of #275's answers, 2026-11-29). The rows below are
+  // though YAML 1.2.2 does not allow it: inside a flow collection that is a
+  // node of a block collection, a line indented no more than that block
+  // collection that starts with a closing `]` or `}`" (parse's
+  // documentation; #453, the thirty-third round of #275's answers,
+  // 2026-11-29, widened by the thirty-fourth). The rows below are
   // the same with a `}`, at a nested mapping's indentation and below it,
   // and in an item of a sequence. Each value is the one YAML 1.2.2 reads
   // from the same text with its closing line indented one space more than
@@ -705,6 +711,48 @@ test "flow collections are arrays and objects, and may span lines" {
       #|"- [\n  x\n]"
       #|  safe: [["x"]]
       #|  openapi: [["x"]]
+    ),
+  )
+  // More than the bracket may stand on such a line: "The rest of that line
+  // is read as it would be with the line indented, so the line may go on
+  // with more of an enclosing flow collection, as when `a: {b: {c: 1` is
+  // followed by `}, d: 2}`, close two collections, as when `a: [[x` is
+  // followed by `]]`, or open another" (parse's documentation; #453, the
+  // thirty-fourth round of #275's answers, 2026-11-29). The first three
+  // rows are those; each value is the one YAML 1.2.2 reads from the same
+  // text with the closing line indented one space more than the mapping
+  // (productions 69, 81, 137, 138, 140 and 141), as the `yaml` package of
+  // npm, 2.8.1, reads it too. The documentation goes on: "Any other line of
+  // the flow collection is indented more than the block collection, unless
+  // it is a comment line or a blank line: one indented no more that starts
+  // with anything else, such as an entry, is rejected, as YAML 1.2.2
+  // rejects it". The last two rows are such lines, a line of entries and
+  // the line after a closing line: YAML 1.2.2 needs a space before either
+  // (`s-flow-line-prefix(1)`, productions 69 and 81), and npm's `yaml`
+  // 2.8.1 rejects both texts. The pointer is the deepest node the parser
+  // reached (`ParseError`); the message is the one the unterminated test
+  // below gives a flow sequence that is not closed.
+  inspect(
+    both([
+      "a: {b: {c: 1\n}, d: 2}", "a: [[x\n]]", "a: [[x\n], [z\n]]", "a: [\n  x,\nz\n ]",
+      "a: [[x\n],\nz]",
+    ]),
+    content=(
+      #|"a: {b: {c: 1\n}, d: 2}"
+      #|  safe: {"a":{"b":{"c":1},"d":2}}
+      #|  openapi: {"a":{"b":{"c":1},"d":2}}
+      #|"a: [[x\n]]"
+      #|  safe: {"a":[["x"]]}
+      #|  openapi: {"a":[["x"]]}
+      #|"a: [[x\n], [z\n]]"
+      #|  safe: {"a":[["x"],["z"]]}
+      #|  openapi: {"a":[["x"],["z"]]}
+      #|"a: [\n  x,\nz\n ]"
+      #|  safe: error /a/0: unterminated flow sequence
+      #|  openapi: error /a/0: unterminated flow sequence
+      #|"a: [[x\n],\nz]"
+      #|  safe: error /a/0/0: unterminated flow sequence
+      #|  openapi: error /a/0/0: unterminated flow sequence
     ),
   )
 }
@@ -1183,6 +1231,9 @@ test "the same values quoted are strings, and look-alikes that no YAML version t
 
 ///|
 test "a plain key that is not a string in every YAML version must be quoted" {
+  // No document states the words of "may be read as null; quote this key",
+  // after the key quoted; the maintainer confirmed them as the code has
+  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #323).
   inspect(
     each([
       "on: x", "200: x", "true: x", "null: x", "~: x", "{yes: 1}", "'on': x",
@@ -1222,6 +1273,10 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // No document states the words of "bad indentation" and "expected a key
   // followed by ':'" either; the maintainer confirmed them as the code has
   // them on 2026-11-29 (the thirty-third round of #275's answers, #323).
+  // The pointer of `a: 1\nb` names the member `a`, since `b` has no `:`:
+  // "A key of a block mapping counts as a node reached once the parser has
+  // read past the `:` after it" (`ParseError`; the thirty-fourth round of
+  // #275's answers, 2026-11-29, #323).
   inspect(
     each([
       "a:\n  b: 1\n c: 2", "a:\n    b: 1\n  c: 2", "stubs:\n  - id: a\n     mock: m",
@@ -1491,11 +1546,12 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
     ),
   )
   // A tab in the white space at the start of the first line is rejected
-  // too ("a tab in the white space at the start of a line", among the valid
-  // YAML that `parse` rejects on purpose). No node has been reached there,
-  // so the error names the whole document: "For a syntax error, it names
-  // the deepest node the parser reached. It is `""` for the whole
-  // document" (`ParseError`), the empty pointer of RFC 6901, section 5.
+  // too ("a tab in the white space at the start of a line where a block
+  // node or entry starts", among the valid YAML that `parse` rejects on
+  // purpose). No node has been reached there, so the error names the whole
+  // document: "For a syntax error, it names the deepest node the parser
+  // reached. It is `""` for the whole document" (`ParseError`), the empty
+  // pointer of RFC 6901, section 5.
   inspect(
     each(["\ta: 1", " \ta: 1", "---\n\ta: 1"]),
     content=(
@@ -1513,8 +1569,10 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // safely include tab characters", section 6.2). So these texts are valid
   // YAML, as yaml-test-suite's Q5MG (a tab and then `{}`) and 6CA3 (a tab
   // and then `[`) are. `parse` rejects them on purpose: its documentation
-  // lists "a tab in the white space at the start of a line, even where YAML
-  // reads it as separation rather than as indentation", and
+  // lists "a tab in the white space at the start of a line where a block
+  // node or entry starts, which is any line outside a flow collection that
+  // is not blank, not a comment line and does not continue a scalar, even
+  // where YAML reads the tab as separation rather than as indentation", and
   // docs/definition-files.md ("Writing Definition files in YAML") and
   // docs/openapi/references-and-yaml.md list it too, for both modes;
   // yaml-test-suite/safe.txt and openapi.txt give Q5MG and 6CA3 that
@@ -1542,6 +1600,51 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
     content=(
       #|"-\n\tx" -> error /0: tabs are not allowed in indentation
       #|"- a\n-\n\tb" -> error /1: tabs are not allowed in indentation
+    ),
+  )
+  // Elsewhere a tab at the start of a line is read: "Inside a flow
+  // collection, and on a continuation line of a plain or quoted scalar, a
+  // tab after the spaces that the line must start with is read as
+  // separation, as YAML 1.2.2 reads it" (parse's documentation; the
+  // thirty-fourth round of #275's answers, 2026-11-29, #323). The first
+  // five rows are those, and each value is YAML 1.2.2's: such a line starts
+  // with `s-flow-line-prefix(n)`, which is `s-indent(n)` and then
+  // `s-separate-in-line`, white space that may hold a tab (production 69),
+  // with n = 1 under the key `a` and n = 0 at the top. It is the line
+  // prefix inside a flow sequence or mapping (`s-separate-lines`,
+  // production 81, in productions 137 and 140) and in the line folding of
+  // a plain, a double-quoted and a single-quoted scalar (`s-flow-folded`,
+  // production 74, in productions 134, 113 and 124), where the line break
+  // becomes a space. The `yaml` package of npm, 2.8.1, reads each text so.
+  // The last row is a tab before the bracket of a closing line: "So is a
+  // tab before the bracket of a closing line that the next paragraph
+  // describes" (the same documentation). Its value is the one the text has
+  // with that line indented one space more than the mapping, as that
+  // paragraph says, which YAML 1.2.2 reads as the first row's.
+  inspect(
+    both([
+      "a: [\n \tx\n ]", "{\n\ta: 1\n}", "a: x\n \ty", "a: \"x\n \ty\"", "a: 'x\n \ty'",
+      "a: [\n  x\n\t]",
+    ]),
+    content=(
+      #|"a: [\n \tx\n ]"
+      #|  safe: {"a":["x"]}
+      #|  openapi: {"a":["x"]}
+      #|"{\n\ta: 1\n}"
+      #|  safe: {"a":1}
+      #|  openapi: {"a":1}
+      #|"a: x\n \ty"
+      #|  safe: {"a":"x y"}
+      #|  openapi: {"a":"x y"}
+      #|"a: \"x\n \ty\""
+      #|  safe: {"a":"x y"}
+      #|  openapi: {"a":"x y"}
+      #|"a: 'x\n \ty'"
+      #|  safe: {"a":"x y"}
+      #|  openapi: {"a":"x y"}
+      #|"a: [\n  x\n\t]"
+      #|  safe: {"a":["x"]}
+      #|  openapi: {"a":["x"]}
     ),
   )
 }
@@ -1572,6 +1675,10 @@ test "unterminated quotes and flow collections give an error at the deepest node
   // mapping with no ':' after it. The messages are those #280's acceptance
   // criteria name; the pointer is the deepest node reached, as `parse`
   // documents.
+  // In the third, that node is the key `x`, though no `:` follows it: "a
+  // key of a flow mapping [counts as a node reached] as soon as the key is
+  // read" (`ParseError`; the thirty-fourth round of #275's answers,
+  // 2026-11-29, #323).
   inspect(
     each(["a: [1}", "a: {x: 1]", "a: {\"x\" 1}"]),
     content=(
@@ -1890,6 +1997,11 @@ test "nesting as deep as the JSON parser allows gives a value; deeper nesting gi
   let flow = (depth : Int32) => "[".repeat(depth) + "]".repeat(depth)
   assert_eq(@yaml.parse(flow(1024)), @json.parse(flow(1024)))
   inspect(message(flow(1025)), content="nesting is deeper than 1024 levels")
+  // The next two texts break a second rule as well: their collections are
+  // never closed. They get the nesting error all the same: "A text nested
+  // more deeply than 1024 collections gets the nesting error even when its
+  // collections are not closed" (parse's documentation; the thirty-fourth
+  // round of #275's answers, 2026-11-29, #323).
   inspect(
     message("[".repeat(100_000)),
     content="nesting is deeper than 1024 levels",
@@ -1897,6 +2009,22 @@ test "nesting as deep as the JSON parser allows gives a value; deeper nesting gi
   inspect(
     message("{a: ".repeat(100_000)),
     content="nesting is deeper than 1024 levels",
+  )
+  // "Only a character that `parse` rejects wherever it is, a control
+  // character other than a tab, a line feed or a carriage return, or
+  // U+2028, U+2029, U+FFFE or U+FFFF, is sure to be reported before it"
+  // (parse's documentation, the same rule): such a character after the
+  // collection one too deep is reported instead. The messages are those
+  // the test of control characters above gives, whose words the maintainer
+  // confirmed on 2026-11-26 (the twenty-seventh round of #275's answers).
+  inspect(
+    message("[".repeat(1100) + "\u{1}") +
+    "\n" +
+    message("{a: ".repeat(1100) + "x\u{2028}"),
+    content=(
+      #|U+0001 is a control character; write it as an escape in a double-quoted value
+      #|U+2028 is a line break in YAML 1.1 only; write it as an escape in a double-quoted value
+    ),
   )
   // Compact sequences: `- - - x`.
   let compact = (depth : Int32) => "- ".repeat(depth) + "x"

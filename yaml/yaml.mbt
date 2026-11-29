@@ -9,7 +9,10 @@
 /// names the member by its text with the lines folded, as a scalar over
 /// several lines is read: `a\n b: 1` gives `/a b`. For a syntax error, it
 /// names the deepest node the parser reached. It is `""` for the whole
-/// document.
+/// document. A key of a block mapping counts as a node reached once the
+/// parser has read past the `:` after it, and a key of a flow mapping as
+/// soon as the key is read: `a: 1\nb` gives `/a`, and `a: {"x" 1}` gives
+/// `/a/x`.
 #derive(Debug, Eq)
 pub(all) suberror ParseError {
   ParseError(pointer~ : String, message~ : String)
@@ -73,25 +76,46 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// collection, such as `[a, b]: 1`; a `key: value` pair in a flow sequence
 /// without braces (a single pair mapping), such as `[a: 1]`; a key of a
 /// flow mapping written over several lines, such as a plain key whose `:`
-/// is on the next line; a tab in the white space at the start of a line,
-/// even where YAML reads it as separation rather than as indentation; and
-/// a line of white space whose tab comes before a block scalar's
+/// is on the next line; a tab in the white space at the start of a line
+/// where a block node or entry starts, which is any line outside a flow
+/// collection that is not blank, not a comment line and does not continue
+/// a scalar, even where YAML reads the tab as separation rather than as
+/// indentation, as when `a:` is followed by a line of a space, a tab and
+/// `x`; and a line of white space whose tab comes before a block scalar's
 /// indentation, with nothing after it but empty lines, comments and the
 /// `...` that may end the document, as when `a: |` and `  x` are followed
 /// by a last line of a space and a tab. YAML 1.2.2 reads that line as a
 /// comment line after the document (`l-yaml-stream`, production 211);
 /// `parse` rejects it as a tab in indentation, as libyaml and PyYAML do.
 ///
-/// Read on purpose, though YAML 1.2.2 does not allow it: a flow collection
-/// that is a node of a block collection, whose closing `]` or `}` starts a
-/// line indented no more than that block collection, as when `a: [` and
-/// `  x` are followed by a line `]`. YAML 1.2.2 asks for that line to be
-/// indented by at least one space more than the block collection (section
-/// 8.2.3). `parse` reads it without, as most YAML parsers do, as the value
-/// the text has with that space. This keeps the subset's promise: every
-/// parser that reads the text reads that value, and one that holds to
-/// YAML 1.2.2 refuses it, so no parser reads it differently without an
-/// error.
+/// Inside a flow collection, and on a continuation line of a plain or
+/// quoted scalar, a tab after the spaces that the line must start with is
+/// read as separation, as YAML 1.2.2 reads it (`s-flow-line-prefix`,
+/// production 69): `a: [`, a line of a space, a tab and `x`, and a line of
+/// a space and `]` read `a` as `["x"]`, and `a: x` and a line of a space, a
+/// tab and `y` read `a` as `"x y"`. So is a tab before the bracket of a
+/// closing line that the next paragraph describes.
+///
+/// Read on purpose, though YAML 1.2.2 does not allow it: inside a flow
+/// collection that is a node of a block collection, a line indented no
+/// more than that block collection that starts with a closing `]` or `}`,
+/// after any spaces and tabs, as when `a: [` and `  x` are followed by a
+/// line `]`. The rest of that line is read as it would be with the line
+/// indented, so the line may go on with more of an enclosing flow
+/// collection, as when `a: {b: {c: 1` is followed by `}, d: 2}`, close two
+/// collections, as when `a: [[x` is followed by `]]`, or open another. Any
+/// other line of the flow collection is indented more than the block
+/// collection, unless it is a comment line or a blank line: one indented
+/// no more that starts with anything else, such as an entry, is rejected,
+/// as YAML 1.2.2 rejects it. YAML 1.2.2 asks for every line of the flow
+/// collection other than a comment line or a blank line to be indented
+/// by at least one space more than the block collection (sections 6.7 and
+/// 8.2.3). `parse` reads the closing line without that space, as the value
+/// the text has with it. Most YAML parsers read the line so when the white
+/// space before its bracket is spaces; some refuse a tab there. This keeps
+/// the subset's promise: every parser that reads the text reads that value,
+/// and one that holds to YAML 1.2.2 refuses it, so no parser reads it
+/// differently without an error.
 ///
 /// With `openapi=true`, `parse` reads the text as OpenAPI asks YAML to be
 /// read: by the YAML 1.2 core schema, with every key a string. This mode is
@@ -150,6 +174,12 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// - In the mode for OpenAPI documents, a plain scalar that JSON cannot
 ///   hold, such as `.inf`, `.NaN` or a hexadecimal or octal integer above
 ///   2^53 - 1, is rejected with a message that ends in "quote this value".
+/// - A text nested more deeply than 1024 collections gets the nesting error
+///   even when its collections are not closed. Only a character that
+///   `parse` rejects wherever it is, a control character other than a tab,
+///   a line feed or a carriage return, or U+2028, U+2029, U+FFFE or
+///   U+FFFF, is sure to be reported before it. Which error is reported when
+///   a text breaks any other rule as well is not promised.
 ///
 /// ```mbt check
 /// test {
