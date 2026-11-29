@@ -645,12 +645,13 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   // DFA counts, for each state, its key and its row of the table, and four
   // Ints for each entry of the map (the doc comment of `size`; of `wide`:
   // "Each entry counts as four Ints against the budget"). A state's key is
-  // the instructions its threads are at followed by the context (the doc
-  // comment of `states`), and its row an Int for each byte class (of
-  // `table`); an entry of the map holds the next state for one character
-  // beyond ASCII. A class starts at byte 0 and at each byte that some
-  // instruction may tell from the byte before (the doc comment of
-  // `classes`): `.` takes all but `\n`, and `a` is 0x61, so `.*aaaa` has
+  // the instructions its threads are at followed by the context, which is
+  // always `EDGE` in a program without assertions, as in each of those
+  // below (the doc comment of `states`), and its row an Int for each byte
+  // class (of `table`); an entry of the map holds the next state for one
+  // character beyond ASCII. A class starts at byte 0 and at each byte that
+  // some instruction may tell from the byte before (the doc comment of
+  // `classes`):`.` takes all but `\n`, and `a` is 0x61, so `.*aaaa` has
   // five, from 0x00, 0x0A, 0x0B, 0x61 and 0x62. Its dead state, whose key
   // is empty (the doc comments of `states` and `DEAD`), and its start state
   // (one instruction and the context) hold 5 + 7 Ints; `b` reaches the

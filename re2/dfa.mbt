@@ -65,7 +65,8 @@ priv struct Dfa {
   classes : Int32
   /// Each state, as the instructions its threads are at, sorted, followed
   /// by the context the last character consumed leaves (`EDGE` at the
-  /// start of the input). The dead state has neither: its key is empty.
+  /// start of the input, and always in a program without assertions). The
+  /// dead state has neither: its key is empty.
   states : Array[Array[Int32]]
   /// The number of each state.
   numbers : Map[Array[Int32], Int32]
