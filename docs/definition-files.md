@@ -656,6 +656,15 @@ only a safe subset of YAML (`yaml/`):
   followed by a last line of a space and a tab. YAML reads that line as a
   comment after the document; smock rejects it as a tab in indentation,
   as libyaml and PyYAML do.
+- One text that YAML 1.2.2 does not allow is read, on purpose: a flow
+  collection in a block collection whose closing `]` or `}` starts a line
+  indented no more than the block collection, as when `hosts: [` and
+  `  a.example` are followed by a line `]`. YAML 1.2.2 asks for that line
+  to be indented by at least one space more than the block collection
+  (section 8.2.3), but most YAML parsers read it without, as smock does.
+  Every parser that reads the file reads the same value, and one that
+  holds to YAML 1.2.2 rejects it, so no tool reads it differently without
+  an error.
 
 A JSON file with a key repeated in one object is rejected too, at the later
 key: JSON parsers disagree on which of the two values counts.

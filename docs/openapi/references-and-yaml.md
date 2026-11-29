@@ -311,3 +311,13 @@ indentation, with nothing after it but empty lines, comments and the
 `...` that may end the document. YAML reads that line as a comment after
 the document; smock gives the error for a tab in indentation, as libyaml
 and PyYAML do.
+
+One text that YAML 1.2.2 does not allow is read, on purpose, as it is in
+Definition files: a flow collection in a block collection whose closing
+`]` or `}` starts a line indented no more than the block collection, as
+when `enum: [` and `  available` are followed by a line `]`. YAML 1.2.2
+asks for that line to be indented by at least one space more than the
+block collection (section 8.2.3), but most YAML parsers read it without,
+as smock does. Every parser that reads the document reads the same value,
+and one that holds to YAML 1.2.2 gives an error, so no tool reads it
+differently without one.

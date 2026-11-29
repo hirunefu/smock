@@ -354,7 +354,7 @@ test "comments run from a # after white space to the end of the line" {
   // pointer is the deepest node reached, as `ParseError` documents. The nearest inputs that stay valid follow: a `#` after a
   // space or a tab, which section 6.6 allows, and a `#` inside a plain
   // scalar, which section 7.3.3 allows after a character that is not white
-  // space ("An ns-char preceding").
+  // space (`[ lookbehind = ns-char ] c-comment`, production 130).
   inspect(
     each([
       "key: \"value\"# invalid comment", "---\n[ a, b, c, ]#invalid\n", "---\n[ a, b, c,#invalid\n]\n",
@@ -675,6 +675,38 @@ test "flow collections are arrays and objects, and may span lines" {
       #|"{'a' : b, c : d}" -> {"a":"b","c":"d"}
     ),
   )
+  // The first document's `lines` ends with its `]` at the start of a line,
+  // though YAML 1.2.2 asks for that line to be indented by at least one
+  // space more than the mapping (section 8.2.3; productions 69, 81, 137 and
+  // 197). `parse` reads it on purpose, in both modes: "Read on purpose,
+  // though YAML 1.2.2 does not allow it: a flow collection that is a node
+  // of a block collection, whose closing `]` or `}` starts a line indented
+  // no more than that block collection" (parse's documentation; #453, the
+  // thirty-third round of #275's answers, 2026-11-29). The rows below are
+  // the same with a `}`, at a nested mapping's indentation and below it,
+  // and in an item of a sequence. Each value is the one YAML 1.2.2 reads
+  // from the same text with its closing line indented one space more than
+  // the block collection (productions 69, 81, 137, 140 and 197), as the
+  // `yaml` package of npm, 2.8.1, reads it too.
+  inspect(
+    both([
+      "a: {\n  b: 1\n}", "a:\n  b: [\n    x\n  ]", "a:\n  b: {\n    c: 1\n}", "- [\n  x\n]",
+    ]),
+    content=(
+      #|"a: {\n  b: 1\n}"
+      #|  safe: {"a":{"b":1}}
+      #|  openapi: {"a":{"b":1}}
+      #|"a:\n  b: [\n    x\n  ]"
+      #|  safe: {"a":{"b":["x"]}}
+      #|  openapi: {"a":{"b":["x"]}}
+      #|"a:\n  b: {\n    c: 1\n}"
+      #|  safe: {"a":{"b":{"c":1}}}
+      #|  openapi: {"a":{"b":{"c":1}}}
+      #|"- [\n  x\n]"
+      #|  safe: [["x"]]
+      #|  openapi: [["x"]]
+    ),
+  )
 }
 
 ///|
@@ -827,6 +859,10 @@ fn as_value(values : Array[String]) -> String {
 
 ///|
 test "booleans of YAML 1.1 and non-lowercase booleans and nulls must be quoted" {
+  // No document states the words of "may be read as null; quote this
+  // value", which `~`, `Null`, `NULL` and `nULL` get after the value quoted;
+  // the maintainer confirmed them as the code has them on 2026-11-29 (the
+  // thirty-third round of #275's answers, #323).
   inspect(
     as_value([
       "yes", "Yes", "YES", "yEs", "no", "No", "NO", "on", "On", "ON", "off", "Off",
@@ -994,6 +1030,15 @@ test "numbers that are not in JSON syntax must be quoted" {
 
 ///|
 test "timestamps and the YAML 1.1 merge and value keys must be quoted" {
+  // No document states the words of "may be read as a timestamp; quote
+  // this value", "may be read as a merge key; quote this value" and "may be
+  // read as a value key; quote this value", each after the value quoted;
+  // the maintainer confirmed them as the code has them on 2026-11-29 (the
+  // thirty-third round of #275's answers, #323).
+  // `2001-12-14 21:59:43.10 -5` is a timestamp by the example of
+  // yaml.org/type/timestamp.html ("space separated: 2001-12-14 21:59:43.10
+  // -5"), not by its expression, which allows white space before the time
+  // zone only before `Z` (`(([ \t]*)Z|[-+][0-9][0-9]?(:[0-9][0-9])?)?`).
   inspect(
     as_value([
       "2001-12-14", "2001-12-14t21:59:43.10-05:00", "2001-12-14 21:59:43.10 -5",
@@ -1174,6 +1219,9 @@ test "malformed indentation gives an error at the deepest node reached, or a val
   // No document states the words of "unexpected content; check the
   // indentation" either; the maintainer confirmed them as the code has them
   // on 2026-11-28 (the thirty-first round of #275's answers, #323).
+  // No document states the words of "bad indentation" and "expected a key
+  // followed by ':'" either; the maintainer confirmed them as the code has
+  // them on 2026-11-29 (the thirty-third round of #275's answers, #323).
   inspect(
     each([
       "a:\n  b: 1\n c: 2", "a:\n    b: 1\n  c: 2", "stubs:\n  - id: a\n     mock: m",

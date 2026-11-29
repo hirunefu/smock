@@ -3022,7 +3022,7 @@ among the tests moved or renamed.
 `scripts/verdict-files.txt` names, by path, every file that decides a
 verdict: the mutation runner and its data, the exclusion list, the
 coverage wrapper with its floors and scope, the canary's verdicts, the
-lists of packages at L4 and of tests kept, the checks of the keep list
+lists of packages at L4 and of tests kept, the checks of those two lists
 and of the ledgers, the merge and release checks, the mutation and
 coverage workflows, the lists of cases that protobuf's conformance suite,
 h2spec and the YAML test suite may fail, the scripts that run those

@@ -82,6 +82,17 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// comment line after the document (`l-yaml-stream`, production 211);
 /// `parse` rejects it as a tab in indentation, as libyaml and PyYAML do.
 ///
+/// Read on purpose, though YAML 1.2.2 does not allow it: a flow collection
+/// that is a node of a block collection, whose closing `]` or `}` starts a
+/// line indented no more than that block collection, as when `a: [` and
+/// `  x` are followed by a line `]`. YAML 1.2.2 asks for that line to be
+/// indented by at least one space more than the block collection (section
+/// 8.2.3). `parse` reads it without, as most YAML parsers do, as the value
+/// the text has with that space. This keeps the subset's promise: every
+/// parser that reads the text reads that value, and one that holds to
+/// YAML 1.2.2 refuses it, so no parser reads it differently without an
+/// error.
+///
 /// With `openapi=true`, `parse` reads the text as OpenAPI asks YAML to be
 /// read: by the YAML 1.2 core schema, with every key a string. This mode is
 /// for OpenAPI documents only; Definition files never use it. It differs
@@ -223,8 +234,15 @@ pub impl Show for WriteError with fn output(self, logger) {
 /// in that place, as the same string, and double-quoted otherwise. So
 /// `"404"`, `"yes"`, `"on"`, `"null"`, `""` and `"2000-01-01"` are quoted,
 /// and so are strings with leading or trailing spaces, with `: ` or ` #`,
-/// or that start with an indicator such as `-`, `&`, `[` or `"`. A string
-/// that holds a control character, a tab or a line break is quoted too.
+/// that start with one of YAML's indicators (YAML 1.2.2, production 22)
+/// other than `-`, `?` and `:`, such as `&`, `[` or `"`, or that start
+/// with `-` or `?` and a space. A value that ends with `:`, such as `x:`
+/// or `:` alone, or that is `-` or `?` alone, is quoted too, and so is a
+/// string that `parse` would read as a document marker: `---` or `...`,
+/// alone or before a space, as the whole document, and before a space as
+/// a key of the top mapping. But `-x`, `?x` and `:x` are written plain,
+/// and so are the keys `-`, `?`, `:`, `x:` and `---`. A string that holds
+/// a control character, a tab or a line break is quoted too.
 /// Inside double quotes, `"`, `\`, control characters, U+2028, U+2029,
 /// U+FEFF, U+FFFE and U+FFFF are escapes, such as `\n`, `\t`, `\e`, `\x01`
 /// and `\uFEFF`. Every other character is written as itself.
