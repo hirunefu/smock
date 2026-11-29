@@ -1933,6 +1933,11 @@ test "nesting as deep as the JSON parser allows gives a value; deeper nesting gi
   let flow = (depth : Int32) => "[".repeat(depth) + "]".repeat(depth)
   assert_eq(@yaml.parse(flow(1024)), @json.parse(flow(1024)))
   inspect(message(flow(1025)), content="nesting is deeper than 1024 levels")
+  // The next two texts break a second rule as well: their collections are
+  // never closed. They get the nesting error all the same: "A text nested
+  // more deeply than 1024 collections gets the nesting error even when its
+  // collections are not closed" (parse's documentation; the thirty-fourth
+  // round of #275's answers, 2026-11-29, #323).
   inspect(
     message("[".repeat(100_000)),
     content="nesting is deeper than 1024 levels",
@@ -1940,6 +1945,22 @@ test "nesting as deep as the JSON parser allows gives a value; deeper nesting gi
   inspect(
     message("{a: ".repeat(100_000)),
     content="nesting is deeper than 1024 levels",
+  )
+  // "Only a character that `parse` rejects wherever it is, a control
+  // character other than a tab, a line feed or a carriage return, or
+  // U+2028, U+2029, U+FFFE or U+FFFF, is sure to be reported before it"
+  // (parse's documentation, the same rule): such a character after the
+  // collection one too deep is reported instead. The messages are those
+  // the test of control characters above gives, whose words the maintainer
+  // confirmed on 2026-11-26 (the twenty-seventh round of #275's answers).
+  inspect(
+    message("[".repeat(1100) + "\u{1}") +
+    "\n" +
+    message("{a: ".repeat(1100) + "x\u{2028}"),
+    content=(
+      #|U+0001 is a control character; write it as an escape in a double-quoted value
+      #|U+2028 is a line break in YAML 1.1 only; write it as an escape in a double-quoted value
+    ),
   )
   // Compact sequences: `- - - x`.
   let compact = (depth : Int32) => "- ".repeat(depth) + "x"

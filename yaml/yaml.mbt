@@ -159,6 +159,12 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// - In the mode for OpenAPI documents, a plain scalar that JSON cannot
 ///   hold, such as `.inf`, `.NaN` or a hexadecimal or octal integer above
 ///   2^53 - 1, is rejected with a message that ends in "quote this value".
+/// - A text nested more deeply than 1024 collections gets the nesting error
+///   even when its collections are not closed. Only a character that
+///   `parse` rejects wherever it is, a control character other than a tab,
+///   a line feed or a carriage return, or U+2028, U+2029, U+FFFE or
+///   U+FFFF, is sure to be reported before it. Which error is reported when
+///   a text breaks any other rule as well is not promised.
 ///
 /// ```mbt check
 /// test {
