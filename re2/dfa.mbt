@@ -135,7 +135,7 @@ fn Dfa::new(insts : FixedArray[Inst]) -> Dfa {
     wide: Map([]),
     accepts: [],
     size: 0,
-    seen: FixedArray::make(insts.length() + 1, 0),
+    seen: FixedArray::make(insts.length(), 0),
     stamp: 0,
     stack: [],
     reached: [],

@@ -18,7 +18,7 @@
 {"file":"re2/dfa.mbt","definition":"DEAD","text":"063c0ead1fd53aba","pinned":{"INT":1},"full":{"INT":2}}
 {"file":"re2/dfa.mbt","definition":"START","text":"c7aed5192f0cb116","pinned":{"INT":1},"full":{"INT":2}}
 {"file":"re2/dfa.mbt","definition":"DFA_BUDGET","text":"634044c4a974a602","pinned":{"INT":1},"full":{"INT":3}}
-{"file":"re2/dfa.mbt","definition":"Dfa::new","text":"1e192dfdd304b8c2","pinned":{"ROR":3,"IFC":5,"DEL":13,"BOOL":4,"AOR":6,"INT":25},"full":{"ROR":3,"IFC":10,"DEL":13,"BOOL":4,"AOR":6,"INT":46}}
+{"file":"re2/dfa.mbt","definition":"Dfa::new","text":"0f91e03452880a56","pinned":{"ROR":3,"IFC":5,"DEL":13,"BOOL":4,"AOR":5,"INT":24},"full":{"ROR":3,"IFC":10,"DEL":13,"BOOL":4,"AOR":5,"INT":44}}
 {"file":"re2/dfa.mbt","definition":"Dfa::add","text":"5364d1185afb4f37","pinned":{"BODY":1,"ROR":1,"IFC":4,"DEL":5,"AOR":4,"INT":5},"full":{"BODY":1,"ROR":1,"IFC":7,"DEL":5,"AOR":4,"INT":10}}
 {"file":"re2/dfa.mbt","definition":"context_of","text":"13c2c0eb59463498","pinned":{"BODY":1,"ROR":6,"IFC":2,"LCR":6},"full":{"BODY":1,"ROR":6,"IFC":4,"LCR":6}}
 {"file":"re2/dfa.mbt","definition":"holds_between","text":"9368065382488ddb","pinned":{"BODY":1,"LCR":2},"full":{"BODY":1,"LCR":2}}
