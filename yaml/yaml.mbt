@@ -234,8 +234,12 @@ pub impl Show for WriteError with fn output(self, logger) {
 /// in that place, as the same string, and double-quoted otherwise. So
 /// `"404"`, `"yes"`, `"on"`, `"null"`, `""` and `"2000-01-01"` are quoted,
 /// and so are strings with leading or trailing spaces, with `: ` or ` #`,
-/// or that start with an indicator such as `-`, `&`, `[` or `"`. A string
-/// that holds a control character, a tab or a line break is quoted too.
+/// that start with one of YAML's indicators (YAML 1.2.2, production 22)
+/// other than `-`, `?` and `:`, such as `&`, `[` or `"`, or that start
+/// with `-` or `?` and a space. A value that is `-`, `?` or `:` alone is
+/// quoted too, but `-x`, `?x` and `:x` are written plain, and so are the
+/// keys `-`, `?` and `:`. A string that holds a control character, a tab or
+/// a line break is quoted too.
 /// Inside double quotes, `"`, `\`, control characters, U+2028, U+2029,
 /// U+FEFF, U+FFFE and U+FFFF are escapes, such as `\n`, `\t`, `\e`, `\x01`
 /// and `\uFEFF`. Every other character is written as itself.
