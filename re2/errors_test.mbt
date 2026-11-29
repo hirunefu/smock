@@ -201,12 +201,13 @@ test "syntax RE2 does not have is rejected as not RE2 syntax" {
     content="position 0: backreference \\1 is not RE2 syntax",
   )
   // After `(?`, an ASCII letter that is no flag is syntax RE2 does not have
-  // (RE2's syntax page lists the flags i, m, s and U): a and z, A and Z, the
-  // letters at each end of the two ranges. RE2 2024-07-02 through
-  // google-re2 1.1.20240702 refuses each ("invalid perl operator: (?a", and
-  // so for the others). No document states the words of "flag <c> is not
-  // RE2 syntax", at the letter; the maintainer confirmed them as the code
-  // has them on 2026-11-29 (the thirty-second round of #275's answers,
+  // (RE2's syntax page lists the flags i, m, s and U), but for the P of a
+  // named group `(?P<name>`; R and C have texts of their own (above): a and
+  // z, A and Z, the letters at each end of the two ranges. RE2 2024-07-02
+  // through google-re2 1.1.20240702 refuses each ("invalid perl operator:
+  // (?a", and so for the others). No document states the words of "flag <c>
+  // is not RE2 syntax", at the letter; the maintainer confirmed them as the
+  // code has them on 2026-11-29 (the thirty-second round of #275's answers,
   // #326).
   inspect(
     errors(["(?a)", "(?z)", "(?A)", "(?Z)"]),
@@ -296,13 +297,15 @@ test "malformed patterns are rejected where the problem is" {
     error_of("[\\b"),
     content="position 1: escape \\b inside a character class is not RE2 syntax",
   )
-  // After `(?`, a character that is no letter and no part of the flags'
-  // syntax makes invalid flags: `, {, @ and [, the characters just outside
-  // the two ranges of ASCII letters. RE2 2024-07-02 through google-re2
-  // 1.1.20240702 refuses each ("invalid perl operator: (?`", and so for the
-  // others). No document states the words of "invalid flags (?<text>", at
-  // the group's (; the maintainer confirmed them as the code has them on
-  // 2026-11-29 (the thirty-second round of #275's answers, #326).
+  // After `(?`, a character that is no letter, no part of the flags' syntax
+  // and no start of another dialect's group, such as `=` or `#` (named in
+  // "syntax RE2 does not have ..."), makes invalid flags: `, {, @ and [,
+  // the characters just outside the two ranges of ASCII letters. RE2
+  // 2024-07-02 through google-re2 1.1.20240702 refuses each ("invalid perl
+  // operator: (?`", and so for the others). No document states the words of
+  // "invalid flags (?<text>", at the group's (; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-second round of
+  // #275's answers, #326).
   inspect(
     errors(["(?`)", "(?{)", "(?@)", "(?[)"]),
     content=(
