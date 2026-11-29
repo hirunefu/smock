@@ -235,7 +235,7 @@ fn Dfa::follow(self : Dfa, state : Int32, after : Int32) -> Unit {
 fn Dfa::step(self : Dfa, state : Int32, c : Int32) -> Int32 {
   let context = context_of(c)
   self.follow(state, context)
-  self.stamp += 1
+  // Dfa::follow reaches each instruction once, so no `pc + 1` comes twice.
   let key = []
   for pc in self.reached {
     let consumes = match self.insts[pc] {
@@ -243,8 +243,7 @@ fn Dfa::step(self : Dfa, state : Int32, c : Int32) -> Int32 {
       Class(set) => set.contains(c)
       _ => false
     }
-    if consumes && self.seen[pc + 1] != self.stamp {
-      self.seen[pc + 1] = self.stamp
+    if consumes {
       key.push(pc + 1)
     }
   }
