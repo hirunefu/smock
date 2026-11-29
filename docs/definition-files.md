@@ -660,9 +660,9 @@ only a safe subset of YAML (`yaml/`):
   comment after the document; smock rejects it as a tab in indentation,
   as libyaml and PyYAML do.
 - Inside a flow collection, and on a line that continues a plain or
-  quoted value, a tab after the spaces that indent the line is read as a
-  separator, as YAML reads it: `hosts: [`, a line of a space, a tab and
-  `a.example`, and a line of a space and `]` read `hosts` as
+  quoted value, a tab after the spaces that the line must start with is
+  read as a separator, as YAML reads it: `hosts: [`, a line of a space, a
+  tab and `a.example`, and a line of a space and `]` read `hosts` as
   `["a.example"]`. So is a tab before the bracket of the line that the
   next point describes.
 - One kind of line that YAML 1.2.2 does not allow is read, on purpose:

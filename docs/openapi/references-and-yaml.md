@@ -315,7 +315,7 @@ comment after the document; smock gives the error for a tab in
 indentation, as libyaml and PyYAML do.
 
 Inside a flow collection, and on a line that continues a plain or quoted
-value, a tab after the spaces that indent the line is read as a
+value, a tab after the spaces that the line must start with is read as a
 separator, as YAML reads it: `enum: [`, a line of a space, a tab and
 `available`, and a line of a space and `]` read `enum` as
 `["available"]`. So is a tab before the bracket of the line that the
