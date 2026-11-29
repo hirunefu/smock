@@ -48,6 +48,11 @@ let rows : Array[(String, String, String, Bool)] = [
   // stops before the U+0001 that follows
   ("\u{0}+", "\u{0}\u{0}\u{1}", "0-2", false),
   ("\u{0}+", "\u{0}\u{0}\u{0}", "0-3", true),
+  // A count that neither } nor , follows, or that ends the pattern, starts
+  // no counted repetition, so its { is a literal
+  ("a{2x}", "a{2x}", "0-5", true),
+  ("a{2x}", "aa", "none", false),
+  ("a{2", "a{2", "0-3", true),
   // . matches one code point other than \n
   (".", "a", "0-1", true),
   (".", "", "none", false),

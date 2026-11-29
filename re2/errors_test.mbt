@@ -16,6 +16,13 @@ fn errors(patterns : Array[String]) -> String {
 
 ///|
 test "RE2 syntax left out of the subset is rejected as not supported in it" {
+  // No document states the words of "octal escape \17 is not supported in
+  // smock's RE2 subset" and the like, of "POSIX class [:<name>:] is not
+  // supported in smock's RE2 subset", or of "non-ASCII capture group name
+  // (?P<...> is not supported in smock's RE2 subset", for any non-ASCII
+  // character in a name, U+0080 included; the maintainer confirmed them as
+  // the code has them on 2026-11-29 (the thirty-second round of #275's
+  // answers, #326).
   inspect(
     errors([
       "\\pL", "\\p{Greek}", "\\PN", "\\P{L}", "a[\\p{L}]", "\\n", "\\t", "\\r", "\\f",
@@ -98,10 +105,32 @@ test "RE2 syntax left out of the subset is rejected as not supported in it" {
       #|[[:alpha:]x] => position 1: POSIX class [:alpha:] is not supported in smock's RE2 subset
     ),
   )
+  // Every \p and \P escape is named as a Unicode class the subset leaves
+  // out, whatever its name (CompileError's doc comment): an empty name, with
+  // text after its braces, and names RE2 does not have, which RE2 2024-07-02
+  // through google-re2 1.1.20240702 refuses ("invalid character class
+  // range: \p{}", and so for the others). The maintainer confirmed the words
+  // "Unicode class \p{...} is not supported in smock's RE2 subset" for every
+  // \p and \P on 2026-11-29 (the thirty-second round of #275's answers,
+  // #326).
+  inspect(
+    errors(["\\p{}x", "\\P{}", "\\pX", "\\p{Foo}"]),
+    content=(
+      #|\p{}x => position 0: Unicode class \p{} is not supported in smock's RE2 subset
+      #|\P{} => position 0: Unicode class \P{} is not supported in smock's RE2 subset
+      #|\pX => position 0: Unicode class \pX is not supported in smock's RE2 subset
+      #|\p{Foo} => position 0: Unicode class \p{Foo} is not supported in smock's RE2 subset
+    ),
+  )
 }
 
 ///|
 test "syntax RE2 does not have is rejected as not RE2 syntax" {
+  // No document states the words of "escape \b inside a character class is
+  // not RE2 syntax" and the like, or of "escape \<c> is not RE2 syntax", for
+  // an escape RE2 does not define, U+0080 included; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-second round of
+  // #275's answers, #326).
   inspect(
     errors([
       "(a)\\1", "\\8", "\\k<a>", "\\g1", "(?P<a>x)(?P=a)", "(?=a)", "(?!a)", "(?<=a)",
@@ -171,10 +200,33 @@ test "syntax RE2 does not have is rejected as not RE2 syntax" {
     error_of("\\18"),
     content="position 0: backreference \\1 is not RE2 syntax",
   )
+  // After `(?`, an ASCII letter that is no flag is syntax RE2 does not have
+  // (RE2's syntax page lists the flags i, m, s and U), but for the P of a
+  // named group `(?P<name>`; R and C have texts of their own (above): a and
+  // z, A and Z, the letters at each end of the two ranges. RE2 2024-07-02
+  // through google-re2 1.1.20240702 refuses each ("invalid perl operator:
+  // (?a", and so for the others). No document states the words of "flag <c>
+  // is not RE2 syntax", at the letter; the maintainer confirmed them as the
+  // code has them on 2026-11-29 (the thirty-second round of #275's answers,
+  // #326).
+  inspect(
+    errors(["(?a)", "(?z)", "(?A)", "(?Z)"]),
+    content=(
+      #|(?a) => position 2: flag a is not RE2 syntax
+      #|(?z) => position 2: flag z is not RE2 syntax
+      #|(?A) => position 2: flag A is not RE2 syntax
+      #|(?Z) => position 2: flag Z is not RE2 syntax
+    ),
+  )
 }
 
 ///|
 test "malformed patterns are rejected where the problem is" {
+  // No document states the words of "missing closing ]", "invalid POSIX
+  // class [<text>]", "invalid named capture group (?P<...>" or "escape \b
+  // inside a character class is not RE2 syntax"; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-second round of
+  // #275's answers, #326).
   inspect(
     errors([
       "a)", "a(b))", "(a", "x(?:a(b)", "(?i", "(?", "[a", "[]", "[^]", "ab[c\\]",
@@ -244,5 +296,39 @@ test "malformed patterns are rejected where the problem is" {
   inspect(
     error_of("[\\b"),
     content="position 1: escape \\b inside a character class is not RE2 syntax",
+  )
+  // After `(?`, a character that is no letter, no part of the flags' syntax
+  // and no start of another dialect's group, such as `=` or `#` (named in
+  // "syntax RE2 does not have ..."), makes invalid flags: `, {, @ and [,
+  // the characters just outside the two ranges of ASCII letters. RE2
+  // 2024-07-02 through google-re2 1.1.20240702 refuses each ("invalid perl
+  // operator: (?`", and so for the others). No document states the words of
+  // "invalid flags (?<text>", at the group's (; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-second round of
+  // #275's answers, #326).
+  inspect(
+    errors(["(?`)", "(?{)", "(?@)", "(?[)"]),
+    content=(
+      #|(?`) => position 0: invalid flags (?`
+      #|(?{) => position 0: invalid flags (?{
+      #|(?@) => position 0: invalid flags (?@
+      #|(?[) => position 0: invalid flags (?[
+    ),
+  )
+  // A bracket class that a backslash at the end of the pattern leaves open,
+  // after an item, alone, after ^ or as the end of a range, is refused, as
+  // RE2 2024-07-02 through google-re2 1.1.20240702 refuses each ("trailing
+  // \"). No document states where, or the words of "missing closing ]"; the
+  // maintainer confirmed them as the code has them on 2026-11-29 (the
+  // thirty-second round of #275's answers, #326): "missing closing ]" at
+  // the class's [, also for a class left open by a trailing backslash.
+  inspect(
+    errors(["[a\\", "[\\", "[^\\", "[a-\\"]),
+    content=(
+      #|[a\ => position 0: missing closing ]
+      #|[\ => position 0: missing closing ]
+      #|[^\ => position 0: missing closing ]
+      #|[a-\ => position 0: missing closing ]
+    ),
   )
 }

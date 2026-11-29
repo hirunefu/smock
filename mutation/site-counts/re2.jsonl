@@ -32,7 +32,7 @@
 {"file":"re2/parse.mbt","definition":"code_points","text":"4b858f0535d11f99","pinned":{"BODY":1,"DEL":1},"full":{"BODY":1,"DEL":1}}
 {"file":"re2/parse.mbt","definition":"fail_unsupported","text":"bbed0dbe78961fa5","pinned":{"STR":2},"full":{"STR":4}}
 {"file":"re2/parse.mbt","definition":"END","text":"c3d4e6738f3e2517","pinned":{"INT":1},"full":{"INT":2}}
-{"file":"re2/parse.mbt","definition":"Parser::peek","text":"2892833600b8ef32","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"INT":2},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"INT":2}}
+{"file":"re2/parse.mbt","definition":"Parser::peek","text":"8c5660494453583b","pinned":{"BODY":1,"ROR":1,"IFC":1},"full":{"BODY":1,"ROR":1,"IFC":2}}
 {"file":"re2/parse.mbt","definition":"Parser::text","text":"9f78516132967526","pinned":{"BODY":1,"DEL":1},"full":{"BODY":1,"DEL":1}}
 {"file":"re2/parse.mbt","definition":"Parser::parse_alternation","text":"53a493af13d20f0a","pinned":{"IFC":2,"DEL":2,"AOR":1,"INT":5},"full":{"IFC":4,"DEL":2,"AOR":1,"INT":6}}
 {"file":"re2/parse.mbt","definition":"Parser::parse_concat","text":"893554ec1bbc2c31","pinned":{"ROR":1,"IFC":7,"LCR":3,"NOT":1,"DEL":6,"AOR":2,"INT":7,"STR":5},"full":{"ROR":1,"IFC":13,"LCR":3,"NOT":1,"DEL":6,"AOR":2,"INT":10,"STR":10}}

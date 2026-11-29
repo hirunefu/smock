@@ -46,8 +46,8 @@ fn Threads::insert(self : Threads, pc : Int32, start : Int32) -> Unit {
 /// Runs the program `insts` over `input` as a Pike VM: every thread
 /// advances in lockstep, one code point at a time, so the work per input
 /// position is bounded by the program size and never depends on what came
-/// before. Returns the match and the number of steps taken (one per
-/// instruction a thread visits).
+/// before. Returns the match and the number of steps taken, counted as the
+/// doc comment of `Regex::search_steps` says.
 fn run(
   insts : FixedArray[Inst],
   input : BytesView,
