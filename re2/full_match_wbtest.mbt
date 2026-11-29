@@ -640,12 +640,15 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   assert_true(regexes.iter().all(re => re.dfa is TooLarge))
   // At the budget and one Int past it. The budget is 32768 Ints, 128 KiB
   // (the README's "Linear time"; DFA_BUDGET's doc comment: "The most Ints a
-  // DFA may hold in its transition table and its states together"). A state
-  // holds its key, the instructions its threads are at followed by the
-  // context (the doc comment of `states`), and its row of the table, an Int
-  // for each byte class (of `table`); an entry of the map for a character
-  // beyond ASCII counts as four Ints (Dfa::full_match). A class starts at
-  // each byte that some instruction may tell from the byte before
+  // DFA may hold in its transition table and its states together"). The
+  // DFA counts, for each state, its key and its row of the table, and four
+  // Ints for each entry of the map (the doc comment of `size`; of `wide`:
+  // "Each entry counts as four Ints against the budget"). A state's key is
+  // the instructions its threads are at followed by the context (the doc
+  // comment of `states`), and its row an Int for each byte class (of
+  // `table`); an entry of the map holds the next state for one character
+  // beyond ASCII. A class starts at each byte that some instruction may
+  // tell from the byte before
   // (Dfa::new): `.` takes all but `\n`, and `a` is 0x61, so `.*aaaa` has
   // five, from 0x00, 0x0A, 0x0B, 0x61 and 0x62. Its dead state (no
   // instruction) and its start state (one) hold 5 + 7 Ints; `b` reaches the

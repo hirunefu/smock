@@ -68,12 +68,14 @@ priv struct Dfa {
   /// `state * classes + class`; -1 until it is computed.
   table : Array[Int32]
   /// The next state of each state for each character beyond ASCII, at
-  /// `state * 0x110000 + character`.
+  /// `state * 0x110000 + character`. Each entry counts as four Ints
+  /// against the budget.
   wide : Map[Int64, Int32]
   /// Whether the input may end in each state: 1 if so, 0 if not, -1 until
   /// it is computed.
   accepts : Array[Int32]
-  /// The Ints the states and the table hold.
+  /// The Ints the states, the table and the map hold: for each state, its
+  /// key and its row of the table, and four for each entry of the map.
   mut size : Int32
   /// Scratch space: the stamp each instruction got last, the instructions
   /// to visit, and those reached.
