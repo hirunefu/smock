@@ -730,3 +730,25 @@ fn spread(prefix : String, count : Int32, suffix : String) -> Bytes {
   out.write_string_utf8(suffix)
   out.to_bytes()
 }
+
+///|
+test "matching the same inputs again computes no next state or acceptance again" {
+  // A next state is "computed once and then looked up" (the comment at the
+  // top of re2/dfa.mbt), in the table for an ASCII byte and in the map for
+  // a character beyond ASCII, and so is whether the input may end in a
+  // state (the doc comments of `table`, `wide` and `accepts`). Each of these
+  // computations runs Dfa::follow, which raises the stamp by one each time
+  // it runs, and nothing else changes the stamp (the doc comment of
+  // `stamp`). So a second round of the same inputs leaves the stamp where
+  // the first round left it. `ab` reads two ASCII characters and ends where
+  // the input may end; `x` leaves no thread through the table, and `é`
+  // through the map; `a` ends where the input may not end, and so does the
+  // empty input, in the start state.
+  let re = compile("ab")
+  let inputs = [b"ab", b"x", b"\xc3\xa9", b"a", b""]
+  let answers = inputs.map(input => re.full_match(input[:]))
+  guard re.dfa is Built(dfa) else { fail("`ab` dropped its DFA") }
+  let stamp = dfa.stamp
+  assert_eq(inputs.map(input => re.full_match(input[:])), answers)
+  assert_eq(dfa.stamp, stamp)
+}
