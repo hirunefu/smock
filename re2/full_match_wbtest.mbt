@@ -640,12 +640,15 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   assert_true(regexes.iter().all(re => re.dfa is TooLarge))
   // At the budget and one Int past it. The budget is 32768 Ints, 128 KiB
   // (the README's "Linear time"; DFA_BUDGET's doc comment: "The most Ints a
-  // DFA may hold in its transition table and its states together"). A state
-  // holds its key, the instructions its threads are at followed by the
-  // context (the doc comment of `states`), and its row of the table, an Int
-  // for each byte class (of `table`); an entry of the map for a character
-  // beyond ASCII counts as four Ints (Dfa::full_match). A class starts at
-  // each byte that some instruction may tell from the byte before
+  // DFA may hold in its transition table and its states together"). The
+  // DFA counts, for each state, its key and its row of the table, and four
+  // Ints for each entry of the map (the doc comment of `size`; of `wide`:
+  // "Each entry counts as four Ints against the budget"). A state's key is
+  // the instructions its threads are at followed by the context (the doc
+  // comment of `states`), and its row an Int for each byte class (of
+  // `table`); an entry of the map holds the next state for one character
+  // beyond ASCII. A class starts at each byte that some instruction may
+  // tell from the byte before
   // (Dfa::new): `.` takes all but `\n`, and `a` is 0x61, so `.*aaaa` has
   // five, from 0x00, 0x0A, 0x0B, 0x61 and 0x62. Its dead state (no
   // instruction) and its start state (one) hold 5 + 7 Ints; `b` reaches the
@@ -729,4 +732,79 @@ fn spread(prefix : String, count : Int32, suffix : String) -> Bytes {
   }
   out.write_string_utf8(suffix)
   out.to_bytes()
+}
+
+///|
+test "matching the same inputs again computes no next state or acceptance again" {
+  // A next state is "computed once and then looked up" (the comment at the
+  // top of re2/dfa.mbt), in the table for an ASCII byte and in the map for
+  // a character beyond ASCII, and so is whether the input may end in a
+  // state (the doc comments of `table`, `wide` and `accepts`). Each of these
+  // computations runs Dfa::follow, which raises the stamp by one each time
+  // it runs, and nothing else changes the stamp (the doc comment of
+  // `stamp`). So a second round of the same inputs leaves the stamp where
+  // the first round left it. `ab` reads two ASCII characters and ends where
+  // the input may end; `x` leaves no thread through the table, and `é`
+  // through the map; `a` ends where the input may not end, and so does the
+  // empty input, in the start state.
+  let re = compile("ab")
+  let inputs = [b"ab", b"x", b"\xc3\xa9", b"a", b""]
+  let answers = inputs.map(input => re.full_match(input[:]))
+  guard re.dfa is Built(dfa) else { fail("`ab` dropped its DFA") }
+  let stamp = dfa.stamp
+  assert_eq(inputs.map(input => re.full_match(input[:])), answers)
+  assert_eq(dfa.stamp, stamp)
+}
+
+///|
+test "a regex keeps each state's next states beyond ASCII apart from every other state's" {
+  // The DFA keeps the next state of each state for each character beyond
+  // ASCII in a map, at `state * 0x110000 + character` (the doc comment of
+  // `wide`), built the first time an input reaches it and then looked up
+  // (the README's "Linear time"). A character beyond ASCII is U+0080 to
+  // U+10FFFF, so two states' keys stay apart only while the multiplier is
+  // larger than the difference of any two such characters. `.` has two
+  // states that read one: the start state, and the state after one
+  // character (`a` leads there through the table). Each of two regexes
+  // reads first, from the start state, one set of characters, and then,
+  // after `a`, the other: 530 characters from U+10FFFF down, 2100 apart
+  // (none a surrogate), and the 4200 from U+0080 up. A character of the
+  // first set minus one of the second takes every value from 0 to
+  // 0x10FF7F, so with a key that met another state's, some `a` and
+  // character would match. Each regex keeps its DFA: 4730 entries of the
+  // map, four Ints each (the doc comment of `size`). `.` matches one code
+  // point, so each character alone matches as a whole and `a` followed by
+  // one does not; RE2 (google-re2 1.1.20240702, `fullmatch` on the UTF-8
+  // bytes) gives the same for every input here.
+  let high = []
+  for c = 0x10FFFF; c >= 0x80; c = c - 2100 {
+    if c < 0xD800 || c > 0xDFFF {
+      high.push(c)
+    }
+  }
+  let low = Array::makei(4200, i => 0x80 + i)
+  let encode = (prefix : String, c : Int32) => {
+    let out = @buffer.Buffer()
+    out.write_string_utf8(prefix)
+    out.write_char_utf8(c.to_char().unwrap())
+    out.to_bytes()
+  }
+  let differ = []
+  for sets in [(high, low), (low, high)] {
+    let (first, second) = sets
+    let re = compile(".")
+    for c in first {
+      if !re.full_match(encode("", c)[:]) {
+        differ.push("U+\{c.to_string(radix=16)} alone does not match")
+      }
+    }
+    for c in second {
+      if re.full_match(encode("a", c)[:]) {
+        differ.push("a and U+\{c.to_string(radix=16)} match")
+      }
+    }
+    assert_true(re.dfa is Built(_))
+  }
+  assert_eq(high.length(), 530)
+  debug_inspect(differ, content="[]")
 }

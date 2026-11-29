@@ -18,6 +18,19 @@ fn on(pattern : String, input : String) -> String {
 }
 
 ///|
+/// `on` for each of `inputs` in turn, all with one regex compiled from
+/// `pattern`, joined by "; ".
+fn on_each(pattern : String, inputs : Array[String]) -> String {
+  let re = @re2.compile(pattern) catch { e => return e.to_string() }
+  inputs
+  .map(input => {
+    let bytes = @utf8.encode(input)
+    "search \{show_match(re.search(bytes[:]))}, full \{re.full_match(bytes[:])}"
+  })
+  .join("; ")
+}
+
+///|
 test "classes and . consume one code point of any length" {
   inspect(on("^.$", "é"), content="search 0-2, full true")
   inspect(on("^.$", "€"), content="search 0-3, full true")
@@ -61,6 +74,21 @@ test "classes and . consume one code point of any length" {
   inspect(on("\u{FFFFF}", "\u{FFFFF}"), content="search 0-4, full true")
   inspect(on("\u{100000}", "\u{100000}"), content="search 0-4, full true")
   inspect(on("\u{10FFFF}", "\u{10FFFF}"), content="search 0-4, full true")
+  // One regex matched on one input and then on another: its DFA keeps the
+  // states the first input built, and the next state of each, and looks
+  // them up (the README's "Linear time"). After U+10FFFF, `.` has matched
+  // one character, and after `a` it has too, in the same state; from there
+  // U+0080 is a second character, so `a` then U+0080 does not match as a
+  // whole. The same the other way round: U+0080 first, then `a` and
+  // U+10FFFF. The same results as RE2.
+  inspect(
+    on_each(".", ["\u{10FFFF}", "a\u{80}"]),
+    content="search 0-4, full true; search 0-1, full false",
+  )
+  inspect(
+    on_each(".", ["\u{80}", "a\u{10FFFF}"]),
+    content="search 0-2, full true; search 0-1, full false",
+  )
 }
 
 ///|

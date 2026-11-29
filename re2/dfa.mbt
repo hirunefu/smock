@@ -68,16 +68,21 @@ priv struct Dfa {
   /// `state * classes + class`; -1 until it is computed.
   table : Array[Int32]
   /// The next state of each state for each character beyond ASCII, at
-  /// `state * 0x110000 + character`.
+  /// `state * 0x110000 + character`. Each entry counts as four Ints
+  /// against the budget.
   wide : Map[Int64, Int32]
   /// Whether the input may end in each state: 1 if so, 0 if not, -1 until
   /// it is computed.
   accepts : Array[Int32]
-  /// The Ints the states and the table hold.
+  /// The Ints the states, the table and the map hold: for each state, its
+  /// key and its row of the table, and four for each entry of the map.
   mut size : Int32
   /// Scratch space: the stamp each instruction got last, the instructions
   /// to visit, and those reached.
   seen : FixedArray[Int32]
+  /// The stamp of the current run of Dfa::follow. It starts at 0, and
+  /// Dfa::follow raises it by one each time it runs, before it marks the
+  /// instructions it visits in `seen`; nothing else changes it.
   mut stamp : Int32
   stack : Array[Int32]
   reached : Array[Int32]
@@ -89,11 +94,11 @@ fn Dfa::new(insts : FixedArray[Inst]) -> Dfa {
   let asserts = insts.iter().any(inst => inst is Assert(_))
   // A class starts at each byte where some instruction or assertion may
   // tell it from the byte before.
-  let starts = FixedArray::make(129, false)
+  let starts = FixedArray::make(128, false)
   starts[0] = true
   let split = (lo : Int32, hi : Int32) => {
-    if lo < 128 && hi >= 0 {
-      starts[if lo < 0 { 0 } else { lo }] = true
+    if lo < 128 {
+      starts[lo] = true
       if hi < 127 {
         starts[hi + 1] = true
       }
@@ -135,7 +140,7 @@ fn Dfa::new(insts : FixedArray[Inst]) -> Dfa {
     wide: Map([]),
     accepts: [],
     size: 0,
-    seen: FixedArray::make(insts.length() + 1, 0),
+    seen: FixedArray::make(insts.length(), 0),
     stamp: 0,
     stack: [],
     reached: [],
@@ -235,7 +240,7 @@ fn Dfa::follow(self : Dfa, state : Int32, after : Int32) -> Unit {
 fn Dfa::step(self : Dfa, state : Int32, c : Int32) -> Int32 {
   let context = context_of(c)
   self.follow(state, context)
-  self.stamp += 1
+  // Dfa::follow reaches each instruction once, so no `pc + 1` comes twice.
   let key = []
   for pc in self.reached {
     let consumes = match self.insts[pc] {
@@ -243,8 +248,7 @@ fn Dfa::step(self : Dfa, state : Int32, c : Int32) -> Int32 {
       Class(set) => set.contains(c)
       _ => false
     }
-    if consumes && self.seen[pc + 1] != self.stamp {
-      self.seen[pc + 1] = self.stamp
+    if consumes {
       key.push(pc + 1)
     }
   }

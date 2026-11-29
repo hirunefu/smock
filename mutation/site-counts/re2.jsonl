@@ -18,12 +18,12 @@
 {"file":"re2/dfa.mbt","definition":"DEAD","text":"063c0ead1fd53aba","pinned":{"INT":1},"full":{"INT":2}}
 {"file":"re2/dfa.mbt","definition":"START","text":"c7aed5192f0cb116","pinned":{"INT":1},"full":{"INT":2}}
 {"file":"re2/dfa.mbt","definition":"DFA_BUDGET","text":"634044c4a974a602","pinned":{"INT":1},"full":{"INT":3}}
-{"file":"re2/dfa.mbt","definition":"Dfa::new","text":"46dcadcfb4ceee06","pinned":{"ROR":5,"IFC":6,"LCR":1,"DEL":13,"BOOL":4,"AOR":6,"INT":30},"full":{"ROR":5,"IFC":12,"LCR":1,"DEL":13,"BOOL":4,"AOR":6,"INT":52}}
+{"file":"re2/dfa.mbt","definition":"Dfa::new","text":"0f91e03452880a56","pinned":{"ROR":3,"IFC":5,"DEL":13,"BOOL":4,"AOR":5,"INT":24},"full":{"ROR":3,"IFC":10,"DEL":13,"BOOL":4,"AOR":5,"INT":44}}
 {"file":"re2/dfa.mbt","definition":"Dfa::add","text":"5364d1185afb4f37","pinned":{"BODY":1,"ROR":1,"IFC":4,"DEL":5,"AOR":4,"INT":5},"full":{"BODY":1,"ROR":1,"IFC":7,"DEL":5,"AOR":4,"INT":10}}
 {"file":"re2/dfa.mbt","definition":"context_of","text":"13c2c0eb59463498","pinned":{"BODY":1,"ROR":6,"IFC":2,"LCR":6},"full":{"BODY":1,"ROR":6,"IFC":4,"LCR":6}}
 {"file":"re2/dfa.mbt","definition":"holds_between","text":"9368065382488ddb","pinned":{"BODY":1,"LCR":2},"full":{"BODY":1,"LCR":2}}
 {"file":"re2/dfa.mbt","definition":"Dfa::follow","text":"3e38c2002168616d","pinned":{"BODY":1,"IFC":3,"DEL":6,"AOR":4,"INT":6},"full":{"BODY":1,"IFC":5,"DEL":6,"AOR":4,"INT":10}}
-{"file":"re2/dfa.mbt","definition":"Dfa::step","text":"5219634c080f618d","pinned":{"BODY":1,"IFC":3,"LCR":1,"DEL":6,"BOOL":1,"AOR":4,"INT":6},"full":{"BODY":1,"IFC":6,"LCR":1,"DEL":6,"BOOL":1,"AOR":4,"INT":8}}
+{"file":"re2/dfa.mbt","definition":"Dfa::step","text":"11721e8d31538ea5","pinned":{"BODY":1,"IFC":3,"DEL":4,"BOOL":1,"AOR":1,"INT":1},"full":{"BODY":1,"IFC":6,"DEL":4,"BOOL":1,"AOR":1,"INT":2}}
 {"file":"re2/dfa.mbt","definition":"Dfa::accepts_at_end","text":"cebb8ad196f4f87e","pinned":{"BODY":1,"ROR":1,"IFC":2,"DEL":2,"INT":6},"full":{"BODY":1,"ROR":1,"IFC":4,"DEL":2,"INT":8}}
 {"file":"re2/dfa.mbt","definition":"Dfa::full_match","text":"9e5822b26a9bb503","pinned":{"BODY":1,"ROR":6,"IFC":7,"LCR":1,"DEL":7,"BOOL":2,"AOR":8,"INT":15},"full":{"BODY":1,"ROR":6,"IFC":14,"LCR":1,"DEL":7,"BOOL":2,"AOR":8,"INT":24}}
 {"file":"re2/parse.mbt","definition":"info","text":"b8bd1f61a0cc25a1","pinned":{"BODY":1,"IFC":1,"LCR":2,"DEL":3,"BOOL":4,"INT":3},"full":{"BODY":1,"IFC":2,"LCR":2,"DEL":3,"BOOL":4,"INT":6}}
