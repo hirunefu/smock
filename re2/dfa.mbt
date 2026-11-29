@@ -78,6 +78,9 @@ priv struct Dfa {
   /// Scratch space: the stamp each instruction got last, the instructions
   /// to visit, and those reached.
   seen : FixedArray[Int32]
+  /// The stamp of the current run of Dfa::follow. It starts at 0, and
+  /// Dfa::follow raises it by one each time it runs, before it marks the
+  /// instructions it visits in `seen`; nothing else changes it.
   mut stamp : Int32
   stack : Array[Int32]
   reached : Array[Int32]
