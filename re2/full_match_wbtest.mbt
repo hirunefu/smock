@@ -755,3 +755,56 @@ test "matching the same inputs again computes no next state or acceptance again"
   assert_eq(inputs.map(input => re.full_match(input[:])), answers)
   assert_eq(dfa.stamp, stamp)
 }
+
+///|
+test "a regex keeps each state's next states beyond ASCII apart from every other state's" {
+  // The DFA keeps the next state of each state for each character beyond
+  // ASCII in a map, at `state * 0x110000 + character` (the doc comment of
+  // `wide`), built the first time an input reaches it and then looked up
+  // (the README's "Linear time"). A character beyond ASCII is U+0080 to
+  // U+10FFFF, so two states' keys stay apart only while the multiplier is
+  // larger than the difference of any two such characters. `.` has two
+  // states that read one: the start state, and the state after one
+  // character (`a` leads there through the table). Each of two regexes
+  // reads first, from the start state, one set of characters, and then,
+  // after `a`, the other: 530 characters from U+10FFFF down, 2100 apart
+  // (none a surrogate), and the 4200 from U+0080 up. A character of the
+  // first set minus one of the second takes every value from 0 to
+  // 0x10FF7F, so with a key that met another state's, some `a` and
+  // character would match. Each regex keeps its DFA: 4730 entries of the
+  // map, four Ints each (the doc comment of `size`). `.` matches one code
+  // point, so each character alone matches as a whole and `a` followed by
+  // one does not; RE2 (google-re2 1.1.20240702, `fullmatch` on the UTF-8
+  // bytes) gives the same for every input here.
+  let high = []
+  for c = 0x10FFFF; c >= 0x80; c = c - 2100 {
+    if c < 0xD800 || c > 0xDFFF {
+      high.push(c)
+    }
+  }
+  let low = Array::makei(4200, i => 0x80 + i)
+  let encode = (prefix : String, c : Int32) => {
+    let out = @buffer.Buffer()
+    out.write_string_utf8(prefix)
+    out.write_char_utf8(c.to_char().unwrap())
+    out.to_bytes()
+  }
+  let differ = []
+  for sets in [(high, low), (low, high)] {
+    let (first, second) = sets
+    let re = compile(".")
+    for c in first {
+      if !re.full_match(encode("", c)[:]) {
+        differ.push("U+\{c.to_string(radix=16)} alone does not match")
+      }
+    }
+    for c in second {
+      if re.full_match(encode("a", c)[:]) {
+        differ.push("a and U+\{c.to_string(radix=16)} match")
+      }
+    }
+    assert_true(re.dfa is Built(_))
+  }
+  assert_eq(high.length(), 530)
+  debug_inspect(differ, content="[]")
+}
