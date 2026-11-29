@@ -236,10 +236,13 @@ pub impl Show for WriteError with fn output(self, logger) {
 /// and so are strings with leading or trailing spaces, with `: ` or ` #`,
 /// that start with one of YAML's indicators (YAML 1.2.2, production 22)
 /// other than `-`, `?` and `:`, such as `&`, `[` or `"`, or that start
-/// with `-` or `?` and a space. A value that is `-`, `?` or `:` alone is
-/// quoted too, but `-x`, `?x` and `:x` are written plain, and so are the
-/// keys `-`, `?` and `:`. A string that holds a control character, a tab or
-/// a line break is quoted too.
+/// with `-` or `?` and a space. A value that ends with `:`, such as `x:`
+/// or `:` alone, or that is `-` or `?` alone, is quoted too, and so is a
+/// string that `parse` would read as a document marker: `---` or `...`,
+/// alone or before a space, as the whole document, and before a space as
+/// a key of the top mapping. But `-x`, `?x` and `:x` are written plain,
+/// and so are the keys `-`, `?`, `:`, `x:` and `---`. A string that holds
+/// a control character, a tab or a line break is quoted too.
 /// Inside double quotes, `"`, `\`, control characters, U+2028, U+2029,
 /// U+FEFF, U+FFFE and U+FFFF are escapes, such as `\n`, `\t`, `\e`, `\x01`
 /// and `\uFEFF`. Every other character is written as itself.
