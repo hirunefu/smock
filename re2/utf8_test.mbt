@@ -110,8 +110,9 @@ test "bytes that are not well-formed UTF-8 match nothing that consumes a charact
   // below UTF8-2's first lead byte C2, and C0, above the range a byte after
   // a lead byte may take in two and three bytes (A0 to BF after E0, 80 to
   // 9F after ED, 80 to BF otherwise: Table 3-7 of the Unicode Standard) and
-  // just above it but after ED, as the second byte of a sequence of two and
-  // of three bytes and as the third byte of three. The same results as RE2.
+  // just above it except after ED, as the second byte of a sequence of two
+  // and of three bytes and as the third byte of three. The same results as
+  // RE2.
   inspect(on_bytes("(?s).", b"\xc1\xbf"), content="search none, full false")
   inspect(on_bytes("(?s).", b"\xc2\xc0"), content="search none, full false")
   inspect(on_bytes("(?s).", b"\xe0\xc0\x80"), content="search none, full false")
