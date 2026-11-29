@@ -312,12 +312,22 @@ indentation, with nothing after it but empty lines, comments and the
 the document; smock gives the error for a tab in indentation, as libyaml
 and PyYAML do.
 
-One text that YAML 1.2.2 does not allow is read, on purpose, as it is in
-Definition files: a flow collection in a block collection whose closing
-`]` or `}` starts a line indented no more than the block collection, as
-when `enum: [` and `  available` are followed by a line `]`. YAML 1.2.2
-asks for that line to be indented by at least one space more than the
-block collection (section 8.2.3), but most YAML parsers read it without,
-as smock does. Every parser that reads the document reads the same value,
-and one that holds to YAML 1.2.2 gives an error, so no tool reads it
-differently without one.
+One kind of line that YAML 1.2.2 does not allow is read, on purpose, as
+it is in Definition files: inside a flow collection in a block
+collection, a line indented no more than the block collection that starts
+with a closing `]` or `}`, after any spaces and tabs, as when `enum: [`
+and `  available` are followed by a line `]`. The rest of the line is
+read as it would be with the line indented, so it may go on with more of
+an enclosing flow collection, as when `example: {owner: {id: 1` is
+followed by `}, status: sold}`, close two collections, as when
+`example: [[1, 2` is followed by `]]`, or open another. Every other line
+of the flow collection is indented more than the block collection, unless
+it is a comment line or an empty line: one indented no more that starts
+with anything else, such as an entry, is an error, as it is in YAML
+1.2.2. YAML 1.2.2 asks for every line of the flow collection to be
+indented by at least one space more than the block collection (section
+8.2.3), but most YAML parsers read the closing line without, as smock
+does, when the white space before its bracket is spaces; some give an
+error for a tab there. Every parser that reads the document reads the
+same value, the one it has with that space, and one that holds to YAML
+1.2.2 gives an error, so no tool reads it differently without one.

@@ -82,16 +82,25 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// comment line after the document (`l-yaml-stream`, production 211);
 /// `parse` rejects it as a tab in indentation, as libyaml and PyYAML do.
 ///
-/// Read on purpose, though YAML 1.2.2 does not allow it: a flow collection
-/// that is a node of a block collection, whose closing `]` or `}` starts a
-/// line indented no more than that block collection, as when `a: [` and
-/// `  x` are followed by a line `]`. YAML 1.2.2 asks for that line to be
-/// indented by at least one space more than the block collection (section
-/// 8.2.3). `parse` reads it without, as most YAML parsers do, as the value
-/// the text has with that space. This keeps the subset's promise: every
-/// parser that reads the text reads that value, and one that holds to
-/// YAML 1.2.2 refuses it, so no parser reads it differently without an
-/// error.
+/// Read on purpose, though YAML 1.2.2 does not allow it: inside a flow
+/// collection that is a node of a block collection, a line indented no
+/// more than that block collection that starts with a closing `]` or `}`,
+/// after any spaces and tabs, as when `a: [` and `  x` are followed by a
+/// line `]`. The rest of that line is read as it would be with the line
+/// indented, so the line may go on with more of an enclosing flow
+/// collection, as when `a: {b: {c: 1` is followed by `}, d: 2}`, close two
+/// collections, as when `a: [[x` is followed by `]]`, or open another. Any
+/// other line of the flow collection is indented more than the block
+/// collection, unless it is a comment line or an empty line: one indented
+/// no more that starts with anything else, such as an entry, is rejected,
+/// as YAML 1.2.2 rejects it. YAML 1.2.2 asks for every line of the flow
+/// collection to be indented by at least one space more than the block
+/// collection (section 8.2.3). `parse` reads the closing line without that
+/// space, as the value the text has with it. Most YAML parsers read the
+/// line so when the white space before its bracket is spaces; some refuse
+/// a tab there. This keeps the subset's promise: every parser that reads
+/// the text reads that value, and one that holds to YAML 1.2.2 refuses it,
+/// so no parser reads it differently without an error.
 ///
 /// With `openapi=true`, `parse` reads the text as OpenAPI asks YAML to be
 /// read: by the YAML 1.2 core schema, with every key a string. This mode is

@@ -679,10 +679,11 @@ test "flow collections are arrays and objects, and may span lines" {
   // though YAML 1.2.2 asks for that line to be indented by at least one
   // space more than the mapping (section 8.2.3; productions 69, 81, 137 and
   // 197). `parse` reads it on purpose, in both modes: "Read on purpose,
-  // though YAML 1.2.2 does not allow it: a flow collection that is a node
-  // of a block collection, whose closing `]` or `}` starts a line indented
-  // no more than that block collection" (parse's documentation; #453, the
-  // thirty-third round of #275's answers, 2026-11-29). The rows below are
+  // though YAML 1.2.2 does not allow it: inside a flow collection that is a
+  // node of a block collection, a line indented no more than that block
+  // collection that starts with a closing `]` or `}`" (parse's
+  // documentation; #453, the thirty-third round of #275's answers,
+  // 2026-11-29, widened by the thirty-fourth). The rows below are
   // the same with a `}`, at a nested mapping's indentation and below it,
   // and in an item of a sequence. Each value is the one YAML 1.2.2 reads
   // from the same text with its closing line indented one space more than
@@ -705,6 +706,48 @@ test "flow collections are arrays and objects, and may span lines" {
       #|"- [\n  x\n]"
       #|  safe: [["x"]]
       #|  openapi: [["x"]]
+    ),
+  )
+  // More than the bracket may stand on such a line: "The rest of that line
+  // is read as it would be with the line indented, so the line may go on
+  // with more of an enclosing flow collection, as when `a: {b: {c: 1` is
+  // followed by `}, d: 2}`, close two collections, as when `a: [[x` is
+  // followed by `]]`, or open another" (parse's documentation; #453, the
+  // thirty-fourth round of #275's answers, 2026-11-29). The first three
+  // rows are those; each value is the one YAML 1.2.2 reads from the same
+  // text with the closing line indented one space more than the mapping
+  // (productions 69, 81, 137, 138, 140 and 141), as the `yaml` package of
+  // npm, 2.8.1, reads it too. The documentation goes on: "Any other line of
+  // the flow collection is indented more than the block collection, unless
+  // it is a comment line or an empty line: one indented no more that starts
+  // with anything else, such as an entry, is rejected, as YAML 1.2.2
+  // rejects it". The last two rows are such lines, a line of entries and
+  // the line after a closing line: YAML 1.2.2 needs a space before either
+  // (`s-flow-line-prefix(1)`, productions 69 and 81), and npm's `yaml`
+  // 2.8.1 rejects both texts. The pointer is the deepest node the parser
+  // reached (`ParseError`); the message is the one the unterminated test
+  // below gives a flow sequence that is not closed.
+  inspect(
+    both([
+      "a: {b: {c: 1\n}, d: 2}", "a: [[x\n]]", "a: [[x\n], [z\n]]", "a: [\n  x,\nz\n ]",
+      "a: [[x\n],\nz]",
+    ]),
+    content=(
+      #|"a: {b: {c: 1\n}, d: 2}"
+      #|  safe: {"a":{"b":{"c":1},"d":2}}
+      #|  openapi: {"a":{"b":{"c":1},"d":2}}
+      #|"a: [[x\n]]"
+      #|  safe: {"a":[["x"]]}
+      #|  openapi: {"a":[["x"]]}
+      #|"a: [[x\n], [z\n]]"
+      #|  safe: {"a":[["x"],["z"]]}
+      #|  openapi: {"a":[["x"],["z"]]}
+      #|"a: [\n  x,\nz\n ]"
+      #|  safe: error /a/0: unterminated flow sequence
+      #|  openapi: error /a/0: unterminated flow sequence
+      #|"a: [[x\n],\nz]"
+      #|  safe: error /a/0/0: unterminated flow sequence
+      #|  openapi: error /a/0/0: unterminated flow sequence
     ),
   )
 }
