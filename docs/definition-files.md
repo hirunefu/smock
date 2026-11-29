@@ -650,7 +650,7 @@ only a safe subset of YAML (`yaml/`):
   mapping written over several lines, such as a plain key whose `:` is on
   the next line; a tab in the white space at the start of a line where a
   block node or entry starts, which is any line outside a flow collection
-  that is not empty, not a comment line and does not continue a value,
+  that is not blank, not a comment line and does not continue a value,
   even where YAML would read it as a separator rather than as
   indentation, as in a line of a space, a tab and `hello` after `body:`;
   and a line of white space whose tab comes before a block scalar's

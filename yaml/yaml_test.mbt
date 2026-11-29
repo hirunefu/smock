@@ -1571,7 +1571,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // and then `[`) are. `parse` rejects them on purpose: its documentation
   // lists "a tab in the white space at the start of a line where a block
   // node or entry starts, which is any line outside a flow collection that
-  // is not empty, not a comment line and does not continue a scalar, even
+  // is not blank, not a comment line and does not continue a scalar, even
   // where YAML reads the tab as separation rather than as indentation", and
   // docs/definition-files.md ("Writing Definition files in YAML") and
   // docs/openapi/references-and-yaml.md list it too, for both modes;

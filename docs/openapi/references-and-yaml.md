@@ -306,7 +306,7 @@ with no document, a key that is a collection, a `key: value` pair in a
 flow sequence without braces, a key of a flow mapping written over
 several lines, a tab in the white space at the start of a line where a
 block node or entry starts, which is any line outside a flow collection
-that is not empty, not a comment line and does not continue a value,
+that is not blank, not a comment line and does not continue a value,
 even where YAML would read it as a separator rather than as
 indentation, and a line of white space whose tab comes before a block
 scalar's indentation, with nothing after it but empty lines, comments

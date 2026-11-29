@@ -78,7 +78,7 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// flow mapping written over several lines, such as a plain key whose `:`
 /// is on the next line; a tab in the white space at the start of a line
 /// where a block node or entry starts, which is any line outside a flow
-/// collection that is not empty, not a comment line and does not continue
+/// collection that is not blank, not a comment line and does not continue
 /// a scalar, even where YAML reads the tab as separation rather than as
 /// indentation, as when `a:` is followed by a line of a space, a tab and
 /// `x`; and a line of white space whose tab comes before a block scalar's
