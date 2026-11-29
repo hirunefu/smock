@@ -10,14 +10,17 @@ test "search returns the byte span of the leftmost match" {
 
 ///|
 test "where search differs from RE2: two adjacent lazy repetitions of one character or class in a repeated group" {
-  // The README's "Differences from RE2": "In a group repeated with `*`, `+`
-  // or `{2,}` that holds two adjacent lazy repetitions (`*?` or `??`) of
-  // the same character or class (RE2 reads `(?:a|b)` as the class `[ab]`),
-  // `search` can return a longer match than RE2. RE2 joins the two
-  // repetitions into one before it compiles the pattern; here they are
-  // compiled as written." and "`full_match` agrees with RE2: only the span
-  // of `search` differs." The rows of #452, each with RE2 2024-07-02's
-  // answer through google-re2 1.1.20240702 in a comment beside it.
+  // The README's "Differences from RE2": "In a group repeated greedily with
+  // no upper bound (`*`, `+` or `{n,}`) that holds two adjacent lazy
+  // repetitions of the same character or class that can each match the
+  // empty string (`*?`, `??`, or a count from 0 such as `{0,2}?`), `search`
+  // can return a longer match than RE2. RE2 reads `(?:a|b)` as the class
+  // `[ab]`, and a non-capturing group around either repetition leaves the
+  // two adjacent. RE2 joins the two repetitions into one before it compiles
+  // the pattern; here they are compiled as written." and "`full_match`
+  // agrees with RE2: only the span of `search` differs." The rows of #452,
+  // each with RE2 2024-07-02's answer through google-re2 1.1.20240702 in a
+  // comment beside it.
   // RE2: search 0-1, full false.
   inspect(on("(?:a*?a*?)*\\B", "aab"), content="search 0-2, full false")
   // RE2: search 0-1, full false.
@@ -36,6 +39,25 @@ test "where search differs from RE2: two adjacent lazy repetitions of one charac
   inspect(on("(?:b*?)+\\B", "bbb"), content="search 0-1, full false")
   inspect(on("(?:[ab]*?)*b", "abab"), content="search 0-2, full true")
   inspect(on("(?:[ab]*?){2,}b", "abba"), content="search 0-2, full false")
+  // The rest of the README's class, beyond #452's rows: a group repeated
+  // with {3,}, a lazy count from 0, and a non-capturing group around the
+  // second repetition. RE2 2024-07-02 through google-re2 1.1.20240702 gives
+  // search 0-2 and a full match for each on abab. Here search starts where
+  // RE2's match starts and ends after it, and full_match agrees.
+  for
+    pattern in [
+      "(?:[ab]*?[ab]*?){3,}b", "(?:[ab]*?[ab]{0,2}?)*b", "(?:[ab]*?(?:[ab]*?))*b",
+    ] {
+    let re = @re2.compile(pattern)
+    guard re.search(b"abab"[:]) is Some(m) else { fail("\{pattern}: none") }
+    assert_eq(m.start, 0, msg=pattern)
+    assert_true(m.end > 2, msg="\{pattern}: search ends at \{m.end}")
+    assert_true(re.full_match(b"abab"[:]), msg=pattern)
+  }
+  // A capturing group around the second repetition keeps RE2 from joining
+  // the two, so RE2 matches them as written, as here (RE2 2024-07-02:
+  // search 0-4, full true).
+  inspect(on("(?:[ab]*?([ab]*?))*b", "abab"), content="search 0-4, full true")
 }
 
 ///|
