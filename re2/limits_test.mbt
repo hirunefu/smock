@@ -66,6 +66,10 @@ test "nested repetition counts may multiply to at most 1000, as in RE2" {
 ///|
 test "a pattern whose compiled program is too large is a compile error" {
   // Each x{1000} compiles to a thousand instructions. The limit is 100 000.
+  // No document states the words of "pattern too large: it compiles to more
+  // than 100000 instructions"; the maintainer confirmed them as the code
+  // has them on 2026-11-29 (the thirty-second round of #275's answers,
+  // #326).
   let fits = repeat("x{1000}", 50)
   assert_true(@re2.compile(fits).full_match(ascii(repeat("x", 50000))))
   for
@@ -95,6 +99,9 @@ test "a pattern whose compiled program is too large is a compile error" {
 
 ///|
 test "groups may nest 100 deep" {
+  // No document states the words of "groups nest more than 100 deep"; the
+  // maintainer confirmed them as the code has them on 2026-11-29 (the
+  // thirty-second round of #275's answers, #326).
   let deep = repeat("(", 100) + "a" + repeat(")", 100)
   assert_true(@re2.compile(deep).full_match(ascii("a")))
   let deep_repeats = repeat("(?:", 100) + "a" + repeat(")*", 100)

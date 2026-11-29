@@ -16,6 +16,13 @@ fn errors(patterns : Array[String]) -> String {
 
 ///|
 test "RE2 syntax left out of the subset is rejected as not supported in it" {
+  // No document states the words of "octal escape \17 is not supported in
+  // smock's RE2 subset" and the like, of "POSIX class [:<name>:] is not
+  // supported in smock's RE2 subset", or of "non-ASCII capture group name
+  // (?P<...> is not supported in smock's RE2 subset", for any non-ASCII
+  // character in a name, U+0080 included; the maintainer confirmed them as
+  // the code has them on 2026-11-29 (the thirty-second round of #275's
+  // answers, #326).
   inspect(
     errors([
       "\\pL", "\\p{Greek}", "\\PN", "\\P{L}", "a[\\p{L}]", "\\n", "\\t", "\\r", "\\f",
@@ -119,6 +126,11 @@ test "RE2 syntax left out of the subset is rejected as not supported in it" {
 
 ///|
 test "syntax RE2 does not have is rejected as not RE2 syntax" {
+  // No document states the words of "escape \b inside a character class is
+  // not RE2 syntax" and the like, or of "escape \<c> is not RE2 syntax", for
+  // an escape RE2 does not define, U+0080 included; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-second round of
+  // #275's answers, #326).
   inspect(
     errors([
       "(a)\\1", "\\8", "\\k<a>", "\\g1", "(?P<a>x)(?P=a)", "(?=a)", "(?!a)", "(?<=a)",
@@ -209,6 +221,11 @@ test "syntax RE2 does not have is rejected as not RE2 syntax" {
 
 ///|
 test "malformed patterns are rejected where the problem is" {
+  // No document states the words of "missing closing ]", "invalid POSIX
+  // class [<text>]", "invalid named capture group (?P<...>" or "escape \b
+  // inside a character class is not RE2 syntax"; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-second round of
+  // #275's answers, #326).
   inspect(
     errors([
       "a)", "a(b))", "(a", "x(?:a(b)", "(?i", "(?", "[a", "[]", "[^]", "ab[c\\]",

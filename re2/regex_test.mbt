@@ -19,7 +19,10 @@ test "full_match is true only when the pattern matches the entire input" {
 
 ///|
 test "a compile error position counts characters, not bytes" {
-  // é is two bytes in UTF-8 and 😀 four (two UTF-16 code units).
+  // é is two bytes in UTF-8 and 😀 four (two UTF-16 code units). No
+  // document states the words of "missing closing ]"; the maintainer
+  // confirmed them as the code has them on 2026-11-29 (the thirty-second
+  // round of #275's answers, #326).
   inspect(error_of("é😀a)"), content="position 3: unexpected )")
   inspect(error_of("é😀[a"), content="position 2: missing closing ]")
 }
