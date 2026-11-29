@@ -238,6 +238,21 @@ says ids "docs/ledgers/boundaries.md:10: L01: docs/ledgers/boundaries.md:5 has t
 says ids "check-ledgers: 1 feature, 1 message and 6 limits, 6 problems"
 lines ids 7
 
+# Past M99, a message's id is M and three digits, without a leading 0.
+tree
+ledgers
+cat >>"$root/docs/ledgers/use-cases.md" <<'MD'
+| M100 | The hundredth | [#326](https://github.com/hirunefu/smock/issues/326) | user | asserted | `scripts/smoke-test-image.sh` |
+| M010 | A leading 0 | #326 | user | asserted | `scripts/smoke-test-image.sh` |
+| M1000 | Four digits | #326 | user | asserted | `scripts/smoke-test-image.sh` |
+MD
+check message-ids
+exits message-ids 1
+says message-ids "docs/ledgers/use-cases.md:15: M010: the id is not M and two digits, or three without a leading 0"
+says message-ids "docs/ledgers/use-cases.md:16: M1000: the id is not M and two digits, or three without a leading 0"
+says message-ids "check-ledgers: 1 feature, 4 messages and 1 limit, 2 problems"
+lines message-ids 3
+
 # --- Statuses ------------------------------------------------------------------
 
 # Each kind has its statuses, and each status says which entries its row
