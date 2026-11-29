@@ -64,6 +64,14 @@ test "nested repetition counts may multiply to at most 1000, as in RE2" {
       #|x(?:a{2,}b{3}){334} => position 14: nested repetition counts multiply to more than 1000 at {334}
     ),
   )
+  // A count of 0 enters the product as 1 (the README's Limits, as RE2
+  // 2024-07-02 counts it: through google-re2 1.1.20240702, "invalid
+  // repetition size: {2}"), so a group around (?:a{1000}){0} repeated twice
+  // multiplies to 2000. A {0} that made the product 0 would let it compile.
+  inspect(
+    error_of("(?:(?:a{1000}){0}){2}"),
+    content="position 18: nested repetition counts multiply to more than 1000 at {2}",
+  )
   // Only counted repetitions multiply: an empty group, an assertion, a
   // sequence and an alternation repeated 1000 times compile, as in RE2
   // (RE2 2024-07-02 through google-re2 1.1.20240702).
