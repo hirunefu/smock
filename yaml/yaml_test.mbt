@@ -354,7 +354,7 @@ test "comments run from a # after white space to the end of the line" {
   // pointer is the deepest node reached, as `ParseError` documents. The nearest inputs that stay valid follow: a `#` after a
   // space or a tab, which section 6.6 allows, and a `#` inside a plain
   // scalar, which section 7.3.3 allows after a character that is not white
-  // space ("An ns-char preceding").
+  // space (`[ lookbehind = ns-char ] c-comment`, production 130).
   inspect(
     each([
       "key: \"value\"# invalid comment", "---\n[ a, b, c, ]#invalid\n", "---\n[ a, b, c,#invalid\n]\n",
@@ -1035,6 +1035,10 @@ test "timestamps and the YAML 1.1 merge and value keys must be quoted" {
   // read as a value key; quote this value", each after the value quoted;
   // the maintainer confirmed them as the code has them on 2026-11-29 (the
   // thirty-third round of #275's answers, #323).
+  // `2001-12-14 21:59:43.10 -5` is a timestamp by the example of
+  // yaml.org/type/timestamp.html ("space separated: 2001-12-14 21:59:43.10
+  // -5"), not by its expression, which allows white space before the time
+  // zone only before `Z` (`(([ \t]*)Z|[-+][0-9][0-9]?(:[0-9][0-9])?)?`).
   inspect(
     as_value([
       "2001-12-14", "2001-12-14t21:59:43.10-05:00", "2001-12-14 21:59:43.10 -5",
