@@ -97,12 +97,12 @@ pub fn Regex::full_match(self : Regex, input : BytesView) -> Bool {
 ///|
 /// Returns the leftmost match in `input`, or `None` when there is none.
 ///
-/// Among the matches that start leftmost, it returns the one RE2 returns,
-/// except where the module's README says otherwise under "Differences from
-/// RE2" (two adjacent lazy repetitions of the same character or class in a
-/// repeated group): alternatives are tried left to right and greedy
-/// repetitions prefer more, lazy ones fewer (leftmost-first, as in Perl),
-/// not the longest match.
+/// Among the matches that start leftmost, it returns the one RE2 returns:
+/// alternatives are tried left to right and greedy repetitions prefer more,
+/// lazy ones fewer (leftmost-first, as in Perl), not the longest match. The
+/// module's README lists under "Differences from RE2" where it returns
+/// another, such as for two adjacent lazy repetitions of the same character
+/// or class in a repeated group.
 ///
 /// `input` is UTF-8. A byte that is not part of well-formed UTF-8 is not a
 /// character: nothing in a pattern consumes it, so no match contains it, but
