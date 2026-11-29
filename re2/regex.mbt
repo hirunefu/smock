@@ -38,11 +38,11 @@ pub(all) struct Match {
 /// what the problem is.
 ///
 /// A message that ends in "is not supported in smock's RE2 subset" names RE2
-/// syntax that the subset leaves out. Every `\p` and `\P` escape is named as
-/// a Unicode class the subset leaves out, whatever its name, even one RE2
-/// does not have, such as `\p{}`. One that ends in "is not RE2 syntax"
+/// syntax that the subset leaves out. One that ends in "is not RE2 syntax"
 /// names syntax that RE2 does not have, such as a backreference or a
-/// lookahead.
+/// lookahead. Every `\p` and `\P` escape is named as a Unicode class the
+/// subset leaves out, whatever its name, even one RE2 does not have, such as
+/// `\p{}`.
 #derive(Eq, Debug)
 pub(all) suberror CompileError {
   CompileError(position~ : Int32, message~ : String)
