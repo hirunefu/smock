@@ -119,10 +119,10 @@ syntax: backreferences (`\1`, `\k<name>`, `(?P=name)`), lookahead and
 lookbehind, atomic groups, possessive quantifiers, recursion, comments,
 `\Z`, `\G` and other escapes RE2 does not define.
 
-An escape's error is reported at its backslash, inside a bracket class or
-not, as in both examples below. A backslash that ends the pattern inside a
-bracket class leaves the class open instead: `missing closing ]`, at the
-class's `[`.
+An escape's error is reported at its backslash, as in both examples below,
+and so is one inside a bracket class. A backslash that ends the pattern
+inside a bracket class leaves the class open instead: `missing closing ]`,
+at the class's `[`.
 
 ```mbt check
 ///|
