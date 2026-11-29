@@ -675,6 +675,38 @@ test "flow collections are arrays and objects, and may span lines" {
       #|"{'a' : b, c : d}" -> {"a":"b","c":"d"}
     ),
   )
+  // The first document's `lines` ends with its `]` at the start of a line,
+  // though YAML 1.2.2 asks for that line to be indented by at least one
+  // space more than the mapping (section 8.2.3; productions 69, 81, 137 and
+  // 197). `parse` reads it on purpose, in both modes: "Read on purpose,
+  // though YAML 1.2.2 does not allow it: a flow collection that is a node
+  // of a block collection, whose closing `]` or `}` starts a line indented
+  // no more than that block collection" (parse's documentation; #453, the
+  // thirty-third round of #275's answers, 2026-11-29). The rows below are
+  // the same with a `}`, at a nested mapping's indentation and below it,
+  // and in an item of a sequence. Each value is the one YAML 1.2.2 reads
+  // from the same text with its closing line indented one space more than
+  // the block collection (productions 69, 81, 137, 140 and 197), as the
+  // `yaml` package of npm, 2.8.1, reads it too.
+  inspect(
+    both([
+      "a: {\n  b: 1\n}", "a:\n  b: [\n    x\n  ]", "a:\n  b: {\n    c: 1\n}", "- [\n  x\n]",
+    ]),
+    content=(
+      #|"a: {\n  b: 1\n}"
+      #|  safe: {"a":{"b":1}}
+      #|  openapi: {"a":{"b":1}}
+      #|"a:\n  b: [\n    x\n  ]"
+      #|  safe: {"a":{"b":["x"]}}
+      #|  openapi: {"a":{"b":["x"]}}
+      #|"a:\n  b: {\n    c: 1\n}"
+      #|  safe: {"a":{"b":{"c":1}}}
+      #|  openapi: {"a":{"b":{"c":1}}}
+      #|"- [\n  x\n]"
+      #|  safe: [["x"]]
+      #|  openapi: [["x"]]
+    ),
+  )
 }
 
 ///|

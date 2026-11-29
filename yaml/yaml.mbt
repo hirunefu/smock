@@ -82,6 +82,17 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// comment line after the document (`l-yaml-stream`, production 211);
 /// `parse` rejects it as a tab in indentation, as libyaml and PyYAML do.
 ///
+/// Read on purpose, though YAML 1.2.2 does not allow it: a flow collection
+/// that is a node of a block collection, whose closing `]` or `}` starts a
+/// line indented no more than that block collection, as when `a: [` and
+/// `  x` are followed by a line `]`. YAML 1.2.2 asks for that line to be
+/// indented by at least one space more than the block collection (section
+/// 8.2.3). `parse` reads it without, as most YAML parsers do, as the value
+/// the text has with that space. This keeps the subset's promise: every
+/// parser that reads the text reads that value, and one that holds to
+/// YAML 1.2.2 refuses it, so no parser reads it differently without an
+/// error.
+///
 /// With `openapi=true`, `parse` reads the text as OpenAPI asks YAML to be
 /// read: by the YAML 1.2 core schema, with every key a string. This mode is
 /// for OpenAPI documents only; Definition files never use it. It differs
