@@ -1231,6 +1231,9 @@ test "the same values quoted are strings, and look-alikes that no YAML version t
 
 ///|
 test "a plain key that is not a string in every YAML version must be quoted" {
+  // No document states the words of "may be read as null; quote this key",
+  // after the key quoted; the maintainer confirmed them as the code has
+  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #323).
   inspect(
     each([
       "on: x", "200: x", "true: x", "null: x", "~: x", "{yes: 1}", "'on': x",

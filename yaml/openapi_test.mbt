@@ -706,6 +706,11 @@ test "every input the OpenAPI mode accepts here, the safe subset rejects, or rea
   // this value", each after the value quoted; the maintainer confirmed them
   // as the code has them on 2026-11-29 (the thirty-third round of #275's
   // answers, #323).
+  // No document states the words of the key forms "may be read as null;
+  // quote this key" and "may be read as a timestamp; quote this key",
+  // each after the key quoted, either; the maintainer confirmed them as
+  // the code has them on 2026-11-29 (the thirty-fourth round of #275's
+  // answers, #323).
   // `a: .` and `a: .e3` hold points with no digit, strings in both modes
   // (docs/definition-files.md, "Points with no digit are strings too").
   inspect(
