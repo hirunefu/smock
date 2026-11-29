@@ -110,19 +110,23 @@ pub fn Regex::search(self : Regex, input : BytesView) -> Match? {
 
 ///|
 /// The number of steps the Pike VM takes to decide `full_match` on `input`,
-/// as `full_match` does when its DFA is over budget. A step is one visit of
-/// one instruction of the compiled program, so the count grows linearly with
-/// the length of the input. It is a measure of work that does not depend on
-/// the machine, for tests and benchmarks.
+/// as `full_match` does when its DFA is over budget. One step is counted each
+/// time a thread is put on an instruction at an input position (an
+/// instruction holds one thread at most at each position), and one each time
+/// a thread runs at its position, whatever its instruction does. So the
+/// count grows linearly with the length of the input. It is a measure of
+/// work that does not depend on the machine, for tests and benchmarks.
 pub fn Regex::full_match_steps(self : Regex, input : BytesView) -> Int32 {
   run(self.insts, input, Full).1
 }
 
 ///|
-/// The number of steps `search` takes on `input`. A step is one visit of one
-/// instruction of the compiled program, so the count grows linearly with the
-/// length of the input. It is a measure of work that does not depend on the
-/// machine, for tests and benchmarks.
+/// The number of steps `search` takes on `input`. One step is counted each
+/// time a thread is put on an instruction at an input position (an
+/// instruction holds one thread at most at each position), and one each time
+/// a thread runs at its position, whatever its instruction does. So the
+/// count grows linearly with the length of the input. It is a measure of
+/// work that does not depend on the machine, for tests and benchmarks.
 pub fn Regex::search_steps(self : Regex, input : BytesView) -> Int32 {
   run(self.insts, input, Search).1
 }

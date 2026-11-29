@@ -173,8 +173,11 @@ regex keeps are bounded (128 KiB); a pattern that would need more, such as
 way the time stays linear in the length of the input.
 
 `Regex::search_steps(input)` and `Regex::full_match_steps(input)` count the
-steps the Pike VM takes (one per instruction visited). The tests use them to
-check linear growth on pathological patterns without timing anything.
+steps the Pike VM takes. One step is counted each time a thread is put on an
+instruction at an input position (an instruction holds one thread at most at
+each position), and one each time a thread runs at its position, whatever its
+instruction does. The tests use them to check linear growth on pathological
+patterns without timing anything.
 
 ## Differences from RE2
 
