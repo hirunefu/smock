@@ -120,6 +120,20 @@ let rows : Array[(String, String, String, Bool)] = [
   ("[ -~]+", "~~", "0-2", true),
   ("[^ -~]+", "\u{7f}\u{7f}~", "0-2", false),
   ("[^ -~]+", "\u{7f}\u{7f}", "0-2", true),
+  // Classes that end at U+007F or start at U+0080, where ASCII ends, and
+  // those that start at U+007F or end at U+0080, across it
+  ("[\u{0}-\u{7f}]+", "\u{7f}\u{7f}\u{80}", "0-2", false),
+  ("[\u{0}-\u{7f}]+", "\u{7f}\u{7f}", "0-2", true),
+  ("[\u{0}-\u{7f}]+", "\u{80}", "none", false),
+  ("[^\u{80}-\u{10FFFF}]+", "\u{7f}\u{7f}\u{80}", "0-2", false),
+  ("[\u{80}-\u{10FFFF}]+", "\u{80}\u{80}\u{7f}", "0-4", false),
+  ("[\u{80}-\u{10FFFF}]+", "\u{80}\u{80}", "0-4", true),
+  ("[\u{80}-\u{10FFFF}]+", "\u{7f}", "none", false),
+  ("[^\u{0}-\u{7f}]+", "\u{80}\u{80}\u{7f}", "0-4", false),
+  ("[\u{7f}-\u{10FFFF}]+", "\u{7f}\u{7f}~", "0-2", false),
+  ("[\u{7f}-\u{10FFFF}]+", "\u{7f}\u{80}", "0-3", true),
+  ("[\u{0}-\u{80}]+", "\u{80}\u{80}\u{81}", "0-4", false),
+  ("[\u{0}-\u{80}]+", "\u{80}\u{7f}", "0-3", true),
   // Perl classes, ASCII only, also inside brackets
   ("\\d", "7", "0-1", true),
   ("\\d", "a", "none", false),
