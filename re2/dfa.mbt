@@ -89,7 +89,7 @@ fn Dfa::new(insts : FixedArray[Inst]) -> Dfa {
   let asserts = insts.iter().any(inst => inst is Assert(_))
   // A class starts at each byte where some instruction or assertion may
   // tell it from the byte before.
-  let starts = FixedArray::make(129, false)
+  let starts = FixedArray::make(128, false)
   starts[0] = true
   let split = (lo : Int32, hi : Int32) => {
     if lo < 128 {
