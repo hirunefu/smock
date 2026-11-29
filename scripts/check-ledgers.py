@@ -17,10 +17,11 @@ first cell is ID, and the header gives the table's kind by its columns:
       a documented feature; its id is F and two digits, and its status
       tested, partly, manual or open;
   | ID | Message | Source | Seen by | Status | Checked by |
-      a message smock gives; its id is M and two digits, its status
-      asserted, open, deleted or manual, and seen by user, when a user of
-      smock can see it, package, when only a package's interface shows it,
-      or nobody, when no input reaches it;
+      a message smock gives; its id is M and two digits, or three without
+      a leading 0 once the messages pass M99, its status asserted, open,
+      deleted or manual, and seen by user, when a user of smock can see it,
+      package, when only a package's interface shows it, or nobody, when no
+      input reaches it;
   | ID | Limit | Source | Package | Status | At the limit | Just past it |
       a limit; its id is L, two digits and maybe a lower-case letter, its
       status tested, partly or open, and its package one or more package
@@ -91,12 +92,12 @@ TICKET_ENTRY = re.compile(r"#[0-9]+\b")
 MANUAL_ENTRY = re.compile(r"Manual: \S")
 ID = {
     "feature": re.compile(r"F[0-9]{2}"),
-    "message": re.compile(r"M[0-9]{2}"),
+    "message": re.compile(r"M(?:[0-9]{2}|[1-9][0-9]{2})"),
     "limit": re.compile(r"L[0-9]{2}[a-z]?"),
 }
 ID_SHAPES = {
     "feature": "F and two digits",
-    "message": "M and two digits",
+    "message": "M and two digits, or three without a leading 0",
     "limit": "L, two digits and maybe a lower-case letter",
 }
 STATUSES = {

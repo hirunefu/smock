@@ -119,6 +119,11 @@ syntax: backreferences (`\1`, `\k<name>`, `(?P=name)`), lookahead and
 lookbehind, atomic groups, possessive quantifiers, recursion, comments,
 `\Z`, `\G` and other escapes RE2 does not define.
 
+An escape's error is reported at its backslash, as in both examples below,
+and so is one inside a bracket class. A backslash that ends the pattern
+inside a bracket class leaves the class open instead: `missing closing ]`,
+at the class's `[`.
+
 ```mbt check
 ///|
 test "what the subset and RE2 leave out" {
@@ -146,7 +151,12 @@ Compiling is bounded as well as matching:
 
 - a repetition count is at most 1000, as in RE2;
 - nested counted repetitions multiply their counts, and the product is at
-  most 1000, as in RE2 (`(a{10}){100}` compiles, `(a{10}){101}` does not);
+  most 1000, as in RE2 (`(a{10}){100}` compiles, `(a{10}){101}` does not).
+  As RE2 2024-07-02 counts, `{n}` enters the product by n, `{n,}` by its
+  minimum n and `{n,m}` by its maximum m, a count of 0 as 1, and a sequence
+  or an alternation by the largest product in it: `(a{2,}){500}` and
+  `(a{0,2}){500}` compile, and `(a{0,2}){501}`, `x(?:a{2,}b{3}){334}` and
+  `(?:(?:a{1000}){0}){2}` do not;
 - a compiled program has at most 100 000 instructions (about one per
   character, class and assertion, after expanding counted repetitions).
   A pattern of n characters that are not metacharacters (none of

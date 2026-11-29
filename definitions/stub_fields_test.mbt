@@ -156,6 +156,13 @@ test "a malformed pattern condition is a diagnostic at its JSON Pointer" {
 
 ///|
 test "a pattern that does not compile is a diagnostic at the JSON Pointer of its pattern field, with the error and its position in the pattern" {
+  // The words of smock/re2's compile errors, and where each is reported,
+  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
+  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
+  // M101 ("missing closing )", at the ( of the group left open), M103 ("bad
+  // repetition operator", at the first operator), M104 ("invalid
+  // repetition size", at the {), M82 (a non-ASCII group name, at the
+  // group's () and M100 ("unexpected )", at that )).
   inspect(
     stub_problems([
       stub_with(
@@ -193,6 +200,13 @@ test "a pattern with syntax outside smock's RE2 subset, or that is not RE2 synta
       "\"request\": { \"path\": { \"pattern\": \{pattern.escape()} } }",
     )
   }
+  // The words of smock/re2's compile errors, and where each is reported,
+  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
+  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
+  // M81 (a Unicode class), M89 (a POSIX class, at the [ of its [:), M121
+  // ("flag U", at the U), M123 ("hexadecimal escape \x"), M112
+  // ("lookahead (?=", at the group's () and M111 ("backreference \1"); the
+  // README says that an escape's error is reported at its backslash.
   inspect(
     stub_problems(
       [
@@ -213,6 +227,12 @@ test "a pattern with syntax outside smock's RE2 subset, or that is not RE2 synta
 
 ///|
 test "a pattern object in a json condition that does not compile is a diagnostic at the JSON Pointer of its pattern field, each one reported" {
+  // The words of smock/re2's compile errors, and where each is reported,
+  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
+  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
+  // M101 ("missing closing )", at the ( of the group left open), M104
+  // ("invalid repetition size", at the {), M81 (a Unicode class, at the
+  // backslash) and M112 ("lookahead (?=", at the group's ().
   inspect(
     stub_problems([
       stub_with(

@@ -82,8 +82,8 @@ test "steps count the work of the match they describe" {
   // when a thread runs at an instruction that matches it, and each such run
   // is a step (full_match_steps' doc comment: "one each time a thread runs
   // at its position"). `a+b` full-matches 1000 `a` and a `b` (RE2
-  // 1.1.20240702 says so), so a thread consumes all 1001 characters: at
-  // least 1001 steps.
+  // 2024-07-02 through google-re2 1.1.20240702 says so), so a thread
+  // consumes all 1001 characters: at least 1001 steps.
   let input = @utf8.encode(repeat("a", 1000) + "b")
   assert_true(re.full_match(input[:]))
   let steps = re.full_match_steps(input[:])

@@ -608,11 +608,12 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   // program: written whole, as two ranges that adjoin, as two that share
   // `d`, in the other order, and with an item inside a range and one after
   // it. The DFA is built from the program (the README's "Linear time"), and
-  // Dfa::new starts a byte class "at each byte where some instruction or
-  // assertion may tell it from the byte before": no instruction tells `d`
-  // from `c`, nor `e` from `d`, nor `f` from `e`. So each spelling's states
-  // take as much of the budget, and each drops its DFA at the same input,
-  // with the Pike VM's answers before and after.
+  // a byte class starts "at each ASCII byte that some instruction or
+  // assertion may tell from the byte before" (the doc comment of
+  // `classes`): no instruction tells `d` from `c`, nor `e` from `d`, nor `f`
+  // from `e`. So each spelling's states take as much of the budget, and each
+  // drops its DFA at the same input, with the Pike VM's answers before and
+  // after.
   let spellings = ["[a-f]", "[a-cd-f]", "[a-dd-f]", "[d-fa-c]", "[fa-ed]"]
   let regexes = spellings.map(class => compile("\{class}*a\{class}{14}"))
   let rand = @random.Rand::chacha8(seed=b"smock re2 dfa over its budget!!!")
@@ -644,14 +645,16 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   // DFA counts, for each state, its key and its row of the table, and four
   // Ints for each entry of the map (the doc comment of `size`; of `wide`:
   // "Each entry counts as four Ints against the budget"). A state's key is
-  // the instructions its threads are at followed by the context (the doc
-  // comment of `states`), and its row an Int for each byte class (of
-  // `table`); an entry of the map holds the next state for one character
-  // beyond ASCII. A class starts at each byte that some instruction may
-  // tell from the byte before
-  // (Dfa::new): `.` takes all but `\n`, and `a` is 0x61, so `.*aaaa` has
-  // five, from 0x00, 0x0A, 0x0B, 0x61 and 0x62. Its dead state (no
-  // instruction) and its start state (one) hold 5 + 7 Ints; `b` reaches the
+  // the instructions its threads are at followed by the context, which is
+  // always `EDGE` in a program without assertions, as in each of those
+  // below (the doc comment of `states`), and its row an Int for each byte
+  // class (of `table`); an entry of the map holds the next state for one
+  // character beyond ASCII. A class starts at byte 0 and at each byte that
+  // some instruction may tell from the byte before (the doc comment of
+  // `classes`):`.` takes all but `\n`, and `a` is 0x61, so `.*aaaa` has
+  // five, from 0x00, 0x0A, 0x0B, 0x61 and 0x62. Its dead state, whose key
+  // is empty (the doc comments of `states` and `DEAD`), and its start state
+  // (one instruction and the context) hold 5 + 7 Ints; `b` reaches the
   // loop's state, one instruction past `.` (7); each new character beyond
   // ASCII leads back there and adds an entry to the map (4); then each `a`
   // adds a state with one instruction more (8, 9, 10 and 11).
