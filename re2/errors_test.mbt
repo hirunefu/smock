@@ -252,9 +252,9 @@ test "malformed patterns are rejected where the problem is" {
   // them on 2026-11-29 (the thirty-fourth round of #275's answers, #326),
   // with (? and (?i at the end of a pattern as a group left open. The
   // messages ledger's rows say where each error is reported (M79, M80, M84,
-  // M85, M86 and M100 to M110): "missing closing )" at the ( of the
-  // innermost group left open, as (a(b shows. The README says that an
-  // escape's error is reported at its backslash.
+  // M85, M86, M100 to M103 and M107 to M110): "missing closing )" at the (
+  // of the innermost group left open, as (a(b shows. The README says that
+  // an escape's error is reported at its backslash.
   inspect(
     errors([
       "a)", "a(b))", "(a", "x(?:a(b)", "(a(b", "(?i", "(?", "[a", "[]", "[^]", "ab[c\\]",
@@ -328,17 +328,17 @@ test "malformed patterns are rejected where the problem is" {
   )
   // After `(?`, only the groups that the parser names and refuses have texts
   // of their own, such as `=` or `#` (named in "syntax RE2 does not have
-  // ..."). Any other character that is no letter and no part of the flags'
-  // syntax makes invalid flags (the messages ledger's M79, as the maintainer
-  // decided on 2026-11-29, the thirty-fourth round of #275's answers, #326):
-  // `, {, @ and [, the characters just outside the two ranges of ASCII
-  // letters, `{` though RE2's syntax page lists Perl's (?{code}), and the (
-  // of the syntax page's conditional branch, (?(cond)true|false). RE2
-  // 2024-07-02 through google-re2 1.1.20240702 refuses each ("invalid perl
-  // operator: (?`", and so for the others). No document states the words of
-  // "invalid flags (?<text>", at the group's (; the maintainer confirmed
-  // them as the code has them on 2026-11-29 (the thirty-second round of
-  // #275's answers, #326).
+  // ..."). Any other character that is no ASCII letter and no part of the
+  // flags' syntax makes invalid flags (the messages ledger's M79, as the
+  // maintainer decided on 2026-11-29, the thirty-fourth round of #275's
+  // answers, #326): `, {, @ and [, the characters just outside the two
+  // ranges of ASCII letters, `{` though RE2's syntax page lists Perl's
+  // (?{code}), and the ( of the syntax page's conditional branch,
+  // (?(cond)true|false). RE2 2024-07-02 through google-re2 1.1.20240702
+  // refuses each ("invalid perl operator: (?`", and so for the others). No
+  // document states the words of "invalid flags (?<text>", at the group's
+  // (; the maintainer confirmed them as the code has them on 2026-11-29
+  // (the thirty-second round of #275's answers, #326).
   inspect(
     errors(["(?`)", "(?{)", "(?@)", "(?[)", "(?(a)b|c)"]),
     content=(
