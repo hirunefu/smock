@@ -33,7 +33,7 @@ const WORD : Int32 = 2
 const OTHER : Int32 = 3
 
 ///|
-/// The dead state, which has no thread left.
+/// The dead state, which has no thread left. Its key in `states` is empty.
 const DEAD : Int32 = 0
 
 ///|
@@ -56,11 +56,16 @@ priv struct Dfa {
   /// the bytes of one class apart, so they lead from a state to the same
   /// state.
   byte_class : FixedArray[Int32]
-  /// The number of byte classes.
+  /// The number of byte classes. A class starts at byte 0, and at each ASCII
+  /// byte that some instruction or assertion may tell from the byte before:
+  /// the first and the one after the last of each character and range that
+  /// a `Char` or `Class` instruction consumes, and, in a program with
+  /// assertions, the first and the one after the last of `\n`, `0` to `9`,
+  /// `A` to `Z`, `_` and `a` to `z`.
   classes : Int32
   /// Each state, as the instructions its threads are at, sorted, followed
   /// by the context the last character consumed leaves (`EDGE` at the
-  /// start of the input).
+  /// start of the input). The dead state has neither: its key is empty.
   states : Array[Array[Int32]]
   /// The number of each state.
   numbers : Map[Array[Int32], Int32]
