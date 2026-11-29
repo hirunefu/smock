@@ -23,6 +23,14 @@ test "RE2 syntax left out of the subset is rejected as not supported in it" {
   // character in a name, U+0080 included; the maintainer confirmed them as
   // the code has them on 2026-11-29 (the thirty-second round of #275's
   // answers, #326).
+  // No document states the words of "escape \n is not supported in smock's
+  // RE2 subset" and the like, of "hexadecimal escape \x ...", "quoting with
+  // \Q...\E ...", "\C (any byte) ...", "flag U ..." or "named group
+  // (?<name>...) ...; use (?P<name>...)" either; the maintainer confirmed
+  // them as the code has them on 2026-11-29 (the thirty-fourth round of
+  // #275's answers, #326). The messages ledger's rows say where each error
+  // is reported (M81, M82, M88, M89 and M121 to M126), and the README that
+  // an escape's error is reported at its backslash.
   inspect(
     errors([
       "\\pL", "\\p{Greek}", "\\PN", "\\P{L}", "a[\\p{L}]", "\\n", "\\t", "\\r", "\\f",
@@ -131,6 +139,14 @@ test "syntax RE2 does not have is rejected as not RE2 syntax" {
   // an escape RE2 does not define, U+0080 included; the maintainer confirmed
   // them as the code has them on 2026-11-29 (the thirty-second round of
   // #275's answers, #326).
+  // No document states the words of "backreference \k is not RE2 syntax"
+  // and the like, of the texts of other dialects' groups ("lookahead (?= is
+  // not RE2 syntax" and the others) or of "possessive quantifier <ops> is
+  // not RE2 syntax" either; the maintainer confirmed them as the code has
+  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #326).
+  // The messages ledger's rows say where each error is reported (M78, M86,
+  // M87, M106 and M111 to M120), and the README that an escape's error is
+  // reported at its backslash.
   inspect(
     errors([
       "(a)\\1", "\\8", "\\k<a>", "\\g1", "(?P<a>x)(?P=a)", "(?=a)", "(?!a)", "(?<=a)",
@@ -227,9 +243,21 @@ test "malformed patterns are rejected where the problem is" {
   // inside a character class is not RE2 syntax"; the maintainer confirmed
   // them as the code has them on 2026-11-29 (the thirty-second round of
   // #275's answers, #326).
+  // No document states the words of "unexpected )", "missing argument to
+  // repetition operator <op>", "bad repetition operator <ops>", "invalid
+  // character class range <text>", "<escape> cannot end a character class
+  // range", "invalid group <text>" or "trailing backslash at end of
+  // pattern" either, and the README's example gives "missing closing )"
+  // for a group that ( opens; the maintainer confirmed them as the code has
+  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #326),
+  // with (? and (?i at the end of a pattern as a group left open. The
+  // messages ledger's rows say where each error is reported (M79, M80, M84,
+  // M85, M86 and M100 to M110): "missing closing )" at the ( of the
+  // innermost group left open, as (a(b shows. The README says that an
+  // escape's error is reported at its backslash.
   inspect(
     errors([
-      "a)", "a(b))", "(a", "x(?:a(b)", "(?i", "(?", "[a", "[]", "[^]", "ab[c\\]",
+      "a)", "a(b))", "(a", "x(?:a(b)", "(a(b", "(?i", "(?", "[a", "[]", "[^]", "ab[c\\]",
       "[z-a]", "[a-\\d]", "[[:foo:]]", "*", "a|*", "(*)", "(?i)*", "+a", "?", "{5}",
       "a**", "a*??", "a{2}{3}", "a{2}*", "(?P<>a)", "(?P<a", "(?P<a-b>x)", "(?P",
       "(?Px)", "(?i-)", "(?-)", "(?i$)", "ab\\",
@@ -239,6 +267,7 @@ test "malformed patterns are rejected where the problem is" {
       #|a(b)) => position 4: unexpected )
       #|(a => position 0: missing closing )
       #|x(?:a(b) => position 1: missing closing )
+      #|(a(b => position 2: missing closing )
       #|(?i => position 0: missing closing )
       #|(? => position 0: missing closing )
       #|[a => position 0: missing closing ]

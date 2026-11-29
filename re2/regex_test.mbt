@@ -75,6 +75,10 @@ test "a compile error position counts characters, not bytes" {
   // document states the words of "missing closing ]"; the maintainer
   // confirmed them as the code has them on 2026-11-29 (the thirty-second
   // round of #275's answers, #326).
+  // No document states the words of "unexpected )" either; the maintainer
+  // confirmed them as the code has them on 2026-11-29 (the thirty-fourth
+  // round of #275's answers, #326). The messages ledger's M100 and M80 say
+  // where each error is reported: at the ), and at the class's [.
   inspect(error_of("é😀a)"), content="position 3: unexpected )")
   inspect(error_of("é😀[a"), content="position 2: missing closing ]")
 }
@@ -88,6 +92,11 @@ test "an escaped metacharacter matches itself" {
 
 ///|
 test "a compile error carries its position in the pattern and a message" {
+  // No document states the words of "trailing backslash at end of
+  // pattern"; the maintainer confirmed them as the code has them on
+  // 2026-11-29 (the thirty-fourth round of #275's answers, #326). The
+  // messages ledger's M109 says where the error is reported: at that
+  // backslash.
   let error = try @re2.compile("ab\\") catch {
     e => Some(e)
   } noraise {
