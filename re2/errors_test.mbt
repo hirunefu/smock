@@ -278,4 +278,20 @@ test "malformed patterns are rejected where the problem is" {
       #|(?[) => position 0: invalid flags (?[
     ),
   )
+  // A bracket class that a backslash at the end of the pattern leaves open,
+  // after an item, alone, after ^ or as the end of a range, is refused, as
+  // RE2 2024-07-02 through google-re2 1.1.20240702 refuses each ("trailing
+  // \"). No document states where, or the words of "missing closing ]"; the
+  // maintainer confirmed them as the code has them on 2026-11-29 (the
+  // thirty-second round of #275's answers, #326): "missing closing ]" at
+  // the class's [, also for a class left open by a trailing backslash.
+  inspect(
+    errors(["[a\\", "[\\", "[^\\", "[a-\\"]),
+    content=(
+      #|[a\ => position 0: missing closing ]
+      #|[\ => position 0: missing closing ]
+      #|[^\ => position 0: missing closing ]
+      #|[a-\ => position 0: missing closing ]
+    ),
+  )
 }
