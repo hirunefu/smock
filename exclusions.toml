@@ -2674,38 +2674,31 @@ reviewer = ""
 # the Pike VM. Two only save work, so they are no candidates for deletion: a
 # single alternative is not wrapped in an alternation, and a literal under
 # (?i) that folding leaves alone stays one code point rather than a class
-# of one. Two decide nothing and are candidates for the maintainer: peek's
-# `pos >= 0`, since no position is negative, and parse_concat's test for a
-# counted repetition, since `*`, `+` and `?` count 1 either way. The
-# implementer folded into digests what compile raises and, for 30 inputs,
-# search's span, full_match's answer, search_steps and full_match_steps,
-# over every pattern of up to four of 22 characters, every one of up to
-# three behind eight prefixes (`(?i)`, `(?:`, `[`, `x(?P<` and others) and
-# 150,000 random patterns of groups, flags, counts, classes and assertions
-# (484,651 patterns); and the answers on 11 inputs of 166,698 patterns that
-# repeat a group holding two repetitions of a character, a class, an
-# alternation or a sequence. With each of these mutants applied by hand the
-# digests and the answers were the code's on wasm-gc, step counts included,
-# while controls that are not equivalent changed them; four of info's
-# survivors first thought equivalent changed the answers there and are
-# killed by tests (a scratch test, not committed). A separate context then
-# tried to kill the six (2026-11-28): it compared what compile gives under
-# each mutant with the code's, the error or the whole program, over
-# 6,670,118 patterns, and what search, full_match and the Pike VM answer for
-# (?i) and literals on every input of up to three of 22 code points, ran
-# each mutant by hand and by key, timed them, and asked RE2 on counts,
-# bracket classes and (?i); nothing told them apart, while controls did (its
-# attempt is in each entry). The maintainer reads every entry, since re2 is
-# a protocol package.
-
-[[exclusion]]
-mutant = "re2/parse.mbt,Parser::peek,INT,0,-1,0"
-text = "2892833600b8ef32"
-category = "EQUIVALENT"
-reason = "Parser::peek's bound `pos >= 0 && pos < self.chars.length()` becomes `pos >= -1 && ...`, so that a call with -1 would read `self.chars[-1]` and abort where the code returns END. No call passes -1: every position the parser peeks at is `self.pos`, which starts at 0 and only grows, or a position saved from it (`open`, `start`, `op_start`, `after_min`, `after_max`, `end`, `i`), or one of these plus 1, 2 or 3. Such a sum is never negative for a pattern a String can hold, and could not be -1 even if it wrapped past 2^31 - 1 (it would then be -2^31 + 2 at the most). So compile gives the same program or the same error for every pattern, and matching the same answers. The mutant is in the parser, which `compile` runs before either engine: a caller selects the DFA with full_match (which falls back on the Pike VM once its DFA is over budget) and the Pike VM with search and the step counts, and both run only the program compile builds. It differs only for a white-box call of peek with -1. The check `pos >= 0` itself decides nothing a caller sees: a candidate for deletion, listed for the maintainer (not on the request path: parsing runs when a Definition file loads)."
-compiler_output = "differs"
-adversarial = { context = "a separate agent context of #275's step 3, on 2026-11-28, which wrote neither this entry nor any of re2's tests, on ticket/326-parse at 9618bb40 (Parser::peek's text 2892833600b8ef32)", tests = ["read the module's README (Syntax in the subset, Limits, Differences from RE2), the doc comments of compile, CompileError, full_match and search, and each of the 46 calls of Parser::peek in re2/parse.mbt, then looked for a pattern that brings the position -1 to peek. Every call passes `self.pos`, `self.pos + 1`, or a position saved from it (`open`, `start`, `op_start`, `pos`, `after_min`, `after_max`, `end`, `i`) plus 0 to 3; `self.pos` starts at 0 and is only increased or set to a saved position plus 1 or more (`open + 1`, `close + 1`, `end + 1`, `i + 1`, `start + 2`), and no statement lowers a position. No position is above the pattern's length plus 3, so none wraps for a String a test can hold, and none is negative. The mutant is in the parser, which compile runs before either engine: a caller selects the DFA with full_match (the Pike VM once its DFA is over budget) and the Pike VM with search and the step counts, and both run only the program compile builds. It differs only for a white-box call of peek with -1, which reads `self.chars[-1]` and aborts where the code returns END (below -1 both return END). It costs nothing: one constant of a comparison changed", "a scratch white-box test of re2, not committed, run in a scratch copy of re2 at 9618bb40 (the worktree untouched) whose parse.mbt carries the seven pending mutations of #419 and #420 and nine controls behind a switch, with counters that change nothing; parse.mbt uses no unchecked access (Parser::text's `Int32::unsafe_to_char` reads no element, and the finder marks no site of re2), so wasm-gc decides; it ran on wasm-gc and natively, with the same results. For each pattern it compares what compile gives under a variant with what it gives under the code: the error, position and message, or the whole compiled program, instruction by instruction. The same program means the same answers and steps of both engines for every input, since the DFA and the Pike VM read nothing of the parse but the program. Patterns: every pattern of up to five of 18 characters (`a A 1 0 | ( ) ? * + { } , [ ] : \\ i`; 2,000,719), every pattern of up to four of 32 pieces (`a`, `B`, `0`, `@`, `\\.`, `.`, `^`, `$`, `\\b`, `|`, `(`, `(?:`, `(?i)`, `(?i:`, `(?-i)`, `(?P<n>`, `)`, `*`, `+`, `?`, `*?`, `{2}`, `{0,600}`, `{501}`, `[`, `]`, `[:`, `:]`, `[a-c]`, `\\d`, `é`, `\\`; 1,082,401), every pattern of up to six of 12 bracket and POSIX pieces (`[`, `]`, `[:`, `:]`, `:`, `^`, `a`, `\\`, `-`, `[:a:]`, `[:alpha:]`, `[^`; 3,257,437), every pattern of up to five of 12 count pieces (`a`, `(`, `(?:`, `)`, `*`, `+`, `?`, `*?`, `{2}`, `{0,600}`, `{501}`, `|`; 271,453), `(?i)`, `(?i:`, `a(?i)` and `(?i)(?-i)` each followed by every pattern of up to three of 24 pieces (`0`, `9`, `@`, `\\[`, a backquote, `\\{`, `_`, `\\_`, `-`, `~`, U+007F, U+0000, `é`, U+10FFFF, `a`, `Z`, `\\.`, a space, a newline, `\\\\`, `*`, `|`, `(`, `)`; 57,700), and 408 hand cases (the conformance table's 212 patterns; counts and products at the README's limits and past them, such as `(a*){1000}`, `(?:a*){501}` and `(?:a{0,600}){2}`; 100 and 101 nested groups, 100 nested starred empty groups, 1,000 groups in a row, 500 alternatives; the patterns of #419's bug, such as `(?:[ab]*?[ab]*?)*b`; the patterns #420 left for the maintainer, such as `[a\\`, `[\\`, `\\p{}x`, `(?A)` and `(?{)`; group names with U+007F, U+0080 and é; `[` followed by 50 `[:a`; (?i) before escapes, U+0000, U+10FFFF and é): 6,670,118 patterns in all. The least position that peek was asked for, by the code and by every variant, was 0 in every set, on both backends; with the mutant every result is the code's. The control `pos >= 1`, which hides the first character, changes 2,938,548 results (of the characters, the pieces and the hand cases), and the other eight controls change theirs (in the other entries' attempts)", "the same context: the mutant applied by hand, by its exact text, to re2/parse.mbt in a second scratch copy at 9618bb40 (changed, run, restored): re2's 30 tests pass on wasm-gc. A cost test (described in parse_alternation's and Parser::literal's attempts) gives the code's times within their noise.", "the same context: RE2 itself (google-re2 1.1.20240702 in a scratch venv made with uv and CPython 3.12, deleted after), on the code: on the count set (271,453 patterns) the code compiles exactly the 2,611 patterns RE2 compiles; on the bracket and POSIX pieces up to five (271,453 patterns) 98,179 compile in both, with RE2's search and full match on 11 inputs, and the 7,373 that RE2 compiles and the code refuses each hold a valid POSIX class or the escape `\\a`, both left out of the subset by the README, none the other way; on `(?i)` followed by up to two of the 24 literal pieces (601 patterns, 484 compiling in both, 117 in neither) and every input of up to two of 22 code points and three ill-formed ones (510 inputs) every search span and full match is RE2's. The mutant changes none of the code's results on these sets (above)", "the same context: the mutant run by key with `run.py --list` (one worker, under the lock and the 4G cap) at 9618bb40: it survives re2's 30 tests (the runner's time limit 4.43 s, against a baseline of 0.34 s) and the importers' 1,195 (definitions, engine, importopenapi, serverparsers, settings) on wasm-gc, and the compiler's output differs", "the implementer's own check: digests of what compile raises and of search, full_match and their step counts on 30 inputs over 484,651 patterns (every pattern of up to four of 22 characters, every one of up to three behind eight prefixes, 150,000 random patterns), and the answers on 11 inputs of 166,698 patterns of a repeated group, with the mutant applied by hand: the code's on wasm-gc (a scratch test, not committed)"] }
-reviewer = ""
+# of one. One decides nothing and is a candidate for the maintainer:
+# parse_concat's test for a counted repetition, since `*`, `+` and `?`
+# count 1 either way. Another, peek's `pos >= 0`, decided nothing either,
+# since no position is negative: the maintainer's thirty-second round
+# (2026-11-29) deleted it, and its entry with it. The implementer folded
+# into digests what compile raises and, for 30 inputs, search's span,
+# full_match's answer, search_steps and full_match_steps, over every
+# pattern of up to four of 22 characters, every one of up to three behind
+# eight prefixes (`(?i)`, `(?:`, `[`, `x(?P<` and others) and 150,000
+# random patterns of groups, flags, counts, classes and assertions (484,651
+# patterns); and the answers on 11 inputs of 166,698 patterns that repeat a
+# group holding two repetitions of a character, a class, an alternation or
+# a sequence. With each of these mutants applied by hand the digests and
+# the answers were the code's on wasm-gc, step counts included, while
+# controls that are not equivalent changed them; four of info's survivors
+# first thought equivalent changed the answers there and are killed by
+# tests (a scratch test, not committed). A separate context then tried to
+# kill the six, peek's among them (2026-11-28): it compared what compile
+# gives under each mutant with the code's, the error or the whole program,
+# over 6,670,118 patterns, and what search, full_match and the Pike VM
+# answer for (?i) and literals on every input of up to three of 22 code
+# points, ran each mutant by hand and by key, timed them, and asked RE2 on
+# counts, bracket classes and (?i); nothing told them apart, while controls
+# did (its attempt is in each entry). The maintainer reads every entry,
+# since re2 is a protocol package.
 
 [[exclusion]]
 mutant = "re2/parse.mbt,Parser::parse_alternation,IFC,alternatives.length() == 1,false,0"

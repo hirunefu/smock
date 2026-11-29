@@ -149,7 +149,7 @@ const END : Int32 = -1
 ///|
 /// The code point at `pos`, or `END` past the end of the pattern.
 fn Parser::peek(self : Parser, pos : Int32) -> Int32 {
-  if pos >= 0 && pos < self.chars.length() {
+  if pos < self.chars.length() {
     self.chars[pos]
   } else {
     END
