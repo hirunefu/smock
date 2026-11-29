@@ -191,3 +191,11 @@ Besides what the subset leaves out:
   four-byte encodings, surrogates and code points past U+10FFFF. Here only
   well-formed UTF-8 is a character.
 - RE2 accepts groups nested deeper than 100 and larger programs.
+- In a group repeated with `*`, `+` or `{2,}` that holds two adjacent lazy
+  repetitions (`*?` or `??`) of the same character or class (RE2 reads
+  `(?:a|b)` as the class `[ab]`), `search` can return a longer match than
+  RE2. RE2 joins the two repetitions into one before it compiles the
+  pattern; here they are compiled as written. `(?:[ab]*?[ab]*?)*b` on
+  `abab` matches 0-4 here and 0-2 in RE2, which is what both give for
+  `(?:[ab]*?)*b`. `full_match` agrees with RE2: only the span of `search`
+  differs.
