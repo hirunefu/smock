@@ -369,7 +369,7 @@ test "a YAML document must be UTF-8, one document without directives, and a mapp
     // more (#437, the thirtieth round of #275's answers), as smock/yaml
     // does for a Definition file. A second is refused with smock/yaml's
     // message for a mark outside quotes, whose words the maintainer
-    // confirmed the same day; the whole document is the deepest node
+    // confirmed the same day; the whole document is the last node
     // reached.
     b"\xef\xbb\xbf\xef\xbb\xbf" + document,
   ]

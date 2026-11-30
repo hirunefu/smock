@@ -351,7 +351,7 @@ test "comments run from a # after white space to the end of the line" {
   // the message: "anywhere else, such as right after a quoted value or a
   // flow collection, it is rejected with 'a comment needs a space before
   // its #'", words that the maintainer approved on 2026-11-18 (#366). The
-  // pointer is the deepest node reached, as `ParseError` documents. The nearest inputs that stay valid follow: a `#` after a
+  // pointer is the last node reached, as `ParseError` documents. The nearest inputs that stay valid follow: a `#` after a
   // space or a tab, which section 6.6 allows, and a `#` inside a plain
   // scalar, which section 7.3.3 allows after a character that is not white
   // space (`[ lookbehind = ns-char ] c-comment`, production 130).
@@ -729,7 +729,7 @@ test "flow collections are arrays and objects, and may span lines" {
   // rejects it". The last two rows are such lines, a line of entries and
   // the line after a closing line: YAML 1.2.2 needs a space before either
   // (`s-flow-line-prefix(1)`, productions 69 and 81), and npm's `yaml`
-  // 2.8.1 rejects both texts. The pointer is the deepest node the parser
+  // 2.8.1 rejects both texts. The pointer is the last node the parser
   // reached (`ParseError`); the message is the one the unterminated test
   // below gives a flow sequence that is not closed.
   // No document states the words of "unterminated flow sequence"; the
@@ -1308,7 +1308,7 @@ test "malformed indentation gives an error at the last node reached, or a value 
   // A sequence item where the mapping expects its next key, and a key
   // continued on a more indented line: YAML limits an implicit key to a
   // single line (YAML 1.2.2, section 8.2.2). The messages are those
-  // #280's acceptance criteria name. The first pointer is the deepest node
+  // #280's acceptance criteria name. The first pointer is the last node
   // reached; the second names the member by its folded key, as
   // `ParseError` documents: "A key written over several lines, which YAML
   // allows only on one line, names the member by its text with the lines
@@ -1342,7 +1342,7 @@ test "malformed indentation gives an error at the last node reached, or a value 
   // the first item of Example 8.3, an error, and the same with a later
   // leading empty line of fewer spaces, or of none, before the first line
   // of text, which leaves the first empty line in error. The message is the
-  // one above for that; the pointer is the scalar, the deepest node
+  // one above for that; the pointer is the scalar, the last node
   // reached.
   inspect(
     each(["- |\n  \n text", "- |\n  \n \n text", "- |\n  \n\n text"]),
@@ -1360,7 +1360,7 @@ test "malformed indentation gives an error at the last node reached, or a value 
   // section 8.1.2). `b` then follows the document's one node, and a bare
   // document can be followed only after `...` or by a `---` (`l-yaml-stream`,
   // production 211), so the text is an error, at the whole document, the
-  // deepest node reached (`ParseError`); PyYAML 6.0.3 refuses both texts
+  // last node reached (`ParseError`); PyYAML 6.0.3 refuses both texts
   // too. No document states the message; the maintainer confirmed its words
   // as the code has them on 2026-11-28 (the thirty-first round of #275's
   // answers, #323), as for the first inspect of this test, so each row
@@ -1526,7 +1526,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // The same at the top of the document, where the scalar has no parent
   // and its content is indented by one space: the tab comes before that
   // space, so it is in the indentation, and the error names the whole
-  // document, the deepest node reached (`ParseError`).
+  // document, the last node reached (`ParseError`).
   inspect(
     each(["|\n a\n\t\n"]),
     content=(
@@ -1554,7 +1554,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // too ("a tab in the white space at the start of a line where a block
   // node or entry starts", among the valid YAML that `parse` rejects on
   // purpose). No node has been reached there, so the error names the whole
-  // document: "For a syntax error, it names the deepest node the parser
+  // document: "For a syntax error, it names the last node the parser
   // reached. It is `""` for the whole document" (`ParseError`), the empty
   // pointer of RFC 6901, section 5.
   inspect(
@@ -1596,7 +1596,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   )
   // The same tab on the line after a `-` with nothing else on its line: the
   // parser has reached that item, whose node is to come, so the error names
-  // the item ("For a syntax error, it names the deepest node the parser
+  // the item ("For a syntax error, it names the last node the parser
   // reached", `ParseError`), as it names the member after `a:` in the first
   // case of this test. In the second input, the first item is a node read
   // whole before it.
@@ -1715,7 +1715,7 @@ test "unterminated quotes and flow collections give an error at the last node re
   )
   // A flow collection closed by the other bracket, and a key in a flow
   // mapping with no ':' after it. The messages are those #280's acceptance
-  // criteria name; the pointer is the deepest node reached, as `parse`
+  // criteria name; the pointer is the last node reached, as `parse`
   // documents.
   // In the third, that node is the key `x`, though no `:` follows it: "a
   // key of a flow mapping [counts as a node reached] as soon as the key is
@@ -1790,7 +1790,7 @@ test "empty values, empty documents and stray indicators give an error" {
   // A `-` item indicator inside a flow collection: YAML embeds flow nodes
   // in block collections, "but not vice-versa" (YAML 1.2.2, section
   // 8.2.3). The message is the one #280's acceptance criteria name; the
-  // pointer is the deepest node reached, the flow sequence's first item, as
+  // pointer is the last node reached, the flow sequence's first item, as
   // `parse` documents.
   inspect(
     each(["[- a]"]),
@@ -1812,7 +1812,7 @@ test "empty values, empty documents and stray indicators give an error" {
   )
   // The same for a later key of a block mapping, and for a key of a flow
   // mapping, first or later: a collection is rejected there too, in both
-  // modes, with the message above, at the deepest node reached (the member
+  // modes, with the message above, at the last node reached (the member
   // before it, or the whole document for a flow mapping's first key). No
   // document states the message's words; the maintainer confirmed them as
   // the code has them on 2026-11-26 (the twenty-seventh round of #275's
@@ -1944,7 +1944,7 @@ test "line breaks may be CRLF or CR; a byte order mark may start the text; other
   // read differently, the maintainer decided on 2026-11-26 (#437, the
   // twenty-seventh round of #275's answers) that a mark outside quotes that
   // is not the text's first character is rejected: a second mark at the
-  // start, and a mark inside a document. The pointer is the deepest node
+  // start, and a mark inside a document. The pointer is the last node
   // reached, as `ParseError` documents. The maintainer confirmed the
   // message's words as the code has them on 2026-11-28 (the thirtieth
   // round of #275's answers, #437). Inside quotes, the mark is text.
@@ -1979,7 +1979,7 @@ test "line breaks may be CRLF or CR; a byte order mark may start the text; other
   // 75), which excludes the mark: a mark in a comment is rejected wherever
   // the comment is, on the line of a value, before the document, after a
   // block scalar's header or in a flow collection, with the same message
-  // as above, at the deepest node reached.
+  // as above, at the last node reached.
   inspect(
     visible(
       each([
@@ -2002,7 +2002,7 @@ test "line breaks may be CRLF or CR; a byte order mark may start the text; other
   // escape characters inside literal scalars" (section 8.1.2). A mark in a
   // literal or folded scalar is rejected, on its first line or a later one,
   // alone or among other text, with the same message as above, at the
-  // deepest node reached.
+  // last node reached.
   inspect(
     visible(
       each([
