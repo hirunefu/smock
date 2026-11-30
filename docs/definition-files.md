@@ -670,11 +670,9 @@ only a safe subset of YAML (`yaml/`):
   space and `world` read `body` as `"hello\nworld"`. YAML 1.2.2 rejects
   such a line when a tab comes before the spaces that a line continuing
   the value must start with (production 70), but smock reads it on
-  purpose: unless a `\` that ends the line of text before it escapes the
-  line break, in a double-quoted value, every parser among PyYAML,
-  libyaml, ruamel.yaml, js-yaml, go-yaml and the `yaml` package of npm
-  that reads the file reads the value smock reads, and the others reject
-  it.
+  purpose: each of PyYAML, libyaml, ruamel.yaml, js-yaml, go-yaml and the
+  `yaml` package of npm either rejects such a file or gives it the value
+  it gives the same file with that line empty, as smock does.
 - One kind of line that YAML 1.2.2 does not allow is read, on purpose:
   inside a flow collection in a block collection, a line indented no more
   than the block collection that starts with a closing `]` or `}`, after

@@ -325,11 +325,10 @@ wherever its tabs are: `description: Pets`, a line of a tab and a line
 of a space and `for sale` read `description` as `"Pets\nfor sale"`.
 YAML 1.2.2 gives an error for such a line when a tab comes before the
 spaces that a line continuing the value must start with (production
-70), but smock reads it on purpose: unless a `\` that ends the line of
-text before it escapes the line break, in a double-quoted value, every
-parser among PyYAML, libyaml, ruamel.yaml, js-yaml, go-yaml and the
-`yaml` package of npm that reads the document reads the value smock
-reads, and the others give an error.
+70), but smock reads it on purpose: each of PyYAML, libyaml, ruamel.yaml,
+js-yaml, go-yaml and the `yaml` package of npm either gives an error for
+such a document or gives it the value it gives the same document with
+that line empty, as smock does.
 
 One kind of line that YAML 1.2.2 does not allow is read, on purpose, as
 it is in Definition files: inside a flow collection in a block

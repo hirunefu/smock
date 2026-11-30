@@ -100,11 +100,9 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// and a line of a space and `y` read `a` as `"x\ny"`. YAML 1.2.2 refuses
 /// such a line when a tab comes before the spaces that a continuation line
 /// of the scalar must start with (`l-empty`, production 70). `parse` reads
-/// it on purpose: unless a `\` that ends the line of text before it escapes
-/// the line break, in a double-quoted scalar, every parser among PyYAML,
-/// libyaml, ruamel.yaml, js-yaml, go-yaml and the `yaml` package of npm
-/// that reads the text reads the value `parse` reads, and the others refuse
-/// it.
+/// it on purpose: each of PyYAML, libyaml, ruamel.yaml, js-yaml, go-yaml
+/// and the `yaml` package of npm either refuses such a text or gives it the
+/// value it gives the same text with that line empty, as `parse` does.
 ///
 /// Read on purpose, though YAML 1.2.2 does not allow it: inside a flow
 /// collection that is a node of a block collection, a line indented no
