@@ -2785,9 +2785,11 @@ first time, in 40 shards
 ([run 44423781036](https://github.com/hirunefu/smock/actions/runs/44423781036)),
 3 h 28 min the second, in 20 shards planned at 16 s a mutant
 ([run 44851160701](https://github.com/hirunefu/smock/actions/runs/44851160701)),
-and 2 h 37 min and 2 h 36 min the third and the fourth, in 20 shards too
-([run 46099911582](https://github.com/hirunefu/smock/actions/runs/46099911582)
-and [run 46113518423](https://github.com/hirunefu/smock/actions/runs/46113518423)),
+2 h 37 min and 2 h 36 min the third and the fourth, and 3 h 30 min the
+fifth, in 20 shards too
+([run 46099911582](https://github.com/hirunefu/smock/actions/runs/46099911582),
+[run 46113518423](https://github.com/hirunefu/smock/actions/runs/46113518423)
+and [run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202)),
 from its first job's start to its last job's end. Two hours and twenty
 minutes after the second started, two of its shards, `engine`'s and
 `protobuf`'s, still held their jobs, for 40 and 69 minutes more, so two
@@ -2869,15 +2871,18 @@ of the second
 the same mutants on `main` at 65831e4e, planned at 16 s), and the 20 each
 of the third
 ([run 46099911582](https://github.com/hirunefu/smock/actions/runs/46099911582),
-the same mutants on 65831e4e again) and the fourth
+the same mutants on 65831e4e again), the fourth
 ([run 46113518423](https://github.com/hirunefu/smock/actions/runs/46113518423),
-18,363 mutants on `main` at 893484b5), both planned at 16 s. A mutant
-took 7.0 s of runner time on average over the baseline's sample, 6.3 s
-over the first weekly run, 6.1 s over the second, 6.2 s over the third
-and 6.6 s over the fourth, but the slowest shards took one and a half
-times as long a mutant or more. In the baseline they were
-`engine`'s: the BODY pass's shard 5-of-20 took 16 min 10 s for 68
-mutants, 14.27 s each. In the first weekly run it was `protobuf`'s shard
+18,363 mutants on `main` at 893484b5) and the fifth
+([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202),
+18,344 mutants on `main` at 18cbb40f), all three planned at 16 s. A
+mutant took 7.0 s of runner time on average over the baseline's sample,
+6.3 s over the first weekly run, 6.1 s over the second, 6.2 s over the
+third, 6.6 s over the fourth and 6.9 s over the fifth, but the slowest
+shards took one and a half times as long a mutant or more. In the
+baseline they were `engine`'s: the BODY pass's shard 5-of-20 took 16 min
+10 s for 68 mutants, 14.27 s each. In the first weekly run it was
+`protobuf`'s shard
 20-of-40, whose 460 mutants, half of them at an unchecked access and so
 also run natively, took 1 h 56 min 30 s, 15.19 s each. In the second it
 was `engine`'s shard 3-of-20, 920 mutants in 2 h 59 min 21 s, 11.70 s
@@ -2886,8 +2891,12 @@ each. Its runner was slower than the others: it took 2.19 s to run
 `engine` took 1.46 to 1.63 s, and each step of its mutants took 1.2 to
 1.4 times as long as in the first weekly run. In the third it was
 `engine`'s shard 4-of-20, 920 mutants in 2 h 36 min 15 s, 10.19 s each,
-and in the fourth shard 1-of-20, `definitions`' with `buildinfo`'s and
-`cookies`', 918 mutants in 2 h 34 min 46 s, 10.12 s each. So bulk runs
+in the fourth shard 1-of-20, `definitions`' with `buildinfo`'s and
+`cookies`', 918 mutants in 2 h 34 min 46 s, 10.12 s each, and in the
+fifth `engine`'s shard 4-of-20 again, 917 mutants in 3 h 29 min 17 s,
+13.69 s each. The runners of `engine`'s shards 3-of-20 and 4-of-20 took
+2.59 and 2.57 s to run `engine`'s tests without a mutant, where the two
+other runners that ran `engine` took 1.69 and 1.70 s. So bulk runs
 plan 16 s a mutant (`bulk.py`'s `SECONDS_PER_MUTANT`); before the
 baseline they planned 20 s, from #275's cost model. The rule takes the
 slowest shard, not the average, because a shard holds a stretch of the
@@ -2915,7 +2924,9 @@ ran the same mutants: its shards took 35 minutes to 2 h 36 min 15 s, and
 the run 2 h 37 min 17 s, with 32 h 17 min of runner time. The fourth, on
 893484b5, ran 18,363 mutants in 20 shards of 918 or 919: they took 36
 minutes to 2 h 34 min 46 s, and the run 2 h 35 min 47 s, with 34 h 42 min
-of runner time. The
+of runner time. The fifth, on 18cbb40f, ran 18,344 mutants in 20 shards
+of 917 or 918: they took 30 minutes to 3 h 29 min 17 s, and the run 3 h
+30 min 18 s, with 36 h 5 min 38 s of runner time. The
 monthly run's 26,619 mutants go in 40 shards of 665 or 666, as at 20 s,
 in two waves of 20: at most 2.8 hours a shard at the slowest pace. With
 each mutant at the pace of the first weekly run's shard that held its
