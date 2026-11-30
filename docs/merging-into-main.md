@@ -72,6 +72,67 @@ pre-merge run compares with them.
   The runs below follow, as for any branch. Any change that raises the
   moonhttp version the build resolves is such an upgrade, and CI fails on
   it until `moon.mod` names the new version.
+- [ ] **See whether any non-test source differs from `main`.** A merge in
+  which none differs needs no benchmark, and its merge record says that
+  none differs (decided by the maintainer on 2026-12-01, in the
+  forty-second round of #275's answers). The steps from **Run the local
+  Autopilot plan** to **Post the summary**, and **Keep the results**, are
+  then left out. Every other step of this checklist applies to every
+  merge.
+
+  Non-test source is what the release binary and the image are built
+  from:
+
+  - each `.mbt` file of a package of the workspace (`moon.work`) that is
+    not a test file (`*_test.mbt`, `*_wbtest.mbt`), whether the binary
+    links its package or not, generated ones such as `unicode/data.mbt`
+    included;
+  - the C stubs that a `moon.pkg` names as `native-stub`,
+    `openssl/openssl.c` and `server/reset.c`;
+  - `moon.work`, and each module's `moon.mod`, the root's and those of
+    `grpc`, `http1`, `protobuf`, `re2`, `xml` and `yaml`, whose imports
+    set the versions of the modules the build resolves;
+  - each `moon.pkg`, but for its imports for tests alone (`for "test"` and
+    `for "wbtest"`) and its settings for tests alone, such as
+    `max_concurrent_tests`;
+  - the toolchain's pin, `.moonbit-version`, and
+    `scripts/install-moonbit.sh`, which installs it;
+  - what builds the binary: `prebuild.py`, which gives the link flags and
+    writes the build information, `buildinfo/gen_build_info.sh`,
+    `scripts/build-release.sh`, `.github/actions/native-setup/`, and the
+    jobs that build the binaries, `release` in
+    `.github/workflows/build-test.yml` (the binaries that the GKE run
+    below takes) and `build` in `.github/workflows/release.yml`;
+  - what makes the image: the `Dockerfile`, with its base, and `LICENSE`
+    and `NOTICE`, which it copies beside the binary.
+
+  The build information names the commit, so it differs at every merge;
+  it does not count. Tests, documents and their examples, `bench/`,
+  `mutation/`, `exclusions.toml`, the Helm chart, and the other scripts
+  and workflows do not count either, nor does anything else that the
+  build does not read. This is wider than what the
+  release's check of the weekly run, `scripts/check-weekly-run.py`, counts
+  as non-test source of a package: the package's `.mbt` files but its
+  test files and generated ones
+  ([The weekly mutation run](releasing.md#the-weekly-mutation-run)).
+
+  With `main` up to date, as for the merge check, list the files of
+  non-test source that differ:
+
+  ```sh
+  git diff --stat main integration/<name> -- '*.mbt' '*.c' '*moon.pkg' '*moon.mod' moon.work \
+    .moonbit-version scripts/install-moonbit.sh prebuild.py buildinfo scripts/build-release.sh \
+    .github/actions/native-setup .github/workflows/build-test.yml .github/workflows/release.yml \
+    Dockerfile LICENSE NOTICE \
+    ':!*_test.mbt' ':!*_wbtest.mbt' ':!scripts/mutation/fixture' ':!scripts/coverage-tests'
+  ```
+
+  It prints nothing when none differs. Read the diff of each file it lists
+  (`git diff main integration/<name> -- <file>`): a `moon.pkg` changed in
+  its imports or settings for tests alone, and a workflow changed outside
+  the job named above, do not count. The merge record says that no
+  non-test source differs from `main`, names the two commits compared,
+  and says why each listed file does not count.
 - [ ] **Run the local Autopilot plan** on the usual machine, the full plan
   (about 54 minutes), as the benchmark's
   [GKE Autopilot profiles](../bench/README.md#gke-autopilot-profiles) section

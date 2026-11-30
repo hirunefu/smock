@@ -246,8 +246,9 @@ CI checks with both the Schema and smock.
 
 `bench/` is the release benchmark, and `.github/workflows/benchmark.yml`
 runs it when started by hand; `scripts/gke-bench.sh` runs it on GKE
-Autopilot before an integration branch is merged into `main` (see
-[Benchmark](#benchmark)).
+Autopilot before an integration branch in which non-test source differs
+from `main` is merged into `main` (see [Benchmark](#benchmark) and
+[Before merging into main](docs/merging-into-main.md#checklist)).
 
 `.github/workflows/measure-costs.yml` measures what the tests cost on CI's
 runners when started by hand, with `scripts/measure-costs.py`, and
@@ -1402,8 +1403,9 @@ way, and lists each candidate for the maintainer: what would go, the
 survivors that go with it, and whether it is on the request path. The
 maintainer decides a package's deletions in one round. An approved
 deletion is then a commit of its own, which removes the entries it makes
-needless; on the request path, it brings the pre-merge benchmarks
-([Before merging into main](docs/merging-into-main.md)).
+needless. Like any change to non-test source, on the request path or
+not, it brings the pre-merge benchmarks
+([Before merging into main](docs/merging-into-main.md#checklist)).
 
 When a mutant does differ, but only where a caller of the package cannot
 reach, such as a private function's own result when it is called alone

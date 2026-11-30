@@ -501,8 +501,9 @@ whatever the new version needs in smock. Before that branch merges into
   deadlines with two gRPC stacks that share no code with moonhttp or
   grpcurl. The results, with each client's version, go in the merge record.
 - **The pre-merge local and GKE benchmark runs**, compared with the
-  previous runs, as [Before merging into main](merging-into-main.md) says
-  for every integration branch.
+  previous runs, as [Before merging into main](merging-into-main.md#checklist)
+  says for every merge in which non-test source differs from `main`, as
+  `moon.mod` does here.
 
 On that branch, as on every other, CI also checks that moonhttp and the
 modules it imports bring no C. `scripts/check-no-c.sh` scans every module

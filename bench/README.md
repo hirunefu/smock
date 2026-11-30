@@ -41,9 +41,9 @@ status it names. CI checks that `bench/definitions/`,
 The benchmark runs on a developer's machine. The full run of
 `bench/plan-autopilot.json`, a run on GKE Autopilot, and their comparison
 with the previous ones are part of the checklist before an integration
-branch is merged into `main`,
-[docs/merging-into-main.md](../docs/merging-into-main.md). Nothing runs it on
-a schedule.
+branch in which non-test source differs from `main` is merged into `main`,
+[docs/merging-into-main.md](../docs/merging-into-main.md#checklist). Nothing
+runs it on a schedule.
 
 ## Contents
 
@@ -414,8 +414,9 @@ its stdout discarded.
 
 ### In the merge checklist
 
-Before an integration branch is merged into `main`, the
-[checklist](../docs/merging-into-main.md) runs the full
+Before an integration branch in which non-test source differs from
+`main` is merged into `main`, the
+[checklist](../docs/merging-into-main.md#checklist) runs the full
 `bench/plan-autopilot.json` in both formats, on the same machine:
 
 1. **The mode off against main.** The pre-merge run in `json` is compared
