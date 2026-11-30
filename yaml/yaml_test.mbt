@@ -1380,6 +1380,27 @@ test "malformed indentation gives an error at the last node reached, or a value 
       #|"--- >\n a\nb\n" -> error at "": unexpected content; check the indentation
     ),
   )
+  // The pointer of a syntax error is the last node the parser reached, which
+  // need not be the deepest: "For a syntax error, it names the last node the
+  // parser reached" (`ParseError`; the thirty-fifth round of #275's answers,
+  // 2026-11-30, #323). In each row the parser reaches a deeper node before a
+  // shallower one, and then fails: `/a/b` before `/c`, `/a/0/0` before
+  // `/a/1`, and `/0/1/0` before `/1`. The messages are those of the first
+  // inspect of this test and of the unterminated test below.
+  inspect(
+    both(["a:\n  b: 1\nc: 2\nd", "a: [[1], 2, ", "- [1, [2]]\n- 3\nx"]),
+    content=(
+      #|"a:\n  b: 1\nc: 2\nd"
+      #|  safe: error /c: expected a key followed by ':'
+      #|  openapi: error /c: expected a key followed by ':'
+      #|"a: [[1], 2, "
+      #|  safe: error /a/1: unterminated flow sequence
+      #|  openapi: error /a/1: unterminated flow sequence
+      #|"- [1, [2]]\n- 3\nx"
+      #|  safe: error /1: unexpected content; check the indentation
+      #|  openapi: error /1: unexpected content; check the indentation
+    ),
+  )
 }
 
 ///|
