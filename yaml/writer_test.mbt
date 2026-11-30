@@ -831,8 +831,8 @@ let round_trip_strings : Array[String] = quoting_cases +
 ///|
 /// The numbers of the property, as JSON text. The JSON parser keeps the
 /// text of an integer beyond 2^53 and of a number beyond the range of a
-/// Double; the others are 64-bit floats, -0 and the largest and the
-/// smallest among them.
+/// Double; the others are 64-bit floats, among them -0, the largest finite
+/// one and the smallest positive one.
 let round_trip_numbers : Array[String] = [
   "0", "-0", "1", "-7", "1.5", "1.50", "1e3", "-2.5E-7", "0.1", "9007199254740993",
   "-12345678901234567890123", "1e400", "-1e400", "1.7976931348623157e308", "5e-324",
