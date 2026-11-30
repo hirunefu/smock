@@ -1652,6 +1652,40 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
       #|  openapi: {"a":["x"]}
     ),
   )
+  // A line of a tab between two lines of a scalar is read as an empty line,
+  // though its tab comes before the space that the scalar's next line must
+  // start with: "A line of white space between two lines of text of a plain
+  // or quoted scalar is read as an empty line of the scalar, wherever its
+  // tabs are" (parse's documentation; the thirty-fifth round of #275's
+  // answers, 2026-11-30, #453). The rows are the round's `a: x`, a line of a
+  // tab and ` y`, the same in a double-quoted and a single-quoted scalar,
+  // and in a flow sequence. YAML 1.2.2 refuses each, since the line is no
+  // `l-empty(1,FLOW-IN)` (production 70), and reads the same text with that
+  // line empty as `"x\ny"`: a line break followed by an empty line is
+  // trimmed, and the empty line is a line feed (`b-l-trimmed`, production
+  // 71). js-yaml 4.1.0 reads all four texts with the values below; PyYAML
+  // 6.0.3, also with its libyaml loader, ruamel.yaml 0.18.16 and go-yaml
+  // (through yq 4.54.1) read the two quoted ones so and refuse the plain
+  // ones; the `yaml` package of npm, 2.8.1, refuses all four.
+  inspect(
+    both([
+      "a: x\n\t\n y", "a: \"x\n\t\n y\"", "a: 'x\n\t\n y'", "a: [x\n\t\n y]",
+    ]),
+    content=(
+      #|"a: x\n\t\n y"
+      #|  safe: {"a":"x\ny"}
+      #|  openapi: {"a":"x\ny"}
+      #|"a: \"x\n\t\n y\""
+      #|  safe: {"a":"x\ny"}
+      #|  openapi: {"a":"x\ny"}
+      #|"a: 'x\n\t\n y'"
+      #|  safe: {"a":"x\ny"}
+      #|  openapi: {"a":"x\ny"}
+      #|"a: [x\n\t\n y]"
+      #|  safe: {"a":["x\ny"]}
+      #|  openapi: {"a":["x\ny"]}
+    ),
+  )
 }
 
 ///|
