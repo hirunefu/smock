@@ -5,7 +5,8 @@
 // agree. The first test is a property, with core's QuickCheck: it reports
 // its input classes, and a failure shrinks to its smallest pattern and
 // inputs (#295). So is the second, on regexes whose DFA would outgrow its
-// budget (#326).
+// budget (#326). The last compares the two on every pattern and input up to
+// a small size (#326).
 
 ///|
 /// The seed of the property that `full_match` agrees with the Pike VM. The
@@ -1152,5 +1153,194 @@ test "a regex keeps each state's next states beyond ASCII apart from every other
     assert_true(re.dfa is Built(_))
   }
   assert_eq(high.length(), 530)
+  debug_inspect(differ, content="[]")
+}
+
+///|
+/// The leaves of the exhaustive comparison's patterns: a character of ASCII
+/// and one beyond it, `.`, a negated class, and the six assertions: `^` and
+/// `$` of the input, of a line with `(?m)`, `\b` and `\B`.
+let small_leaves : Array[String] = [
+  "a", "é", ".", "[^a]", "^", "$", "(?m:^)", "(?m:$)", "\\b", "\\B",
+]
+
+///|
+/// How a node of the exhaustive comparison's trees repeats its child.
+let small_repetitions : Array[String] = ["*", "+", "?", "{2}"]
+
+///|
+/// The characters of the exhaustive comparison's inputs: `a`, which the
+/// patterns name, `b`, which none names, `\n`, and `é`, of two bytes.
+let small_characters : Array[Bytes] = [b"a", b"b", b"\n", b"\xc3\xa9"]
+
+///|
+/// The most nodes of a tree of the exhaustive comparison.
+const SMALL_NODES : Int32 = 5
+
+///|
+/// The most characters of an input of the exhaustive comparison.
+const SMALL_LENGTH : Int32 = 3
+
+///|
+/// A pattern written from a tree, and what it needs inside a larger one: a
+/// leaf takes a repetition as it is, anything else in `(?:` and `)`, and an
+/// alternation is grouped when it is put after or before another tree.
+priv struct Written {
+  text : String
+  leaf : Bool
+  alternation : Bool
+}
+
+///|
+/// The patterns written from every tree of exactly n nodes, at index n, for
+/// each n up to `nodes`: a leaf is one of `small_leaves`, a node of one
+/// child repeats it with one of `small_repetitions`, and a node of two
+/// children puts them one after the other or as alternatives.
+fn small_trees(nodes : Int32) -> Array[Array[Written]] {
+  let by_nodes : Array[Array[Written]] = [[]]
+  let group = (tree : Written) => {
+    if tree.alternation {
+      "(?:\{tree.text})"
+    } else {
+      tree.text
+    }
+  }
+  for n in 1..<=nodes {
+    let trees = []
+    if n == 1 {
+      for leaf in small_leaves {
+        trees.push({ text: leaf, leaf: true, alternation: false, })
+      }
+    }
+    for child in by_nodes[n - 1] {
+      let inner = if child.leaf { child.text } else { "(?:\{child.text})" }
+      for repetition in small_repetitions {
+        trees.push({
+          text: inner + repetition,
+          leaf: false,
+          alternation: false,
+        })
+      }
+    }
+    for left_nodes in 1..<(n - 1) {
+      for left in by_nodes[left_nodes] {
+        for right in by_nodes[n - 1 - left_nodes] {
+          trees.push({
+            text: group(left) + group(right),
+            leaf: false,
+            alternation: false,
+          })
+          trees.push({
+            text: "\{left.text}|\{right.text}",
+            leaf: false,
+            alternation: true,
+          })
+        }
+      }
+    }
+    by_nodes.push(trees)
+  }
+  by_nodes
+}
+
+///|
+/// Every input of up to `length` of `small_characters`, the shorter first.
+fn small_inputs(length : Int32) -> Array[Bytes] {
+  let inputs = [b""]
+  let mut from = 0
+  for _ in 0..<length {
+    let to = inputs.length()
+    for i in from..<to {
+      for character in small_characters {
+        let out = @buffer.Buffer()
+        out.write_bytes(inputs[i])
+        out.write_bytes(character)
+        inputs.push(out.to_bytes())
+      }
+    }
+    from = to
+  }
+  inputs
+}
+
+///|
+test "full_match agrees with the Pike VM on every pattern and input up to a small size" {
+  // Every pattern written from a tree of at most 5 nodes, where a leaf is
+  // one of `small_leaves`, a node of one child repeats it with `*`, `+`, `?`
+  // or `{2}`, and a node of two children puts them one after the other or as
+  // alternatives: 10 trees of 1 node, 40 of 2, 360 of 3, 3,040 of 4 and
+  // 29,760 of 5, 33,210 in all. A sequence or an alternation of three leaves
+  // is written alike from both its trees, which takes 2,000 away: 31,210
+  // patterns, and each compiles. Each is compiled once and matched with
+  // every input of up to 3 of `small_characters`, 1 + 4 + 16 + 64 = 85, in
+  // order: 2,652,850 comparisons of what `full_match` says with what the
+  // Pike VM says.
+  //
+  // The DFA decides `full_match` alone; `search` and the step counts run
+  // the Pike VM (the README's "Linear time"). So `full_match` is compared,
+  // as in the first property. The leaves are what the DFA tells apart: a
+  // character it reads through its table and one through its map (the doc
+  // comments of `table` and `wide`), sets that hold characters beyond ASCII,
+  // `\n` in one of them, and the six assertions, for which a state keeps the
+  // context of the last character (the doc comment of `states`) and the byte
+  // classes split at `\n` and the word characters (of `classes`). The
+  // repetitions are the three, and a counted one. The inputs hold `b`, which
+  // no pattern names, `\n` and `é`. A byte of ill-formed UTF-8, which ends
+  // the DFA's run at once, is left to the first property, which draws one
+  // in each twelve pieces.
+  //
+  // Both engines run on every input: a regex whose DFA cannot decide an
+  // input within its budget drops it for good, and the Pike VM decides from
+  // then on (the doc comment of DfaSlot's `TooLarge`), so a regex that still
+  // has its DFA after its last input had every input decided by it. Each
+  // does, as the test checks.
+  //
+  // The bounds: re2's tests run in the arm64 native test job that bounds
+  // CI's wall time, and with every re2 mutant of every mutation run, so the
+  // maintainer gave this test about 1 s on wasm-gc (#326). On an arm64
+  // laptop it takes about 0.6 s on wasm-gc and 1.2 s natively. Inputs of up
+  // to 4 characters build 1% more states than inputs of up to 3 for these
+  // patterns, and patterns of up to 4 nodes ten times fewer; the next
+  // sizes, 5 nodes with 4 characters and 4 nodes with 6, take about 2 s and
+  // 3 s on wasm-gc.
+  let trees = small_trees(SMALL_NODES)
+  let inputs = small_inputs(SMALL_LENGTH)
+  let patterns : Map[String, Bool] = Map([])
+  let mut comparisons = 0
+  let differ = []
+  for trees_of_n in trees {
+    for tree in trees_of_n {
+      if patterns.contains(tree.text) {
+        continue
+      }
+      patterns[tree.text] = true
+      let pattern = @debug.to_string(tree.text)
+      let re = compile(tree.text) catch {
+        _ => {
+          differ.push("\{pattern} does not compile")
+          continue
+        }
+      }
+      for input in inputs {
+        comparisons += 1
+        let dfa = re.full_match(input[:])
+        let vm = run(re.insts, input[:], Full).0 is Some(_)
+        if dfa != vm && differ.length() < 20 {
+          differ.push(
+            "\{pattern} on \{@debug.to_string(input)}: full_match \{dfa}, Pike VM \{vm}",
+          )
+        }
+      }
+      if !(re.dfa is Built(_)) {
+        differ.push("\{pattern} dropped its DFA")
+      }
+    }
+  }
+  assert_eq(trees.map(trees_of_n => trees_of_n.length()), [
+    0, 10, 40, 360, 3040, 29760,
+  ])
+  assert_eq(patterns.length(), 31210)
+  assert_eq(inputs.length(), 85)
+  assert_eq(comparisons, 2652850)
   debug_inspect(differ, content="[]")
 }
