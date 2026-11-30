@@ -807,108 +807,674 @@ test "a comment for a pointer that names no sequence item is an error" {
 }
 
 ///|
-/// A random tree, `depth` levels deep at most, with keys and strings from
-/// `strings`, numbers as the JSON parser reads them (an integer beyond 2^53
-/// and a number beyond the range of a Double keep their text), booleans,
-/// null, and empty and nested collections.
-fn random_tree(
-  rand : @random.Rand,
-  depth : Int32,
-  strings : Array[String],
-) -> Json {
-  let numbers = [
-    "0", "-0", "1", "-7", "1.5", "1.50", "1e3", "-2.5E-7", "0.1", "9007199254740993",
-    "-12345678901234567890123", "1e400", "-1e400", "1.7976931348623157e308", "5e-324",
+/// The seed of the property that `parse` reads what `write` writes back as
+/// the same tree, with comments anywhere. The tests run with it on every
+/// push, in mutation runs and in kill confirmations, so a failure
+/// reproduces. Each week, `scripts/random-seeds.py` writes a random seed
+/// here in a working copy and prints it (CONTRIBUTING.md, "Seeds").
+const ROUND_TRIP_SEED : UInt64 = 14401179141198459411
+
+///|
+/// The keys, the string values and the lines of comments of the property:
+/// `quoting_cases`, then strings with a line break, a tab, CR LF, quotes
+/// and a backslash, control characters, the line breaks of YAML 1.1, a byte
+/// order mark, the characters that a JSON Pointer escapes, a document
+/// marker, `: ` and `- - `, `#` and a timestamp. `--- x` and `😀` are in both
+/// lists, so each is drawn twice as often as another string.
+let round_trip_strings : Array[String] = quoting_cases +
+  [
+    "line 1\nline 2", "\ttab", "a\r\nb", "\"q\" \\ back", "\u{0}\u{1b}\u{7f}", "\u{85}\u{2028}",
+    "\u{feff}", "~/a", "a/b", "😀", "--- x", "k: v", "- - x", "#", "a # b", "2001-12-14 21:59:43.10 -5",
   ]
-  let kind = if depth == 0 { rand.int(limit=6) } else { rand.int(limit=10) }
+
+///|
+/// The numbers of the property, as JSON text. The JSON parser keeps the
+/// text of an integer beyond 2^53 and of a number beyond the range of a
+/// Double; the others are 64-bit floats, -0 and the largest and the
+/// smallest among them.
+let round_trip_numbers : Array[String] = [
+  "0", "-0", "1", "-7", "1.5", "1.50", "1e3", "-2.5E-7", "0.1", "9007199254740993",
+  "-12345678901234567890123", "1e400", "-1e400", "1.7976931348623157e308", "5e-324",
+]
+
+///|
+/// The comment at the top of a document that has one: its second line
+/// starts with a line break and holds what would be a key.
+let round_trip_header : Array[String] = ["header", "\n# not a key: 1"]
+
+///|
+/// A tree of the property as it was drawn, so that a failing tree shrinks
+/// to a smaller one: a scalar or an empty collection, a mapping, or a
+/// sequence whose items each have the lines of the comment written before
+/// them, or `None`. A mapping without members or a sequence without items,
+/// which a smaller tree may have, is an empty collection.
+priv enum Tree {
+  Leaf(Json)
+  Mapping(Array[(String, Tree)])
+  Sequence(Array[(Array[String]?, Tree)])
+}
+
+///|
+/// One case of the property: a tree, and whether its document starts with
+/// `round_trip_header`.
+priv struct Case {
+  tree : Tree
+  header : Bool
+}
+
+///|
+/// The index of a random one of `n` choices.
+fn below(state : @quickcheck.RandomState, n : Int32) -> Int32 {
+  state.next_uint(limit=n.reinterpret_as_uint()).reinterpret_as_int()
+}
+
+///|
+/// One of `round_trip_strings`, each entry as likely.
+fn random_string(state : @quickcheck.RandomState) -> String {
+  round_trip_strings[below(state, round_trip_strings.length())]
+}
+
+///|
+/// A random tree, `depth` levels of mappings and sequences deep at most, as
+/// the old random test drew it. Of ten nodes, two are strings, one a
+/// number, one a boolean, one null, one an empty collection (`[]` or `{}`,
+/// each as likely), two mappings of 1 to 4 members and two sequences of 1
+/// to 4 items; at `depth` 0, only the first six. A mapping's keys are drawn
+/// as its members are, and a key drawn twice keeps its first place and its
+/// last value, so a mapping may have fewer members than it drew.
+fn Tree::random(state : @quickcheck.RandomState, depth : Int32) -> Tree {
+  let kind = if depth == 0 { below(state, 6) } else { below(state, 10) }
   match kind {
-    0 | 1 => Json::string(strings[rand.int(limit=strings.length())])
+    0 | 1 => Leaf(Json::string(random_string(state)))
     2 =>
-      @json.parse(numbers[rand.int(limit=numbers.length())]) catch {
-        _ => Json::null()
-      }
-    3 => Json::boolean(rand.boolean())
-    4 => Json::null()
-    5 => if rand.boolean() { Json::array([]) } else { Json::object({}) }
+      Leaf(
+        @json.parse(
+          round_trip_numbers[below(state, round_trip_numbers.length())],
+        ) catch {
+          _ => Json::null()
+        },
+      )
+    3 => Leaf(Json::boolean(below(state, 2) == 0))
+    4 => Leaf(Json::null())
+    5 =>
+      Leaf(
+        if below(state, 2) == 0 {
+          Json::array([])
+        } else {
+          Json::object({})
+        },
+      )
     6 | 7 => {
-      let members = Map([])
-      for _ in 0..<(1 + rand.int(limit=4)) {
-        members[strings[rand.int(limit=strings.length())]] = random_tree(
-          rand,
-          depth - 1,
-          strings,
-        )
+      let members : Map[String, Tree] = Map([])
+      for _ in 0..<(1 + below(state, 4)) {
+        let key = random_string(state)
+        members[key] = Tree::random(state, depth - 1)
       }
-      Json::object(members)
+      Mapping(members.to_array())
     }
     _ =>
-      Json::array(
-        Array::makei(1 + rand.int(limit=4), _ => {
-          random_tree(rand, depth - 1, strings)
+      Sequence(
+        Array::makei(1 + below(state, 4), _ => {
+          (None, Tree::random(state, depth - 1))
         }),
       )
   }
 }
 
 ///|
-/// The JSON Pointer of every item of every sequence in `tree`.
-fn item_pointers(tree : Json, pointer : String, out : Array[String]) -> Unit {
-  match tree {
-    Object(members) =>
-      for key, value in members {
-        let segment = key
-          .replace_all(old="~", new="~0")
-          .replace_all(old="/", new="~1")
-        item_pointers(value, "\{pointer}/\{segment}", out)
-      }
-    Array(items) =>
-      for i, item in items {
-        out.push("\{pointer}/\{i}")
-        item_pointers(item, "\{pointer}/\{i}", out)
-      }
-    _ => ()
+/// The tree with a comment drawn for each item of each sequence, as the old
+/// random test drew them: one item in three has one, of 0, 1 or 2 lines,
+/// each as likely, each line one of `round_trip_strings`. An item's comment
+/// is drawn before those inside the item.
+fn Tree::with_comments(self : Tree, state : @quickcheck.RandomState) -> Tree {
+  match self {
+    Leaf(_) => self
+    Mapping(members) =>
+      Mapping(members.map(kv => (kv.0, kv.1.with_comments(state))))
+    Sequence(items) =>
+      Sequence(
+        items.map(item => {
+          let comment = if below(state, 3) == 0 {
+            Some(Array::makei(below(state, 3), _ => random_string(state)))
+          } else {
+            None
+          }
+          (comment, item.1.with_comments(state))
+        }),
+      )
   }
 }
 
 ///|
-test "parse(write(v)) is v for generated trees, with comments anywhere" {
-  let rand = @random.Rand::chacha8(seed=b"smock yaml writer round trips!!!")
-  let strings = quoting_cases +
-    [
-      "line 1\nline 2", "\ttab", "a\r\nb", "\"q\" \\ back", "\u{0}\u{1b}\u{7f}",
-      "\u{85}\u{2028}", "\u{feff}", "~/a", "a/b", "😀", "--- x", "k: v", "- - x",
-      "#", "a # b", "2001-12-14 21:59:43.10 -5",
-    ]
-  let mut items = 0
-  for _ in 0..<3000 {
-    let tree = random_tree(rand, 6, strings)
-    let pointers = []
-    item_pointers(tree, "", pointers)
-    let item_comments = Map([])
-    for pointer in pointers {
-      if rand.int(limit=3) == 0 {
-        item_comments[pointer] = Array::makei(rand.int(limit=3), _ => {
-          strings[rand.int(limit=strings.length())]
-        })
+/// The tree as JSON.
+fn Tree::to_json(self : Tree) -> Json {
+  match self {
+    Leaf(value) => value
+    Mapping(members) =>
+      Json::object(Map::from_array(members.map(kv => (kv.0, kv.1.to_json()))))
+    Sequence(items) => Json::array(items.map(item => item.1.to_json()))
+  }
+}
+
+///|
+/// The comments before items, by the JSON Pointer of the item (RFC 6901: `~`
+/// in a key is `~0` and `/` is `~1`), as `write` takes them, for the tree
+/// at `pointer`.
+fn Tree::item_comments(
+  self : Tree,
+  pointer : String,
+  out : Map[String, Array[String]],
+) -> Unit {
+  match self {
+    Leaf(_) => ()
+    Mapping(members) =>
+      for kv in members {
+        let segment = kv.0
+          .replace_all(old="~", new="~0")
+          .replace_all(old="/", new="~1")
+        kv.1.item_comments("\{pointer}/\{segment}", out)
+      }
+    Sequence(items) =>
+      for i, item in items {
+        if item.0 is Some(lines) {
+          out["\{pointer}/\{i}"] = lines
+        }
+        item.1.item_comments("\{pointer}/\{i}", out)
+      }
+  }
+}
+
+///|
+/// The case's comments before items, by pointer.
+fn Case::item_comments(self : Case) -> Map[String, Array[String]] {
+  let out = Map([])
+  self.tree.item_comments("", out)
+  out
+}
+
+///|
+/// The size is not used: each case is drawn as the old random test drew
+/// its trees, six levels of mappings and sequences deep at most, with a
+/// comment before one item in three, and the header in one document in two.
+impl @quickcheck.Arbitrary for Case with fn arbitrary(_size, state) {
+  let tree = Tree::random(state, 6).with_comments(state)
+  { tree, header: below(state, 2) == 0, }
+}
+
+///|
+/// `s` without one of its characters, for each of them. A character beyond
+/// U+FFFF goes whole, so that no half of a surrogate pair is left.
+fn shorter_strings(s : String) -> Array[String] {
+  let chars = s.to_array()
+  Array::makei(chars.length(), i => {
+    let out = StringBuilder()
+    for j, c in chars {
+      if j != i {
+        out.write_char(c)
       }
     }
-    items += item_comments.length()
-    let comment = if rand.boolean() {
-      ["header", "\n# not a key: 1"]
-    } else {
-      []
-    }
-    let text = written(tree, comment~, item_comments~)
-    let back = @yaml.parse(text) catch { error => fail("\{error}\n\{text}") }
-    assert_eq(back.stringify(), tree.stringify(), msg=text)
-    // The mode for OpenAPI documents reads it as the same tree too.
-    let back = @yaml.parse(text, openapi=true) catch {
-      error => fail("\{error}\n\{text}")
-    }
-    assert_eq(back.stringify(), tree.stringify(), msg=text)
-    // The same tree gives the same bytes.
-    assert_eq(written(tree, comment~, item_comments~), text)
+    out.to_string()
+  })
+}
+
+///|
+/// Smaller comments: each without one of its lines, and each with a line
+/// without one of its characters.
+fn smaller_comments(lines : Array[String]) -> Array[Array[String]] {
+  let out = []
+  for i in 0..<lines.length() {
+    let rest = lines.copy()
+    rest.remove(i) |> ignore
+    out.push(rest)
   }
-  // Many items had a comment.
-  assert_true(items > 1000)
+  for i, line in lines {
+    for shorter in shorter_strings(line) {
+      let changed = lines.copy()
+      changed[i] = shorter
+      out.push(changed)
+    }
+  }
+  out
+}
+
+///|
+/// Smaller trees: null in the tree's place; a collection's members or items
+/// in its place; each without one of its members or items; each with a key
+/// without one of its characters, unless another kv has that key; each
+/// item without its comment, or with a smaller one; each kv or item
+/// made smaller in place; and a string without one of its characters. Each
+/// has a smaller weight (a node 2, null 1, and 1 for each character of a
+/// key, a string or a line of a comment, each line and each comment), so
+/// shrinking ends.
+fn Tree::smaller(self : Tree) -> Array[Tree] {
+  match self {
+    Leaf(Null) => []
+    Leaf(String(s)) =>
+      [
+        Leaf(Json::null()),
+        ..shorter_strings(s).map(shorter => Leaf(Json::string(shorter))),
+      ]
+    Leaf(_) => [Leaf(Json::null())]
+    Mapping(members) => {
+      let out = [Leaf(Json::null()), ..members.map(kv => kv.1)]
+      for i in 0..<members.length() {
+        let rest = members.copy()
+        rest.remove(i) |> ignore
+        out.push(Mapping(rest))
+      }
+      for i, kv in members {
+        let (key, value) = kv
+        for shorter in shorter_strings(key) {
+          if !members.iter().any(other => other.0 == shorter) {
+            let changed = members.copy()
+            changed[i] = (shorter, value)
+            out.push(Mapping(changed))
+          }
+        }
+        for smaller in value.smaller() {
+          let changed = members.copy()
+          changed[i] = (key, smaller)
+          out.push(Mapping(changed))
+        }
+      }
+      out
+    }
+    Sequence(items) => {
+      let out = [Leaf(Json::null()), ..items.map(item => item.1)]
+      for i in 0..<items.length() {
+        let rest = items.copy()
+        rest.remove(i) |> ignore
+        out.push(Sequence(rest))
+      }
+      for i, item in items {
+        let (comment, tree) = item
+        if comment is Some(lines) {
+          let changed = items.copy()
+          changed[i] = (None, tree)
+          out.push(Sequence(changed))
+          for smaller in smaller_comments(lines) {
+            let changed = items.copy()
+            changed[i] = (Some(smaller), tree)
+            out.push(Sequence(changed))
+          }
+        }
+        for smaller in tree.smaller() {
+          let changed = items.copy()
+          changed[i] = (comment, smaller)
+          out.push(Sequence(changed))
+        }
+      }
+      out
+    }
+  }
+}
+
+///|
+/// Smaller cases: without the header, then with a smaller tree.
+impl @quickcheck.Shrink for Case with fn shrink(self) {
+  let out : Array[Case] = []
+  if self.header {
+    out.push({ ..self, header: false, })
+  }
+  for tree in self.tree.smaller() {
+    out.push({ ..self, tree, })
+  }
+  out.iter()
+}
+
+///|
+/// A case as a failure shows it: the tree as JSON, the comments before
+/// items by pointer, and whether it has the header.
+impl @debug.Debug for Case with fn to_repr(self) {
+  let header = if self.header { ", with the header" } else { "" }
+  @debug.Repr::literal(
+    "tree \{self.tree.to_json().stringify()}, comments \{@debug.to_string(self.item_comments())}\{header}",
+  )
+}
+
+///|
+/// What became of a case: the document `write` wrote, or its error; what
+/// `parse` read back from it, as JSON text, or its error, in the default
+/// mode and in the mode for OpenAPI documents; and whether writing the tree
+/// again gave the same bytes.
+priv struct RoundTrip {
+  text : Result[String, String]
+  back : Result[String, String]
+  back_openapi : Result[String, String]
+  same_again : Bool
+}
+
+///|
+/// Writes the case's tree with its comments, reads the document back in
+/// both modes, and writes the tree again.
+fn Case::round_trip(self : Case) -> RoundTrip {
+  let tree = self.tree.to_json()
+  let comment = if self.header { round_trip_header } else { [] }
+  let item_comments = self.item_comments()
+  fn write() -> Bytes raise @yaml.WriteError {
+    @yaml.write(tree, comment~, item_comments~)
+  }
+
+  fn failed(error : String) -> RoundTrip {
+    {
+      text: Err(error),
+      back: Err(""),
+      back_openapi: Err(""),
+      same_again: false,
+    }
+  }
+
+  let bytes = write() catch { error => return failed("\{error}") }
+  let text = @utf8.decode(bytes) catch { _ => return failed("not UTF-8") }
+  let read = (openapi : Bool) => {
+    try @yaml.parse(text, openapi~) catch {
+      error => Err("\{error}")
+    } noraise {
+      back => Ok(back.stringify())
+    }
+  }
+  let same_again = try write() catch {
+    _ => false
+  } noraise {
+    again => again == bytes
+  }
+  { text: Ok(text), back: read(false), back_openapi: read(true), same_again, }
+}
+
+///|
+/// The property, by `write`'s doc ("one YAML document ... that `parse`
+/// reads back as the same tree: the same members in the same order, and
+/// numbers with the same text", and "a comment never changes the
+/// document") and its sentence "the bytes are the same on every target":
+/// `write` writes the tree; `parse` reads the document back as the tree,
+/// whose JSON text is the same, in both modes; and the tree written again
+/// gives the same bytes.
+fn Case::holds(self : Case) -> Bool {
+  let trip = self.round_trip()
+  let expected = Ok(self.tree.to_json().stringify())
+  trip.text is Ok(_) &&
+  trip.back == expected &&
+  trip.back_openapi == expected &&
+  trip.same_again
+}
+
+///|
+/// What became of a failing case: the document, as an escaped string, and
+/// what `parse` read back from it in each mode.
+fn Case::describe(self : Case) -> String {
+  let trip = self.round_trip()
+  let shown = (result : Result[String, String]) => {
+    match result {
+      Ok(value) => value
+      Err(error) => "error \{error}"
+    }
+  }
+  guard trip.text is Ok(text) else { "write raised \{shown(trip.text)}" }
+  let again = if trip.same_again { "the same bytes" } else { "other bytes" }
+  "written \{text.escape()}\nparse: \{shown(trip.back)}\nparse with openapi=true: \{shown(trip.back_openapi)}\nwritten again: \{again}"
+}
+
+///|
+/// Whether `s` holds a control character (C0, DEL or C1), U+2028, U+2029 or
+/// a byte order mark: a string that `write` quotes and escapes, or a line
+/// of a comment in which `write` makes it a space.
+fn has_control(s : String) -> Bool {
+  s
+  .iter()
+  .any(c => {
+    let code = c.to_int()
+    code < 0x20 ||
+    (code >= 0x7F && code <= 0x9F) ||
+    code == 0x2028 ||
+    code == 0x2029 ||
+    code == 0xFEFF
+  })
+}
+
+///|
+/// Whether `write` quotes `s` as a value, or as the whole document when
+/// `root`.
+fn quoted_value(s : String, root~ : Bool) -> Bool {
+  if root {
+    written(Json::string(s)) != "\{s}\n"
+  } else {
+    written(Json::array([Json::string(s)])) != "- \{s}\n"
+  }
+}
+
+///|
+/// Whether `write` quotes `s` as a key, of the top mapping when `top`.
+fn quoted_key(s : String, top~ : Bool) -> Bool {
+  let tree = Json::object(Map::from_array([(s, Json::number(1))]))
+  if top {
+    written(tree) != "\{s}: 1\n"
+  } else {
+    written(Json::object({ "k": tree })) != "k:\n  \{s}: 1\n"
+  }
+}
+
+///|
+/// What a tree holds, for the property's input classes.
+priv struct Kinds {
+  /// The most collections around a value, empty ones included, as `write`
+  /// and `parse` count nesting.
+  mut depth : Int32
+  mut mapping : Bool
+  mut sequence : Bool
+  mut mapping_item : Bool
+  mut sequence_item : Bool
+  mut empty : Bool
+  mut number : Bool
+  mut kept_text : Bool
+  mut boolean : Bool
+  mut nulls : Bool
+  mut plain_string : Bool
+  mut quoted_string : Bool
+  mut plain_key : Bool
+  mut quoted_key : Bool
+  mut control : Bool
+  /// How many items have a comment, an empty one included.
+  mut commented : Int32
+  mut comment_lines : Bool
+  mut empty_comment : Bool
+  mut first_inner_comment : Bool
+  mut comment_control : Bool
+  mut escaped_pointer : Bool
+}
+
+///|
+/// Records in `kinds` what the tree holds. `level` is how many collections
+/// are around it; `item` says that it is an item of a sequence; `escaped`
+/// that a key on its way from the root has `~` or `/`.
+fn Tree::visit(
+  self : Tree,
+  kinds : Kinds,
+  level~ : Int32,
+  item~ : Bool,
+  escaped~ : Bool,
+) -> Unit {
+  let collection = match self {
+    Leaf(Object(_)) | Leaf(Array(_)) => true
+    Leaf(_) => false
+    _ => true
+  }
+  if collection && level + 1 > kinds.depth {
+    kinds.depth = level + 1
+  }
+  match self {
+    Leaf(Null) => kinds.nulls = true
+    Leaf(True) | Leaf(False) => kinds.boolean = true
+    Leaf(Number(_, repr~)) => {
+      kinds.number = true
+      if repr is Some(_) {
+        kinds.kept_text = true
+      }
+    }
+    Leaf(String(s)) => {
+      if quoted_value(s, root=level == 0) {
+        kinds.quoted_string = true
+      } else {
+        kinds.plain_string = true
+      }
+      if has_control(s) {
+        kinds.control = true
+      }
+    }
+    Leaf(_) | Mapping([]) | Sequence([]) => kinds.empty = true
+    Mapping(members) => {
+      kinds.mapping = true
+      if item {
+        kinds.mapping_item = true
+      }
+      for kv in members {
+        let (key, value) = kv
+        if quoted_key(key, top=level == 0) {
+          kinds.quoted_key = true
+        } else {
+          kinds.plain_key = true
+        }
+        if has_control(key) {
+          kinds.control = true
+        }
+        value.visit(
+          kinds,
+          level=level + 1,
+          item=false,
+          escaped=escaped || key.contains("~") || key.contains("/"),
+        )
+      }
+    }
+    Sequence(items) => {
+      kinds.sequence = true
+      if item {
+        kinds.sequence_item = true
+      }
+      for i, entry in items {
+        let (comment, tree) = entry
+        if comment is Some(lines) {
+          kinds.commented += 1
+          if lines.is_empty() {
+            kinds.empty_comment = true
+          } else {
+            kinds.comment_lines = true
+          }
+          if item && i == 0 {
+            kinds.first_inner_comment = true
+          }
+          if lines.iter().any(has_control) {
+            kinds.comment_control = true
+          }
+          if escaped {
+            kinds.escaped_pointer = true
+          }
+        }
+        tree.visit(kinds, level=level + 1, item=true, escaped~)
+      }
+    }
+  }
+}
+
+///|
+/// What the case's tree holds.
+fn Case::kinds(self : Case) -> Kinds {
+  let kinds = {
+    depth: 0,
+    mapping: false,
+    sequence: false,
+    mapping_item: false,
+    sequence_item: false,
+    empty: false,
+    number: false,
+    kept_text: false,
+    boolean: false,
+    nulls: false,
+    plain_string: false,
+    quoted_string: false,
+    plain_key: false,
+    quoted_key: false,
+    control: false,
+    commented: 0,
+    comment_lines: false,
+    empty_comment: false,
+    first_inner_comment: false,
+    comment_control: false,
+    escaped_pointer: false,
+  }
+  self.tree.visit(kinds, level=0, item=false, escaped=false)
+  kinds
+}
+
+///|
+test "parse(write(v)) is v for generated trees, with comments anywhere" {
+  // The classes are the kinds of node, depth, scalar and comment that the
+  // old random test drew, and it drew each in about the same share. At
+  // ROUND_TRIP_SEED, of 3,000 cases: the header 50%, a scalar alone 50%, a
+  // string written quoted 43%, null, a number, a boolean and an empty
+  // collection 34% or 35% each, a mapping 33%, a sequence 32%, a key
+  // written quoted 31%, a key written plain 25%, a string written plain
+  // 24%, 3 levels deep or more 23%, a comment before an item 22%, a mapping
+  // as an item 19%, a string or key with a control character 19%, a
+  // sequence as an item 17%, an empty comment before an item 16%, a number
+  // that keeps its text 15%, 5 levels deep or more 15%, a comment before
+  // the first item of a sequence as an item 10%, 7 levels deep 8%, a
+  // comment with a control character 6%, and a comment under a key with `~`
+  // or `/` 3%, the rarest: 75 to 100 cases in each of ten runs at other
+  // seeds, five of the old generator and five of this one.
+  //
+  // How many items had a comment, over the whole run.
+  let mut commented = 0
+  @quickcheck.check(
+    (case : Case) => case.holds(),
+    observe=case => {
+      let kinds = case.kinds()
+      commented += kinds.commented
+      [
+        @quickcheck.classify(kinds.depth == 0, "a scalar alone"),
+        @quickcheck.classify(kinds.mapping, "a mapping"),
+        @quickcheck.classify(kinds.sequence, "a sequence"),
+        @quickcheck.classify(kinds.mapping_item, "a mapping as an item"),
+        @quickcheck.classify(kinds.sequence_item, "a sequence as an item"),
+        @quickcheck.classify(kinds.empty, "an empty collection"),
+        @quickcheck.classify(kinds.depth >= 3, "3 levels deep or more"),
+        @quickcheck.classify(kinds.depth >= 5, "5 levels deep or more"),
+        @quickcheck.classify(kinds.depth == 7, "7 levels deep, the most"),
+        @quickcheck.classify(kinds.number, "a number"),
+        @quickcheck.classify(kinds.kept_text, "a number that keeps its text"),
+        @quickcheck.classify(kinds.boolean, "a boolean"),
+        @quickcheck.classify(kinds.nulls, "null"),
+        @quickcheck.classify(kinds.plain_string, "a string written plain"),
+        @quickcheck.classify(kinds.quoted_string, "a string written quoted"),
+        @quickcheck.classify(kinds.plain_key, "a key written plain"),
+        @quickcheck.classify(kinds.quoted_key, "a key written quoted"),
+        @quickcheck.classify(
+          kinds.control,
+          "a string or key with a control character",
+        ),
+        @quickcheck.classify(case.header, "the header"),
+        @quickcheck.classify(kinds.comment_lines, "a comment before an item"),
+        @quickcheck.classify(
+          kinds.empty_comment,
+          "an empty comment before an item",
+        ),
+        @quickcheck.classify(
+          kinds.first_inner_comment,
+          "a comment before the first item of a sequence as an item",
+        ),
+        @quickcheck.classify(
+          kinds.comment_control,
+          "a comment with a control character",
+        ),
+        @quickcheck.classify(
+          kinds.escaped_pointer,
+          "a comment under a key with ~ or /",
+        ),
+      ]
+    },
+    counterexample_context=Case::describe,
+    count=3000,
+    max_shrinks=2000,
+    seed=ROUND_TRIP_SEED,
+  )
+  // Many items had a comment, as in the old random test.
+  assert_true(commented > 1000)
 }
