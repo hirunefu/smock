@@ -262,6 +262,15 @@ pub impl Show for WriteError with fn output(self, logger) {
 /// the same tree: the same members in the same order, and numbers with the
 /// same text.
 ///
+/// In both modes of `parse`, the safe subset and the mode for OpenAPI
+/// documents (`openapi=true`), what `write` writes reads back as the same
+/// value: a tree equal to `value` with the same JSON text, as `stringify`
+/// writes it, when each number in `value` has no `repr` or has the `repr`
+/// and the value that `@json.parse` gives for that text. Each number reads
+/// back as `@json.parse` reads the text written for it, so
+/// `Json::number(1, repr="1.0")` reads back as 1, with no `repr`. The
+/// comments are not part of the value, and `parse` reads none of them back.
+///
 /// Layout: block style, two spaces per level. A mapping or sequence that is
 /// an item of a sequence starts on the line of its `-`. Empty collections
 /// are `{}` and `[]`; there are no other flow collections and no block
