@@ -79,9 +79,10 @@ A `{` that does not start a valid counted repetition is a literal, as in RE2.
 
 ### Matching
 
-- A search returns RE2's leftmost-first match: the leftmost one, and among
-  those the one that the order of the alternatives and the greediness of
-  the repetitions prefer, as in Perl. It is not the longest match.
+- A search returns RE2's leftmost-first match (except in the cases that
+  "Differences from RE2" lists): the leftmost one, and among those the one
+  that the order of the alternatives and the greediness of the repetitions
+  prefer, as in Perl. It is not the longest match.
 - `full_match` is true when any way of matching the pattern spans the whole
   input, as RE2's `FullMatch`.
 - Input is UTF-8 and is matched by character (code point): `.` and classes
