@@ -2,7 +2,7 @@
 # Tests of scripts/random-seeds.py, which writes a random seed into each
 # property's seed constant in a working copy and prints it, for the weekly
 # run of the properties with random seeds (CONTRIBUTING.md, "Seeds"). Each
-# test runs it on a copy of re2's property, or on a small tree of test
+# test runs it on a copy of re2's properties, or on a small tree of test
 # files, and checks what it prints, its exit status, and that it changed
 # only the seed constants' values, to the seeds it printed.
 #
@@ -126,35 +126,35 @@ tree() {
 
 # --- re2's property ----------------------------------------------------------
 
-# On a copy of the property's file, the script changes only the seed
-# constant's value, to the seed it prints.
+# On a copy of the properties' file, which holds two (#295, #326), the
+# script changes only the seed constants' values, to the seeds it prints.
 tree
 mkdir -p "$tmp/tree/re2"
 cp "$property" "$tmp/tree/re2/"
 seeds property re2/full_match_wbtest.mbt
 exits property 0
-lines property 1
-rewritten property re2/full_match_wbtest.mbt "$property" FULL_MATCH_SEED
+lines property 2
+rewritten property re2/full_match_wbtest.mbt "$property" FULL_MATCH_SEED OVER_BUDGET_SEED
 
 # Each run draws another seed.
 cp "$tmp/tree/re2/full_match_wbtest.mbt" "$tmp/first.mbt"
 seeds again re2/full_match_wbtest.mbt
 exits again 0
-rewritten again re2/full_match_wbtest.mbt "$tmp/first.mbt" FULL_MATCH_SEED
+rewritten again re2/full_match_wbtest.mbt "$tmp/first.mbt" FULL_MATCH_SEED OVER_BUDGET_SEED
 if [ "$(printed property re2/full_match_wbtest.mbt FULL_MATCH_SEED)" != "$(printed again re2/full_match_wbtest.mbt FULL_MATCH_SEED)" ]; then
   pass "again: draws another seed"
 else
   fail "again: draws the same seed twice"
 fi
 
-# Given a directory, it finds the property in it.
+# Given a directory, it finds the properties in it.
 tree
 mkdir -p "$tmp/tree/re2"
 cp "$property" "$tmp/tree/re2/"
 seeds directory re2
 exits directory 0
-lines directory 1
-rewritten directory re2/full_match_wbtest.mbt "$property" FULL_MATCH_SEED
+lines directory 2
+rewritten directory re2/full_match_wbtest.mbt "$property" FULL_MATCH_SEED OVER_BUDGET_SEED
 
 # --- A tree of test files ----------------------------------------------------
 
