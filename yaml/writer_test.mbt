@@ -815,12 +815,13 @@ test "a comment for a pointer that names no sequence item is an error" {
 const ROUND_TRIP_SEED : UInt64 = 14401179141198459411
 
 ///|
-/// The keys, the string values and the lines of comments of the property:
-/// `quoting_cases`, then strings with a line break, a tab, CR LF, quotes
-/// and a backslash, control characters, the line breaks of YAML 1.1, a byte
-/// order mark, the characters that a JSON Pointer escapes, a document
-/// marker, `: ` and `- - `, `#` and a timestamp. `--- x` and `😀` are in both
-/// lists, so each is drawn twice as often as another string.
+/// The keys, the string values and the lines of comments of the property,
+/// those of the old random test: `quoting_cases`, then strings with a line
+/// break, a tab, CR LF, quotes and a backslash, control characters, the
+/// line breaks of YAML 1.1, a byte order mark, the characters that a JSON
+/// Pointer escapes, an emoji, a document marker, `: `, `- - `, `#`, ` # `
+/// and a timestamp. `--- x` and `😀` are in both lists, so each is drawn
+/// twice as often as another string.
 let round_trip_strings : Array[String] = quoting_cases +
   [
     "line 1\nline 2", "\ttab", "a\r\nb", "\"q\" \\ back", "\u{0}\u{1b}\u{7f}", "\u{85}\u{2028}",
@@ -876,12 +877,13 @@ fn random_string(state : @quickcheck.RandomState) -> String {
 
 ///|
 /// A random tree, `depth` levels of mappings and sequences deep at most, as
-/// the old random test drew it. Of ten nodes, two are strings, one a
-/// number, one a boolean, one null, one an empty collection (`[]` or `{}`,
-/// each as likely), two mappings of 1 to 4 members and two sequences of 1
-/// to 4 items; at `depth` 0, only the first six. A mapping's keys are drawn
-/// as its members are, and a key drawn twice keeps its first place and its
-/// last value, so a mapping may have fewer members than it drew.
+/// the old random test drew it. A node is drawn from ten shares: two for a
+/// string, one each for a number, a boolean, null and an empty collection
+/// (`[]` or `{}`, each as likely), two for a mapping of 1 to 4 members and
+/// two for a sequence of 1 to 4 items; at `depth` 0, from the first six. A
+/// mapping's keys are drawn as its members are, and a key drawn twice keeps
+/// its first place and its last value, so a mapping may have fewer members
+/// than it drew.
 fn Tree::random(state : @quickcheck.RandomState, depth : Int32) -> Tree {
   let kind = if depth == 0 { below(state, 6) } else { below(state, 10) }
   match kind {
@@ -1040,8 +1042,8 @@ fn smaller_comments(lines : Array[String]) -> Array[Array[String]] {
 ///|
 /// Smaller trees: null in the tree's place; a collection's members or items
 /// in its place; each without one of its members or items; each with a key
-/// without one of its characters, unless another kv has that key; each
-/// item without its comment, or with a smaller one; each kv or item
+/// without one of its characters, unless another member has that key; each
+/// item without its comment, or with a smaller one; each member or item
 /// made smaller in place; and a string without one of its characters. Each
 /// has a smaller weight (a node 2, null 1, and 1 for each character of a
 /// key, a string or a line of a comment, each line and each comment), so
@@ -1191,13 +1193,14 @@ fn Case::round_trip(self : Case) -> RoundTrip {
 }
 
 ///|
-/// The property, by `write`'s doc ("one YAML document ... that `parse`
-/// reads back as the same tree: the same members in the same order, and
-/// numbers with the same text", and "a comment never changes the
-/// document") and its sentence "the bytes are the same on every target":
-/// `write` writes the tree; `parse` reads the document back as the tree,
-/// whose JSON text is the same, in both modes; and the tree written again
-/// gives the same bytes.
+/// The property: `write` writes the tree, and `parse` reads the document
+/// back as the same tree, by `write`'s doc ("one YAML document ... that
+/// `parse` reads back as the same tree: the same members in the same order,
+/// and numbers with the same text", and "a comment never changes the
+/// document"), so that the JSON text is the same; the mode for OpenAPI
+/// documents reads it as the same tree too, and the same tree written again
+/// gives the same bytes ("Writing does no I/O"), as the old random test
+/// held.
 fn Case::holds(self : Case) -> Bool {
   let trip = self.round_trip()
   let expected = Ok(trip.expected)
