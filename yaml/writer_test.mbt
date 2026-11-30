@@ -1133,11 +1133,12 @@ impl @debug.Debug for Case with fn to_repr(self) {
 }
 
 ///|
-/// What became of a case: the document `write` wrote, or its error; what
-/// `parse` read back from it, as JSON text, or its error, in the default
-/// mode and in the mode for OpenAPI documents; and whether writing the tree
-/// again gave the same bytes.
+/// What became of a case: the tree's JSON text; the document `write` wrote,
+/// or its error; what `parse` read back from it, as JSON text, or its
+/// error, in the default mode and in the mode for OpenAPI documents; and
+/// whether writing the tree again gave the same bytes.
 priv struct RoundTrip {
+  expected : String
   text : Result[String, String]
   back : Result[String, String]
   back_openapi : Result[String, String]
@@ -1149,6 +1150,7 @@ priv struct RoundTrip {
 /// both modes, and writes the tree again.
 fn Case::round_trip(self : Case) -> RoundTrip {
   let tree = self.tree.to_json()
+  let expected = tree.stringify()
   let comment = if self.header { round_trip_header } else { [] }
   let item_comments = self.item_comments()
   fn write() -> Bytes raise @yaml.WriteError {
@@ -1157,6 +1159,7 @@ fn Case::round_trip(self : Case) -> RoundTrip {
 
   fn failed(error : String) -> RoundTrip {
     {
+      expected,
       text: Err(error),
       back: Err(""),
       back_openapi: Err(""),
@@ -1178,7 +1181,13 @@ fn Case::round_trip(self : Case) -> RoundTrip {
   } noraise {
     again => again == bytes
   }
-  { text: Ok(text), back: read(false), back_openapi: read(true), same_again, }
+  {
+    expected,
+    text: Ok(text),
+    back: read(false),
+    back_openapi: read(true),
+    same_again,
+  }
 }
 
 ///|
@@ -1191,7 +1200,7 @@ fn Case::round_trip(self : Case) -> RoundTrip {
 /// gives the same bytes.
 fn Case::holds(self : Case) -> Bool {
   let trip = self.round_trip()
-  let expected = Ok(self.tree.to_json().stringify())
+  let expected = Ok(trip.expected)
   trip.text is Ok(_) &&
   trip.back == expected &&
   trip.back_openapi == expected &&
@@ -1232,25 +1241,39 @@ fn has_control(s : String) -> Bool {
 }
 
 ///|
-/// Whether `write` quotes `s` as a value, or as the whole document when
-/// `root`.
-fn quoted_value(s : String, root~ : Bool) -> Bool {
-  if root {
-    written(Json::string(s)) != "\{s}\n"
-  } else {
-    written(Json::array([Json::string(s)])) != "- \{s}\n"
-  }
+/// Where `write` puts a string: as a value in a mapping or a sequence, as
+/// the whole document, as a key of the top mapping, or as a key of another
+/// mapping.
+#derive(Eq, Hash)
+priv enum Place {
+  Value
+  Document
+  TopKey
+  Key
 }
 
 ///|
-/// Whether `write` quotes `s` as a key, of the top mapping when `top`.
-fn quoted_key(s : String, top~ : Bool) -> Bool {
-  let tree = Json::object(Map::from_array([(s, Json::number(1))]))
-  if top {
-    written(tree) != "\{s}: 1\n"
-  } else {
-    written(Json::object({ "k": tree })) != "k:\n  \{s}: 1\n"
+/// Whether `write` quotes `s` in `place`: whether it writes a tree of that
+/// one string, in that place, otherwise than plain. `known` keeps each
+/// answer, so that over a run each string is written alone once in each
+/// place.
+fn quoted(
+  s : String,
+  place : Place,
+  known : Map[(Place, String), Bool],
+) -> Bool {
+  if known.get((place, s)) is Some(answer) {
+    return answer
   }
+  let keyed = Json::object(Map::from_array([(s, Json::number(1))]))
+  let answer = match place {
+    Value => written(Json::array([Json::string(s)])) != "- \{s}\n"
+    Document => written(Json::string(s)) != "\{s}\n"
+    TopKey => written(keyed) != "\{s}: 1\n"
+    Key => written(Json::object({ "k": keyed })) != "k:\n  \{s}: 1\n"
+  }
+  known[(place, s)] = answer
+  answer
 }
 
 ///|
@@ -1285,10 +1308,12 @@ priv struct Kinds {
 ///|
 /// Records in `kinds` what the tree holds. `level` is how many collections
 /// are around it; `item` says that it is an item of a sequence; `escaped`
-/// that a key on its way from the root has `~` or `/`.
+/// that a key on its way from the root has `~` or `/`. `known` keeps how
+/// `write` quotes each string in each place (see `quoted`).
 fn Tree::visit(
   self : Tree,
   kinds : Kinds,
+  known : Map[(Place, String), Bool],
   level~ : Int32,
   item~ : Bool,
   escaped~ : Bool,
@@ -1311,7 +1336,7 @@ fn Tree::visit(
       }
     }
     Leaf(String(s)) => {
-      if quoted_value(s, root=level == 0) {
+      if quoted(s, if level == 0 { Document } else { Value }, known) {
         kinds.quoted_string = true
       } else {
         kinds.plain_string = true
@@ -1328,7 +1353,7 @@ fn Tree::visit(
       }
       for kv in members {
         let (key, value) = kv
-        if quoted_key(key, top=level == 0) {
+        if quoted(key, if level == 0 { TopKey } else { Key }, known) {
           kinds.quoted_key = true
         } else {
           kinds.plain_key = true
@@ -1338,6 +1363,7 @@ fn Tree::visit(
         }
         value.visit(
           kinds,
+          known,
           level=level + 1,
           item=false,
           escaped=escaped || key.contains("~") || key.contains("/"),
@@ -1368,15 +1394,16 @@ fn Tree::visit(
             kinds.escaped_pointer = true
           }
         }
-        tree.visit(kinds, level=level + 1, item=true, escaped~)
+        tree.visit(kinds, known, level=level + 1, item=true, escaped~)
       }
     }
   }
 }
 
 ///|
-/// What the case's tree holds.
-fn Case::kinds(self : Case) -> Kinds {
+/// What the case's tree holds. `known` keeps how `write` quotes each string
+/// in each place (see `quoted`).
+fn Case::kinds(self : Case, known : Map[(Place, String), Bool]) -> Kinds {
   let kinds = {
     depth: 0,
     mapping: false,
@@ -1400,7 +1427,7 @@ fn Case::kinds(self : Case) -> Kinds {
     comment_control: false,
     escaped_pointer: false,
   }
-  self.tree.visit(kinds, level=0, item=false, escaped=false)
+  self.tree.visit(kinds, known, level=0, item=false, escaped=false)
   kinds
 }
 
@@ -1418,15 +1445,17 @@ test "parse(write(v)) is v for generated trees, with comments anywhere" {
   // that keeps its text 15%, 5 levels deep or more 15%, a comment before
   // the first item of a sequence as an item 10%, 7 levels deep 8%, a
   // comment with a control character 6%, and a comment under a key with `~`
-  // or `/` 3%, the rarest: 75 to 100 cases in each of ten runs at other
-  // seeds, five of the old generator and five of this one.
+  // or `/` 3%, the rarest: 66 to 100 cases in each of fifteen runs at
+  // other seeds, five of the old generator and ten of this one.
   //
   // How many items had a comment, over the whole run.
   let mut commented = 0
+  // How `write` quotes each string in each place, as the classes ask.
+  let known = Map([])
   @quickcheck.check(
     (case : Case) => case.holds(),
     observe=case => {
-      let kinds = case.kinds()
+      let kinds = case.kinds(known)
       commented += kinds.commented
       [
         @quickcheck.classify(kinds.depth == 0, "a scalar alone"),
