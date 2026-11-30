@@ -40,7 +40,9 @@ pub(all) struct Match {
 /// A message that ends in "is not supported in smock's RE2 subset" names RE2
 /// syntax that the subset leaves out. One that ends in "is not RE2 syntax"
 /// names syntax that RE2 does not have, such as a backreference or a
-/// lookahead.
+/// lookahead. Every `\p` and `\P` escape is named as a Unicode class the
+/// subset leaves out, whatever its name, even one RE2 does not have, such as
+/// `\p{}`.
 #derive(Eq, Debug)
 pub(all) suberror CompileError {
   CompileError(position~ : Int32, message~ : String)
@@ -97,7 +99,10 @@ pub fn Regex::full_match(self : Regex, input : BytesView) -> Bool {
 ///
 /// Among the matches that start leftmost, it returns the one RE2 returns:
 /// alternatives are tried left to right and greedy repetitions prefer more,
-/// lazy ones fewer (leftmost-first, as in Perl), not the longest match.
+/// lazy ones fewer (leftmost-first, as in Perl), not the longest match. The
+/// module's README lists under "Differences from RE2" where it returns
+/// another, such as for two adjacent lazy repetitions of the same character
+/// or class in a repeated group.
 ///
 /// `input` is UTF-8. A byte that is not part of well-formed UTF-8 is not a
 /// character: nothing in a pattern consumes it, so no match contains it, but
@@ -108,19 +113,23 @@ pub fn Regex::search(self : Regex, input : BytesView) -> Match? {
 
 ///|
 /// The number of steps the Pike VM takes to decide `full_match` on `input`,
-/// as `full_match` does when its DFA is over budget. A step is one visit of
-/// one instruction of the compiled program, so the count grows linearly with
-/// the length of the input. It is a measure of work that does not depend on
-/// the machine, for tests and benchmarks.
+/// as `full_match` does when its DFA is over budget. One step is counted each
+/// time a thread is put on an instruction at an input position (an
+/// instruction holds one thread at most at each position), and one each time
+/// a thread runs at its position, whatever its instruction does. So the
+/// count grows linearly with the length of the input. It is a measure of
+/// work that does not depend on the machine, for tests and benchmarks.
 pub fn Regex::full_match_steps(self : Regex, input : BytesView) -> Int32 {
   run(self.insts, input, Full).1
 }
 
 ///|
-/// The number of steps `search` takes on `input`. A step is one visit of one
-/// instruction of the compiled program, so the count grows linearly with the
-/// length of the input. It is a measure of work that does not depend on the
-/// machine, for tests and benchmarks.
+/// The number of steps `search` takes on `input`. One step is counted each
+/// time a thread is put on an instruction at an input position (an
+/// instruction holds one thread at most at each position), and one each time
+/// a thread runs at its position, whatever its instruction does. So the
+/// count grows linearly with the length of the input. It is a measure of
+/// work that does not depend on the machine, for tests and benchmarks.
 pub fn Regex::search_steps(self : Regex, input : BytesView) -> Int32 {
   run(self.insts, input, Search).1
 }

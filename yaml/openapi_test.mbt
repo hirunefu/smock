@@ -77,6 +77,8 @@ test "in the OpenAPI mode, plain scalars are typed by the YAML 1.2 core schema" 
 ///|
 /// Plain scalars that the YAML 1.2 core schema reads as strings, though
 /// YAML 1.1 types some of them, and some look like numbers.
+/// `.` and `.e3` are points with no digit, which are strings in both modes
+/// (docs/definition-files.md, "Points with no digit are strings too").
 let core_strings : Array[String] = [
   "yes", "no", "on", "off", "y", "N", "Yes", "OFF", "nULL", "tRUE", "2020-01-01",
   "2001-12-14T21:59:43Z", "1_000", "1_000.5", "0b1010", "1:30", "190:20:30", "-0x1F",
@@ -124,6 +126,23 @@ test "in the OpenAPI mode, other spellings of YAML 1.1 types are strings" {
       #|= -> {"a":"="}
       #|-.nan -> {"a":"-.nan"}
       #|.infinity -> {"a":".infinity"}
+    ),
+  )
+  // Points with no digit, with or without a sign before them and an
+  // exponent after them, such as `.`, `..`, `+.`, `.e+1` or `.e3`, are
+  // strings in this mode too: YAML 1.2.2's core schema (section 10.3.2)
+  // needs a digit in a float, and docs/definition-files.md says "Points with
+  // no digit are strings too" of the safe subset, as the maintainer decided
+  // on 2026-11-26 (#275's twenty-seventh round).
+  inspect(
+    openapi_values(["..", "...", "+.", "-..", ".e+1", "-.E-5"]),
+    content=(
+      #|.. -> {"a":".."}
+      #|... -> {"a":"..."}
+      #|+. -> {"a":"+."}
+      #|-.. -> {"a":"-.."}
+      #|.e+1 -> {"a":".e+1"}
+      #|-.E-5 -> {"a":"-.E-5"}
     ),
   )
 }
@@ -226,6 +245,12 @@ let core_limits : Array[String] = [
 
 ///|
 test "in the OpenAPI mode, hexadecimal and octal integers above 2^53 - 1, .inf and .nan are errors" {
+  // No document states the words of "is above 2^53 - 1; write it in
+  // decimal, or quote this value", "is infinity, which JSON cannot hold;
+  // quote this value" and "is NaN, which JSON cannot hold; quote this
+  // value", each after the value quoted; the maintainer confirmed them as
+  // the code has them on 2026-11-29 (the thirty-third round of #275's
+  // answers, #323).
   inspect(
     openapi_values(core_limits),
     content=(
@@ -255,6 +280,18 @@ test "in the OpenAPI mode, hexadecimal and octal integers above 2^53 - 1, .inf a
     openapi("['.inf', '.nan', \"0x20000000000000\"]"),
     content=(
       #|[".inf",".nan","0x20000000000000"]
+    ),
+  )
+  // 2^53 - 1 with one more digit after it, 0x1FFFFFFFFFFFFF0 (2^57 - 16)
+  // and 0o3777777777777777770 (2^56 - 8), is above 2^53 - 1 too, so an
+  // error as docs/openapi/references-and-yaml.md says ("a hexadecimal or
+  // octal integer above 2^53 - 1: write it in decimal"), with the message
+  // of the rows above.
+  inspect(
+    openapi_values(["0x1FFFFFFFFFFFFF0", "0o3777777777777777770"]),
+    content=(
+      #|0x1FFFFFFFFFFFFF0 -> error /a: "0x1FFFFFFFFFFFFF0" is above 2^53 - 1; write it in decimal, or quote this value
+      #|0o3777777777777777770 -> error /a: "0o3777777777777777770" is above 2^53 - 1; write it in decimal, or quote this value
     ),
   )
 }
@@ -288,6 +325,16 @@ test "in the OpenAPI mode, an empty value is null" {
       #|"a: {x}\n" -> {"a":{"x":null}}
     ),
   )
+  // YAML 1.2.2's Example 8.15 (section 8.2.1), whose first item is empty
+  // with a comment after its `-`, reads as the specification gives it.
+  inspect(
+    openapi_each([
+      "- # Empty\n- |\n block node\n- - one # Compact\n  - two # sequence\n- one: two # Compact mapping",
+    ]),
+    content=(
+      #|"- # Empty\n- |\n block node\n- - one # Compact\n  - two # sequence\n- one: two # Compact mapping" -> [null,"block node\n",["one","two"],{"one":"two"}]
+    ),
+  )
 }
 
 ///|
@@ -302,6 +349,13 @@ let indentation_indicators : Array[String] = [
 
 ///|
 test "in the OpenAPI mode, indentation indicators set a block scalar's indentation, with each chomping indicator" {
+  // No document states the words of "tabs are not allowed in indentation",
+  // which the last case gets; the maintainer confirmed them as the code has
+  // them on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // No document states the words of "bad indentation", which the two lines
+  // indented less than the indicator gives get, either; the maintainer
+  // confirmed them as the code has them on 2026-11-29 (the thirty-third
+  // round of #275's answers, #323).
   inspect(
     openapi_each(indentation_indicators),
     content=(
@@ -434,6 +488,14 @@ test "anchors, aliases, tags, merge keys, duplicate keys, several documents, dir
 
 ///|
 test "malformed text gives the same error in both modes" {
+  // No document states the words of "tabs are not allowed in indentation",
+  // "U+<hex> is a control character; write it as an escape in a double-quoted
+  // value" and "unterminated double-quoted value"; the maintainer confirmed
+  // them as the code has them on 2026-11-26 (the twenty-seventh round of
+  // #275's answers, #323).
+  // No document states the words of "unterminated flow sequence" either;
+  // the maintainer confirmed them as the code has them on 2026-11-30 (the
+  // thirty-fifth round of #275's answers, #323).
   inspect(
     both([
       "", "a:\n\tb: 1", "a: \u{7}", "a: \"abc", "a: [1, 2", "[a, , b]", ": x", "a: |0\n  x",
@@ -575,6 +637,42 @@ test "malformed text gives the same error in both modes" {
       #|  openapi: error /a: tabs are not allowed in indentation
     ),
   )
+  // A byte order mark (U+FEFF, shown here as <U+FEFF>) outside quotes that
+  // is not the text's first character: a second mark at the start, and a
+  // mark in a plain scalar, a comment or a block scalar's content. YAML
+  // 1.2.2 allows the mark only before a document and inside quoted scalars
+  // (section 5.2; productions 27, 202 and 211; "A BOM must not appear
+  // inside a document", Example 5.2), and the maintainer decided on
+  // 2026-11-26 that both modes reject it (#437, the twenty-seventh round of
+  // #275's answers), with the message yaml_test.mbt's test of control
+  // characters gives. In the last case, only the mode for OpenAPI documents
+  // reads the indentation indicator, and so reaches the mark.
+  inspect(
+    both([
+      "\u{FEFF}\u{FEFF}a: 1", "a: x\u{FEFF}y", "- \u{FEFF}a", "a: 1 # c\u{FEFF}",
+      "a: |\n  x\u{FEFF}\n", "a: |2\n   \u{FEFF}\n",
+    ]).replace_all(old="\u{FEFF}", new="<U+FEFF>"),
+    content=(
+      #|"<U+FEFF><U+FEFF>a: 1"
+      #|  safe: error : U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|  openapi: error : U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|"a: x<U+FEFF>y"
+      #|  safe: error /a: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|  openapi: error /a: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|"- <U+FEFF>a"
+      #|  safe: error /0: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|  openapi: error /0: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|"a: 1 # c<U+FEFF>"
+      #|  safe: error /a: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|  openapi: error /a: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|"a: |\n  x<U+FEFF>\n"
+      #|  safe: error /a: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|  openapi: error /a: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+      #|"a: |2\n   <U+FEFF>\n"
+      #|  safe: error /a: block scalar indentation indicators are not supported
+      #|  openapi: error /a: U+FEFF is a byte order mark; write it as an escape in a double-quoted value
+    ),
+  )
 }
 
 ///|
@@ -601,10 +699,23 @@ test "every input the OpenAPI mode accepts here, the safe subset rejects, or rea
   // an integer, by the base-16 form `[-+]?0x[0-9a-fA-F_]+`
   // (yaml.org/type/int.html), and docs/definition-files.md says "Any other
   // plain scalar that YAML 1.1 or 1.2 would type, such as `yes`, `on`, `~`,
-  // `True`, `0x1F`, `007`, `1_000`, `.inf` or `2001-12-14`, is rejected
-  // with "quote this value"". The words "may be read as a number; quote
-  // this value" are the code's, which the maintainer confirmed on
-  // 2026-11-17 (#275).
+  // `True`, `0x1F`, `007`, `1_000`, `685.230_15e+03`, `.inf` or
+  // `2001-12-14`, is rejected with "quote this value"". The words "may be
+  // read as a number; quote this value" are the code's, which the
+  // maintainer confirmed on 2026-11-17 (#275).
+  // No document states the words of "may be read as null; quote this
+  // value", "may be read as a timestamp; quote this value", "may be read as
+  // a merge key; quote this value" and "may be read as a value key; quote
+  // this value", each after the value quoted; the maintainer confirmed them
+  // as the code has them on 2026-11-29 (the thirty-third round of #275's
+  // answers, #323).
+  // No document states the words of the key forms "may be read as null;
+  // quote this key" and "may be read as a timestamp; quote this key",
+  // each after the key quoted, either; the maintainer confirmed them as
+  // the code has them on 2026-11-29 (the thirty-fourth round of #275's
+  // answers, #323).
+  // `a: .` and `a: .e3` hold points with no digit, strings in both modes
+  // (docs/definition-files.md, "Points with no digit are strings too").
   inspect(
     safe.join("\n"),
     content=(

@@ -629,8 +629,15 @@ only a safe subset of YAML (`yaml/`):
 - Plain `true`, `false`, `null` and JSON-syntax numbers are typed; quoted
   scalars are always strings. Any other plain scalar that YAML 1.1 or 1.2
   would type, such as `yes`, `on`, `~`, `True`, `0x1F`, `007`, `1_000`,
-  `.inf` or `2001-12-14`, is rejected with "quote this value". Every other
-  plain scalar is a string.
+  `685.230_15e+03`, `.inf` or `2001-12-14`, is rejected with "quote this
+  value". So is one with `_` after its point, such as `._5` or `1._.5`,
+  that yaml.org's pattern for YAML 1.1 floats matches once the `_` between
+  its point and any exponent are left out, as that page says they are,
+  and that has a digit outside its exponent, though PyYAML reads some of
+  these as strings. Every other plain scalar is a string. Points with no
+  digit are strings too, with or without a sign before them and an
+  exponent after them, such as `.`, `..`, `+.`, `.e+1` or `.e3`: they hold
+  no number, though YAML 1.1's pattern for floats matches some of them.
 - Anchors, aliases, tags, merge keys, duplicate keys, multiple documents
   and tabs in indentation are rejected. A mapping or a sequence that
   starts on the line of a `-` is indented by the `-` and the white space
@@ -641,14 +648,51 @@ only a safe subset of YAML (`yaml/`):
   collection, such as `[a, b]: 1`; a `key: value` pair in a flow sequence
   without braces, such as `[a: 1]` (write `[{a: 1}]`); a key of a flow
   mapping written over several lines, such as a plain key whose `:` is on
-  the next line; a tab in the white space at the start of a line, even
-  where YAML would read it as a separator rather than as indentation; and
-  a line of white space whose tab comes before a block scalar's
+  the next line; a tab in the white space at the start of a line where a
+  block node or entry starts, which is any line outside a flow collection
+  that is not blank, not a comment line and does not continue a value,
+  even where YAML would read it as a separator rather than as
+  indentation, as in a line of a space, a tab and `hello` after `body:`;
+  and a line of white space whose tab comes before a block scalar's
   indentation, with nothing after it but empty lines, comments and the
   `...` that may end the document, as when `body: |` and `  hello` are
   followed by a last line of a space and a tab. YAML reads that line as a
   comment after the document; smock rejects it as a tab in indentation,
   as libyaml and PyYAML do.
+- Inside a flow collection, and on a line that continues a plain or
+  quoted value, a tab after the spaces that the line must start with is
+  read as a separator, as YAML reads it: `hosts: [`, a line of a space, a
+  tab and `a.example`, and a line of a space and `]` read `hosts` as
+  `["a.example"]`. So is a tab before the bracket of the line that the
+  next point describes. A line of white space between two lines of text
+  of a plain or quoted value is read as an empty line of the value,
+  wherever its tabs are: `body: hello`, a line of a tab and a line of a
+  space and `world` read `body` as `"hello\nworld"`. YAML 1.2.2 rejects
+  such a line when a tab comes before the spaces that a line continuing
+  the value must start with (production 70), but smock reads it on
+  purpose: each of PyYAML, libyaml, ruamel.yaml, js-yaml, go-yaml and the
+  `yaml` package of npm either rejects such a file or gives it the value
+  it gives the same file with that line empty, as smock does.
+- One kind of line that YAML 1.2.2 does not allow is read, on purpose:
+  inside a flow collection in a block collection, a line indented no more
+  than the block collection that starts with a closing `]` or `}`, after
+  any spaces and tabs, as when `hosts: [` and `  a.example` are followed
+  by a line `]`. The rest of the line is read as it would be with the
+  line indented, so it may go on with more of an enclosing flow
+  collection, as when `request: {headers: {Accept: text/plain` is followed
+  by `}, method: GET}`, close two collections, as when `json: [[1, 2` is
+  followed by `]]`, or open another. Every other line of the flow
+  collection is indented more than the block collection, unless it is a
+  comment line or a blank line: one indented no more that starts with
+  anything else, such as an entry, is rejected, as YAML 1.2.2 rejects it.
+  YAML 1.2.2 asks for every line of the flow collection other than a
+  comment line or a blank line to be indented by at least one space more
+  than the block collection (sections 6.7 and 8.2.3), but most YAML
+  parsers read the closing line without, as smock does, when the white
+  space before its bracket is spaces; some reject a tab there. Every parser
+  that reads the file reads the same value, the one it has with that
+  space, and one that holds to YAML 1.2.2 rejects it, so no tool reads it
+  differently without an error.
 
 A JSON file with a key repeated in one object is rejected too, at the later
 key: JSON parsers disagree on which of the two values counts.
@@ -667,6 +711,15 @@ The YAML parser also holds to these rules:
   of the value, as in `path: /a#b`; anywhere else, such as right after a
   quoted value or a flow collection, as in `body: "x"# note`, it is
   rejected with "a comment needs a space before its #".
+- A byte order mark (U+FEFF) may start the file, and is dropped there.
+  Anywhere else, it is text inside a quoted value, as YAML says, and the
+  file is rejected when one is outside quotes. A second mark at the start
+  of the file, and a mark in a plain value or key, a comment or a block
+  scalar's content, are rejected with "U+FEFF is a byte order mark; write
+  it as an escape in a double-quoted value". Elsewhere, as right after a
+  quoted value or a flow collection, or in a block scalar's header, the
+  file is rejected with the message that the place gives any other
+  character.
 - A block scalar whose last line ends the file without a line break gets
   no line break added, as YAML 1.2.2 says (section 8.1.1.2), with each
   chomping indicator: a file that ends with `body: |` and then `  hello`,

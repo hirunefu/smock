@@ -602,4 +602,212 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   }
   debug_inspect(differ, content="[]")
   assert_true(re.dfa is TooLarge)
+  // However a bracket class is written, it is one set of characters, which
+  // CharSet keeps as "sorted, non-overlapping, non-adjacent ranges" (its doc
+  // comment), so every spelling of `[a-f]` below compiles to the same
+  // program: written whole, as two ranges that adjoin, as two that share
+  // `d`, in the other order, and with an item inside a range and one after
+  // it. The DFA is built from the program (the README's "Linear time"), and
+  // a byte class starts "at each ASCII byte that some instruction or
+  // assertion may tell from the byte before" (the doc comment of
+  // `classes`): no instruction tells `d` from `c`, nor `e` from `d`, nor `f`
+  // from `e`. So each spelling's states take as much of the budget, and each
+  // drops its DFA at the same input, with the Pike VM's answers before and
+  // after.
+  let spellings = ["[a-f]", "[a-cd-f]", "[a-dd-f]", "[d-fa-c]", "[fa-ed]"]
+  let regexes = spellings.map(class => compile("\{class}*a\{class}{14}"))
+  let rand = @random.Rand::chacha8(seed=b"smock re2 dfa over its budget!!!")
+  let differ = []
+  for i in 0..<300 {
+    let input = @buffer.Buffer()
+    for _ in 0..<(15 + rand.int(limit=40)) {
+      input.write_byte(if rand.int(limit=2) == 0 { b'a' } else { b'b' })
+    }
+    let input = input.to_bytes()
+    let expected = run(regexes[0].insts, input[:], Full).0 is Some(_)
+    let answers = regexes.map(re => re.full_match(input[:]))
+    for j, re in regexes {
+      if answers[j] != expected {
+        differ.push("input \{i}: \{spellings[j]} answers otherwise")
+      }
+      if (re.dfa is Built(_)) != (regexes[0].dfa is Built(_)) {
+        differ.push(
+          "input \{i}: \{spellings[j]} drops its DFA at another input",
+        )
+      }
+    }
+  }
+  debug_inspect(differ, content="[]")
+  assert_true(regexes.iter().all(re => re.dfa is TooLarge))
+  // At the budget and one Int past it. The budget is 32768 Ints, 128 KiB
+  // (the README's "Linear time"; DFA_BUDGET's doc comment: "The most Ints a
+  // DFA may hold in its transition table and its states together"). The
+  // DFA counts, for each state, its key and its row of the table, and four
+  // Ints for each entry of the map (the doc comment of `size`; of `wide`:
+  // "Each entry counts as four Ints against the budget"). A state's key is
+  // the instructions its threads are at followed by the context, which is
+  // always `EDGE` in a program without assertions, as in each of those
+  // below (the doc comment of `states`), and its row an Int for each byte
+  // class (of `table`); an entry of the map holds the next state for one
+  // character beyond ASCII. A class starts at byte 0 and at each byte that
+  // some instruction may tell from the byte before (the doc comment of
+  // `classes`):`.` takes all but `\n`, and `a` is 0x61, so `.*aaaa` has
+  // five, from 0x00, 0x0A, 0x0B, 0x61 and 0x62. Its dead state, whose key
+  // is empty (the doc comments of `states` and `DEAD`), and its start state
+  // (one instruction and the context) hold 5 + 7 Ints; `b` reaches the
+  // loop's state, one instruction past `.` (7); each new character beyond
+  // ASCII leads back there and adds an entry to the map (4); then each `a`
+  // adds a state with one instruction more (8, 9, 10 and 11).
+  let at_budget = compile(".*aaaa")
+  // 12 + 7 + 4 * 8183 + 8 + 9 = 32768, reached by a state: kept.
+  assert_false(at_budget.full_match(spread("b", 8183, "aa")[:]))
+  assert_true(at_budget.dfa is Built(_))
+  // At the budget, what the DFA has built already costs nothing more. Each
+  // set of threads is one state (the README's "Linear time"), whose next
+  // states are computed once and then looked up (the comment at the top of
+  // re2/dfa.mbt). After `\n`, which `.` does not match, no thread is left:
+  // the dead state, which Dfa::new builds. U+007F is ASCII, so the table
+  // gives its next state (the doc comments of `byte_class` and `table`), in
+  // the start state's row that `b` began. U+0100 after `b` is in the map
+  // already (of `wide`), from the input before.
+  assert_false(at_budget.full_match(b"\n"[:]))
+  assert_true(at_budget.dfa is Built(_))
+  assert_false(at_budget.full_match(b"\x7f"[:]))
+  assert_true(at_budget.dfa is Built(_))
+  assert_false(at_budget.full_match(spread("b", 1, "")[:]))
+  assert_true(at_budget.dfa is Built(_))
+  let entry_at_budget = compile(".*aaaa")
+  // 12 + 7 + 4 * 8182 + 8 + 9 + 4 = 32768, reached by an entry of the map:
+  // a character beyond ASCII after `aa` is new to the state `aa` reached.
+  // Kept.
+  assert_false(entry_at_budget.full_match(spread("b", 8182, "aa\u{100}")[:]))
+  assert_true(entry_at_budget.dfa is Built(_))
+  let past_budget = compile(".*aaaa")
+  // 12 + 7 + 4 * 8178 + 8 + 9 + 10 + 11 = 32769: dropped, and the Pike VM
+  // answers.
+  assert_true(past_budget.full_match(spread("b", 8178, "aaaa")[:]))
+  assert_true(past_budget.dfa is TooLarge)
+  // An entry of the map crosses it too. `.*` has three classes, from 0x00,
+  // 0x0A and 0x0B: its dead and start states hold 3 + 5 Ints, and `a`
+  // reaches the loop's state (5).
+  let by_entries = compile(".*")
+  // 8 + 5 + 4 * 8188 = 32765: kept.
+  assert_true(by_entries.full_match(spread("a", 8188, "")[:]))
+  assert_true(by_entries.dfa is Built(_))
+  // One new character more: 32769, dropped.
+  assert_true(by_entries.full_match(spread("a", 8189, "")[:]))
+  assert_true(by_entries.dfa is TooLarge)
+  // A set of threads that the DFA reaches again is the same state, however
+  // it is reached. `a*|.*` has five classes, from 0x00, 0x0A, 0x0B, 0x61 and
+  // 0x62: its dead and start states hold 5 + 7 Ints, `b` reaches `.*`'s loop
+  // alone (7), each new character beyond ASCII leads back there (4), `a`
+  // reaches both loops (8), and the second `a` reaches both loops again.
+  let both_loops = compile("a*|.*")
+  // 12 + 7 + 4 * 8184 + 8 = 32763: kept. A second state for the two loops
+  // would make 32771.
+  assert_true(both_loops.full_match(spread("b", 8184, "")[:]))
+  assert_true(both_loops.full_match(b"aa"[:]))
+  assert_true(both_loops.dfa is Built(_))
+  // A state that a character beyond ASCII leads to and that does not fit
+  // drops the DFA, though an entry of the map would still fit (Dfa::add and
+  // Dfa::full_match: over the budget, the Pike VM decides). `.*éé` has three
+  // classes, from 0x00, 0x0A and 0x0B: its dead and start states hold 3 + 5
+  // Ints, `b` reaches the loop's state (5), each new character beyond ASCII
+  // leads back there (4), the first `é` adds a state of the loop and that
+  // `é` (6) and an entry (4), and the second `é` needs a state of the loop
+  // and both (7).
+  let state_past = compile(".*éé")
+  // 8 + 5 + 4 * 8185 + 6 + 4 = 32763: the state would make 32770, an entry
+  // only 32767. Dropped, and the Pike VM answers.
+  assert_true(state_past.full_match(spread("b", 8185, "éé")[:]))
+  assert_true(state_past.dfa is TooLarge)
+}
+
+///|
+/// The UTF-8 bytes of `prefix`, then of the `count` characters from U+0100
+/// up, each once, then of `suffix`. `.` matches each of those characters,
+/// and each is beyond ASCII.
+fn spread(prefix : String, count : Int32, suffix : String) -> Bytes {
+  let out = @buffer.Buffer()
+  out.write_string_utf8(prefix)
+  for i in 0..<count {
+    out.write_char_utf8((0x100 + i).to_char().unwrap())
+  }
+  out.write_string_utf8(suffix)
+  out.to_bytes()
+}
+
+///|
+test "matching the same inputs again computes no next state or acceptance again" {
+  // A next state is "computed once and then looked up" (the comment at the
+  // top of re2/dfa.mbt), in the table for an ASCII byte and in the map for
+  // a character beyond ASCII, and so is whether the input may end in a
+  // state (the doc comments of `table`, `wide` and `accepts`). Each of these
+  // computations runs Dfa::follow, which raises the stamp by one each time
+  // it runs, and nothing else changes the stamp (the doc comment of
+  // `stamp`). So a second round of the same inputs leaves the stamp where
+  // the first round left it. `ab` reads two ASCII characters and ends where
+  // the input may end; `x` leaves no thread through the table, and `é`
+  // through the map; `a` ends where the input may not end, and so does the
+  // empty input, in the start state.
+  let re = compile("ab")
+  let inputs = [b"ab", b"x", b"\xc3\xa9", b"a", b""]
+  let answers = inputs.map(input => re.full_match(input[:]))
+  guard re.dfa is Built(dfa) else { fail("`ab` dropped its DFA") }
+  let stamp = dfa.stamp
+  assert_eq(inputs.map(input => re.full_match(input[:])), answers)
+  assert_eq(dfa.stamp, stamp)
+}
+
+///|
+test "a regex keeps each state's next states beyond ASCII apart from every other state's" {
+  // The DFA keeps the next state of each state for each character beyond
+  // ASCII in a map, at `state * 0x110000 + character` (the doc comment of
+  // `wide`), built the first time an input reaches it and then looked up
+  // (the README's "Linear time"). A character beyond ASCII is U+0080 to
+  // U+10FFFF, so two states' keys stay apart only while the multiplier is
+  // larger than the difference of any two such characters. `.` has two
+  // states that read one: the start state, and the state after one
+  // character (`a` leads there through the table). Each of two regexes
+  // reads first, from the start state, one set of characters, and then,
+  // after `a`, the other: 530 characters from U+10FFFF down, 2100 apart
+  // (none a surrogate), and the 4200 from U+0080 up. A character of the
+  // first set minus one of the second takes every value from 0 to
+  // 0x10FF7F, so with a key that met another state's, some `a` and
+  // character would match. Each regex keeps its DFA: 4730 entries of the
+  // map, four Ints each (the doc comment of `size`). `.` matches one code
+  // point, so each character alone matches as a whole and `a` followed by
+  // one does not; RE2 (google-re2 1.1.20240702, `fullmatch` on the UTF-8
+  // bytes) gives the same for every input here.
+  let high = []
+  for c = 0x10FFFF; c >= 0x80; c = c - 2100 {
+    if c < 0xD800 || c > 0xDFFF {
+      high.push(c)
+    }
+  }
+  let low = Array::makei(4200, i => 0x80 + i)
+  let encode = (prefix : String, c : Int32) => {
+    let out = @buffer.Buffer()
+    out.write_string_utf8(prefix)
+    out.write_char_utf8(c.to_char().unwrap())
+    out.to_bytes()
+  }
+  let differ = []
+  for sets in [(high, low), (low, high)] {
+    let (first, second) = sets
+    let re = compile(".")
+    for c in first {
+      if !re.full_match(encode("", c)[:]) {
+        differ.push("U+\{c.to_string(radix=16)} alone does not match")
+      }
+    }
+    for c in second {
+      if re.full_match(encode("a", c)[:]) {
+        differ.push("a and U+\{c.to_string(radix=16)} match")
+      }
+    }
+    assert_true(re.dfa is Built(_))
+  }
+  assert_eq(high.length(), 530)
+  debug_inspect(differ, content="[]")
 }

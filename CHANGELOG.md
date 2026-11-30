@@ -830,6 +830,33 @@ of each GitHub release include its section
   2^30 bytes of an earlier request still held, took the parser's position
   past what an Int32 holds: smock took the request with an empty body, or
   aborted ([smock#433](https://github.com/hirunefu/smock/issues/433)).
+- In YAML, a byte order mark (U+FEFF) outside quotes is now rejected,
+  unless it is the first character of the text. A mark inside a document
+  is not YAML, and YAML parsers read a second mark at the start of a file
+  differently. smock read both as text: two marks at the start of a
+  Definition file put the second into the first key, and a mark inside a
+  plain value stayed in the value, where it cannot be seen. A Definition
+  file that holds such a mark in a plain value or key, a comment or a
+  block scalar's content loaded, and is now rejected with "U+FEFF is a
+  byte order mark; write it as an escape in a double-quoted value". So is
+  an OpenAPI document that holds one there inside the document.
+  `smock import-openapi` dropped two marks at the start of an OpenAPI
+  document in YAML, and now drops one, so a second is rejected there too,
+  with the same message; a JSON document, as before, may start with one
+  mark and no more. Inside a quoted value, the mark is text, as before
+  ([smock#437](https://github.com/hirunefu/smock/issues/437)).
+- In a YAML Definition file, a plain value with `_` after its point, such
+  as `685.230_15e+03`, the example of yaml.org's page on YAML 1.1 floats,
+  or `._5`, is now rejected with "quote this value" when that page's
+  pattern for floats matches it once the `_` between its point and any
+  exponent are left out, as the page says they are, and it has a digit
+  outside its exponent. PyYAML reads some of these as numbers, such as
+  `685.230_15e+03` and `1._5`, and others as strings, such as `._5` and
+  `1._.5`. smock read them all as strings, so a file that loads today may
+  be refused: quote the value. As a key it is rejected with "quote this
+  key", and `smock import-openapi` now quotes such a string. OpenAPI
+  documents are read as before
+  ([smock#438](https://github.com/hirunefu/smock/issues/438)).
 
 ## [0.4.0] - 2026-11-01
 

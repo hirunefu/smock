@@ -30,6 +30,29 @@ let rows : Array[(String, String, String, Bool)] = [
   ("a{1, 2}", "a{1, 2}", "0-7", true),
   ("}", "}", "0-1", true),
   ("]", "]", "0-1", true),
+  // U+0000 is a character like any other: alone, in a class, escaped
+  ("a\u{0}b", "a\u{0}b", "0-3", true),
+  ("a\u{0}b", "ab", "none", false),
+  ("[\u{0}]", "\u{0}", "0-1", true),
+  ("\\\u{0}", "\u{0}", "0-1", true),
+  // A count of 10^9 or more is no count, so its { is a literal
+  ("a{1000000000}", "a{1000000000}", "0-13", true),
+  ("a{1,1000000000}", "a{1,1000000000}", "0-15", true),
+  ("a{1000000000,}", "a{1000000000,}", "0-14", true),
+  // U+007F, the last ASCII code point, escaped stands for itself, alone and
+  // in a class
+  ("\\\u{7f}", "\u{7f}", "0-1", true),
+  ("\\\u{7f}", "~", "none", false),
+  ("[\\\u{7f}]", "\u{7f}", "0-1", true),
+  // U+0000, the first character, is a literal like any other: a run of it
+  // stops before the U+0001 that follows
+  ("\u{0}+", "\u{0}\u{0}\u{1}", "0-2", false),
+  ("\u{0}+", "\u{0}\u{0}\u{0}", "0-3", true),
+  // A count that neither } nor , follows, or that ends the pattern, starts
+  // no counted repetition, so its { is a literal
+  ("a{2x}", "a{2x}", "0-5", true),
+  ("a{2x}", "aa", "none", false),
+  ("a{2", "a{2", "0-3", true),
   // . matches one code point other than \n
   (".", "a", "0-1", true),
   (".", "", "none", false),
@@ -41,6 +64,11 @@ let rows : Array[(String, String, String, Bool)] = [
   ("a.c", "a😀c", "0-6", true),
   ("...", "a😀c", "0-6", true),
   ("\\.", "a", "none", false),
+  // The first and the last code point, and those on either side of \n
+  (".", "\u{0}", "0-1", true),
+  (".", "\t", "0-1", true),
+  (".", "\u{0b}", "0-1", true),
+  (".", "\u{10FFFF}", "0-4", true),
   // Bracket classes: ranges, negation, ] and - as literals
   ("[abc]", "b", "0-1", true),
   ("[abc]", "d", "none", false),
@@ -69,6 +97,48 @@ let rows : Array[(String, String, String, Bool)] = [
   ("[.]", ".", "0-1", true),
   ("[[:alpha]", "p", "0-1", true),
   ("[[:alpha]", "b", "none", false),
+  ("[a-zc]", "x", "0-1", true),
+  ("[a-zc]", "{", "none", false),
+  ("[ca-z]", "x", "0-1", true),
+  ("[^a-zc]", "x", "none", false),
+  ("[^a-zc]", "{", "0-1", true),
+  ("[^a]", "\u{00}", "0-1", true),
+  ("[^\u{01}]", "\u{00}", "0-1", true),
+  ("[^\u{00}]", "\u{00}", "none", false),
+  ("[^\u{00}]", "\u{01}", "0-1", true),
+  ("[^a]", "\u{10FFFF}", "0-4", true),
+  ("[^\u{10FFFE}]", "\u{10FFFF}", "0-4", true),
+  ("[^\u{10FFFE}]", "\u{10FFFE}", "none", false),
+  ("[^\u{10FFFF}]", "\u{10FFFF}", "none", false),
+  ("[^\u{10FFFF}]", "\u{10FFFE}", "0-4", true),
+  // A POSIX class starts with [ and : together and ends at the first :
+  // followed by ]: otherwise [ and : are literals
+  ("[[a:]]", "a]", "0-2", true),
+  ("[[a:]]", "]", "none", false),
+  ("[a::]]", ":]", "0-2", true),
+  ("[[:a:x]", "x", "0-1", true),
+  // The ends of ASCII: a class without U+0000 does not match it, and U+007F,
+  // the last ASCII character, is outside the printable range ` -~`
+  ("[^\u{0}]*", "a\u{0}", "0-1", false),
+  ("[^\u{0}]*", "ab", "0-2", true),
+  ("[ -~]+", "~~\u{7f}", "0-2", false),
+  ("[ -~]+", "~~", "0-2", true),
+  ("[^ -~]+", "\u{7f}\u{7f}~", "0-2", false),
+  ("[^ -~]+", "\u{7f}\u{7f}", "0-2", true),
+  // Classes that end at U+007F or start at U+0080, where ASCII ends, and
+  // those that start at U+007F or end at U+0080, across it
+  ("[\u{0}-\u{7f}]+", "\u{7f}\u{7f}\u{80}", "0-2", false),
+  ("[\u{0}-\u{7f}]+", "\u{7f}\u{7f}", "0-2", true),
+  ("[\u{0}-\u{7f}]+", "\u{80}", "none", false),
+  ("[^\u{80}-\u{10FFFF}]+", "\u{7f}\u{7f}\u{80}", "0-2", false),
+  ("[\u{80}-\u{10FFFF}]+", "\u{80}\u{80}\u{7f}", "0-4", false),
+  ("[\u{80}-\u{10FFFF}]+", "\u{80}\u{80}", "0-4", true),
+  ("[\u{80}-\u{10FFFF}]+", "\u{7f}", "none", false),
+  ("[^\u{0}-\u{7f}]+", "\u{80}\u{80}\u{7f}", "0-4", false),
+  ("[\u{7f}-\u{10FFFF}]+", "\u{7f}\u{7f}~", "0-2", false),
+  ("[\u{7f}-\u{10FFFF}]+", "\u{7f}\u{80}", "0-3", true),
+  ("[\u{0}-\u{80}]+", "\u{80}\u{80}\u{81}", "0-4", false),
+  ("[\u{0}-\u{80}]+", "\u{80}\u{7f}", "0-3", true),
   // Perl classes, ASCII only, also inside brackets
   ("\\d", "7", "0-1", true),
   ("\\d", "a", "none", false),
@@ -102,6 +172,9 @@ let rows : Array[(String, String, String, Bool)] = [
   ("[\\d-z]", "-", "0-1", true),
   ("[\\d-z]", "y", "none", false),
   ("[\\w-]", "-", "0-1", true),
+  ("\\D", "\u{00}", "0-1", true),
+  ("\\S", "\u{00}", "0-1", true),
+  ("\\W", "\u{00}", "0-1", true),
   // Anchors without (?m): ^ and $ match only at the ends of the input
   ("^abc", "abc", "0-3", true),
   ("^abc", "xabc", "none", false),
@@ -134,6 +207,42 @@ let rows : Array[(String, String, String, Bool)] = [
   ("\\B", "é", "0-0", false),
   ("\\bé", "aé", "1-3", false),
   ("é\\b", "éa", "0-2", false),
+  // \b is "at ASCII word boundary (\w on one side and \W, \A, or \z on the
+  // other)" and \w is [0-9A-Za-z_] (RE2's syntax): the first and last
+  // character of each range, and those just outside them.
+  ("\\b.\\b", "/", "none", false),
+  ("\\b.\\b", "0", "0-1", true),
+  ("\\b.\\b", "9", "0-1", true),
+  ("\\b.\\b", ":", "none", false),
+  ("\\b.\\b", "@", "none", false),
+  ("\\b.\\b", "A", "0-1", true),
+  ("\\b.\\b", "Z", "0-1", true),
+  ("\\b.\\b", "[", "none", false),
+  ("\\b.\\b", "^", "none", false),
+  ("\\b.\\b", "`", "none", false),
+  ("\\b.\\b", "a", "0-1", true),
+  ("\\b.\\b", "z", "0-1", true),
+  ("\\b.\\b", "{", "none", false),
+  // Each end of each run of word characters, [0-9], [A-Z], _ and [a-z],
+  // beside the character just outside it: \b at the end of the input holds
+  // after a word character only. The character before the last is doubled,
+  // so that the last is read where the one before it was read already.
+  (".*\\b", "//0", "0-3", true),
+  (".*\\b", "00/", "0-2", false),
+  (".*\\b", "::9", "0-3", true),
+  (".*\\b", "99:", "0-2", false),
+  (".*\\b", "@@A", "0-3", true),
+  (".*\\b", "AA@", "0-2", false),
+  (".*\\b", "[[Z", "0-3", true),
+  (".*\\b", "ZZ[", "0-2", false),
+  (".*\\b", "^^_", "0-3", true),
+  (".*\\b", "__^", "0-2", false),
+  (".*\\b", "``_", "0-3", true),
+  (".*\\b", "__`", "0-2", false),
+  (".*\\b", "``a", "0-3", true),
+  (".*\\b", "aa`", "0-2", false),
+  (".*\\b", "{{z", "0-3", true),
+  (".*\\b", "zz{", "0-2", false),
   // Groups and alternation: the leftmost match, then the first alternative
   ("a|b", "b", "0-1", true),
   ("b|a", "ab", "0-1", false),
@@ -199,6 +308,13 @@ let rows : Array[(String, String, String, Bool)] = [
   ("x*y*", "", "0-0", true),
   ("^*a", "a", "0-1", true),
   ("\\b*a", "a", "0-1", true),
+  // A lazy ? before a character that it also matches: it may take the
+  // character or leave it to what follows
+  ("a??a", "a", "0-1", true),
+  ("a??a", "aa", "0-1", true),
+  ("a??a", "aaa", "0-1", false),
+  ("[ab]??a", "a", "0-1", true),
+  ("a??[ab]", "a", "0-1", true),
   // Repeating a subexpression that can match empty keeps RE2's preferences
   ("(|a)*", "aa", "0-0", true),
   ("(|a)+", "aa", "0-0", true),
@@ -218,6 +334,17 @@ let rows : Array[(String, String, String, Bool)] = [
   ("(?:$)*a", "a", "0-1", true),
   ("(?:^)+a", "ba", "none", false),
   ("(?:\\b)*a", "a", "0-1", true),
+  // A sequence can match empty when each of its parts can
+  ("(?:a*?b*?)*", "ab", "0-0", true),
+  ("(a??b??)*", "ab", "0-0", true),
+  ("(?:(?:|a)(?:|b))*", "ab", "0-0", true),
+  ("(?:a*?b*?)*c", "abc", "0-3", true),
+  // Inside such a group, a repetition of a character, a class, an
+  // alternation or a sequence that cannot match empty
+  ("(?:b*?a*)*", "abba", "0-2", true),
+  ("(?:[ab]*?a*)*", "abba", "0-2", true),
+  ("(?:(?:a|b)*?a*)*", "abba", "0-2", true),
+  ("(?:(?:a?b)*?a*)*", "abba", "0-2", true),
   // A class can be empty
   ("[^\\D\\d]", "a", "none", false),
   ("a[^\\D\\d]|b", "ab", "1-2", false),
@@ -247,6 +374,21 @@ let rows : Array[(String, String, String, Bool)] = [
   ("(?ii)a", "A", "0-1", true),
   ("(?)a", "a", "0-1", true),
   ("a(?i)*", "aaa", "0-3", true),
+  // The first and last letter of each case, and the characters next to them
+  ("(?i)[a-z]", "A", "0-1", true),
+  ("(?i)[a-z]", "Z", "0-1", true),
+  ("(?i)[a-z]", "@", "none", false),
+  ("(?i)[a-z]", "[", "none", false),
+  ("(?i)[a-z]", "`", "none", false),
+  ("(?i)[a-z]", "{", "none", false),
+  ("(?i)[A-Z]", "a", "0-1", true),
+  ("(?i)[A-Z]", "z", "0-1", true),
+  ("(?i)[A-Z]", "@", "none", false),
+  ("(?i)[A-Z]", "[", "none", false),
+  ("(?i)[A-Z]", "`", "none", false),
+  ("(?i)[A-Z]", "{", "none", false),
+  ("(?i)a", "@", "none", false),
+  ("(?i)Z", "{", "none", false),
   // (?s): . also matches \n
   ("(?s).", "\n", "0-1", true),
   ("(?s)a.c", "a\nc", "0-3", true),
@@ -313,6 +455,10 @@ fn repr(s : String) -> String {
       '\r' => b.write_string("\\r")
       '"' => b.write_string("\\\"")
       '\\' => b.write_string("\\\\")
+      // Other controls, U+0000 and U+007F among them, as escapes, so that a
+      // failure shows them.
+      _ if c < ' ' || c == '\u{7f}' =>
+        b.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
       _ => b.write_char(c)
     }
   }

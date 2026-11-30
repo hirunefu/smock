@@ -99,8 +99,12 @@ Rows that the survey had wrong at d953f320, and that are unchanged since:
   both sides. Their upper ends are tested, but not their lower ends, and
   `fake.words(101)` is not refused by any test.
 - **L35c and L35e**: the survey had RE2's program size and the DFA's
-  budget tested on both sides. Neither is tested at its limit, and the
-  program size only well past it.
+  budget tested on both sides. Neither was tested at its limit, and the
+  program size only well past it. Since then, #326's tests take each at
+  its limit and just past it, so both rows are tested: 99 999 characters
+  that are not metacharacters compile and 100 000 do not, by the count
+  that [Limits](../../re2/README.mbt.md#limits) states, and the DFA keeps
+  32768 Ints and drops at 32769.
 - **L36**: the survey had XML's depth tested only past it. The test also
   parses elements nested exactly 256 deep.
 - **L37e to L37h**: the survey had the ranges of the other numeric
@@ -356,9 +360,9 @@ it.
 | L34 | YAML nests at most 1024 levels, read and written | [Limits](../importing-openapi.md#limits) | `yaml` | tested | `yaml/yaml_test.mbt` "nesting as deep as the JSON parser allows gives a value; deeper nesting gives an error"<br>`yaml/writer_test.mbt` "a tree nested deeper than the parser accepts is an error, never written" | `yaml/yaml_test.mbt` "nesting as deep as the JSON parser allows gives a value; deeper nesting gives an error"<br>`yaml/writer_test.mbt` "a tree nested deeper than the parser accepts is an error, never written" |
 | L35a | An RE2 repetition count is at most 1000 | [Limits](../../re2/README.mbt.md#limits) | `re2` | tested | `re2/limits_test.mbt` "repetition counts up to 1000 are allowed, as in RE2" | `re2/limits_test.mbt` "repetition counts up to 1000 are allowed, as in RE2" |
 | L35b | Nested counted repetitions multiply to at most 1000 | [Limits](../../re2/README.mbt.md#limits) | `re2` | tested | `re2/limits_test.mbt` "nested repetition counts may multiply to at most 1000, as in RE2" | `re2/limits_test.mbt` "nested repetition counts may multiply to at most 1000, as in RE2" |
-| L35c | A compiled program has at most 100 000 instructions | [Limits](../../re2/README.mbt.md#limits) | `re2` | partly | #326 tests a program of exactly 100 000 instructions | `re2/limits_test.mbt` "a pattern whose compiled program is too large is a compile error" (101 000 instructions, not the smallest input past the limit)<br>#326 tests one instruction past it |
+| L35c | A compiled program has at most 100 000 instructions | [Limits](../../re2/README.mbt.md#limits) | `re2` | tested | `re2/limits_test.mbt` "a pattern whose compiled program is too large is a compile error" (99 999 characters that are not metacharacters: 100 000 instructions, by the count that Limits states) | `re2/limits_test.mbt` "a pattern whose compiled program is too large is a compile error" (100 000 such characters: 100 001 instructions; and 101 times `x{1000}`: 101 001) |
 | L35d | Groups nest at most 100 deep | [Limits](../../re2/README.mbt.md#limits) | `re2` | tested | `re2/limits_test.mbt` "groups may nest 100 deep" | `re2/limits_test.mbt` "groups may nest 100 deep" |
-| L35e | A regex's DFA keeps at most 128 KiB of states, then runs the Pike VM | [Linear time](../../re2/README.mbt.md#linear-time) | `re2` | partly | #326 tests a DFA that fills its budget exactly | `re2/full_match_wbtest.mbt` "a regex whose DFA would outgrow its budget drops it and gets the same results from the Pike VM" |
+| L35e | A regex's DFA keeps at most 128 KiB of states, then runs the Pike VM | [Linear time](../../re2/README.mbt.md#linear-time), `re2`'s doc comments of [`size`](../../re2/dfa.mbt) and [`wide`](../../re2/dfa.mbt) (four Ints for each entry of the map of characters beyond ASCII) | `re2` | tested | `re2/full_match_wbtest.mbt` "a regex whose DFA would outgrow its budget drops it and gets the same results from the Pike VM" (32768 Ints, reached by a new state and by a new entry of the map of characters beyond ASCII: kept) | `re2/full_match_wbtest.mbt` "a regex whose DFA would outgrow its budget drops it and gets the same results from the Pike VM" (32769 Ints, by a new state and by a new entry: dropped) |
 | L36 | XML elements nest at most 256 deep | [XML bodies](../definition-files/matching.md#xml-bodies) | `xml` | tested | `xml/reject_test.mbt` "elements nested deeper than 256 are rejected" | `xml/reject_test.mbt` "elements nested deeper than 256 are rejected" |
 | L82 | In the OpenAPI mode, a hexadecimal or octal integer is read up to 2^53 - 1, and one above it is an error | [How YAML is read](../openapi/references-and-yaml.md#how-yaml-is-read), `yaml`'s doc comment of [`parse`](../../yaml/yaml.mbt) | `yaml` | tested | `yaml/openapi_test.mbt` "in the OpenAPI mode, hexadecimal and octal integers above 2^53 - 1, .inf and .nan are errors" | `yaml/openapi_test.mbt` "in the OpenAPI mode, hexadecimal and octal integers above 2^53 - 1, .inf and .nan are errors" |
 

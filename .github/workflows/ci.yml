@@ -173,6 +173,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/test-check-merge.sh
 
+      # The merge check and the release's check of the weekly run read
+      # mutation/l4-packages.txt, the packages at L4. This checks that each
+      # name it gives is a package, one with site counts in
+      # mutation/site-counts/, and is given once
+      # (scripts/check-l4-packages.py), and tests that check on small trees.
+      - name: Check that every package the L4 list names is a package, named once
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-l4-packages.py
+
+      - name: Test the check of the L4 list
+        if: ${{ !cancelled() }}
+        run: scripts/test-check-l4-packages.sh
+
       # The mutation canary is replayed only by hand or when the weekly
       # mutation run calls it (mutation-canary.yml), with the toolchain its
       # commit pins. This checks when that workflow runs and how it installs

@@ -187,8 +187,10 @@ A bundler fetches what the URLs name. smock never does.
 
 A document whose name ends in `.yaml` or `.yml` is read as YAML 1.2, the
 YAML version OpenAPI recommends. One whose name ends in `.json` is read as
-JSON. Definition files are not read this way: they keep the safe subset of
-YAML that the [Definition-file
+JSON. A JSON document may start with one byte order mark (U+FEFF), which
+is dropped; a second is an error that starts with "not valid JSON", as
+any other text outside JSON's syntax is. Definition files are not read
+this way: they keep the safe subset of YAML that the [Definition-file
 reference](../definition-files.md#writing-definition-files-in-yaml)
 describes, and the command writes its YAML output in that subset.
 
@@ -200,6 +202,10 @@ Values without quotes are typed by the YAML 1.2 core schema:
 | `true`, `True`, `TRUE`, `false`, `False`, `FALSE` | a boolean |
 | `007`, `+1`, `.5`, `0x1F`, `0o17` | a number: 7, 1, 0.5, 31 and 15 |
 | `yes`, `no`, `on`, `off`, `2020-01-01`, `1_000` | a string |
+
+Points with no digit, with or without a sign before them and an exponent
+after them, such as `.`, `..`, `+.` or `.e3`, are strings too: a number of
+the core schema has a digit.
 
 Every key is a string, as OpenAPI asks, so an unquoted `200:` is the
 response key `"200"`. This document imports as if it were written in JSON
@@ -248,6 +254,14 @@ The YAML parser also holds to these rules:
   of the value, as in `url: /pets#top`; anywhere else, such as right after
   a quoted value or a flow collection, as in `type: "string"# note`, it is
   an error, "a comment needs a space before its #".
+- A byte order mark (U+FEFF) may start the file, and is dropped there:
+  one, and no more. Anywhere else, it is text inside a quoted value, as
+  YAML says, and an error outside quotes. A second mark at the start of
+  the file, and a mark in a plain value or key, a comment or a block
+  scalar's content, are an error, "U+FEFF is a byte order mark; write it
+  as an escape in a double-quoted value". Elsewhere, as right after a
+  quoted value or a flow collection, or in a block scalar's header, the
+  error is the one that place gives any other character.
 - A block scalar whose last line ends the file without a line break gets
   no line break added, as YAML 1.2.2 says (section 8.1.1.2), with each
   chomping indicator: a file that ends with `description: |` and then
@@ -290,10 +304,49 @@ Some valid YAML is an error too, on purpose, as it is in Definition files
 YAML](../definition-files.md#writing-definition-files-in-yaml)): a file
 with no document, a key that is a collection, a `key: value` pair in a
 flow sequence without braces, a key of a flow mapping written over
-several lines, a tab in the white space at the start of a line, even
-where YAML would read it as a separator rather than as indentation, and
-a line of white space whose tab comes before a block scalar's
-indentation, with nothing after it but empty lines, comments and the
-`...` that may end the document. YAML reads that line as a comment after
-the document; smock gives the error for a tab in indentation, as libyaml
-and PyYAML do.
+several lines, a tab in the white space at the start of a line where a
+block node or entry starts, which is any line outside a flow collection
+that is not blank, not a comment line and does not continue a value,
+even where YAML would read it as a separator rather than as
+indentation, and a line of white space whose tab comes before a block
+scalar's indentation, with nothing after it but empty lines, comments
+and the `...` that may end the document. YAML reads that line as a
+comment after the document; smock gives the error for a tab in
+indentation, as libyaml and PyYAML do.
+
+Inside a flow collection, and on a line that continues a plain or quoted
+value, a tab after the spaces that the line must start with is read as a
+separator, as YAML reads it: `enum: [`, a line of a space, a tab and
+`available`, and a line of a space and `]` read `enum` as
+`["available"]`. So is a tab before the bracket of the line that the
+next paragraph describes. A line of white space between two lines of
+text of a plain or quoted value is read as an empty line of the value,
+wherever its tabs are: `description: Pets`, a line of a tab and a line
+of a space and `for sale` read `description` as `"Pets\nfor sale"`.
+YAML 1.2.2 gives an error for such a line when a tab comes before the
+spaces that a line continuing the value must start with (production
+70), but smock reads it on purpose: each of PyYAML, libyaml, ruamel.yaml,
+js-yaml, go-yaml and the `yaml` package of npm either gives an error for
+such a document or gives it the value it gives the same document with
+that line empty, as smock does.
+
+One kind of line that YAML 1.2.2 does not allow is read, on purpose, as
+it is in Definition files: inside a flow collection in a block
+collection, a line indented no more than the block collection that starts
+with a closing `]` or `}`, after any spaces and tabs, as when `enum: [`
+and `  available` are followed by a line `]`. The rest of the line is
+read as it would be with the line indented, so it may go on with more of
+an enclosing flow collection, as when `example: {owner: {id: 1` is
+followed by `}, status: sold}`, close two collections, as when
+`example: [[1, 2` is followed by `]]`, or open another. Every other line
+of the flow collection is indented more than the block collection, unless
+it is a comment line or a blank line: one indented no more that starts
+with anything else, such as an entry, is an error, as it is in YAML
+1.2.2. YAML 1.2.2 asks for every line of the flow collection other than
+a comment line or a blank line to be indented by at least one space more
+than the block collection (sections 6.7 and 8.2.3), but most YAML parsers
+read the closing line without, as smock does, when the white space before
+its bracket is spaces; some give an error for a tab there. Every parser
+that reads the document reads the same value, the one it has with that
+space, and one that holds to YAML 1.2.2 gives an error, so no tool reads
+it differently without one.

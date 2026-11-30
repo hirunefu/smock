@@ -32,7 +32,7 @@ openssl 24
 prng 0
 protobuf 113
 protobuf-conformance 52
-re2 5
+re2 0
 server 2671
 serverparsers 0
 settings 0
@@ -42,5 +42,5 @@ unicode 1
 usage 0
 watch 4
 xml 0
-yaml 21
+yaml 0
 yaml-test-suite 15
