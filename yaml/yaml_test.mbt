@@ -1266,7 +1266,7 @@ test "a plain key that is not a string in every YAML version must be quoted" {
 }
 
 ///|
-test "malformed indentation gives an error at the deepest node reached, or a value when YAML reads one" {
+test "malformed indentation gives an error at the last node reached, or a value when YAML reads one" {
   // No document states the words of "unexpected ':' after a value; a nested
   // mapping must start on its own line", "a block sequence must start on its
   // own line" and "a leading empty line of a block scalar has more spaces
@@ -1689,7 +1689,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
 }
 
 ///|
-test "unterminated quotes and flow collections give an error at the deepest node reached" {
+test "unterminated quotes and flow collections give an error at the last node reached" {
   // No document states the words of "unterminated flow sequence" and
   // "unterminated flow mapping"; the maintainer confirmed them as the code
   // has them on 2026-11-30 (the thirty-fifth round of #275's answers, #323).
