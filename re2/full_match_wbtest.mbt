@@ -931,11 +931,11 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   // A run draws, in 1 case of 6 each, `(?:a|b)`, `[a-f]` written whole and
   // each of its other four spellings, and each k from 11 to 16: all the
   // states would take 1.5, 3.1, 6.5, 13.5, 28 and 58 times the budget. In 1
-  // case of 10, the inputs fill the budget and drop the DFA, after 90 to
-  // 177 inputs on average as k goes from 16 to 11, and up to 20 inputs
-  // follow, which the Pike VM decides; the other cases have 1 to 10 inputs,
-  // which keep it. Half of the characters are `a`, so an input of more than
-  // k characters matches 1 time in 2.
+  // case of 10, the inputs fill the budget and drop the DFA (the replaced
+  // test's 300 inputs drop it at the 90th for k = 16 and at the 177th for
+  // k = 11), and up to 20 inputs follow, which the Pike VM decides; the other
+  // cases have 1 to 10 inputs, which keep it. Half of the characters are `a`,
+  // so an input of more than k characters matches 1 time in 2.
   let mut last : (OverBudget, OverBudgetOutcome)? = None
   let mut dropped = 0
   @quickcheck.check(
