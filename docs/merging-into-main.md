@@ -130,9 +130,23 @@ pre-merge run compares with them.
   It prints nothing when none differs. Read the diff of each file it lists
   (`git diff main integration/<name> -- <file>`): a `moon.pkg` changed in
   its imports or settings for tests alone, and a workflow changed outside
-  the job named above, do not count. The merge record says that no
-  non-test source differs from `main`, names the two commits compared,
-  and says why each listed file does not count.
+  the job named above, do not count. Nor does a `.mbt` or `moon.pkg` file
+  changed in its comments alone, doc comments included, when the release
+  binary is still `main`'s, byte for byte. Build both in one checkout,
+  since the binary holds the checkout's path, with the same build
+  information, and compare them:
+
+  ```sh
+  dir=$(mktemp -d)
+  git switch --detach main
+  SMOCK_COMMIT=000000000000 scripts/build-release.sh && cp dist/smock "$dir/main"
+  git switch --detach integration/<name>
+  SMOCK_COMMIT=000000000000 scripts/build-release.sh && cmp dist/smock "$dir/main" && echo same
+  ```
+
+  The merge record says that no non-test source differs from `main`,
+  names the two commits compared, and says why each listed file does not
+  count.
 - [ ] **Run the local Autopilot plan** on the usual machine, the full plan
   (about 54 minutes), as the benchmark's
   [GKE Autopilot profiles](../bench/README.md#gke-autopilot-profiles) section
