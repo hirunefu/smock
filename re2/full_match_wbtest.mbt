@@ -687,7 +687,6 @@ fn OverBudgetModel::read(self : OverBudgetModel, input : Bytes) -> Unit {
 /// One case of the property: the regex `X*aX{k}`, `X` written as the
 /// `part`th of `over_budget_parts` and k its `count`, and the inputs matched
 /// with one regex compiled from it, in order, each of `a` and `b`.
-#derive(Debug)
 priv struct OverBudget {
   part : Int32
   count : Int32
@@ -699,6 +698,24 @@ priv struct OverBudget {
 fn OverBudget::text(self : OverBudget) -> String {
   let part = over_budget_parts[self.part]
   "\{part}*a\{part}{\{self.count}}"
+}
+
+///|
+/// An input of `a` and `b` as text.
+fn ab_text(input : Bytes) -> String {
+  let out = StringBuilder()
+  for byte in input {
+    out.write_char(byte.to_char())
+  }
+  out.to_string()
+}
+
+///|
+/// A case as a failure shows it: the pattern, then its inputs as text, in
+/// order.
+impl @debug.Debug for OverBudget with fn to_repr(self) {
+  let inputs = @debug.to_string(self.inputs.map(ab_text))
+  @debug.Repr::literal("\{@debug.to_string(self.text())} on \{inputs}")
 }
 
 ///|
@@ -750,11 +767,13 @@ impl @quickcheck.Arbitrary for OverBudget with fn arbitrary(_size, state) {
 }
 
 ///|
-/// Fewer inputs first (the first half, all but the last, each one alone,
-/// then all but one), then `[a-f]` written whole, a smaller count, and
-/// inputs with a character fewer or an `a` made `b`. Each has fewer inputs,
-/// or as many with the class written whole, a smaller count, fewer
-/// characters or fewer `a`s, so shrinking ends.
+/// The first half of the inputs and all but the last first, then `[a-f]`
+/// written whole and a smaller count, then each input alone and all but
+/// one, then inputs with a character fewer or an `a` made `b`. A case that
+/// fails only once its inputs drop the DFA keeps those inputs, so the
+/// cheaper candidates come first. Each has fewer inputs, or as many with
+/// the class written whole, a smaller count, fewer characters or fewer
+/// `a`s, so shrinking ends.
 impl @quickcheck.Shrink for OverBudget with fn shrink(self) {
   let out : Array[OverBudget] = []
   let inputs = self.inputs
@@ -762,6 +781,14 @@ impl @quickcheck.Shrink for OverBudget with fn shrink(self) {
   if n > 1 {
     out.push({ ..self, inputs: inputs[:n / 2].to_owned(), })
     out.push({ ..self, inputs: inputs[:n - 1].to_owned(), })
+  }
+  if self.part != 1 {
+    out.push({ ..self, part: 1, })
+  }
+  if self.count > LEAST_OVER_BUDGET {
+    out.push({ ..self, count: self.count - 1, })
+  }
+  if n > 1 {
     for input in inputs {
       out.push({ ..self, inputs: [input], })
     }
@@ -770,12 +797,6 @@ impl @quickcheck.Shrink for OverBudget with fn shrink(self) {
       rest.remove(i) |> ignore
       out.push({ ..self, inputs: rest, })
     }
-  }
-  if self.part != 1 {
-    out.push({ ..self, part: 1, })
-  }
-  if self.count > LEAST_OVER_BUDGET {
-    out.push({ ..self, count: self.count - 1, })
   }
   for i, input in inputs {
     let smaller = []
@@ -888,7 +909,7 @@ fn OverBudget::describe(self : OverBudget) -> String {
     let (full, vm, means) = answer
     if full != vm || vm != means {
       out.write_string(
-        "\ninput \{i}, \{@debug.to_string(self.inputs[i])}: full_match \{full}, Pike VM \{vm}, the pattern \{means}",
+        "\ninput \{i}, \{@debug.to_string(ab_text(self.inputs[i]))}: full_match \{full}, Pike VM \{vm}, the pattern \{means}",
       )
     }
   }
