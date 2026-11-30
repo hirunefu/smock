@@ -1126,11 +1126,23 @@ impl @quickcheck.Shrink for Case with fn shrink(self) {
 
 ///|
 /// A case as a failure shows it: the tree as JSON, the comments before
-/// items by pointer, and whether it has the header.
+/// items by pointer as JSON, and whether it has the header, each on one
+/// line and with every character that `is_control` names as an escape
+/// (see `visible`).
 impl @debug.Debug for Case with fn to_repr(self) {
   let header = if self.header { ", with the header" } else { "" }
+  let comments = Json::object(
+    Map::from_array(
+      self
+      .item_comments()
+      .to_array()
+      .map(kv => (kv.0, Json::array(kv.1.map(Json::string)))),
+    ),
+  )
   @debug.Repr::literal(
-    "tree \{self.tree.to_json().stringify()}, comments \{@debug.to_string(self.item_comments())}\{header}",
+    visible(
+      "tree \{self.tree.to_json().stringify()}, comments \{comments.stringify()}\{header}",
+    ),
   )
 }
 
@@ -1212,35 +1224,57 @@ fn Case::holds(self : Case) -> Bool {
 
 ///|
 /// What became of a failing case: the document, as an escaped string, and
-/// what `parse` read back from it in each mode.
+/// what `parse` read back from it in each mode, with every character that
+/// `is_control` names as an escape (see `visible`).
 fn Case::describe(self : Case) -> String {
   let trip = self.round_trip()
   let shown = (result : Result[String, String]) => {
     match result {
-      Ok(value) => value
-      Err(error) => "error \{error}"
+      Ok(value) => visible(value)
+      Err(error) => "error \{visible(error)}"
     }
   }
   guard trip.text is Ok(text) else { "write raised \{shown(trip.text)}" }
   let again = if trip.same_again { "the same bytes" } else { "other bytes" }
-  "written \{text.escape()}\nparse: \{shown(trip.back)}\nparse with openapi=true: \{shown(trip.back_openapi)}\nwritten again: \{again}"
+  "written \{visible(text.escape())}\nparse: \{shown(trip.back)}\nparse with openapi=true: \{shown(trip.back_openapi)}\nwritten again: \{again}"
 }
 
 ///|
-/// Whether `s` holds a control character (C0, DEL or C1), U+2028, U+2029 or
-/// a byte order mark: a string that `write` quotes and escapes, or a line
-/// of a comment in which `write` makes it a space.
+/// Whether `c` is a control character (C0, DEL or C1), U+2028, U+2029 or a
+/// byte order mark.
+fn is_control(c : Char) -> Bool {
+  let code = c.to_int()
+  code < 0x20 ||
+  (code >= 0x7F && code <= 0x9F) ||
+  code == 0x2028 ||
+  code == 0x2029 ||
+  code == 0xFEFF
+}
+
+///|
+/// Whether `s` holds a character that `is_control` names: a string that
+/// `write` quotes and escapes, or a line of a comment in which `write`
+/// makes it a space.
 fn has_control(s : String) -> Bool {
-  s
-  .iter()
-  .any(c => {
-    let code = c.to_int()
-    code < 0x20 ||
-    (code >= 0x7F && code <= 0x9F) ||
-    code == 0x2028 ||
-    code == 0x2029 ||
-    code == 0xFEFF
-  })
+  s.iter().any(is_control)
+}
+
+///|
+/// `text` with each character that `is_control` names written as `\u{...}`
+/// with its code in hexadecimal, as `String::escape` writes a control
+/// character below U+0020, so that a failure shows every character of the
+/// counterexample. A terminal may show U+0085 or U+FEFF as nothing at all,
+/// so that a key `\u{85}` would look like an empty one.
+fn visible(text : String) -> String {
+  let out = StringBuilder()
+  for c in text {
+    if is_control(c) {
+      out.write_string("\\u{\{c.to_int().to_string(radix=16)}}")
+    } else {
+      out.write_char(c)
+    }
+  }
+  out.to_string()
 }
 
 ///|
