@@ -261,6 +261,9 @@ test "each YAML problem is an error at its JSON Pointer, with smock/yaml's messa
   // value", each after the value quoted, either; the maintainer confirmed
   // them as the code has them on 2026-11-29 (the thirty-third round of
   // #275's answers, #323).
+  // No document states the words of smock/yaml's "unterminated flow
+  // mapping" either; the maintainer confirmed them as the code has them on
+  // 2026-11-30 (the thirty-fifth round of #275's answers, #323).
   let cases = [
     // an anchor
     (
@@ -366,7 +369,7 @@ test "a YAML document must be UTF-8, one document without directives, and a mapp
     // more (#437, the thirtieth round of #275's answers), as smock/yaml
     // does for a Definition file. A second is refused with smock/yaml's
     // message for a mark outside quotes, whose words the maintainer
-    // confirmed the same day; the whole document is the deepest node
+    // confirmed the same day; the whole document is the last node
     // reached.
     b"\xef\xbb\xbf\xef\xbb\xbf" + document,
   ]

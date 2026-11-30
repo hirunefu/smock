@@ -9,7 +9,7 @@ priv struct Parser {
   mut pos : Int32
   /// Where the line `pos` is on starts.
   mut line_start : Int32
-  /// The JSON Pointer of the deepest node reached so far, which syntax
+  /// The JSON Pointer of the last node reached so far, which syntax
   /// errors name.
   mut reached : String
   /// How many collections enclose the parser's position.
@@ -137,7 +137,7 @@ fn Parser::at_eof(self : Parser) -> Bool {
 }
 
 ///|
-/// Fails at the deepest node reached, or at `pointer`.
+/// Fails at the last node reached, or at `pointer`.
 fn[T] Parser::fail(
   self : Parser,
   message : String,

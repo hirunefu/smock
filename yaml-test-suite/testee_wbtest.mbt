@@ -42,7 +42,7 @@ test "an input that is not UTF-8 is skipped in both modes" {
 /// says that the parser drops a mark that is the text's first character and
 /// rejects a second at the start with "U+FEFF is a byte order mark; write
 /// it as an escape in a double-quoted value", words the maintainer
-/// confirmed the same day; the whole text is the deepest node reached.
+/// confirmed the same day; the whole text is the last node reached.
 test "an input may start with one byte order mark, and no more, in both modes" {
   inspect(
     answer("one", b"\xef\xbb\xbfa: 1"),

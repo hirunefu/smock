@@ -8,7 +8,7 @@
 /// A key written over several lines, which YAML allows only on one line,
 /// names the member by its text with the lines folded, as a scalar over
 /// several lines is read: `a\n b: 1` gives `/a b`. For a syntax error, it
-/// names the deepest node the parser reached. It is `""` for the whole
+/// names the last node the parser reached. It is `""` for the whole
 /// document. A key of a block mapping counts as a node reached once the
 /// parser has read past the `:` after it, and a key of a flow mapping as
 /// soon as the key is read: `a: 1\nb` gives `/a`, and `a: {"x" 1}` gives
@@ -94,7 +94,15 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// production 69): `a: [`, a line of a space, a tab and `x`, and a line of
 /// a space and `]` read `a` as `["x"]`, and `a: x` and a line of a space, a
 /// tab and `y` read `a` as `"x y"`. So is a tab before the bracket of a
-/// closing line that the next paragraph describes.
+/// closing line that the next paragraph describes. A line of white space
+/// between two lines of text of a plain or quoted scalar is read as an
+/// empty line of the scalar, wherever its tabs are: `a: x`, a line of a tab
+/// and a line of a space and `y` read `a` as `"x\ny"`. YAML 1.2.2 refuses
+/// such a line when a tab comes before the spaces that a continuation line
+/// of the scalar must start with (`l-empty`, production 70). `parse` reads
+/// it on purpose: each of PyYAML, libyaml, ruamel.yaml, js-yaml, go-yaml
+/// and the `yaml` package of npm either refuses such a text or gives it the
+/// value it gives the same text with that line empty, as `parse` does.
 ///
 /// Read on purpose, though YAML 1.2.2 does not allow it: inside a flow
 /// collection that is a node of a block collection, a line indented no

@@ -493,6 +493,9 @@ test "malformed text gives the same error in both modes" {
   // value" and "unterminated double-quoted value"; the maintainer confirmed
   // them as the code has them on 2026-11-26 (the twenty-seventh round of
   // #275's answers, #323).
+  // No document states the words of "unterminated flow sequence" either;
+  // the maintainer confirmed them as the code has them on 2026-11-30 (the
+  // thirty-fifth round of #275's answers, #323).
   inspect(
     both([
       "", "a:\n\tb: 1", "a: \u{7}", "a: \"abc", "a: [1, 2", "[a, , b]", ": x", "a: |0\n  x",
