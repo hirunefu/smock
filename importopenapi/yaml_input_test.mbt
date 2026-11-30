@@ -261,6 +261,9 @@ test "each YAML problem is an error at its JSON Pointer, with smock/yaml's messa
   // value", each after the value quoted, either; the maintainer confirmed
   // them as the code has them on 2026-11-29 (the thirty-third round of
   // #275's answers, #323).
+  // No document states the words of smock/yaml's "unterminated flow
+  // mapping" either; the maintainer confirmed them as the code has them on
+  // 2026-11-30 (the thirty-fifth round of #275's answers, #323).
   let cases = [
     // an anchor
     (

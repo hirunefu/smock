@@ -104,6 +104,9 @@ test "a YAML file outside the safe subset gets a diagnostic with its file and th
   // quote this value", after the value quoted, either; the maintainer
   // confirmed them as the code has them on 2026-11-29 (the thirty-third
   // round of #275's answers, #323).
+  // No document states the words of smock/yaml's "unterminated flow
+  // sequence" either; the maintainer confirmed them as the code has them on
+  // 2026-11-30 (the thirty-fifth round of #275's answers, #323).
   inspect(
     problems([
       (

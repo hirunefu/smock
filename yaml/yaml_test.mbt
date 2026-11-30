@@ -732,6 +732,11 @@ test "flow collections are arrays and objects, and may span lines" {
   // 2.8.1 rejects both texts. The pointer is the deepest node the parser
   // reached (`ParseError`); the message is the one the unterminated test
   // below gives a flow sequence that is not closed.
+  // No document states the words of "unterminated flow sequence"; the
+  // maintainer confirmed them as the code has them on 2026-11-30, also for
+  // such a line that starts with an entry, where a later line may close the
+  // collection, as in the fourth row (the thirty-fifth round of #275's
+  // answers, #323).
   inspect(
     both([
       "a: {b: {c: 1\n}, d: 2}", "a: [[x\n]]", "a: [[x\n], [z\n]]", "a: [\n  x,\nz\n ]",
@@ -1651,6 +1656,9 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
 
 ///|
 test "unterminated quotes and flow collections give an error at the deepest node reached" {
+  // No document states the words of "unterminated flow sequence" and
+  // "unterminated flow mapping"; the maintainer confirmed them as the code
+  // has them on 2026-11-30 (the thirty-fifth round of #275's answers, #323).
   inspect(
     each([
       "a: \"abc", "a: 'abc", "a: \"abc\nb: 1", "a: 'abc\n\n", "a: [1, 2", "a: {x: 1",
@@ -2085,6 +2093,9 @@ test "very long scalars and collections give a value, or an error when untermina
   // No document states the words of "unterminated double-quoted value"; the
   // maintainer confirmed them as the code has them on 2026-11-26 (the
   // twenty-seventh round of #275's answers, #323).
+  // No document states the words of "unterminated flow sequence" either;
+  // the maintainer confirmed them as the code has them on 2026-11-30 (the
+  // thirty-fifth round of #275's answers, #323).
   let long = "x".repeat(1_000_000)
   let length = (text : String) => {
     match @yaml.parse(text) {
