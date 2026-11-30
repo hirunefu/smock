@@ -932,7 +932,7 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   // each of its other four spellings, and each k from 11 to 16: all the
   // states would take 1.5, 3.1, 6.5, 13.5, 28 and 58 times the budget. In 1
   // case of 10, the inputs fill the budget and drop the DFA (the replaced
-  // test's 300 inputs drop it at the 90th for k = 16 and at the 177th for
+  // test's 300 inputs drop it at the 91st for k = 16 and at the 178th for
   // k = 11), and up to 20 inputs follow, which the Pike VM decides; the other
   // cases have 1 to 10 inputs, which keep it. Half of the characters are `a`,
   // so an input of more than k characters matches 1 time in 2.
