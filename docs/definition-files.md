@@ -664,7 +664,17 @@ only a safe subset of YAML (`yaml/`):
   read as a separator, as YAML reads it: `hosts: [`, a line of a space, a
   tab and `a.example`, and a line of a space and `]` read `hosts` as
   `["a.example"]`. So is a tab before the bracket of the line that the
-  next point describes.
+  next point describes. A line of white space between two lines of text
+  of a plain or quoted value is read as an empty line of the value,
+  wherever its tabs are: `body: hello`, a line of a tab and a line of a
+  space and `world` read `body` as `"hello\nworld"`. YAML 1.2.2 rejects
+  such a line when a tab comes before the spaces that a line continuing
+  the value must start with (production 70), but smock reads it on
+  purpose: unless a `\` that ends the line of text before it escapes the
+  line break, in a double-quoted value, every parser among PyYAML,
+  libyaml, ruamel.yaml, js-yaml, go-yaml and the `yaml` package of npm
+  that reads the file reads the value smock reads, and the others reject
+  it.
 - One kind of line that YAML 1.2.2 does not allow is read, on purpose:
   inside a flow collection in a block collection, a line indented no more
   than the block collection that starts with a closing `]` or `}`, after

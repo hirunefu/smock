@@ -319,7 +319,17 @@ value, a tab after the spaces that the line must start with is read as a
 separator, as YAML reads it: `enum: [`, a line of a space, a tab and
 `available`, and a line of a space and `]` read `enum` as
 `["available"]`. So is a tab before the bracket of the line that the
-next paragraph describes.
+next paragraph describes. A line of white space between two lines of
+text of a plain or quoted value is read as an empty line of the value,
+wherever its tabs are: `description: Pets`, a line of a tab and a line
+of a space and `for sale` read `description` as `"Pets\nfor sale"`.
+YAML 1.2.2 gives an error for such a line when a tab comes before the
+spaces that a line continuing the value must start with (production
+70), but smock reads it on purpose: unless a `\` that ends the line of
+text before it escapes the line break, in a double-quoted value, every
+parser among PyYAML, libyaml, ruamel.yaml, js-yaml, go-yaml and the
+`yaml` package of npm that reads the document reads the value smock
+reads, and the others give an error.
 
 One kind of line that YAML 1.2.2 does not allow is read, on purpose, as
 it is in Definition files: inside a flow collection in a block
