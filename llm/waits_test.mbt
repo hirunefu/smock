@@ -95,12 +95,14 @@ fn fixed_waits(
 ///|
 /// The `completed_at` of the closing event of the Responses stream of
 /// `text`, with the stop reason `stop_reason` written, to a request
-/// received at `received`, after the reply is handed the waits `waits`
-/// gives for it, and whether every other event stayed as it was.
+/// received at `now`, by default `received`, after the reply is handed the
+/// waits `waits` gives for it, and whether every other event stayed as it
+/// was.
 fn completed_at(
   text : String,
   waits : (@llm.Reply) -> FixedArray[Int32],
   stop_reason? : String,
+  now~ : Int64 = received,
 ) -> String raise {
   let stop_reason = match stop_reason {
     Some(word) =>
@@ -111,7 +113,7 @@ fn completed_at(
     @llm.Declaration(api=OpenaiResponses, stop_reason?),
     @llm.Strings(text~),
     request=Some({ "stream": true }),
-    now=received,
+    now~,
     ids=@llm.ids_generator(7),
   )
   guard reply.body is Events(events) else { fail("not a stream") }
@@ -152,6 +154,24 @@ test "handing a Responses stream its waits sets the closing event's completed_at
       #|response.completed completed_at 1791815407, the others unchanged true
       #|response.completed completed_at 1798257856, the others unchanged true
       #|response.completed completed_at 1791815406, the others unchanged true
+    ),
+  )
+  // Near the Unix epoch, where the seconds are small numbers, on both sides
+  // of it, by the same rule (docs/definition-files/llm-responses.md,
+  // Timing: the time received plus the stream's waits up to that event, in
+  // whole seconds): received 0.999 s after the epoch, one wait of 1 ms
+  // completes at 1 s; received 1 ms after it, a wait of 999,999 ms at
+  // 1,000 s; received 5 s before it, a wait of 1 s at -4 s.
+  inspect(
+    [
+      completed_at(text, reply => fixed_waits(reply, 1, 0), now=999),
+      completed_at(text, reply => fixed_waits(reply, 999_999, 0), now=1),
+      completed_at(text, reply => fixed_waits(reply, 1000, 0), now=-5000),
+    ].join("\n"),
+    content=(
+      #|response.completed completed_at 1, the others unchanged true
+      #|response.completed completed_at 1000, the others unchanged true
+      #|response.completed completed_at -4, the others unchanged true
     ),
   )
 }
