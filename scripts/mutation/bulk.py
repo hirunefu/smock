@@ -108,6 +108,7 @@ from pathlib import Path
 import changed
 import exclusions
 import ratchet
+import rates
 
 HERE = Path(__file__).resolve().parent
 RUN = HERE / "run.py"
@@ -453,11 +454,6 @@ def failed_line(jobs):
             " self-test or property seed is a failure of the run.")
 
 
-def rate(score):
-    """A kill rate as the report writes it."""
-    return "none" if score is None else f"{score:.1%}"
-
-
 def package_rows(summary):
     """The report's line per package, and one for them all."""
     rows = []
@@ -477,17 +473,16 @@ def package_rows(summary):
                  "skipped": sum(package["skipped"].values())}
         for key, value in cells.items():
             total[key] += value
-        rows.append((package["package"], cells, package["score"]))
-    judged = total["killed"] + total["timed_out"] + total["survived"]
-    rows.append(("all", total, round((total["killed"] + total["timed_out"]) / judged, 4) if judged else None))
+        rows.append((package["package"], cells))
+    rows.append(("all", total))
     out = ["| package | mutants | killed | timed out | survived | unexplained | of them stale-covered | unviable"
            " | unconfirmed | kill rate | pseudo-tested | skipped sites |",
            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
-    for name, cells, score in rows:
+    for name, cells in rows:
         pseudo = f"{cells['pseudo']} of {cells['body']}" if cells["body"] else "none ran"
         out += [f"| {name} | {cells['mutants']} | {cells['killed']} | {cells['timed_out']} | {cells['survived']}"
                 f" | {cells['unexplained']} | {cells['stale']} | {cells['unviable']} | {cells['unconfirmed']}"
-                f" | {rate(score)} | {pseudo} | {cells['skipped']} |"]
+                f" | {rates.kill_rate(cells)} | {pseudo} | {cells['skipped']} |"]
     return out
 
 

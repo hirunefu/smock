@@ -1157,6 +1157,70 @@ class EarlierRecordsTest(unittest.TestCase):
         self.assertNotIn("ended", killed["verdicts"]["wasm-gc"])
 
 
+class KillRateTest(unittest.TestCase):
+    """The kill rate that the run's report, the importers' line and a
+    listed run's table of totals print: the rate of the counts, rounded
+    once (#459). Its first criterion: "Every place that prints a kill rate
+    or score as a percentage rounds once from the counts"; its second:
+    "pins 14 of 17 as 82.4% and 15 of 19 as 78.9%". The summary keeps the
+    score rounded to four places, 0.8235 and 0.7895, which printed again
+    gave 82.3% and 79.0%. The bulk run's report is pinned in test_bulk.py."""
+
+    # Killed, timed out and survived: 14 of 17, a time-out counting as
+    # killed, and 15 of 19.
+    COUNTS = [((12, 2, 3), "82.4%"), ((15, 0, 4), "78.9%")]
+
+    @staticmethod
+    def records(killed, timed_out, survived):
+        outcomes = ["killed"] * killed + ["timed out"] * timed_out + ["survived"] * survived
+        return [{"package": "smock/smock/definitions", "file": "definitions/response.mbt", "outcome": o}
+                for o in outcomes]
+
+    def test_the_runs_report_prints_the_rate_of_its_counts(self):
+        import compare
+        import run
+
+        for (killed, timed_out, survived), rate in self.COUNTS:
+            records = self.records(killed, timed_out, survived)
+            with self.subTest(rate=rate):
+                summary = {"package": "smock/smock/definitions", "directory": "definitions", "operator_set": VERSION,
+                           "set": "pinned", "sites": 17, "positions": 17, "skipped": {},
+                           "sets": {s: {"sites": 17, "positions": 17, "skipped": {}} for s in ("pinned", "full")},
+                           "backend": "wasm-gc",
+                           "baseline": {"run_s": 0.4, "runs_s": [0.4, 0.4], "tests": 9, "failed": []},
+                           "limit_s": 4.48, **run.outcome_counts(records), **compare.counts(records)}
+                report = run.report(VERSION, "pinned", [summary], [])
+                self.assertIn(f"| {len(records)} | {killed} | {timed_out} | {survived} | 0 | 0 | {rate} |\n",
+                              report)
+
+    def test_the_importers_line_prints_the_rate_of_its_own_tests_counts(self):
+        import importers
+        import run
+
+        for (killed, timed_out, survived), rate in self.COUNTS:
+            records = self.records(killed, timed_out, survived)
+            summary = {"own": run.outcome_counts(records), "importers": importers.credit([], [])}
+            with self.subTest(rate=rate):
+                self.assertEqual(importers.report_lines(summary)[0],
+                                 f"- With its own tests alone: {len(records)} mutants, killed {killed}, timed out"
+                                 f" {timed_out}, survived {survived}, unviable 0, score {rate}.")
+
+    def test_a_listed_runs_totals_print_the_rate_of_their_counts(self):
+        import choice
+        import run
+
+        for (killed, timed_out, survived), rate in self.COUNTS:
+            records = self.records(killed, timed_out, survived)
+            summaries = [{"directory": "definitions", "package": "smock/smock/definitions"}]
+            with tempfile.TemporaryDirectory(prefix="test-mutation-rate-") as tmp:
+                text = choice.write_totals(Path(tmp), VERSION, {"list": "held-back.jsonl"}, ["definitions"],
+                                           summaries, records, {}, run.outcome_counts)
+            cells = f"| {len(records)} | {killed} | {timed_out} | {survived} | 0 | 0 | {rate} |\n"
+            with self.subTest(rate=rate):
+                self.assertIn(f"| definitions {cells}", text)
+                self.assertIn(f"| total {cells}", text)
+
+
 class ConfirmationTest(unittest.TestCase):
     """Runs of one or two of calc's mutants each, with a moon that answers
     from a script, so that a flaky failure, a time-out that does not repeat

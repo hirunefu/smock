@@ -553,6 +553,27 @@ class PackageRowsTest(unittest.TestCase):
         rows = bulk.package_rows(summary)
         self.assertEqual(rows[2], "| mutation/fixture/calc | 25 | 14 | 1 | 9 | 8 | 1 | 1 | 0 | 62.5% | 1 of 4 | 0 |")
 
+    def test_a_package_and_all_print_the_rate_of_their_counts(self):
+        # #459: "Every place that prints a kill rate or score as a
+        # percentage rounds once from the counts", and the test "pins 14 of
+        # 17 as 82.4% and 15 of 19 as 78.9%". A package's summary keeps the
+        # score as run.py writes it, rounded to four places (0.8235 and
+        # 0.7895), which printed again gave 82.3% and 79.0%.
+        import bulk
+
+        for (killed, timed_out, survived), rate in [((12, 2, 3), "82.4%"), ((15, 0, 4), "78.9%")]:
+            judged = killed + timed_out + survived
+            summary = {"packages": [{
+                "package": "smock/smock/re2", "mutants": judged, "killed": killed, "timed_out": timed_out,
+                "survived": survived, "unviable": 0, "unconfirmed": 0,
+                "score": round((killed + timed_out) / judged, 4), "skipped": {},
+                "exclusions": {"unexplained": 0, "stale_covered": 0, "accepted": survived,
+                               "accepted_by_category": {"EQUIVALENT": survived}}}]}
+            rows = bulk.package_rows(summary)
+            cells = f"| {judged} | {killed} | {timed_out} | {survived} | 0 | 0 | 0 | 0 | {rate} | none ran | 0 |"
+            with self.subTest(rate=rate):
+                self.assertEqual(rows[2:], [f"| smock/smock/re2 {cells}", f"| all {cells}"])
+
 
 def plan_shards_finish(tmp, root, *plan_args):
     """Plans a run on root, runs its shards and finishes it: the plan's
