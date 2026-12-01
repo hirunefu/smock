@@ -81,13 +81,14 @@ pre-merge run compares with them.
   merge.
 
   Non-test source is what the release binary and the image are built
-  from, apart from documents, and the code of the packages of the
-  workspace that the binary does not link:
+  from, apart from documents. It lies in these files, which the diff
+  below lists when they differ:
 
   - each `.mbt` file of a package of the workspace (`moon.work`) that is
-    not a test file (`*_test.mbt`, `*_wbtest.mbt`), whether the binary
-    links its package or not, generated ones such as `unicode/data.mbt`
-    included;
+    not a test file (`*_test.mbt`, `*_wbtest.mbt`), generated ones such as
+    `unicode/data.mbt` included, in every package: which packages the
+    binary links is found by building it, below, not by a list that would
+    go stale;
   - the C stubs that a `moon.pkg` names as `native-stub`,
     `openssl/openssl.c` and `server/reset.c`;
   - `moon.work`, and each module's `moon.mod`, the root's and those of
@@ -117,8 +118,8 @@ pre-merge run compares with them.
   its test files and generated ones
   ([The weekly mutation run](releasing.md#the-weekly-mutation-run)).
 
-  With `main` up to date, as for the merge check, list the files of
-  non-test source that differ. The three dots compare the branch with its
+  With `main` up to date, as for the merge check, list the files above
+  that differ. The three dots compare the branch with its
   merge base with `main`, as the merge check does, so that a change only
   `main` has, such as Dependabot's new base, is not listed as one that
   the merge makes:
@@ -132,13 +133,24 @@ pre-merge run compares with them.
   ```
 
   It prints nothing when none differs. Read the diff of each file it lists
-  (`git diff main...integration/<name> -- <file>`): a `moon.pkg` changed in
-  its imports or settings for tests alone, and a workflow changed outside
-  the job named above, do not count. Nor does a `.mbt` or `moon.pkg` file
-  changed in its comments alone, doc comments included, when the release
-  binary is still `main`'s, byte for byte. Build both in one checkout,
-  since the binary holds the checkout's path, with the same build
-  information, and compare them:
+  (`git diff main...integration/<name> -- <file>`) first. A `moon.pkg`
+  changed in its imports or settings for tests alone does not count, nor
+  does a workflow changed outside the job named above. Every other listed
+  file but a `.mbt` file or a
+  `moon.pkg` counts whenever it differs: the C stubs, `moon.work` and the
+  `moon.mod` files, the toolchain's pin, what builds the binary and what
+  makes the image.
+
+  Any other listed `.mbt` file or `moon.pkg` does not count when the
+  release binary, built in one checkout with the same build information,
+  is still `main`'s, byte for byte, whatever the change: comments alone,
+  doc comments included; the code of a package of the workspace that the
+  binary does not link, such as the generated certificates of `testcerts`
+  and the testees of `protobuf-conformance` and `yaml-test-suite`; or
+  anything else that leaves the binary the same (decided by the
+  maintainer on 2026-12-01, in the forty-fourth round of #275's answers).
+  Build both in one checkout, since the binary holds the checkout's path,
+  with the same build information, and compare them:
 
   ```sh
   dir=$(mktemp -d)
@@ -148,9 +160,13 @@ pre-merge run compares with them.
   SMOCK_COMMIT=000000000000 scripts/build-release.sh && cmp dist/smock "$dir/main" && echo same
   ```
 
+  When they differ, those files count.
+
   The merge record says that no non-test source differs from `main`,
   names the two commits compared, and says why each listed file does not
-  count.
+  count. For a `.mbt` file or a `moon.pkg` that does not count by the
+  comparison, it says that the two release binaries were built so and
+  compared, and that `cmp` found them the same.
 - [ ] **Run the local Autopilot plan** on the usual machine, the full plan
   (about 54 minutes), as the benchmark's
   [GKE Autopilot profiles](../bench/README.md#gke-autopilot-profiles) section

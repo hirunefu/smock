@@ -1404,7 +1404,8 @@ survivors that go with it, and whether it is on the request path. The
 maintainer decides a package's deletions in one round. An approved
 deletion is then a commit of its own, which removes the entries it makes
 needless. It changes the code of non-test source, on the request path or
-not, so it brings the pre-merge benchmarks
+not, so it brings the pre-merge benchmarks, unless the release binary is
+still `main`'s byte for byte
 ([Before merging into main](docs/merging-into-main.md#checklist)).
 
 When a mutant does differ, but only where a caller of the package cannot
