@@ -3453,3 +3453,111 @@ reason = "In write_decimal, the branch for a negative `n` writes nothing: `out.w
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-02, which wrote neither this entry nor any of log's tests, on ticket/337-log at d765f6a9 (write_decimal's text 0a8f211b1c305fbb)", tests = ["read write_decimal (log/log.mbt) and its three callers: write_padded, which passes no negative number (its own branch writes those), started_line (a port) and transaction_line (a status). The documents of what they pass: started_line's `port` is the plain port smock listens on (its doc comment; the server passes its plain listener's port, and the running guide's Logs says `Server started on port <port>`, with the plain port); transaction_line's TransactionEnd::Status is the status of the response smock planned, an HTTP status (the Definition schema's `status` is from 200 to 599, and smock's own answers carry HTTP statuses). So within the documented contracts no caller passes a negative number, and only there does the mutant differ: a negative number is then written as nothing, so that through the public started_line, outside the contract, the port -1 would be written `Server started on port ` with no number. The text of every documented input is the code's, so the entry stays EQUIVALENT within the contract, and it goes with #463's deletion candidate if that is approved. Within the contract the cost is the same.", "a scratch white-box test in a copy of log made as a module of its own in my scratch directory (not committed; kept with a README outside the repository), run under the moon lock on wasm-gc and natively (arm64): a copy of write_decimal with this mutation against the real function on 200,113 numbers (every one from -100,000 to 100,000; 10^k - 1, 10^k and 10^k + 1 for k from 2 to 18, and the same around 10^19 wrapped to -8,446,744,073,709,551,616, each with both signs; the largest Int64 and the one below it, the least and the one above it): the copy differed on the 100,056 negative numbers, writing nothing for each, and on no other, on both backends; started_line with this copy writes nothing in place of -1, -5 and -15, and `0` and `65535` as the code does. A control, the loop's `>= 10L` as `>= 100L`, differed on 100,047 numbers, none of them negative: the harness sees a change in the digits the loop writes.", "the implementer's own check: a scratch white-box test of log, not committed, compared copies of write_decimal carrying each of its five mutations and a control (`n < 10L`) with the real function on 200,118 numbers (every one from -100,000 to 100,000, each power of ten up to 10^18 with its neighbours and both signs, and the edges of Int64): this copy differed on the 100,058 negative numbers and on no other, on wasm-gc and natively (arm64). By key it survived log's 22 tests and the importers' 1,465 on wasm-gc, before #463's tests"] }
 reviewer = ""
+
+# log/mockoon.mbt and log/target.mbt (#465, part 4 of 4 of log's triage for
+# #337): the 38 survivors of the weekly run 46647633119 in those two files.
+# 26 are killed by log's own tests: authority_start's 24 and path_start's one
+# by a new test of target_parts (log/target_test.mbt), which reads RFC 3986's
+# examples, a scheme at the ends of each range of its characters, and texts
+# that almost have an authority; and serving_error_line's `+` -> `-` by a
+# Stub ID longer than the rest of its line, added to the error line's test
+# (the mutant's size hint goes below 0, and core's StringBuilder aborts on
+# one). Eight have an entry below: mockoon_prefix's capacity hint (ARID; a
+# hint is no log text, the text is what the builder writes);
+# write_json_escaped's two checks that skip writing an empty run (EQUIVALENT,
+# cost only); target_parts' two and authority_start's two that move a bound
+# to a value the code never reaches, or that the check after it rejects
+# anyway (EQUIVALENT); and authority_start's search run past the target's end
+# (UB-NATIVE). Four are left without an entry: the capacity hints of
+# started_line, stopped_line, transaction_line and serving_error_line add a
+# constant to lengths, and each +1 differs only where that sum reaches the
+# largest Int32, at sizes no test may allocate (#465's point for the
+# maintainer). The line builders and write_json_escaped run for each request
+# in the `mockoon` format (the Transaction recorded line); target_parts runs
+# for each request in either format (the engine reads a request's path and
+# Host with it). write_json_escaped and authority_start read code units with
+# unsafe_get, so the native verdict, taken on CI's amd64 runner, decides
+# their mutants. The compiler's output differs for each. By key (run.py
+# --list, one worker, arm64), before the tests all 38 survived log's 24 tests
+# and the importers' 1,465 on wasm-gc, but authority_start's AOR, which the
+# trap of its read past the end kills there; natively (for information) all
+# 30 marked ones survived log's tests. The implementer compared copies of the
+# mutated definitions with the real ones (a scratch white-box test, not
+# committed), on wasm-gc and natively (arm64); each entry's `adversarial`, or
+# the reason of the ARID and UB-NATIVE ones, says what it found. log is not a
+# protocol package: the maintainer reads one in five of its entries, drawn
+# after the batch is frozen.
+#
+# The adversarial step is still to be made (pending: a separate agent
+# context, after #465's implementer). Each EQUIVALENT entry's `adversarial`
+# holds the pending note; ARID and UB-NATIVE take no `adversarial` field, so
+# the attempts on mockoon_prefix's hint and on authority_start's AOR are to
+# be recorded here.
+
+[[exclusion]]
+mutant = "log/mockoon.mbt,mockoon_prefix,INT,40,41,0"
+text = "d50687545c302f85"
+category = "ARID"
+reason = "A capacity hint: the StringBuilder that writes the start of every Mockoon-equivalent line, `{\"app\":\"smock\",` and the Mock's `environmentName`, is made with a size hint of 41 instead of 40. The builder grows as it is written, and its string is what was written, so the prefix is the same. The hint is a constant, so it can neither go below 0 nor wrap, whatever the Mock's name. It is no log text: the text is what the builder writes."
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/mockoon.mbt,write_json_escaped,ROR,<,<=,0"
+text = "53eab233b7d72d93"
+category = "EQUIVALENT"
+reason = "In write_json_escaped, the check before the run of code units that need no escape is written, `if run < i`, becomes `if run <= i`. `run` starts at `start` and becomes `i + 1` after each code unit that is escaped, while `i` only grows, so `run` is never past `i` and the mutant's check always holds. It differs from the code only where `run` is `i`: at an escaped code unit that starts the range or follows another escaped one, such as the `\\` and the `\"` of `\\\"`. There the mutant writes the empty view from `run` to `i`, and core's StringBuilder::write_view returns at once for an empty view. So the text written is the same for every string and every range within it, on both backends: the view reads no code unit. Outside that contract (a range past the string), both read past the string with unsafe_get before the check. The mutant costs one empty view and one call that returns, for each such code unit; the check only saves that, so it is no deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #465's implementer", tests = ["none yet; the implementer's own check: a scratch white-box test of log, not committed, compared copies of write_json_escaped carrying this mutation, the other check's (`run <= end`) and a control (the run before an escaped code unit never written) with the real function on every string of up to five of nine pieces (`a`, `\"`, `\\`, a newline, U+0001, U+001F, a space, U+00E9 and U+1F600, a surrogate pair) and every range within each, 1,602,473 calls: this copy wrote the code's text on every call, on wasm-gc and natively (arm64), and the control differed on 361,750; with the mutant applied by hand, log's 25 tests pass on both backends, and by key it survived log's 24 tests and the importers' 1,465 on wasm-gc and natively"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/mockoon.mbt,write_json_escaped,ROR,<,<=,1"
+text = "53eab233b7d72d93"
+category = "EQUIVALENT"
+reason = "In write_json_escaped, the check before the last run is written, `if run < end`, becomes `if run <= end`. `run` starts at `start` and becomes `i + 1` after each escaped code unit, for an `i` below `end`, so within the documented contract (`start` and `end` within `s`, `start` not past `end`) `run` is never past `end`, and the mutant's check always holds. It differs from the code only where `run` is `end`: a range that ends with an escaped code unit, or an empty one. There the mutant writes the empty view from `run` to `end`, and core's StringBuilder::write_view returns at once for an empty view. So the text written is the same for every string and every range within it, on both backends: the view reads no code unit. Where `start` is past `end`, the loop takes no step and `run` stays past `end`, so both checks fail and nothing is written. The mutant costs one empty view and one call that returns, once for such a range; the check only saves that, so it is no deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #465's implementer", tests = ["none yet; the implementer's own check: a scratch white-box test of log, not committed, compared copies of write_json_escaped carrying this mutation, the other check's (`run <= i`) and a control (the run before an escaped code unit never written) with the real function on every string of up to five of nine pieces (`a`, `\"`, `\\`, a newline, U+0001, U+001F, a space, U+00E9 and U+1F600, a surrogate pair) and every range within each, 1,602,473 calls: this copy wrote the code's text on every call, on wasm-gc and natively (arm64), and the control differed on 361,750; with the mutant applied by hand, log's 25 tests pass on both backends, and by key it survived log's 24 tests and the importers' 1,465 on wasm-gc and natively"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/target.mbt,target_parts,ROR,<,<=,0"
+text = "2c1a32bcb7221aee"
+category = "EQUIVALENT"
+reason = "In target_parts, `if authority < 0 { 0 } else { path_start(target, authority) }` becomes `if authority <= 0`. The two differ only where authority_start returns 0, which it never does: it returns -1, or the index right after a `://` that follows a scheme of one character or more, so 4 or more. So the path, and the query found from it, are the same for every string, and the parts are the same. It differs nowhere. The comparison is needed, since it tells a target with an authority from any other, so it is no deletion candidate; only its choice at 0 is free."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #465's implementer", tests = ["none yet; the implementer's own check: a scratch white-box test of log, not committed, compared target_parts with a copy whose test is `authority < 1` (true for the same Int32 values as this mutant's `authority <= 0`) and with a control (`authority < 5`) on every string of up to six of eight pieces (`a`, `Z`, `0`, `.`, `:`, `/`, `@` and `?`), 299,593 strings: the copy gave the code's parts for every string on wasm-gc and natively (arm64), the control differed on 146, and authority_start returned -1 or 4 and more, never 0 to 3; with the mutant applied by hand, log's 25 tests pass on both backends, and by key it survived log's 24 tests and the importers' 1,465 on wasm-gc"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/target.mbt,target_parts,INT,0,1,0"
+text = "2c1a32bcb7221aee"
+category = "EQUIVALENT"
+reason = "In target_parts, `if authority < 0 { 0 } else { path_start(target, authority) }` becomes `if authority < 1`, which holds for the same Int32 values as `authority <= 0`. It differs from the code only where authority_start returns 0, which it never does: it returns -1, or the index right after a `://` that follows a scheme of one character or more, so 4 or more. So the path, and the query found from it, are the same for every string, and the parts are the same. It differs nowhere. The comparison is needed, since it tells a target with an authority from any other, so it is no deletion candidate; only its choice at 0 is free."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #465's implementer", tests = ["none yet; the implementer's own check: a scratch white-box test of log, not committed, compared target_parts with a copy carrying this mutation (`authority < 1`) and with a control (`authority < 5`) on every string of up to six of eight pieces (`a`, `Z`, `0`, `.`, `:`, `/`, `@` and `?`), 299,593 strings: the copy gave the code's parts for every string on wasm-gc and natively (arm64), the control differed on 146, and authority_start returned -1 or 4 and more, never 0 to 3; with the mutant applied by hand, log's 25 tests pass on both backends, and by key it survived log's 24 tests and the importers' 1,465 on wasm-gc"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/target.mbt,authority_start,INT,-1,0,0"
+text = "91488a7bdc033252"
+category = "EQUIVALENT"
+reason = "In authority_start, `let mut colon = -1` becomes `let mut colon = 0`. colon keeps that value only where the search finds no `://`, and the check after the search, `if colon <= 0 { return -1 }`, then returns -1 for 0 as for -1. Where the search finds one, it sets colon to its index, as in the code. So authority_start returns the same index for every string, and target_parts the same parts. It differs nowhere, a white-box call of authority_start included, and costs the same. Some starting value of 0 or less is needed; only its choice is free, so it is no deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #465's implementer", tests = ["none yet; the implementer's own check: a scratch white-box test of log, not committed, compared copies of authority_start carrying this mutation and the search from index 1 (its other equivalent mutant), and a control (`colon < 0`, a mutant that #465's test kills), with the real function on every string of up to six of eight pieces (`a`, `Z`, `0`, `.`, `:`, `/`, `@` and `?`), 299,593 strings: both copies returned the code's index for every string on wasm-gc and natively (arm64), and the control differed on 585; with the mutant applied by hand, log's 25 tests pass on both backends, and by key it survived log's 24 tests and the importers' 1,465 on wasm-gc and natively"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/target.mbt,authority_start,INT,0,1,0"
+text = "91488a7bdc033252"
+category = "EQUIVALENT"
+reason = "In authority_start, the search for the first `://` starts at index 1 instead of 0: `for i in 1..<(length - 2)`. It differs from the code only for a string that starts with `://`. There the code finds that `://` at 0 and returns -1 (`colon <= 0`: no scheme before it). The mutant looks on from index 1, where no `://` can start before index 3, since indices 1 and 2 hold `/`. If it finds none, colon stays -1 and it returns -1. If it finds one, the scheme check reads index 0 first, `:`, which is not a letter, and returns -1. So authority_start returns the same index for every string, and target_parts the same parts. It differs nowhere, a white-box call included. It is equivalent only by the coincidence of the scheme check that follows, so it is no deletion candidate. The mutant costs the search past a leading `://`, for such a string only."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #465's implementer", tests = ["none yet; the implementer's own check: a scratch white-box test of log, not committed, compared copies of authority_start carrying this mutation and the starting value 0 (its other equivalent mutant), and a control (`colon < 0`, a mutant that #465's test kills), with the real function on every string of up to six of eight pieces (`a`, `Z`, `0`, `.`, `:`, `/`, `@` and `?`), 299,593 strings: both copies returned the code's index for every string on wasm-gc and natively (arm64), and the control differed on 585; with the mutant applied by hand, log's 25 tests pass on both backends, and by key it survived log's 24 tests and the importers' 1,465 on wasm-gc and natively"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/target.mbt,authority_start,AOR,-,+,0"
+text = "91488a7bdc033252"
+category = "UB-NATIVE"
+reason = "In authority_start, the search for the first `://` runs while `i` is below `length + 2` instead of `length - 2`, so its last four steps read at and past the end of `target` with the unchecked `unsafe_get`. On wasm-gc the read past the end traps, and every test of log that finds a target's parts fails with it (the weekly run's wasm-gc verdict; by hand here, 8 of log's 25 tests). Natively a read out of bounds is undefined behaviour, so no test can pin what it gives. On today's runtime every String keeps a zero code unit right after its last one, inside its allocation (moonbit_make_string_raw and moonbit_make_string write `result[len] = 0`; StringBuilder::to_string goes through moonbit_make_string_raw, and the C backend ends each literal with a 0). So no `://` can start at the last two indices or at the end, which would need that zero to be `:` or `/`. A `://` that the memory past the zero happens to hold starts at `length + 1` or later, and the scheme check then reads the zero at `length`, which is no letter, and returns -1, as the code does when it finds no `://`. So on today's runtime the mutant returns the code's index for every target a test can hold (arm64, for information: on 299,593 strings made at a test's start, 9 of which held such a `://` past their end, and on 12,800 made after strings of `://` were dropped, 605 of which did, it returned the code's index every time; by hand, log's 25 tests pass natively). It differs where `length + 2` wraps, at a target of 2^31 - 2 code units or more, which no test may allocate: its search then takes no step and returns -1, where the code finds a `://` that a scheme comes before. A request target smock reads is at most the head's limit, 2^30 bytes. A checked access in the search would make log's tests kill it natively too, by an abort (#465's point for the maintainer, with #462's on code_unit_order). The verdict that decides is CI's amd64 runner's."
+reviewer = ""
