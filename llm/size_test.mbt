@@ -102,17 +102,19 @@ fn wire_bytes(reply : @llm.Reply) -> Int32 {
 /// The strings of one piece, whose stream, the reply of a declaration of
 /// `api` to a request whose body is `request`, by default one that sets
 /// `stream: true`, takes exactly `bytes` bytes on the wire. The piece is
-/// text of two-byte characters and ASCII. The model, the request's when it
-/// takes no byte, takes the bytes the text cannot, since a Responses stream
-/// carries the text five times and the model three.
+/// text of two-byte characters and ASCII, after `first`, by default none.
+/// The model, the request's when it takes no byte, takes the bytes the text
+/// cannot, since a Responses stream carries the text five times and the
+/// model three.
 fn strings_of_bytes(
   api : @llm.Api,
   bytes : Int32,
   request~ : Json = { "stream": true },
+  first~ : String = "",
 ) -> @llm.Strings {
   let strings = (text : Int32, model : Int32) => {
     @llm.Strings(
-      chunks=[text_of_bytes(text)],
+      chunks=[first + text_of_bytes(text)],
       model?=if model > 0 { Some(repeated("m", model)) } else { None },
     )
   }
@@ -157,6 +159,47 @@ test "a stream of exactly 1 MiB is within the bound, and one byte more is over i
       #|openai-chat: 1048576: ok; one byte more: the reply takes more than 1 MiB as a stream
       #|openai-responses: 1048576: ok; one byte more: the reply takes more than 1 MiB as a stream
       #|anthropic-messages: 1048576: ok; one byte more: the reply takes more than 1 MiB as a stream
+    ),
+  )
+  // A stream that carries a character at each end of the lengths of its
+  // UTF-8, which RFC 3629 gives (section 3: U+0000 to U+007F take 1 byte,
+  // U+0080 to U+07FF 2, U+0800 to U+FFFF 3, U+10000 to U+10FFFF 4), and on
+  // each side of the surrogates, which no character takes (U+10000 and
+  // U+10FFFF are a pair of them in a String, D800 DC00 and DBFF DFFF), is
+  // counted as the client reads it, in UTF-8 (the size bound of
+  // docs/definition-files/llm-responses.md): exactly 1 MiB is within the
+  // bound, and one byte more is over it.
+  let edges = [
+    '\u{7F}', '\u{80}', '\u{7FF}', '\u{800}', '\u{D7FF}', '\u{E000}', '\u{FFFF}',
+    '\u{10000}', '\u{10FFFF}',
+  ]
+  let counted = []
+  for c in edges {
+    let first = c.to_string()
+    let at_bound = sized_reply(
+      strings_of_bytes(OpenaiChat, 1_048_576, first~),
+      request=streamed,
+    )
+    let over = sized_reply(
+      strings_of_bytes(OpenaiChat, 1_048_577, first~),
+      request=streamed,
+    )
+    counted.push(
+      "U+\{c.to_int().to_string(radix=16).to_upper()}: \{wire_bytes(at_bound)}: \{verdict(at_bound)}; \{wire_bytes(over)}: \{verdict(over)}",
+    )
+  }
+  inspect(
+    counted.join("\n"),
+    content=(
+      #|U+7F: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+80: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+7FF: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+800: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+D7FF: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+E000: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+FFFF: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+10000: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
+      #|U+10FFFF: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
     ),
   )
 }
