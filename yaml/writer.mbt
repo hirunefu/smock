@@ -309,9 +309,10 @@ fn Writer::empty_collection(
 }
 
 ///|
-/// A number as JSON writes it, which the parser reads back as the same
-/// number: `repr`, the text it was read from, when it has one, otherwise
-/// the shortest form that reads back as the same 64-bit float.
+/// A number as JSON writes it: `repr`, the text it was read from, when it
+/// has one, otherwise the shortest form that reads back as an equal 64-bit
+/// float (-0.0 as `0`). The parser reads each back as `@json.parse` reads
+/// that text (see `write`).
 fn number_text(n : Double, repr : String?) -> String raise WriteError {
   match repr {
     Some(text) if is_json_number(text) => text

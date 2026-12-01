@@ -238,9 +238,9 @@ pub fn parse(
 }
 
 ///|
-/// Why a tree cannot be written as a YAML document that `parse` reads back
-/// as the same tree: a JSON Pointer (RFC 6901) to the value the problem is
-/// about, and a message. The pointer is `""` for the whole tree.
+/// Why `write` cannot write a tree as a YAML document: a JSON Pointer
+/// (RFC 6901) to the value or the comment the problem is about, and a
+/// message. The pointer is `""` for the whole tree.
 #derive(Debug, Eq)
 pub(all) suberror WriteError {
   WriteError(pointer~ : String, message~ : String)
@@ -258,9 +258,19 @@ pub impl Show for WriteError with fn output(self, logger) {
 }
 
 ///|
-/// Writes `value` as one YAML document, in UTF-8, that `parse` reads back as
-/// the same tree: the same members in the same order, and numbers with the
-/// same text.
+/// Writes `value` as one YAML document, in UTF-8, that `parse` reads back
+/// with the same members in the same order, and each number as
+/// `@json.parse` reads the text written for it: the next paragraph says
+/// when that is an equal number with the same JSON text.
+///
+/// In both modes of `parse`, the safe subset and the mode for OpenAPI
+/// documents (`openapi=true`), what `write` writes reads back as the same
+/// value: a tree equal to `value` with the same JSON text, as `stringify`
+/// writes it, when each number in `value` has no `repr` or has the `repr`
+/// and the value that `@json.parse` gives for that text. Each number reads
+/// back as `@json.parse` reads the text written for it, so
+/// `Json::number(1, repr="1.0")` reads back as 1, with no `repr`. The
+/// comments are not part of the value, and `parse` reads none of them back.
 ///
 /// Layout: block style, two spaces per level. A mapping or sequence that is
 /// an item of a sequence starts on the line of its `-`. Empty collections
@@ -286,9 +296,12 @@ pub impl Show for WriteError with fn output(self, logger) {
 /// and `\uFEFF`. Every other character is written as itself.
 ///
 /// Numbers: `repr`, the text a number was read from, when it has one. The
-/// JSON parser keeps it for an integer beyond 2^53, so its digits stay the
-/// same. Every other number takes the shortest form that reads back as the
-/// same 64-bit float, as smock writes JSON numbers.
+/// JSON parser keeps that text for an integer written with no point and no
+/// exponent whose magnitude is 2^53 or more, so its digits stay the same,
+/// and for a number that it reads as an infinity. A finite number with no
+/// `repr` takes the shortest form that reads back as an equal 64-bit float,
+/// as smock writes JSON numbers (-0.0 is written `0` and reads back as
+/// +0.0).
 ///
 /// Comments: `comment` gives the lines of a comment at the top of the
 /// document. `item_comments` gives the lines of a comment before items of

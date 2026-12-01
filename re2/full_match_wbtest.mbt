@@ -4,7 +4,9 @@
 // ill-formed UTF-8 included, and inputs spelt from the pattern, both must
 // agree. The first test is a property, with core's QuickCheck: it reports
 // its input classes, and a failure shrinks to its smallest pattern and
-// inputs (#295).
+// inputs (#295). So is the second, on regexes whose DFA would outgrow its
+// budget (#326). The last compares the two on every pattern and input up to
+// a small size (#326).
 
 ///|
 /// The seed of the property that `full_match` agrees with the Pike VM. The
@@ -583,62 +585,430 @@ test "full_match agrees with the Pike VM on random patterns and inputs" {
 }
 
 ///|
-test "a regex whose DFA would outgrow its budget drops it and gets the same results from the Pike VM" {
-  // Telling whether the 15th character from the end is an `a` takes a
-  // state for each of the 2^15 ways the last 15 characters can be.
-  let re = compile("(?:a|b)*a(?:a|b){14}")
-  let rand = @random.Rand::chacha8(seed=b"smock re2 dfa over its budget!!!")
-  let differ = []
-  for _ in 0..<300 {
-    let input = @buffer.Buffer()
-    for _ in 0..<(15 + rand.int(limit=40)) {
-      input.write_byte(if rand.int(limit=2) == 0 { b'a' } else { b'b' })
+/// The seed of the property that a regex whose DFA would outgrow its budget
+/// drops it and gets the same results from the Pike VM. The tests run with
+/// it on every push, in mutation runs and in kill confirmations, so a
+/// failure reproduces. Each week, `scripts/random-seeds.py` writes a random
+/// seed here in a working copy and prints it (CONTRIBUTING.md, "Seeds").
+const OVER_BUDGET_SEED : UInt64 = 11880894484732572750
+
+///|
+/// How the regexes `X*aX{k}` of that property write `X`: as `(?:a|b)`, and
+/// as the bracket class `[a-f]` written whole, as two ranges that adjoin, as
+/// two that share `d`, in the other order, and with an item inside a range
+/// and one after it. With k = 14, these are the six regexes of the random
+/// test that the property replaced (#326).
+let over_budget_parts : Array[String] = [
+  "(?:a|b)", "[a-f]", "[a-cd-f]", "[a-dd-f]", "[d-fa-c]", "[fa-ed]",
+]
+
+///|
+/// The least count k for which the DFA of `X*aX{k}` would outgrow its
+/// budget: by `OverBudgetModel`'s count, all its states take 49,162 Ints,
+/// against 23,562 for k = 10.
+const LEAST_OVER_BUDGET : Int32 = 11
+
+///|
+/// The largest count k that the property draws: all the states of
+/// `X*aX{k}` would take 58 times the budget.
+const MOST_OVER_BUDGET : Int32 = 16
+
+///|
+/// The most inputs a case of the property has after the one that drops its
+/// DFA.
+const MOST_AFTER_DROP : Int32 = 20
+
+///|
+/// The most inputs a case of the property has when they keep its DFA.
+const MOST_FEW_INPUTS : Int32 = 10
+
+///|
+/// The budget of a DFA, in Ints: 128 KiB (the README's "Linear time") of
+/// four-byte Ints (DFA_BUDGET's doc comment: "The most Ints a DFA may hold in
+/// its transition table and its states together").
+const BUDGET_INTS : Int32 = 32768
+
+///|
+/// What the DFA of `X*aX{k}` holds after inputs of `a` and `b`, counted
+/// without the DFA. A state is the set of instructions that the Pike VM's
+/// threads are at (the README's "Linear time"). After an input, one thread
+/// is in the loop `X*`, and one has consumed the pattern's `a` and then i
+/// characters of `X{k}` for each `a` of the last k + 1 characters that is i
+/// characters from the end, each at an instruction of its own. So a state
+/// is the set of those `a`s, kept here as the bits of an Int, and its key
+/// holds an instruction for each, one for the loop, and the context (the
+/// doc comment of `states`; these programs have no assertion). A state takes
+/// its key and a row of the table (the doc comment of `size`), one Int for
+/// each byte class, and these programs have four whichever way `X` is
+/// written: a class starts at byte 0, at `a`, at `b`, and after `b` or after
+/// `f` (the doc comment of `classes`). Dfa::new builds the dead state, whose
+/// key is empty (the doc comment of DEAD), and the start state, whose key is
+/// the first instruction and the context: 4 + 6 Ints. The first state that
+/// does not fit drops the DFA (the doc comment of DfaSlot's `TooLarge`).
+priv struct OverBudgetModel {
+  count : Int32
+  /// The states built, by the bits of their `a`s.
+  built : Map[Int32, Bool]
+  mut size : Int32
+  /// Whether an input has dropped the DFA.
+  mut dropped : Bool
+}
+
+///|
+/// The DFA of `X*aX{count}` as Dfa::new leaves it.
+fn OverBudgetModel::new(count : Int32) -> OverBudgetModel {
+  { count, built: Map([]), size: 4 + 6, dropped: false, }
+}
+
+///|
+/// Reads an input of `a` and `b` as the DFA does, one character at a time,
+/// until a state that does not fit drops the DFA.
+fn OverBudgetModel::read(self : OverBudgetModel, input : Bytes) -> Unit {
+  let window = (1 << (self.count + 1)) - 1
+  let mut threads = 0
+  for byte in input {
+    if self.dropped {
+      return
     }
-    let input = input.to_bytes()
-    let expected = run(re.insts, input[:], Full).0 is Some(_)
-    if re.full_match(input[:]) != expected {
-      differ.push(input)
+    threads = ((threads << 1) | (if byte == b'a' { 1 } else { 0 })) & window
+    if !self.built.contains(threads) {
+      let ints = threads.popcnt() + 2 + 4
+      if self.size + ints > BUDGET_INTS {
+        self.dropped = true
+      } else {
+        self.built[threads] = true
+        self.size += ints
+      }
     }
   }
-  debug_inspect(differ, content="[]")
-  assert_true(re.dfa is TooLarge)
-  // However a bracket class is written, it is one set of characters, which
-  // CharSet keeps as "sorted, non-overlapping, non-adjacent ranges" (its doc
-  // comment), so every spelling of `[a-f]` below compiles to the same
-  // program: written whole, as two ranges that adjoin, as two that share
-  // `d`, in the other order, and with an item inside a range and one after
-  // it. The DFA is built from the program (the README's "Linear time"), and
-  // a byte class starts "at each ASCII byte that some instruction or
-  // assertion may tell from the byte before" (the doc comment of
-  // `classes`): no instruction tells `d` from `c`, nor `e` from `d`, nor `f`
-  // from `e`. So each spelling's states take as much of the budget, and each
-  // drops its DFA at the same input, with the Pike VM's answers before and
-  // after.
-  let spellings = ["[a-f]", "[a-cd-f]", "[a-dd-f]", "[d-fa-c]", "[fa-ed]"]
-  let regexes = spellings.map(class => compile("\{class}*a\{class}{14}"))
-  let rand = @random.Rand::chacha8(seed=b"smock re2 dfa over its budget!!!")
-  let differ = []
-  for i in 0..<300 {
-    let input = @buffer.Buffer()
-    for _ in 0..<(15 + rand.int(limit=40)) {
-      input.write_byte(if rand.int(limit=2) == 0 { b'a' } else { b'b' })
+}
+
+///|
+/// One case of the property: the regex `X*aX{k}`, `X` written as the
+/// `part`th of `over_budget_parts` and k its `count`, and the inputs matched
+/// with one regex compiled from it, in order, each of `a` and `b`.
+priv struct OverBudget {
+  part : Int32
+  count : Int32
+  inputs : Array[Bytes]
+}
+
+///|
+/// The regex's pattern.
+fn OverBudget::text(self : OverBudget) -> String {
+  let part = over_budget_parts[self.part]
+  "\{part}*a\{part}{\{self.count}}"
+}
+
+///|
+/// An input of `a` and `b` as text.
+fn ab_text(input : Bytes) -> String {
+  let out = StringBuilder()
+  for byte in input {
+    out.write_char(byte.to_char())
+  }
+  out.to_string()
+}
+
+///|
+/// A case as a failure shows it: the pattern, then its inputs as text, in
+/// order.
+impl @debug.Debug for OverBudget with fn to_repr(self) {
+  let inputs = @debug.to_string(self.inputs.map(ab_text))
+  @debug.Repr::literal("\{@debug.to_string(self.text())} on \{inputs}")
+}
+
+///|
+/// Whether the pattern matches the whole of an input of `a` and `b`, by
+/// RE2's syntax: `X` matches either, so the input matches when it has more
+/// than k characters and the (k + 1)th from the end is `a`.
+fn OverBudget::means(self : OverBudget, input : Bytes) -> Bool {
+  input.length() > self.count && input[input.length() - 1 - self.count] == b'a'
+}
+
+///|
+/// An input as the random test that the property replaced drew it: 15 to
+/// 54 characters, each `a` or `b` as likely.
+fn over_budget_input(state : @quickcheck.RandomState) -> Bytes {
+  let out = @buffer.Buffer()
+  for _ in 0..<(15 + below(state, 40)) {
+    out.write_byte(if below(state, 2) == 0 { b'a' } else { b'b' })
+  }
+  out.to_bytes()
+}
+
+///|
+/// Each part and each count as likely. In 1 case of 10, inputs until they
+/// drop the DFA (by `OverBudgetModel`), then up to MOST_AFTER_DROP more; in
+/// the others, up to MOST_FEW_INPUTS inputs, which keep it: a character
+/// builds one state at most, of at most k + 3 + 4 Ints, so 10 inputs build
+/// at most 540 states of at most 23 Ints each, 12,420 Ints.
+impl @quickcheck.Arbitrary for OverBudget with fn arbitrary(_size, state) {
+  let part = below(state, over_budget_parts.length())
+  let count = LEAST_OVER_BUDGET +
+    below(state, MOST_OVER_BUDGET - LEAST_OVER_BUDGET + 1)
+  let inputs = []
+  if below(state, 10) == 0 {
+    let model = OverBudgetModel::new(count)
+    while !model.dropped {
+      let input = over_budget_input(state)
+      model.read(input)
+      inputs.push(input)
     }
-    let input = input.to_bytes()
-    let expected = run(regexes[0].insts, input[:], Full).0 is Some(_)
-    let answers = regexes.map(re => re.full_match(input[:]))
-    for j, re in regexes {
-      if answers[j] != expected {
-        differ.push("input \{i}: \{spellings[j]} answers otherwise")
-      }
-      if (re.dfa is Built(_)) != (regexes[0].dfa is Built(_)) {
-        differ.push(
-          "input \{i}: \{spellings[j]} drops its DFA at another input",
+    for _ in 0..<below(state, MOST_AFTER_DROP + 1) {
+      inputs.push(over_budget_input(state))
+    }
+  } else {
+    for _ in 0..<(1 + below(state, MOST_FEW_INPUTS)) {
+      inputs.push(over_budget_input(state))
+    }
+  }
+  { part, count, inputs, }
+}
+
+///|
+/// The first half of the inputs and all but the last first, then `[a-f]`
+/// written whole and a smaller count, then each input alone and all but
+/// one, then inputs with a character fewer or an `a` made `b`. A case that
+/// fails only once its inputs drop the DFA keeps those inputs, so the
+/// cheaper candidates come first. Each has fewer inputs, or as many with
+/// the class written whole, a smaller count, fewer characters or fewer
+/// `a`s, so shrinking ends.
+impl @quickcheck.Shrink for OverBudget with fn shrink(self) {
+  let out : Array[OverBudget] = []
+  let inputs = self.inputs
+  let n = inputs.length()
+  if n > 1 {
+    out.push({ ..self, inputs: inputs[:n / 2].to_owned(), })
+    out.push({ ..self, inputs: inputs[:n - 1].to_owned(), })
+  }
+  if self.part != 1 {
+    out.push({ ..self, part: 1, })
+  }
+  if self.count > LEAST_OVER_BUDGET {
+    out.push({ ..self, count: self.count - 1, })
+  }
+  if n > 1 {
+    for input in inputs {
+      out.push({ ..self, inputs: [input], })
+    }
+    for i in 0..<n {
+      let rest = inputs.copy()
+      rest.remove(i) |> ignore
+      out.push({ ..self, inputs: rest, })
+    }
+  }
+  for i, input in inputs {
+    let smaller = []
+    for j in 0..<input.length() {
+      smaller.push(
+        Bytes::makei(input.length() - 1, k => {
+          input[if k < j { k } else { k + 1 }]
+        }),
+      )
+    }
+    for j, byte in input {
+      if byte == b'a' {
+        smaller.push(
+          Bytes::makei(input.length(), k => if k == j { b'b' } else { input[k] }),
         )
       }
     }
+    for input in smaller {
+      let changed = inputs.copy()
+      changed[i] = input
+      out.push({ ..self, inputs: changed, })
+    }
   }
-  debug_inspect(differ, content="[]")
-  assert_true(regexes.iter().all(re => re.dfa is TooLarge))
+  out.iter()
+}
+
+///|
+/// What a regex compiled from a case says of its inputs.
+priv struct OverBudgetOutcome {
+  /// Whether the pattern compiles; its counts are far below RE2's limit of
+  /// 1000 (the README's "Limits"), so it should.
+  compiles : Bool
+  /// For each input, in order: what `full_match` says, what the Pike VM
+  /// says, and what the pattern means (`OverBudget::means`).
+  answers : Array[(Bool, Bool, Bool)]
+  /// After each input: whether the regex has dropped its DFA, and whether
+  /// `OverBudgetModel` says it has.
+  drops : Array[(Bool, Bool)]
+}
+
+///|
+/// Compiles the case's pattern once and matches each input with it, with
+/// `full_match` and with the Pike VM.
+fn OverBudget::run(self : OverBudget) -> OverBudgetOutcome {
+  let re = compile(self.text()) catch {
+    _ => return { compiles: false, answers: [], drops: [], }
+  }
+  let model = OverBudgetModel::new(self.count)
+  let answers = []
+  let drops = []
+  for input in self.inputs {
+    let full = re.full_match(input[:])
+    let vm = run(re.insts, input[:], Full).0 is Some(_)
+    answers.push((full, vm, self.means(input)))
+    model.read(input)
+    drops.push((re.dfa is TooLarge, model.dropped))
+  }
+  { compiles: true, answers, drops, }
+}
+
+///|
+/// The property: the pattern compiles, `full_match`, the Pike VM and the
+/// pattern's meaning agree on every input, and the regex has its DFA after
+/// each input exactly while its states fit in the budget.
+fn OverBudgetOutcome::holds(self : OverBudgetOutcome) -> Bool {
+  self.compiles &&
+  self.answers.iter().all(a => a.0 == a.1 && a.1 == a.2) &&
+  self.drops.iter().all(d => d.0 == d.1)
+}
+
+///|
+/// The input after which a case's regex had dropped its DFA, if it did:
+/// as the regex says when `by_regex`, else as `OverBudgetModel` says.
+fn OverBudgetOutcome::dropped_at(
+  self : OverBudgetOutcome,
+  by_regex : Bool,
+) -> Int32? {
+  for i, drop in self.drops {
+    if (if by_regex { drop.0 } else { drop.1 }) {
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
+/// A failing case as it reads: the pattern, the seed, where the DFA was
+/// dropped and where it should have been, and each input whose answers
+/// differ.
+fn OverBudget::describe(self : OverBudget) -> String {
+  let outcome = self.run()
+  let out = StringBuilder()
+  out.write_string(
+    "pattern \{@debug.to_string(self.text())}, \{self.inputs.length()} inputs, with OVER_BUDGET_SEED = \{OVER_BUDGET_SEED}",
+  )
+  if !outcome.compiles {
+    out.write_string(": it does not compile")
+    return out.to_string()
+  }
+  let at = (input : Int32?) => {
+    match input {
+      Some(i) => "at input \{i}"
+      None => "never"
+    }
+  }
+  out.write_string(
+    "\nthe regex dropped its DFA \{at(outcome.dropped_at(true))}; by its budget, \{at(outcome.dropped_at(false))}",
+  )
+  for i, answer in outcome.answers {
+    let (full, vm, means) = answer
+    if full != vm || vm != means {
+      out.write_string(
+        "\ninput \{i}, \{@debug.to_string(ab_text(self.inputs[i]))}: full_match \{full}, Pike VM \{vm}, the pattern \{means}",
+      )
+    }
+  }
+  out.to_string()
+}
+
+///|
+test "a regex whose DFA would outgrow its budget drops it and gets the same results from the Pike VM" {
+  // Telling whether the (k + 1)th character from the end is an `a` takes a
+  // state for each of the 2^(k + 1) ways the last k + 1 characters can be.
+  // The property's regexes are `X*aX{k}`, for k from 11 to 16 and `X` in
+  // six ways, and their inputs are the random test's that it replaced: 15
+  // to 54 characters of `a` and `b`. However a bracket class is written, it
+  // is one set of characters, which CharSet keeps as "sorted,
+  // non-overlapping, non-adjacent ranges" (its doc comment), so every
+  // spelling of `[a-f]` compiles to the same program, and its states take as
+  // much of the budget: `OverBudgetModel` counts them alike.
+  //
+  // A run draws, in 1 case of 6 each, `(?:a|b)`, `[a-f]` written whole and
+  // each of its other four spellings, and each k from 11 to 16: all the
+  // states would take 1.5, 3.1, 6.5, 13.5, 28 and 58 times the budget. In 1
+  // case of 10, the inputs fill the budget and drop the DFA (the replaced
+  // test's 300 inputs drop it at the 91st for k = 16 and at the 178th for
+  // k = 11), and up to 20 inputs follow, which the Pike VM decides; the other
+  // cases have 1 to 10 inputs, which keep it. Half of the characters are `a`,
+  // so an input of more than k characters matches 1 time in 2.
+  //
+  // The maintainer confirmed these shares on 2026-12-01 (the forty-second
+  // round of #275's answers, #326): 1 case in 10 fills the budget, and a
+  // case ends at most 20 inputs after the one that drops the DFA, where the
+  // replaced test fed each regex 202 more.
+  let mut last : (OverBudget, OverBudgetOutcome)? = None
+  let mut dropped = 0
+  @quickcheck.check(
+    (case : OverBudget) => {
+      let outcome = case.run()
+      last = Some((case, outcome))
+      outcome.holds()
+    },
+    observe=case => {
+      let outcome = match last {
+        Some((seen, outcome)) if physical_equal(seen, case) => outcome
+        _ => case.run()
+      }
+      let answers = outcome.answers
+      let after = match outcome.dropped_at(true) {
+        Some(i) => answers[i + 1:]
+        None => answers[answers.length():]
+      }
+      if outcome.dropped_at(true) is Some(_) {
+        dropped += 1
+      }
+      [
+        @quickcheck.classify(case.part == 0, "X is (?:a|b)"),
+        @quickcheck.classify(case.part == 1, "X is [a-f] written whole"),
+        @quickcheck.classify(case.part > 1, "X is [a-f] written another way"),
+        @quickcheck.classify(
+          case.count == 14,
+          "k is 14, as in the replaced random test",
+        ),
+        @quickcheck.classify(
+          case.count <= 12,
+          "the states would take under 4 budgets (k is 11 or 12)",
+        ),
+        @quickcheck.classify(
+          case.count == 13 || case.count == 14,
+          "the states would take 4 to 16 budgets (k is 13 or 14)",
+        ),
+        @quickcheck.classify(
+          case.count >= 15,
+          "the states would take over 16 budgets (k is 15 or 16)",
+        ),
+        @quickcheck.classify(
+          outcome.dropped_at(true) is Some(_),
+          "the inputs drop the DFA",
+        ),
+        @quickcheck.classify(
+          after.length() > 0,
+          "the Pike VM decides inputs after the drop",
+        ),
+        @quickcheck.classify(answers.iter().any(a => a.1), "an input matches"),
+        @quickcheck.classify(
+          answers.iter().any(a => !a.1),
+          "an input does not match",
+        ),
+        @quickcheck.classify(
+          after.iter().any(a => a.1),
+          "an input after the drop matches",
+        ),
+      ]
+    },
+    counterexample_context=OverBudget::describe,
+    count=300,
+    max_shrinks=1000,
+    seed=OVER_BUDGET_SEED,
+  )
+  // Some case dropped its DFA, as each regex of the replaced random test
+  // did.
+  assert_true(dropped > 0)
   // At the budget and one Int past it. The budget is 32768 Ints, 128 KiB
   // (the README's "Linear time"; DFA_BUDGET's doc comment: "The most Ints a
   // DFA may hold in its transition table and its states together"). The
@@ -809,5 +1179,201 @@ test "a regex keeps each state's next states beyond ASCII apart from every other
     assert_true(re.dfa is Built(_))
   }
   assert_eq(high.length(), 530)
+  debug_inspect(differ, content="[]")
+}
+
+///|
+/// The leaves of the exhaustive comparison's patterns: a character of ASCII
+/// and one beyond it, `.`, a negated class, and the six assertions: `^` and
+/// `$` of the input, of a line with `(?m)`, `\b` and `\B`.
+let small_leaves : Array[String] = [
+  "a", "é", ".", "[^a]", "^", "$", "(?m:^)", "(?m:$)", "\\b", "\\B",
+]
+
+///|
+/// How a node of the exhaustive comparison's trees repeats its child.
+let small_repetitions : Array[String] = ["*", "+", "?", "{2}"]
+
+///|
+/// The characters of the exhaustive comparison's inputs: `a`, which the
+/// patterns name, `b`, which none names, `\n`, and `é`, of two bytes.
+let small_characters : Array[Bytes] = [b"a", b"b", b"\n", b"\xc3\xa9"]
+
+///|
+/// The most nodes of a tree of the exhaustive comparison.
+const SMALL_NODES : Int32 = 5
+
+///|
+/// The most characters of an input of the exhaustive comparison.
+const SMALL_LENGTH : Int32 = 3
+
+///|
+/// A pattern written from a tree, and what it needs inside a larger one: a
+/// leaf takes a repetition as it is, anything else in `(?:` and `)`, and an
+/// alternation is grouped when it is put after or before another tree.
+priv struct Written {
+  text : String
+  leaf : Bool
+  alternation : Bool
+}
+
+///|
+/// The patterns written from every tree of exactly n nodes, at index n, for
+/// each n up to `nodes`: a leaf is one of `small_leaves`, a node of one
+/// child repeats it with one of `small_repetitions`, and a node of two
+/// children puts them one after the other or as alternatives.
+fn small_trees(nodes : Int32) -> Array[Array[Written]] {
+  let by_nodes : Array[Array[Written]] = [[]]
+  let group = (tree : Written) => {
+    if tree.alternation {
+      "(?:\{tree.text})"
+    } else {
+      tree.text
+    }
+  }
+  for n in 1..<=nodes {
+    let trees = []
+    if n == 1 {
+      for leaf in small_leaves {
+        trees.push({ text: leaf, leaf: true, alternation: false, })
+      }
+    }
+    for child in by_nodes[n - 1] {
+      let inner = if child.leaf { child.text } else { "(?:\{child.text})" }
+      for repetition in small_repetitions {
+        trees.push({
+          text: inner + repetition,
+          leaf: false,
+          alternation: false,
+        })
+      }
+    }
+    for left_nodes in 1..<(n - 1) {
+      for left in by_nodes[left_nodes] {
+        for right in by_nodes[n - 1 - left_nodes] {
+          trees.push({
+            text: group(left) + group(right),
+            leaf: false,
+            alternation: false,
+          })
+          trees.push({
+            text: "\{left.text}|\{right.text}",
+            leaf: false,
+            alternation: true,
+          })
+        }
+      }
+    }
+    by_nodes.push(trees)
+  }
+  by_nodes
+}
+
+///|
+/// Every input of up to `length` of `small_characters`, the shorter first.
+fn small_inputs(length : Int32) -> Array[Bytes] {
+  let inputs = [b""]
+  let mut from = 0
+  for _ in 0..<length {
+    let to = inputs.length()
+    for i in from..<to {
+      for character in small_characters {
+        let out = @buffer.Buffer()
+        out.write_bytes(inputs[i])
+        out.write_bytes(character)
+        inputs.push(out.to_bytes())
+      }
+    }
+    from = to
+  }
+  inputs
+}
+
+///|
+test "full_match agrees with the Pike VM on every pattern and input up to a small size" {
+  // Every pattern written from a tree of at most 5 nodes, where a leaf is
+  // one of `small_leaves`, a node of one child repeats it with `*`, `+`, `?`
+  // or `{2}`, and a node of two children puts them one after the other or as
+  // alternatives: 10 trees of 1 node, 40 of 2, 360 of 3, 3,040 of 4 and
+  // 29,760 of 5, 33,210 in all. A sequence or an alternation of three leaves
+  // is written alike from both its trees, which takes 2,000 away: 31,210
+  // patterns, and each compiles. Each is compiled once and matched with
+  // every input of up to 3 of `small_characters`, 1 + 4 + 16 + 64 = 85, in
+  // order: 2,652,850 comparisons of what `full_match` says with what the
+  // Pike VM says.
+  //
+  // The DFA decides `full_match` alone; `search` and the step counts run
+  // the Pike VM (the README's "Linear time"). So `full_match` is compared,
+  // as in the first property. The leaves are what the DFA tells apart: a
+  // character it reads through its table and one through its map (the doc
+  // comments of `table` and `wide`), sets that hold characters beyond ASCII,
+  // `\n` in one of them, and the six assertions, for which a state keeps the
+  // context of the last character (the doc comment of `states`) and the byte
+  // classes split at `\n` and the word characters (of `classes`). The
+  // repetitions are the three, and a counted one. The inputs hold `b`, which
+  // no pattern names, `\n` and `é`. A byte of ill-formed UTF-8, which ends
+  // the DFA's run at once, is left to the first property, which draws one
+  // in each twelve pieces.
+  //
+  // Both engines run on every input: a regex whose DFA cannot decide an
+  // input within its budget drops it for good, and the Pike VM decides from
+  // then on (the doc comment of DfaSlot's `TooLarge`), so a regex that still
+  // has its DFA after its last input had every input decided by it. Each
+  // does, as the test checks.
+  //
+  // The bounds: re2's tests run in the arm64 native test job that bounds
+  // CI's wall time, and with every re2 mutant of every mutation run, so the
+  // maintainer gave this test about 1 s on wasm-gc (#326). On an arm64
+  // laptop it takes about 0.6 s on wasm-gc and 1.2 s natively. Inputs of up
+  // to 4 characters build 1% more states than inputs of up to 3 for these
+  // patterns, and patterns of up to 4 nodes ten times fewer; the next
+  // sizes, 5 nodes with 4 characters and 4 nodes with 6, take about 2 s and
+  // 3 s on wasm-gc.
+  //
+  // The maintainer confirmed this size on 2026-12-01 (the forty-second round
+  // of #275's answers, #326): 5 nodes and 3 characters, as the largest
+  // within about 1 s. The other sizes under 1 s on wasm-gc that no other
+  // such size matches or exceeds in both bounds were 4 nodes with 5
+  // characters (0.74 s) and 3 nodes with 6 (0.32 s); 3 nodes with 7 take
+  // 1.17 s.
+  let trees = small_trees(SMALL_NODES)
+  let inputs = small_inputs(SMALL_LENGTH)
+  let patterns : Map[String, Bool] = Map([])
+  let mut comparisons = 0
+  let differ = []
+  for trees_of_n in trees {
+    for tree in trees_of_n {
+      if patterns.contains(tree.text) {
+        continue
+      }
+      patterns[tree.text] = true
+      let pattern = @debug.to_string(tree.text)
+      let re = compile(tree.text) catch {
+        _ => {
+          differ.push("\{pattern} does not compile")
+          continue
+        }
+      }
+      for input in inputs {
+        comparisons += 1
+        let dfa = re.full_match(input[:])
+        let vm = run(re.insts, input[:], Full).0 is Some(_)
+        if dfa != vm && differ.length() < 20 {
+          differ.push(
+            "\{pattern} on \{@debug.to_string(input)}: full_match \{dfa}, Pike VM \{vm}",
+          )
+        }
+      }
+      if !(re.dfa is Built(_)) {
+        differ.push("\{pattern} dropped its DFA")
+      }
+    }
+  }
+  assert_eq(trees.map(trees_of_n => trees_of_n.length()), [
+    0, 10, 40, 360, 3040, 29760,
+  ])
+  assert_eq(patterns.length(), 31210)
+  assert_eq(inputs.length(), 85)
+  assert_eq(comparisons, 2652850)
   debug_inspect(differ, content="[]")
 }

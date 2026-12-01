@@ -287,7 +287,12 @@ started by hand on `main` at 893484b5, with 18,363 mutants) give 2 h
 37 min 17 s and 2 h 35 min 47 s from their first job's start to their
 last job's end, 2 h 36 min 15 s and 2 h 34 min 46 s for their longest
 shard's run, and 32 h 17 min and 34 h 42 min of runner time over their
-25 jobs.
+25 jobs. The fifth
+([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202),
+started by hand on `main` at 18cbb40f, with 18,344 mutants) gives 3 h
+30 min 18 s from its first job's start to its last job's end, 3 h 29 min
+17 s for its longest shard's run, on one of two runners slower than the
+others, and 36 h 5 min 38 s of runner time over its 25 jobs.
 The first weekly run, started by hand on `main` on 2026-11-19
 ([run 44423781036](https://github.com/hirunefu/smock/actions/runs/44423781036)),
 had the same mutants in 40 shards, two waves of 20, and its report gives
@@ -501,8 +506,9 @@ whatever the new version needs in smock. Before that branch merges into
   deadlines with two gRPC stacks that share no code with moonhttp or
   grpcurl. The results, with each client's version, go in the merge record.
 - **The pre-merge local and GKE benchmark runs**, compared with the
-  previous runs, as [Before merging into main](merging-into-main.md) says
-  for every integration branch.
+  previous runs, as [Before merging into main](merging-into-main.md#checklist)
+  says for every merge in which non-test source differs from `main`, as
+  `moon.mod` does here.
 
 On that branch, as on every other, CI also checks that moonhttp and the
 modules it imports bring no C. `scripts/check-no-c.sh` scans every module
