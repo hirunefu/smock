@@ -226,3 +226,82 @@ test "parse_time reads an RFC 3339 date-time, and not a text with a character ne
     content="",
   )
 }
+
+///|
+/// Each number of an RFC 3339 date-time has its range (section 5.6):
+/// date-month 01-12; date-mday from 01 to the month's last day, which
+/// section 5.7's table gives (31 in January, March, May, July, August,
+/// October and December, 30 in April, June, September and November, and in
+/// February 28, or 29 in a leap year: one divisible by 4 and not by 100, or
+/// by 400, appendix C); time-hour 00-23; time-minute 00-59; time-second up
+/// to 60, a leap second (the test above reads the leap seconds of RFC
+/// 3339's examples); and the offset's time-hour and time-minute, 00-23 and
+/// 00-59.
+/// docs/definition-files/template-helpers.md says the same of the dates it
+/// reads: "a date that does not exist, such as `2026-02-30`" is missing, and
+/// an offset has "`HH` up to 23 and `MM` up to 59, as RFC 3339 writes one".
+/// So each number is read at the first and the last value of its range, and
+/// a text with a month or a day of 0, or with a number one past its range,
+/// is not read. February has 28 days in 1900 (divisible by 100 and not by
+/// 400) and 29 in 2000 and 2024, and March 1 follows its last day. The
+/// milliseconds are Python's: the datetime less the epoch.
+test "parse_time reads each number of a date-time and of its offset at the ends of its range, and not one past them" {
+  let read = (text : String) => {
+    match @log.parse_time(text) {
+      Some(ms) => "Some(\{ms})"
+      None => "None"
+    }
+  }
+  inspect(
+    [
+      "2026-01-01T00:00:00Z", "2026-12-31T23:59:59Z", "2026-00-01T00:00:00Z", "2026-13-01T00:00:00Z",
+      "2026-01-00T00:00:00Z", "2026-12-32T00:00:00Z", "2026-12-31T24:00:00Z", "2026-12-31T23:60:00Z",
+      "1990-12-31T23:59:61Z", "2026-10-12T14:30:05+23:59", "2026-10-12T14:30:05-23:59",
+      "2026-10-12T14:30:05+24:00", "2026-10-12T14:30:05-24:00", "2026-10-12T14:30:05+00:60",
+      "2026-10-12T14:30:05-00:60", "1900-02-28T00:00:00Z", "1900-02-29T00:00:00Z",
+      "1900-03-01T00:00:00Z", "2000-02-29T00:00:00Z", "2000-02-30T00:00:00Z", "2000-03-01T00:00:00Z",
+      "2024-02-29T00:00:00Z", "2024-02-30T00:00:00Z",
+    ]
+    .map(text => "\{text}: \{read(text)}")
+    .join("\n"),
+    content=(
+      #|2026-01-01T00:00:00Z: Some(1767225600000)
+      #|2026-12-31T23:59:59Z: Some(1798761599000)
+      #|2026-00-01T00:00:00Z: None
+      #|2026-13-01T00:00:00Z: None
+      #|2026-01-00T00:00:00Z: None
+      #|2026-12-32T00:00:00Z: None
+      #|2026-12-31T24:00:00Z: None
+      #|2026-12-31T23:60:00Z: None
+      #|1990-12-31T23:59:61Z: None
+      #|2026-10-12T14:30:05+23:59: Some(1791729065000)
+      #|2026-10-12T14:30:05-23:59: Some(1791901745000)
+      #|2026-10-12T14:30:05+24:00: None
+      #|2026-10-12T14:30:05-24:00: None
+      #|2026-10-12T14:30:05+00:60: None
+      #|2026-10-12T14:30:05-00:60: None
+      #|1900-02-28T00:00:00Z: Some(-2203977600000)
+      #|1900-02-29T00:00:00Z: None
+      #|1900-03-01T00:00:00Z: Some(-2203891200000)
+      #|2000-02-29T00:00:00Z: Some(951782400000)
+      #|2000-02-30T00:00:00Z: None
+      #|2000-03-01T00:00:00Z: Some(951868800000)
+      #|2024-02-29T00:00:00Z: Some(1709164800000)
+      #|2024-02-30T00:00:00Z: None
+    ),
+  )
+  // Section 5.7's table in 2026, a common year: the last day of each month
+  // is read, and the day after it is not.
+  let last_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  let wrong = []
+  for i, last in last_days {
+    let month = if i + 1 < 10 { "0\{i + 1}" } else { "\{i + 1}" }
+    if @log.parse_time("2026-\{month}-\{last}T00:00:00Z") is None {
+      wrong.push("2026-\{month}-\{last} is not read")
+    }
+    if @log.parse_time("2026-\{month}-\{last + 1}T00:00:00Z") is Some(_) {
+      wrong.push("2026-\{month}-\{last + 1} is read")
+    }
+  }
+  inspect(wrong.join("\n"), content="")
+}
