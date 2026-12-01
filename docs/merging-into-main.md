@@ -157,10 +157,22 @@ pre-merge run compares with them.
   `moon.mod` files, the toolchain's pin, what builds the binary and what
   makes the image.
 
-  Any other listed `.mbt` file or `moon.pkg` does not count when the
-  release binary, built in one checkout with the same build information,
-  is still `main`'s, byte for byte, whatever the change: comments alone,
-  doc comments included; the code of a package of the workspace that the
+  A change to a `moon.pkg`'s options for the C compiler and the linker
+  counts whenever it differs too, in any `moon.pkg`, even when the
+  release binary built below is still `main`'s, byte for byte, since that
+  comparison is of one architecture's binary and such an option can
+  change the other architecture's binary alone (decided by the maintainer
+  on 2026-12-01, in the forty-fifth round of #275's answers). These
+  options are its `link` option for the native backend,
+  `options(link: { "native": { ... } })`, with the fields that the pinned
+  toolchain's `moon` knows as `cc`, `cc-flags`, `cc-link-flags`,
+  `stub-cc`, `stub-cc-flags`, `stub-cc-link-flags`, `stub-lib-deps` and
+  `exports`, and its list of C stubs, `options("native-stub": [ ... ])`.
+
+  Any other change to a listed `.mbt` file or `moon.pkg` does not count
+  when the release binary, built in one checkout with the same build
+  information, is still `main`'s, byte for byte: comments alone, doc
+  comments included; the code of a package of the workspace that the
   binary does not link, such as the generated certificates of `testcerts`
   and the testees of `protobuf-conformance` and `yaml-test-suite`; or
   anything else that leaves the binary the same (decided by the
