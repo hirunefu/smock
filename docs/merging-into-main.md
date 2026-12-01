@@ -81,7 +81,8 @@ pre-merge run compares with them.
   merge.
 
   Non-test source is what the release binary and the image are built
-  from:
+  from, apart from documents, and the code of the packages of the
+  workspace that the binary does not link:
 
   - each `.mbt` file of a package of the workspace (`moon.work`) that is
     not a test file (`*_test.mbt`, `*_wbtest.mbt`), whether the binary
@@ -103,32 +104,35 @@ pre-merge run compares with them.
     jobs that build the binaries, `release` in
     `.github/workflows/build-test.yml` (the binaries that the GKE run
     below takes) and `build` in `.github/workflows/release.yml`;
-  - what makes the image: the `Dockerfile`, with its base, and `LICENSE`
-    and `NOTICE`, which it copies beside the binary.
+  - what makes the image: the `Dockerfile`, with its base.
 
   The build information names the commit, so it differs at every merge;
-  it does not count. Tests, documents and their examples, `bench/`,
-  `mutation/`, `exclusions.toml`, the Helm chart, and the other scripts
-  and workflows do not count either, nor does anything else that the
-  build does not read. This is wider than what the
-  release's check of the weekly run, `scripts/check-weekly-run.py`, counts
-  as non-test source of a package: the package's `.mbt` files but its
-  test files and generated ones
+  it does not count. Nor do documents and their examples, `LICENSE` and
+  `NOTICE` among them, though the image copies these two beside the
+  binary. Tests, `bench/`, `mutation/`, `exclusions.toml`, the Helm
+  chart, and the other scripts and workflows do not count either, nor
+  does anything else that the build does not read. This is wider than
+  what the release's check of the weekly run, `scripts/check-weekly-run.py`,
+  counts as non-test source of a package: the package's `.mbt` files but
+  its test files and generated ones
   ([The weekly mutation run](releasing.md#the-weekly-mutation-run)).
 
   With `main` up to date, as for the merge check, list the files of
-  non-test source that differ:
+  non-test source that differ. The three dots compare the branch with its
+  merge base with `main`, as the merge check does, so that a change only
+  `main` has, such as Dependabot's new base, is not listed as one that
+  the merge makes:
 
   ```sh
-  git diff --stat main integration/<name> -- '*.mbt' '*.c' '*moon.pkg' '*moon.mod' moon.work \
+  git diff --stat main...integration/<name> -- '*.mbt' '*.c' '*moon.pkg' '*moon.mod' moon.work \
     .moonbit-version scripts/install-moonbit.sh prebuild.py buildinfo scripts/build-release.sh \
     .github/actions/native-setup .github/workflows/build-test.yml .github/workflows/release.yml \
-    Dockerfile LICENSE NOTICE \
+    Dockerfile \
     ':!*_test.mbt' ':!*_wbtest.mbt' ':!scripts/mutation/fixture' ':!scripts/coverage-tests'
   ```
 
   It prints nothing when none differs. Read the diff of each file it lists
-  (`git diff main integration/<name> -- <file>`): a `moon.pkg` changed in
+  (`git diff main...integration/<name> -- <file>`): a `moon.pkg` changed in
   its imports or settings for tests alone, and a workflow changed outside
   the job named above, do not count. Nor does a `.mbt` or `moon.pkg` file
   changed in its comments alone, doc comments included, when the release
