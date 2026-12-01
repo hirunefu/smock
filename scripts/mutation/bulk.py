@@ -16,7 +16,7 @@ usage: python3 scripts/mutation/bulk.py plan --out <dir> [--root <dir>] [--mode 
        python3 scripts/mutation/bulk.py pace [--record <file>] [--run-url <url> <shard's out>...]
        python3 scripts/mutation/bulk.py stale --out <file> [--root <dir>] [--moonc <moonc>]
        python3 scripts/mutation/bulk.py seeds --out <dir> [--root <dir>] [--moon <moon>]
-       python3 scripts/mutation/bulk.py triage --report <dir> --out <dir> [--max <n>]
+       python3 scripts/mutation/bulk.py triage --report <dir> --out <dir> [--stage 1|2] [--max <n>]
            [--bodies <dir>] [--run-url <url>]
 
 A mode is what the run runs (MODES); the packages are the pure packages
@@ -83,11 +83,16 @@ seeds  writes a random seed into each property's seed constant in the
 
 triage cuts the unexplained survivors of a weekly run's merged output
        (stale-covered ones included) into triage tickets for each of stage
-       1's closing tickets (STAGE_1) that has more than --max of them
-       (about 40): at most --max each, a source file that holds fewer never
-       split. It writes, into <out>, a body for each ticket, tickets.json
-       and tickets.md; each body carries the closing ticket's triage
-       criteria, from <bodies>/<number>.md when it is given.
+       1's closing tickets (STAGE_1), or with --stage 2 of stage 2's
+       (STAGE_2), that has more than --max of them (about 40): at most
+       --max each, a source file that holds fewer never split. It writes,
+       into <out>, a body for each ticket, tickets.json and tickets.md;
+       each body carries the closing ticket's triage criteria, from
+       <bodies>/<number>.md when it is given, and names its blockers:
+       #314 and #315 (and #320 for settings) in stage 1, #330 in stage 2
+       but for llm's and log's, which have none. It only writes files:
+       opening the tickets, each a sub-issue of the closing ticket it
+       blocks, is left to whoever runs it.
 """
 
 import argparse
@@ -157,6 +162,26 @@ STAGE_1 = (
 # (#320).
 BLOCKERS = (314, 315)
 SETTINGS_BLOCKER = {329: 320}
+# Stage 2's closing tickets that get triage tickets, each with its package
+# (decision 1; #330, "Stage 2's triage tickets"). serverparsers is #339's,
+# not stage 2's.
+STAGE_2 = (
+    (331, ("protobuf",)),
+    (332, ("template",)),
+    (333, ("engine",)),
+    (334, ("definitions",)),
+    (335, ("importopenapi",)),
+    (336, ("llm",)),
+    (337, ("log",)),
+)
+# The stage 2 closing ticket whose packages are triaged in it, whatever
+# their count: it gets no triage tickets.
+STAGE_2_ALONE = ((338, ("unicode", "buildinfo")),)
+# What a stage 2 triage ticket waits for: #330, which cuts them; llm's and
+# log's start while #330 is open (the forty-eighth round of #275's answers,
+# point 1), so theirs do not.
+STAGE_2_BLOCKERS = (330,)
+STAGE_2_UNBLOCKED = (336, 337)
 # The criteria of a closing ticket that its triage tickets carry.
 TRIAGE_CRITERIA = ("Triage", "Kills", "Exclusions", "Code", "No weakening")
 # How many unexplained survivors a triage ticket holds at most (#275:
@@ -796,14 +821,14 @@ def cut(survivors, most):
     return tickets
 
 
-def triage_body(number, packages, ticket, part, criteria, run_url, blocked_by):
+def triage_body(number, packages, ticket, part, criteria, run_url, blocked_by, stage=1):
     """The body of a triage ticket."""
     files = list(dict.fromkeys(r["file"] for r in ticket))
     count = len(ticket)
     run = f"[the weekly run]({run_url})" if run_url else "the weekly run"
     lines = ["## Parent", "", f"#{number}", "", "## What to build", "",
-             f"Part {part} of the triage of {' and '.join(packages)}'s survivors for #{number}, in stage 1 of #275:"
-             f" the {count} unexplained survivor{'s' if count != 1 else ''} of {run} in {', '.join(files)}."
+             f"Part {part} of the triage of {' and '.join(packages)}'s survivors for #{number}, in stage {stage} of"
+             f" #275: the {count} unexplained survivor{'s' if count != 1 else ''} of {run} in {', '.join(files)}."
              " Stale-covered survivors, and those that a DEFERRED entry covers, count as unexplained.", "",
              "## Survivors", ""]
     lines += [f"- `{r['id']}`" for r in ticket]
@@ -814,42 +839,61 @@ def triage_body(number, packages, ticket, part, criteria, run_url, blocked_by):
     else:
         lines += criteria
     lines += ["- [ ] The agent time spent is recorded on this ticket when it closes.", "", "## Blocked by", ""]
-    lines += [f"- #{n}" for n in blocked_by]
+    lines += [f"- #{n}" for n in blocked_by] if blocked_by else ["None (can start immediately)."]
     lines += ["", "## Blocks", "", f"- #{number}"]
     return "\n".join(lines) + "\n"
 
 
+def triage_blockers(stage, number):
+    """What the triage tickets of a closing ticket wait for, in a stage."""
+    if stage == 1:
+        return [*BLOCKERS, *([SETTINGS_BLOCKER[number]] if number in SETTINGS_BLOCKER else [])]
+    return [] if number in STAGE_2_UNBLOCKED else list(STAGE_2_BLOCKERS)
+
+
 def triage_run(args):
-    """Writes stage 1's triage tickets; returns the summary."""
+    """Writes the triage tickets of stage 1 or 2 (args.stage); returns the
+    summary. Each ticket is a sub-issue of the closing ticket it blocks,
+    which its body names as its parent; stage 2's tickets.json says so in
+    "parent" too."""
+    stage = args.stage
     records = read_records(Path(args.report) / "mutants.jsonl")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     tickets, rows = [], []
-    for number, packages in STAGE_1:
-        survivors = sorted((r for r in records if unexplained(r) and posixpath.dirname(r["file"]) in packages),
-                           key=lambda r: (packages.index(posixpath.dirname(r["file"])), r["file"],
-                                          r.get("line", 0), r["id"]))
+
+    def survivors_of(packages):
+        return sorted((r for r in records if unexplained(r) and posixpath.dirname(r["file"]) in packages),
+                      key=lambda r: (packages.index(posixpath.dirname(r["file"])), r["file"], r.get("line", 0),
+                                     r["id"]))
+
+    for number, packages in STAGE_1 if stage == 1 else STAGE_2:
+        survivors = survivors_of(packages)
         if len(survivors) <= args.max:
             rows.append(f"| #{number} | {', '.join(packages)} | {len(survivors)} | none: triaged in #{number} |")
             continue
         cuts = cut(survivors, args.max)
         rows.append(f"| #{number} | {', '.join(packages)} | {len(survivors)} | {len(cuts)} |")
         criteria = closing_criteria(args.bodies, number)
-        blocked_by = [*BLOCKERS, *([SETTINGS_BLOCKER[number]] if number in SETTINGS_BLOCKER else [])]
+        blocked_by = triage_blockers(stage, number)
         for part, ticket in enumerate(cuts, 1):
             files = list(dict.fromkeys(r["file"] for r in ticket))
             mine = list(dict.fromkeys(posixpath.dirname(f) for f in files))
             name = f"{number}-{part}.md"
             (out / name).write_text(triage_body(number, mine, ticket, f"{part} of {len(cuts)}", criteria,
-                                                args.run_url, blocked_by), encoding="utf-8")
+                                                args.run_url, blocked_by, stage), encoding="utf-8")
             tickets.append({"closing": number, "packages": mine, "files": files,
                             "survivors": [r["id"] for r in ticket],
                             "title": f"Triage the survivors of {' and '.join(mine)} in {', '.join(files)}"
                                      f" ({part} of {len(cuts)})",
                             "labels": ["ready-for-agent"], "blocked_by": blocked_by, "blocks": number,
-                            "body": name})
+                            **({"parent": number} if stage == 2 else {}), "body": name})
+    if stage == 2:
+        for number, packages in STAGE_2_ALONE:
+            rows.append(f"| #{number} | {', '.join(packages)} | {len(survivors_of(packages))} |"
+                        f" none: triaged in #{number} |")
     (out / "tickets.json").write_text(json.dumps(tickets, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    summary = "\n".join(["# Stage 1's triage tickets", "",
+    summary = "\n".join([f"# Stage {stage}'s triage tickets", "",
                          f"At most {args.max} unexplained survivors a ticket, a source file that holds fewer never"
                          " split.", "", "| closing ticket | packages | unexplained survivors | triage tickets |",
                          "|---|---|---:|---|", *rows]) + "\n"
@@ -907,7 +951,8 @@ def main():
     seeding.add_argument("--out", required=True, help="where the report goes")
     seeding.add_argument("--root", default=".", help="the working copy, whose seed constants change")
     seeding.add_argument("--moon", default="moon", help="the moon command")
-    triaging = steps.add_parser("triage", help="cut a weekly run's survivors into stage 1's triage tickets")
+    triaging = steps.add_parser("triage", help="cut a weekly run's survivors into a stage's triage tickets")
+    triaging.add_argument("--stage", type=int, choices=(1, 2), default=1, help="the stage whose tickets are cut")
     triaging.add_argument("--report", required=True, help="the weekly run's merged output")
     triaging.add_argument("--out", required=True, help="where the tickets go")
     triaging.add_argument("--max", type=positive, default=TRIAGE_MAX, help="the most survivors a ticket holds")

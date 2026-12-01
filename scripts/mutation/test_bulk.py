@@ -852,5 +852,121 @@ class TriageTest(unittest.TestCase):
             self.assertIn("#329's criteria Triage, Kills, Exclusions, Code and No weakening", body)
 
 
+class Stage2TriageTest(unittest.TestCase):
+    """Stage 2's triage tickets from a weekly run's records, made by hand.
+    #330's criterion: "each stage 2 package with more than about 40
+    unexplained survivors gets triage tickets ... of at most about 40
+    survivors each, never splitting a source file that holds fewer. Each
+    is blocked by this ticket and blocks the package's closing ticket (#331,
+    #332, #333, #334, #335, #336 or #337) ... Each lists the ids of its
+    survivors, is labelled `ready-for-agent`, and carries its closing
+    ticket's triage criteria (Triage, Kills, Exclusions, Code, No
+    weakening) for those items only." The forty-seventh round of #275's
+    answers keeps about 40 (point 4); the forty-eighth starts llm and log
+    while #330 is open, so their tickets are not blocked by it (point 1).
+    #275 holds GitHub's limit of 100 sub-issues, so a triage ticket is a
+    sub-issue of the closing ticket it blocks (the note on #275 of
+    2026-11-17). unicode and buildinfo are triaged in #338 itself, which
+    says so; serverparsers is #339's."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="test-bulk-triage-2-"))
+        report = cls.tmp / "report"
+        report.mkdir()
+        records = ([survivor("protobuf", "protobuf/a.mbt", n) for n in range(1, 31)]
+                   + [survivor("protobuf", "protobuf/b.mbt", n) for n in range(1, 6)]
+                   + [survivor("protobuf", "protobuf/c.mbt", n) for n in range(1, 51)]
+                   # Accepted survivors do not count; stale-covered ones do.
+                   + [survivor("protobuf", "protobuf/b.mbt", n, "accepted") for n in range(100, 110)]
+                   + [survivor("protobuf", "protobuf/b.mbt", 200, "stale-covered")]
+                   + [survivor("template", "template/t.mbt", n) for n in range(1, 41)]
+                   + [survivor("llm", "llm/llm.mbt", n) for n in range(1, 42)]
+                   + [survivor("log", "log/log.mbt", n) for n in range(1, 31)]
+                   + [survivor("log", "log/target.mbt", n) for n in range(1, 16)]
+                   + [survivor("unicode", "unicode/unicode.mbt", n) for n in range(1, 44)]
+                   + [survivor("buildinfo", "buildinfo/buildinfo.mbt", n) for n in range(1, 3)]
+                   + [survivor("serverparsers", "serverparsers/s.mbt", n) for n in range(1, 46)]
+                   + [survivor("yaml", "yaml/y.mbt", n) for n in range(1, 46)]
+                   + [dict(survivor("engine", "engine/e.mbt", 1), outcome="killed")])
+        (report / "mutants.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+        bodies = cls.tmp / "bodies"
+        bodies.mkdir()
+        (bodies / "331.md").write_text(
+            "## Acceptance criteria\n\n- [ ] **Triage.** Every survivor in protobuf has a class.\n"
+            "- [ ] **Kills.** A test takes its expected value from a named source.\n"
+            "- [ ] **Exclusions** go through the three-step route.\n- [ ] **Code** is deleted only so.\n"
+            "- [ ] **No weakening.** No existing test is deleted.\n- [ ] **L4.** The weekly run shows zero.\n")
+        cls.out = cls.tmp / "tickets"
+        cls.result = bulk("triage", "--stage", "2", "--report", report, "--bodies", bodies, "--out", cls.out,
+                          "--run-url", "https://github.com/o/r/actions/runs/2")
+        cls.tickets = json.loads((cls.out / "tickets.json").read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def cut_of(self, closing):
+        return [(t["files"], len(t["survivors"])) for t in self.tickets if t["closing"] == closing]
+
+    def test_a_package_with_more_than_40_survivors_is_cut_by_source_file(self):
+        self.assertEqual(self.result.returncode, 0, self.result.stderr)
+        # a.mbt's 30 with b.mbt's 6 (its stale-covered one included), which
+        # fit together, then c.mbt's 50.
+        self.assertEqual(self.cut_of(331)[0], (["protobuf/a.mbt", "protobuf/b.mbt"], 36))
+        self.assertIn("protobuf/b.mbt,f200,INT,1,2,0", self.tickets[0]["survivors"])
+        # log's two files, 45 together: one ticket each.
+        self.assertEqual(self.cut_of(337), [(["log/log.mbt"], 30), (["log/target.mbt"], 15)])
+        self.assertEqual([t["closing"] for t in self.tickets], [331, 331, 331, 336, 336, 337, 337])
+
+    def test_a_file_with_more_than_40_survivors_is_cut_into_equal_parts(self):
+        self.assertEqual(self.cut_of(331)[1:], [(["protobuf/c.mbt"], 25), (["protobuf/c.mbt"], 25)])
+        self.assertEqual(self.cut_of(336), [(["llm/llm.mbt"], 21), (["llm/llm.mbt"], 20)])
+
+    def test_a_package_with_at_most_40_gets_none(self):
+        self.assertEqual(self.cut_of(332), [])
+        summary = (self.out / "tickets.md").read_text()
+        self.assertTrue(summary.startswith("# Stage 2's triage tickets\n"), summary)
+        self.assertIn("| #331 | protobuf | 86 | 3 |", summary)
+        self.assertIn("| #332 | template | 40 | none: triaged in #332 |", summary)
+        self.assertIn("| #333 | engine | 0 | none: triaged in #333 |", summary)
+        # unicode and buildinfo, 45 together, are triaged in #338 itself;
+        # serverparsers and stage 1's yaml are not stage 2's.
+        self.assertIn("| #338 | unicode, buildinfo | 45 | none: triaged in #338 |", summary)
+        self.assertNotIn("serverparsers", summary)
+        self.assertNotIn("yaml", summary)
+        self.assertEqual({p for t in self.tickets for p in t["packages"]}, {"protobuf", "llm", "log"})
+
+    def test_each_ticket_blocks_its_closing_ticket_and_waits_for_330_but_llms_and_logs(self):
+        self.assertEqual([(t["closing"], t["blocks"], t["blocked_by"]) for t in self.tickets],
+                         [(331, 331, [330])] * 3 + [(336, 336, [])] * 2 + [(337, 337, [])] * 2)
+        body = (self.out / self.tickets[0]["body"]).read_text()
+        self.assertIn("## Blocked by\n\n- #330\n\n## Blocks\n\n- #331\n", body)
+        body = (self.out / self.tickets[3]["body"]).read_text()
+        self.assertIn("## Blocked by\n\nNone (can start immediately).\n\n## Blocks\n\n- #336\n", body)
+
+    def test_each_ticket_is_a_sub_issue_of_its_closing_ticket(self):
+        self.assertEqual([t["parent"] for t in self.tickets], [t["closing"] for t in self.tickets])
+        body = (self.out / self.tickets[5]["body"]).read_text()
+        self.assertTrue(body.startswith("## Parent\n\n#337\n"), body[:100])
+
+    def test_each_ticket_lists_its_survivors_and_carries_the_closing_tickets_triage_criteria(self):
+        first = self.tickets[0]
+        body = (self.out / first["body"]).read_text()
+        self.assertIn("Part 1 of 3 of the triage of protobuf's survivors for #331, in stage 2 of #275: the 36"
+                      " unexplained survivors of [the weekly run](https://github.com/o/r/actions/runs/2) in"
+                      " protobuf/a.mbt, protobuf/b.mbt.", body)
+        self.assertIn("- `protobuf/a.mbt,f1,INT,1,2,0`\n", body)
+        self.assertIn("- [ ] **Triage.** Every survivor in protobuf has a class.\n", body)
+        self.assertIn("- [ ] **No weakening.** No existing test is deleted.\n", body)
+        self.assertNotIn("**L4.**", body)
+        self.assertIn("For the 36 survivors above only.", body)
+        self.assertEqual(first["title"], "Triage the survivors of protobuf in protobuf/a.mbt, protobuf/b.mbt (1 of 3)")
+        self.assertEqual({tuple(t["labels"]) for t in self.tickets}, {("ready-for-agent",)})
+        # Without the closing ticket's text, its criteria are named.
+        body = (self.out / self.tickets[3]["body"]).read_text()
+        self.assertIn("#336's criteria Triage, Kills, Exclusions, Code and No weakening", body)
+
+
 if __name__ == "__main__":
     unittest.main()

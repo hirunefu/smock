@@ -2830,6 +2830,36 @@ per closing ticket. The tickets become sub-issues of the closing ticket
 they block, which gains each as a native blocker; the spec's issue holds
 as many sub-issues as GitHub allows.
 
+**Stage 2's triage tickets.** `--stage 2` cuts stage 2's tickets from the
+latest weekly run's report by the same rule (#330), with the bodies of
+its closing tickets:
+
+```sh
+gh run download <run id> --name mutation-report --dir mutation-report
+mkdir -p bodies
+for n in 331 332 333 334 335 336 337; do
+  gh issue view "$n" -R hirunefu/smock --json body --jq .body >"bodies/$n.md"
+done
+python3 scripts/mutation/bulk.py triage --stage 2 --report mutation-report --bodies bodies --out tickets \
+  --run-url <run link>
+```
+
+The closing tickets are those of protobuf (#331), template (#332), engine
+(#333), definitions (#334), importopenapi (#335), llm (#336) and log
+(#337). Each whose package has more than 40 unexplained survivors gets
+tickets of at most 40, as in stage 1 (kept by the forty-seventh round of
+#275's answers). Each ticket is blocked by #330, but llm's and log's,
+which start while #330 is open (the forty-eighth round), and blocks its
+closing ticket; `tickets.json` also names that ticket as its parent, since
+the tickets become its sub-issues, as stage 1's did. unicode and
+buildinfo are triaged in #338 itself, whatever their count, which
+`tickets.md` gives beside the others'; serverparsers is #339's, not stage
+2's. The weekly run on `main` at 18cbb40f
+([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202))
+gives 65 tickets: protobuf 21, template 14, engine 12, definitions 6,
+importopenapi 6, llm 2 and log 4. Neither stage's step opens an issue: it
+writes the files, and whoever opens the tickets reads them.
+
 **The account's jobs.** GitHub runs at most 20 of the repository's jobs at
 once. A run at the full width holds them all until its first shards
 end, and a push meanwhile waits for free jobs: CI's jobs on that push
