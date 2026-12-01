@@ -144,9 +144,10 @@ pre-merge run compares with them.
   It prints nothing when none differs. Read the diff of each file it lists
   (`git diff main...integration/<name> -- <file>`) first. A `moon.pkg`
   changed in its imports or settings for tests alone does not count. A
-  workflow changed in other jobs alone does not count either, but a
-  change to what the two jobs above take from the rest of their file
-  counts as a change to the jobs. Today that is build-test.yml's
+  workflow changed outside the two jobs above does not count either, as
+  in its other jobs or in the comments at its top, unless the change is
+  to what those jobs take from the rest of their file: that counts as a
+  change to the jobs. Today that is build-test.yml's
   `permissions` and its input `toolchain`, which `release` passes to
   native-setup, and release.yml's `permissions` and `env`; neither file
   has `defaults`. release.yml's `plan` gives `build` only the version and
