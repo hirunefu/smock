@@ -102,7 +102,8 @@ fn wire_bytes(reply : @llm.Reply) -> Int32 {
 /// The strings of one piece, whose stream, the reply of a declaration of
 /// `api` to a request whose body is `request`, by default one that sets
 /// `stream: true`, takes exactly `bytes` bytes on the wire. The piece is
-/// text of two-byte characters and ASCII, after `first`, by default none.
+/// text of two-byte characters and ASCII, after `first`, by default none,
+/// and the pieces `rest` follow it, by default none.
 /// The model, the request's when it takes no byte, takes the bytes the text
 /// cannot, since a Responses stream carries the text five times and the
 /// model three.
@@ -111,10 +112,11 @@ fn strings_of_bytes(
   bytes : Int32,
   request~ : Json = { "stream": true },
   first~ : String = "",
+  rest~ : Array[String] = [],
 ) -> @llm.Strings {
   let strings = (text : Int32, model : Int32) => {
     @llm.Strings(
-      chunks=[first + text_of_bytes(text)],
+      chunks=ReadOnlyArray::from_array([first + text_of_bytes(text), ..rest]),
       model?=if model > 0 { Some(repeated("m", model)) } else { None },
     )
   }
@@ -202,6 +204,66 @@ test "a stream of exactly 1 MiB is within the bound, and one byte more is over i
       #|U+10FFFF: 1048576: ok; 1048577: the reply takes more than 1 MiB as a stream
     ),
   )
+  // A Responses stream's closing event, `response.completed`, is counted
+  // with its `sequence_number`, which counts from 0, one more each event
+  // (docs/definition-files/llm-apis.md, The Responses stream). One empty
+  // piece after the text numbers it 9, the last number of one digit, and
+  // 91 number it 99, the last of two (an empty element of `chunks` is a
+  // piece like any other, with an event of its own: llm-responses.md,
+  // Chunks). Each stream is within the bound at exactly 1 MiB, and over it
+  // at one byte more (the size bound).
+  let closing = []
+  for empty in [1, 91] {
+    let rest = Array::make(empty, "")
+    let at_bound = sized_reply(
+      strings_of_bytes(OpenaiResponses, 1_048_576, rest~),
+      api=OpenaiResponses,
+      request=streamed,
+    )
+    let over = sized_reply(
+      strings_of_bytes(OpenaiResponses, 1_048_577, rest~),
+      api=OpenaiResponses,
+      request=streamed,
+    )
+    closing.push(
+      "\{last_event_type(at_bound)} numbered \{last_sequence_number(at_bound)}: \{wire_bytes(at_bound)}: \{verdict(at_bound)}; one byte more: \{verdict(over)}",
+    )
+  }
+  inspect(
+    closing.join("\n"),
+    content=(
+      #|response.completed numbered 9: 1048576: ok; one byte more: the reply takes more than 1 MiB as a stream
+      #|response.completed numbered 99: 1048576: ok; one byte more: the reply takes more than 1 MiB as a stream
+    ),
+  )
+}
+
+///|
+/// The type of the last event of `reply`, a stream: its `event:` line, or
+/// `none`.
+fn last_event_type(reply : @llm.Reply) -> String {
+  match reply.body {
+    Events(events) =>
+      match events.last() {
+        Some({ event: Some(name), .. }) => name
+        _ => "none"
+      }
+    Json(_) => "not a stream"
+  }
+}
+
+///|
+/// The `sequence_number` of the last event of `reply`, a Responses stream,
+/// as its data gives it, or `none`.
+fn last_sequence_number(reply : @llm.Reply) -> String {
+  guard reply.body is Events(events) && events.last() is Some(event) else {
+    return "none"
+  }
+  let data = @json.parse(event.data) catch { _ => return "none" }
+  match data {
+    { "sequence_number": Number(n, ..), .. } => n.to_int().to_string()
+    _ => "none"
+  }
 }
 
 ///|
