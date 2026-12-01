@@ -1332,9 +1332,10 @@ test "full_match agrees with the Pike VM on every pattern and input up to a smal
   //
   // The maintainer confirmed this size on 2026-12-01 (the forty-second round
   // of #275's answers, #326): 5 nodes and 3 characters, as the largest
-  // within about 1 s. The other sizes within about 1 s that no other such
-  // size exceeds in both bounds were 4 nodes with 5 characters and 3 nodes
-  // with 6.
+  // within about 1 s. The other sizes under 1 s on wasm-gc that no other
+  // such size matches or exceeds in both bounds were 4 nodes with 5
+  // characters (0.74 s) and 3 nodes with 6 (0.32 s); 3 nodes with 7 take
+  // 1.17 s.
   let trees = small_trees(SMALL_NODES)
   let inputs = small_inputs(SMALL_LENGTH)
   let patterns : Map[String, Bool] = Map([])
