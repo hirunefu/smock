@@ -198,7 +198,9 @@ It writes into <out> (<work>/out unless it is given):
                  and in both sets, the sites each rule skipped, the
                  counts of mutants and each outcome, and the score:
                  (killed + timed out) / (killed + timed out + survived),
-                 which leaves unconfirmed mutants out; the same counts
+                 which leaves unconfirmed mutants out, to four places
+                 (the reports print the rate from the counts, rounded
+                 once, #459); the same counts
                  with the package's own tests alone ("own"); its
                  importers ("importers"): those that build on wasm-gc and
                  those that build only natively, their tests' runs
@@ -280,6 +282,7 @@ import importers
 import matrix
 import native
 import operators
+import rates
 import selftest
 
 HERE = Path(__file__).resolve().parent
@@ -835,9 +838,8 @@ def report(operator_set, chosen, summaries, records):
         out += ["|---:|---:|---:|---:|---:|---:|---:|" if chosen == "pinned" else
                 "|---|---:|---:|---:|---:|---:|---:|---:|"]
         for label, counts in rows:
-            score = "none" if counts["score"] is None else f"{counts['score']:.1%}"
             cells = [counts["mutants"], counts["killed"], counts["timed_out"], counts["survived"],
-                     counts["unviable"], counts["unconfirmed"], score]
+                     counts["unviable"], counts["unconfirmed"], rates.kill_rate(counts)]
             out += ["| " + " | ".join(([label] if chosen == "full" else []) + [str(c) for c in cells]) + " |"]
         out += [""]
         after = exclusions.summary_line(summary)
