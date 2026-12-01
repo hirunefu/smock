@@ -105,8 +105,9 @@ pre-merge run compares with them.
     jobs that build the binaries, `release` in
     `.github/workflows/build-test.yml` (the binaries that the GKE run
     below takes) and `build` in `.github/workflows/release.yml`, with what
-    each takes from the rest of its file: the file's `env`, `defaults` and
-    `permissions`, and the inputs of its trigger;
+    each takes from the rest of its file that the build reads: the file's
+    `env`, but for the variables named below, its `defaults`, and the
+    inputs of its trigger;
   - what makes the image: the `Dockerfile`, with its base.
 
   The build information names the commit, so it differs at every merge;
@@ -146,16 +147,22 @@ pre-merge run compares with them.
   changed in its imports or settings for tests alone does not count. A
   workflow changed outside the two jobs above does not count either, as
   in its other jobs or in the comments at its top, unless the change is
-  to what those jobs take from the rest of their file: that counts as a
-  change to the jobs. Today that is build-test.yml's
-  `permissions` and its input `toolchain`, which `release` passes to
-  native-setup, and release.yml's `permissions` and `env`; neither file
-  has `defaults`. release.yml's `plan` gives `build` only the version and
-  the commit, which are build information, and the toolchain's name that
-  its checks expect. Every other listed file but a `.mbt` file or a
-  `moon.pkg` counts whenever it differs: the C stubs, `moon.work` and the
-  `moon.mod` files, the toolchain's pin, what builds the binary and what
-  makes the image.
+  to what those jobs take from the rest of their file and the build
+  reads: that counts as a change to the jobs. Today that is
+  build-test.yml's input `toolchain`, which `release` passes to
+  native-setup. release.yml's `env` holds three variables today,
+  `IMAGE`, `CHARTS` and `COSIGN_RELEASE`, which the build of neither the
+  binary nor the image reads: they name where the image and the chart are
+  published and the release of cosign that signs both, and they do not
+  count. Any other variable of that `env`, a new one included, counts,
+  and so does a `defaults` that either file gains; neither has one today.
+  The files' `permissions` do not count (decided by the maintainer on
+  2026-12-01, in the forty-fifth round of #275's answers). release.yml's
+  `plan` gives `build` only the version and the commit, which are build
+  information, and the toolchain's name that its checks expect. Every
+  other listed file but a `.mbt` file or a `moon.pkg` counts whenever it
+  differs: the C stubs, `moon.work` and the `moon.mod` files, the
+  toolchain's pin, what builds the binary and what makes the image.
 
   A change to a `moon.pkg`'s options for the C compiler and the linker
   counts whenever it differs too, in any `moon.pkg`, even when the
