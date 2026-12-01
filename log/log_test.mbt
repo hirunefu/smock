@@ -99,10 +99,15 @@ test "a field named like time, level or msg does not replace them" {
 /// and the last millisecond of the year 999 and the first of 1000, since RFC
 /// 3339 writes the year in four digits (section 5.6: date-fullyear =
 /// 4DIGIT). Their milliseconds are Python's: the datetime less the epoch.
+///
+/// Then 2000-03-01, the day after the leap day of 2000: RFC 3339's
+/// February has 29 days in a year divisible by 400 (section 5.7 and
+/// appendix C), and March 1 follows its last day. Python's milliseconds, as
+/// above.
 test "the time is UTC with milliseconds, across the calendar" {
   let times = [
     0L, -1L, 1_709_251_199_999L, 1_709_251_200_000L, 951_782_400_000L, 4_107_542_400_000L,
-    1_772_719_628_045L, -30_610_224_000_001L, -30_610_224_000_000L,
+    1_772_719_628_045L, -30_610_224_000_001L, -30_610_224_000_000L, 951_868_800_000L,
   ]
   let lines = []
   let mut next = 0
@@ -125,6 +130,7 @@ test "the time is UTC with milliseconds, across the calendar" {
       #|{"time":"2026-03-05T14:07:08.045Z","level":"info","msg":"tick"}
       #|{"time":"0999-12-31T23:59:59.999Z","level":"info","msg":"tick"}
       #|{"time":"1000-01-01T00:00:00.000Z","level":"info","msg":"tick"}
+      #|{"time":"2000-03-01T00:00:00.000Z","level":"info","msg":"tick"}
     ),
   )
 }
