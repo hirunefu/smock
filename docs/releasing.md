@@ -291,8 +291,8 @@ shard's run, and 32 h 17 min and 34 h 42 min of runner time over their
 ([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202),
 started by hand on `main` at 18cbb40f, with 18,344 mutants) gives 3 h
 30 min 18 s from its first job's start to its last job's end, 3 h 29 min
-17 s for its longest shard's run, on a runner slower than the others,
-and 36 h 5 min 38 s of runner time over its 25 jobs.
+17 s for its longest shard's run, on one of two runners slower than the
+others, and 36 h 5 min 38 s of runner time over its 25 jobs.
 The first weekly run, started by hand on `main` on 2026-11-19
 ([run 44423781036](https://github.com/hirunefu/smock/actions/runs/44423781036)),
 had the same mutants in 40 shards, two waves of 20, and its report gives
