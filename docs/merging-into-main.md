@@ -117,9 +117,11 @@ pre-merge run compares with them.
   does anything else that the build does not read. So a merge that
   changes only `bench/` runs no benchmark, and the next pre-merge
   comparisons are then with results of the plan, request mix, definition
-  set or targets as they were before it: `bench/compare.py`'s first lines
-  name a plan, request mix or definition set that differs, but not a
-  change to the targets, whose file it reads as it is now. This is wider
+  set, targets or harness as they were before it: `bench/compare.py`'s
+  first lines name a plan, request mix or definition set that differs,
+  but not a change to the targets, whose file it reads as it is now, nor
+  one to the harness, `bench/bench.py` and `bench/gke/` with the GKE load
+  generator's image, which it does not compare. This is wider
   than what the release's check of the weekly run, `scripts/check-weekly-run.py`,
   counts as non-test source of a package: the package's `.mbt` files but
   its test files and generated ones
