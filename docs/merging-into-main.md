@@ -104,7 +104,9 @@ pre-merge run compares with them.
     `scripts/build-release.sh`, `.github/actions/native-setup/`, and the
     jobs that build the binaries, `release` in
     `.github/workflows/build-test.yml` (the binaries that the GKE run
-    below takes) and `build` in `.github/workflows/release.yml`;
+    below takes) and `build` in `.github/workflows/release.yml`, with what
+    each takes from the rest of its file: the file's `env`, `defaults` and
+    `permissions`, and the inputs of its trigger;
   - what makes the image: the `Dockerfile`, with its base.
 
   The build information names the commit, so it differs at every merge;
@@ -134,9 +136,15 @@ pre-merge run compares with them.
 
   It prints nothing when none differs. Read the diff of each file it lists
   (`git diff main...integration/<name> -- <file>`) first. A `moon.pkg`
-  changed in its imports or settings for tests alone does not count, nor
-  does a workflow changed outside the job named above. Every other listed
-  file but a `.mbt` file or a
+  changed in its imports or settings for tests alone does not count. A
+  workflow changed in other jobs alone does not count either, but a
+  change to what the two jobs above take from the rest of their file
+  counts as a change to the jobs. Today that is build-test.yml's
+  `permissions` and its input `toolchain`, which `release` passes to
+  native-setup, and release.yml's `permissions` and `env`; neither file
+  has `defaults`. release.yml's `plan` gives `build` only the version and
+  the commit, which are build information, and the toolchain's name that
+  its checks expect. Every other listed file but a `.mbt` file or a
   `moon.pkg` counts whenever it differs: the C stubs, `moon.work` and the
   `moon.mod` files, the toolchain's pin, what builds the binary and what
   makes the image.
