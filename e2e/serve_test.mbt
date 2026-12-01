@@ -215,6 +215,9 @@ async test "smock, smock help and smock --help print one usage, which lists the 
   // #370's criterion: the three print one usage, and nothing on stderr.
   // docs/commands.md: "`smock` alone, `smock help` and `smock --help` print
   // a usage that lists them, and exit with status 0."
+  // docs/commands.md: "They write nothing to stderr." The maintainer
+  // confirmed the empty stderr as the code has it on 2026-12-01 (the
+  // forty-eighth round of #275's answers, #291).
   for args in [[], ["help"], ["--help"]] {
     let (status, stdout, stderr) = smock_output(args)
     out.push(
