@@ -238,9 +238,9 @@ pub fn parse(
 }
 
 ///|
-/// Why a tree cannot be written as a YAML document that `parse` reads back
-/// as the same tree: a JSON Pointer (RFC 6901) to the value the problem is
-/// about, and a message. The pointer is `""` for the whole tree.
+/// Why `write` cannot write a tree as a YAML document: a JSON Pointer
+/// (RFC 6901) to the value or the comment the problem is about, and a
+/// message. The pointer is `""` for the whole tree.
 #derive(Debug, Eq)
 pub(all) suberror WriteError {
   WriteError(pointer~ : String, message~ : String)

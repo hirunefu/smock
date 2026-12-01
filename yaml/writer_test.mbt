@@ -451,7 +451,8 @@ test "a number with no text in JSON syntax is an error at its pointer" {
   )
   // In JSON a point needs a digit after it (RFC 8259, section 6: `frac =
   // decimal-point 1*DIGIT`), so `1.` is not a JSON number. `write` promises
-  // a document that `parse` reads back as the same tree, and `parse`
+  // a document whose numbers `parse` reads back as `@json.parse` reads the
+  // text written for them, `@json.parse` reads no `1.`, and `parse`
   // refuses a plain `1.` as a number to quote, so it is an error here.
   inspect(
     written(Json::array([Json::number(1, repr="1.")])),
@@ -1206,19 +1207,22 @@ fn Case::round_trip(self : Case) -> RoundTrip {
 
 ///|
 /// The property: `write` writes the tree, and `parse` reads the document
-/// back as the same tree, by `write`'s doc ("one YAML document ... that
-/// `parse` reads back as the same tree: the same members in the same order,
-/// and numbers with the same text", and "a comment never changes the
-/// document"), so that the JSON text is the same; the mode for OpenAPI
-/// documents reads it as the same tree too, as the old random test held,
-/// by the sentence of `write`'s doc that the maintainer asked for on
-/// 2026-12-01 (the forty-second round of #275's answers, #323): "In both
-/// modes of `parse`, the safe subset and the mode for OpenAPI documents
-/// (`openapi=true`), what `write` writes reads back as the same value: a
-/// tree equal to `value` with the same JSON text, as `stringify` writes
-/// it", which holds for these trees, since each number is as `@json.parse`
-/// reads it. The same tree written again gives the same bytes ("Writing
-/// does no I/O"), as the old random test held too.
+/// back as the same tree, with the same JSON text, by `write`'s doc: "one
+/// YAML document ... that `parse` reads back with the same members in the
+/// same order, and each number as `@json.parse` reads the text written for
+/// it", and "a comment never changes the document". The paragraph after
+/// that sentence, which the maintainer asked for on 2026-12-01 (the
+/// forty-second round of #275's answers, #323), says when that is the same
+/// JSON text, in the safe subset and in the mode for OpenAPI documents,
+/// which reads it as the same tree too, as the old random test held: "In
+/// both modes of `parse`, the safe subset and the mode for OpenAPI
+/// documents (`openapi=true`), what `write` writes reads back as the same
+/// value: a tree equal to `value` with the same JSON text, as `stringify`
+/// writes it, when each number in `value` has no `repr` or has the `repr`
+/// and the value that `@json.parse` gives for that text". That holds for
+/// these trees, since each number is as `@json.parse` reads it. The same
+/// tree written again gives the same bytes ("Writing does no I/O"), as the
+/// old random test held too.
 fn Case::holds(self : Case) -> Bool {
   let trip = self.round_trip()
   let expected = Ok(trip.expected)
