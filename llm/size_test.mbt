@@ -433,6 +433,185 @@ test "a Chat stream stops at the first event past the bound: text that ends exac
 }
 
 ///|
+/// The `type` of the event whose data is `data`: an `openai-responses` or
+/// `anthropic-messages` event repeats its event type there.
+fn data_type(data : String) -> String {
+  let event = @json.parse(data) catch { _ => return "not JSON" }
+  match event {
+    { "type": String(kind), .. } => kind
+    _ => "no type"
+  }
+}
+
+///|
+/// The bytes on the wire of the events of `reply`, a stream, up to and with
+/// the first one whose data `kind` names `wanted`.
+fn bytes_through(
+  reply : @llm.Reply,
+  kind : (String) -> String,
+  wanted : String,
+) -> Int32 {
+  guard reply.body is Events(events) else { abort("not a stream") }
+  for i, event in events {
+    if kind(event.data) == wanted {
+      return events_bytes(events[:i + 1])
+    }
+  }
+  abort("no event \{wanted}")
+}
+
+///|
+/// The knobs `(a, b)` with which `size(a, b)` is exactly `target` bytes:
+/// each unit of `a`, from 1, adds the same bytes, and `b` is the smallest
+/// from 0 with which the bytes left are a whole number of those units.
+fn reaching(target : Int32, size : (Int32, Int32) -> Int32) -> (Int32, Int32) {
+  for b in 0..<64 {
+    let per_a = size(2, b) - size(1, b)
+    let left = target - (size(1, b) - per_a)
+    if left >= per_a && left % per_a == 0 && size(left / per_a, b) == target {
+      return (left / per_a, b)
+    }
+  }
+  abort("nothing reaches \{target} bytes")
+}
+
+///|
+/// Where `reply`, a stream, stopped, as the tests of each place a stream
+/// checks the bound show it: its verdict, what the last event carries as
+/// `kind` names it, and whether that event is the first past 1 MiB: the
+/// events before it take at most 1 MiB, and with it more. Unlike `stopped`,
+/// it leaves out how many events were written, which the empty pieces that
+/// fill some of those streams change.
+fn stopped_at(reply : @llm.Reply, kind : (String) -> String) -> String {
+  guard reply.body is Events(events) && events.length() > 0 else {
+    return "no event"
+  }
+  let last = events.length() - 1
+  let first_past = events_bytes(events[:last]) <= 1_048_576 &&
+    events_bytes(events[:]) > 1_048_576
+  "\{verdict(reply)}; the last \{kind(events[last].data)}, the first past 1 MiB: \{first_past}"
+}
+
+///|
+test "a Responses stream stops at the first event past the bound, at each event after which it checks: one that ends exactly at 1 MiB goes on, and one byte more stops there" {
+  // smock stops encoding a reply as soon as it passes the bound, and the
+  // client gets the size bound's message (docs/definition-files/
+  // llm-responses.md, The size bound). The events come in the order of
+  // docs/definition-files/llm-apis.md, The Responses stream: the two
+  // opening events, the message item added and its part, a delta per
+  // piece, the text done, the part done and the item done; then each
+  // function call item added, a delta per piece of its arguments, the
+  // arguments done and the item done; then `response.completed`. The event
+  // types are those of OpenAI's reference, Responses streaming events
+  // (https://developers.openai.com/api/reference/resources/responses/streaming-events,
+  // read on 2026-12-02). In each pair below, the events up to the one
+  // named take exactly 1 MiB, then one byte more (#336, cut-off streams).
+  // The text, or a function call's arguments, is one piece; the model,
+  // empty pieces after the text, or the function's name take the bytes it
+  // cannot. Every reply is to a request that sets `stream: true`.
+  let streamed : Json? = Some({ "stream": true })
+  let responses = (strings : @llm.Strings) => {
+    sized_reply(
+      strings,
+      api=OpenaiResponses,
+      chunk_size=1_000_000,
+      request=streamed,
+    )
+  }
+  // The model of `b` bytes, or the request's, which takes none.
+  let model = (b : Int32) => if b > 0 { Some(repeated("m", b)) } else { None }
+  // The message item's text, of `a` bytes, then `empty` empty pieces.
+  let text = (a : Int32, model : String?, empty : Int32) => {
+    let chunks = [text_of_bytes(a)]
+    for _ in 0..<empty {
+      chunks.push("")
+    }
+    responses(@llm.Strings(chunks=ReadOnlyArray::from_array(chunks), model?))
+  }
+  // Function calls after empty text, so with no message item: the first
+  // one's arguments take `a` bytes and its name is `name`, then `more`
+  // calls follow whose arguments are `{}`.
+  let calls = (a : Int32, model : String?, name : String, more : Int32) => {
+    let tool_calls = [
+      @llm.ToolCall::from_text(name~, arguments=text_of_bytes(a)),
+    ]
+    for _ in 0..<more {
+      tool_calls.push(@llm.ToolCall::from_text(name="g", arguments="{}"))
+    }
+    responses(
+      @llm.Strings(tool_calls=ReadOnlyArray::from_array(tool_calls), model?),
+    )
+  }
+  let out = []
+  let pair = (
+    place : String,
+    wanted : String,
+    reply_of : (Int32, Int32) -> @llm.Reply,
+  ) => {
+    let size = (a : Int32, b : Int32) => {
+      bytes_through(reply_of(a, b), data_type, wanted)
+    }
+    let (a, b) = reaching(1_048_576, size)
+    out.push(
+      "\{place} up to exactly 1 MiB: \{stopped_at(reply_of(a, b), data_type)}",
+    )
+    let (a, b) = reaching(1_048_577, size)
+    out.push("one byte more: \{stopped_at(reply_of(a, b), data_type)}")
+  }
+  pair("the text's delta", "response.output_text.delta", (a, b) => {
+    text(a, model(b), 0)
+  })
+  // The text is twice in these events, and so is the model: empty pieces
+  // after the text, each an event of its own, take the odd byte.
+  pair("the text done", "response.output_text.done", (a, b) => text(a, None, b))
+  pair("the part done", "response.content_part.done", (a, b) => {
+    text(a, model(b), 0)
+  })
+  pair(
+    "the first of two function call items done",
+    "response.output_item.done",
+    (a, b) => calls(a, model(b), "f", 1),
+  )
+  pair(
+    "a function call's arguments' delta",
+    "response.function_call_arguments.delta",
+    (a, b) => calls(a, model(b), "f", 0),
+  )
+  // The arguments are twice in these events, and the name once.
+  pair(
+    "a function call's arguments done",
+    "response.function_call_arguments.done",
+    (a, b) => calls(a, None, repeated("f", b + 1), 0),
+  )
+  // The closing event copies the request's settings, so its bytes are
+  // counted before it is written, and a stream it would take past the
+  // bound ends without it (the test of copied settings below): at exactly
+  // 1 MiB, no event written is past the bound.
+  pair("the last function call item done", "response.output_item.done", (a, b) => {
+    calls(a, model(b), "f", 0)
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|the text's delta up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; the last response.output_text.done, the first past 1 MiB: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last response.output_text.delta, the first past 1 MiB: true
+      #|the text done up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; the last response.content_part.done, the first past 1 MiB: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last response.output_text.done, the first past 1 MiB: true
+      #|the part done up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; the last response.output_item.done, the first past 1 MiB: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last response.content_part.done, the first past 1 MiB: true
+      #|the first of two function call items done up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; the last response.output_item.added, the first past 1 MiB: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last response.output_item.done, the first past 1 MiB: true
+      #|a function call's arguments' delta up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; the last response.function_call_arguments.done, the first past 1 MiB: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last response.function_call_arguments.delta, the first past 1 MiB: true
+      #|a function call's arguments done up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; the last response.output_item.done, the first past 1 MiB: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last response.function_call_arguments.done, the first past 1 MiB: true
+      #|the last function call item done up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; the last response.output_item.done, the first past 1 MiB: false
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last response.output_item.done, the first past 1 MiB: true
+    ),
+  )
+}
+
+///|
 /// What the load check says of `strings` on a declaration of `api`, by
 /// default `openai-chat`, with the chunk size `chunk_size`: `ok`, or the
 /// message.
