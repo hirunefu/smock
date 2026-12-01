@@ -1164,11 +1164,16 @@ class KillRateTest(unittest.TestCase):
     or score as a percentage rounds once from the counts"; its second:
     "pins 14 of 17 as 82.4% and 15 of 19 as 78.9%". The summary keeps the
     score rounded to four places, 0.8235 and 0.7895, which printed again
-    gave 82.3% and 79.0%. The bulk run's report is pinned in test_bulk.py."""
+    gave 82.3% and 79.0%. The bulk run's report is pinned in test_bulk.py.
+    Its "What to build": "A rate that a report prints is the rate of its
+    counts, rounded once": 23 of 80 is 28.75% and 51 of 80 63.75%, which
+    rounded once to one decimal are 28.8% and 63.8%, whether a tie goes up
+    or to the even tenth; the floats 23 / 80 and 51 / 80 lie just under
+    them, and printed with :.1% gave 28.7% and 63.7%."""
 
     # Killed, timed out and survived: 14 of 17, a time-out counting as
-    # killed, and 15 of 19.
-    COUNTS = [((12, 2, 3), "82.4%"), ((15, 0, 4), "78.9%")]
+    # killed, 15 of 19, 23 of 80 and 51 of 80.
+    COUNTS = [((12, 2, 3), "82.4%"), ((15, 0, 4), "78.9%"), ((20, 3, 57), "28.8%"), ((51, 0, 29), "63.8%")]
 
     @staticmethod
     def records(killed, timed_out, survived):

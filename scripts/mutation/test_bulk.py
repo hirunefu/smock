@@ -558,10 +558,15 @@ class PackageRowsTest(unittest.TestCase):
         # percentage rounds once from the counts", and the test "pins 14 of
         # 17 as 82.4% and 15 of 19 as 78.9%". A package's summary keeps the
         # score as run.py writes it, rounded to four places (0.8235 and
-        # 0.7895), which printed again gave 82.3% and 79.0%.
+        # 0.7895), which printed again gave 82.3% and 79.0%. Its "What to
+        # build": "A rate that a report prints is the rate of its counts,
+        # rounded once": 23 of 80 is 28.75% and 51 of 80 63.75%, 28.8% and
+        # 63.8% rounded once, whether a tie goes up or to the even tenth;
+        # the floats 23 / 80 and 51 / 80 printed as 28.7% and 63.7%.
         import bulk
 
-        for (killed, timed_out, survived), rate in [((12, 2, 3), "82.4%"), ((15, 0, 4), "78.9%")]:
+        for (killed, timed_out, survived), rate in [((12, 2, 3), "82.4%"), ((15, 0, 4), "78.9%"),
+                                                    ((20, 3, 57), "28.8%"), ((51, 0, 29), "63.8%")]:
             judged = killed + timed_out + survived
             summary = {"packages": [{
                 "package": "smock/smock/re2", "mutants": judged, "killed": killed, "timed_out": timed_out,
