@@ -2786,11 +2786,12 @@ first time, in 40 shards
 ([run 44423781036](https://github.com/hirunefu/smock/actions/runs/44423781036)),
 3 h 28 min the second, in 20 shards planned at 16 s a mutant
 ([run 44851160701](https://github.com/hirunefu/smock/actions/runs/44851160701)),
-2 h 37 min and 2 h 36 min the third and the fourth, and 3 h 30 min the
-fifth, in 20 shards too
+2 h 37 min and 2 h 36 min the third and the fourth, 3 h 30 min the fifth
+and 3 h 18 min the sixth, in 20 shards too
 ([run 46099911582](https://github.com/hirunefu/smock/actions/runs/46099911582),
-[run 46113518423](https://github.com/hirunefu/smock/actions/runs/46113518423)
-and [run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202)),
+[run 46113518423](https://github.com/hirunefu/smock/actions/runs/46113518423),
+[run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202)
+and [run 46647633119](https://github.com/hirunefu/smock/actions/runs/46647633119)),
 from its first job's start to its last job's end. Two hours and twenty
 minutes after the second started, two of its shards, `engine`'s and
 `protobuf`'s, still held their jobs, for 40 and 69 minutes more, so two
@@ -2854,10 +2855,11 @@ closing ticket; `tickets.json` also names that ticket as its parent, since
 the tickets become its sub-issues, as stage 1's did. unicode and
 buildinfo are triaged in #338 itself, whatever their count, which
 `tickets.md` gives beside the others'; serverparsers is #339's, not stage
-2's. The weekly run on `main` at 18cbb40f
-([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202))
-gives 65 tickets: protobuf 21, template 14, engine 12, definitions 6,
-importopenapi 6, llm 2 and log 4. Neither stage's step opens an issue: it
+2's. The weekly runs on `main` at 18cbb40f and 4beb02f5
+([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202)
+and [run 46647633119](https://github.com/hirunefu/smock/actions/runs/46647633119))
+give the same 65 tickets: protobuf 21, template 14, engine 12,
+definitions 6, importopenapi 6, llm 2 and log 4. Neither stage's step opens an issue: it
 writes the files, and whoever opens the tickets reads them.
 
 **The account's jobs.** GitHub runs at most 20 of the repository's jobs at
@@ -2904,13 +2906,16 @@ of the third
 ([run 46099911582](https://github.com/hirunefu/smock/actions/runs/46099911582),
 the same mutants on 65831e4e again), the fourth
 ([run 46113518423](https://github.com/hirunefu/smock/actions/runs/46113518423),
-18,363 mutants on `main` at 893484b5) and the fifth
+18,363 mutants on `main` at 893484b5), the fifth
 ([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202),
-18,344 mutants on `main` at 18cbb40f), all three planned at 16 s. A
+18,344 mutants on `main` at 18cbb40f) and the sixth
+([run 46647633119](https://github.com/hirunefu/smock/actions/runs/46647633119),
+the same mutants on `main` at 4beb02f5), all four planned at 16 s. A
 mutant took 7.0 s of runner time on average over the baseline's sample,
 6.3 s over the first weekly run, 6.1 s over the second, 6.2 s over the
-third, 6.6 s over the fourth and 6.9 s over the fifth, but the slowest
-shards took one and a half times as long a mutant or more. In the
+third, 6.6 s over the fourth, 6.9 s over the fifth and 6.7 s over the
+sixth, but the slowest shards took one and a half times as long a mutant
+or more. In the
 baseline they were `engine`'s: the BODY pass's shard 5-of-20 took 16 min
 10 s for 68 mutants, 14.27 s each. In the first weekly run it was
 `protobuf`'s shard
@@ -2927,7 +2932,11 @@ in the fourth shard 1-of-20, `definitions`' with `buildinfo`'s and
 fifth `engine`'s shard 4-of-20 again, 917 mutants in 3 h 29 min 17 s,
 13.69 s each. The runners of `engine`'s shards 3-of-20 and 4-of-20 took
 2.59 and 2.57 s to run `engine`'s tests without a mutant, where the two
-other runners that ran `engine` took 1.69 and 1.70 s. So bulk runs
+other runners that ran `engine` took 1.69 and 1.70 s. In the sixth it was
+`protobuf`'s shard 10-of-20, 918 mutants in 3 h 13 min 24 s, 12.64 s
+each, where the same shard had taken 2 h 2 min 11 s in the fifth: its
+runner took 1.54 s to run `protobuf`'s tests without a mutant, where the
+four other runners that ran `protobuf` took 1.01 to 1.40 s. So bulk runs
 plan 16 s a mutant (`bulk.py`'s `SECONDS_PER_MUTANT`); before the
 baseline they planned 20 s, from #275's cost model. The rule takes the
 slowest shard, not the average, because a shard holds a stretch of the
@@ -2957,7 +2966,10 @@ the run 2 h 37 min 17 s, with 32 h 17 min of runner time. The fourth, on
 minutes to 2 h 34 min 46 s, and the run 2 h 35 min 47 s, with 34 h 42 min
 of runner time. The fifth, on 18cbb40f, ran 18,344 mutants in 20 shards
 of 917 or 918: they took 30 minutes to 3 h 29 min 17 s, and the run 3 h
-30 min 18 s, with 36 h 5 min 38 s of runner time. The
+30 min 18 s, with 36 h 5 min 38 s of runner time. The sixth, on
+4beb02f5, ran the same mutants: its shards took 43 minutes to 3 h 13 min
+24 s, and the run 3 h 18 min 12 s, with 35 h 7 min 15 s of runner time.
+The
 monthly run's 26,619 mutants go in 40 shards of 665 or 666, as at 20 s,
 in two waves of 20: at most 2.8 hours a shard at the slowest pace. With
 each mutant at the pace of the first weekly run's shard that held its
