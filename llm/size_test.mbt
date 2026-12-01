@@ -276,6 +276,101 @@ test "a stream that passes the bound is cut short soon after, so a long text, lo
 }
 
 ///|
+/// The bytes `events` take on the wire, counted as `wire_bytes` counts
+/// them.
+fn events_bytes(events : ArrayView[@llm.Event]) -> Int32 {
+  let mut bytes = 0
+  for event in events {
+    let lines = match event.event {
+      Some(name) => "event: \{name}\ndata: \{event.data}\n\n"
+      None => "data: \{event.data}\n\n"
+    }
+    bytes += @utf8.encode(lines).length()
+  }
+  bytes
+}
+
+///|
+/// What the `openai-chat` chunk whose data is `data` carries, in the words
+/// of the order of docs/definition-files/llm-responses.md's Streams: the
+/// opening chunk, a piece of the text, a tool call's opening chunk, a piece
+/// of its arguments, the closing chunk or the end marker.
+fn chat_chunk_kind(data : String) -> String {
+  if data == "[DONE]" {
+    return "the end marker"
+  }
+  let chunk = @json.parse(data) catch { _ => return "not JSON" }
+  match chunk {
+    {
+      "choices": [{ "delta": { "tool_calls": [{ "id": _, .. }], .. }, .. }],
+      ..
+    } => "a tool call's opening chunk"
+    { "choices": [{ "delta": { "tool_calls": _, .. }, .. }], .. } =>
+      "a piece of a tool call's arguments"
+    { "choices": [{ "delta": { "role": _, .. }, .. }], .. } =>
+      "the opening chunk"
+    { "choices": [{ "delta": { "content": _, .. }, .. }], .. } =>
+      "a piece of the text"
+    { "choices": [{ "finish_reason": String(_), .. }], .. } =>
+      "the closing chunk"
+    _ => "another chunk"
+  }
+}
+
+///|
+/// Where `reply`, a stream, stopped, as the test of the first event past
+/// the bound shows it: its verdict, how many events it wrote, what the last
+/// carries as `kind` names it, and whether that event is the first past
+/// 1 MiB: the events before it take at most 1 MiB, and with it more.
+fn stopped(reply : @llm.Reply, kind : (String) -> String) -> String {
+  guard reply.body is Events(events) && events.length() > 0 else {
+    return "no event"
+  }
+  let last = events.length() - 1
+  let first_past = events_bytes(events[:last]) <= 1_048_576 &&
+    events_bytes(events[:]) > 1_048_576
+  "\{verdict(reply)}; \{events.length()} events, the last \{kind(events[last].data)}, the first past 1 MiB: \{first_past}"
+}
+
+///|
+test "a Chat stream stops at the first event past the bound: text that ends exactly at 1 MiB goes on to its tool call's opening chunk, and one byte more stops at the text" {
+  // smock stops encoding a reply as soon as it passes the bound, and the
+  // client gets the size bound's message (docs/definition-files/
+  // llm-responses.md, The size bound); the stream's events come in the
+  // order of its Streams: the opening chunk, a chunk per piece of the text,
+  // then each tool call's opening chunk and the pieces of its arguments.
+  // The text is one piece, whose last byte reaches the bound exactly, or
+  // passes it by one (#336, cut-off streams).
+  let streamed : Json? = Some({ "stream": true })
+  let call = @llm.ToolCall(name="get_weather", arguments={ "city": "Paris" })
+  let reply_of = (text : String) => {
+    sized_reply(
+      @llm.Strings(chunks=[text], tool_calls=[call]),
+      request=streamed,
+    )
+  }
+  // The bytes the opening chunk and the piece take.
+  let first_two = (text : String) => {
+    guard reply_of(text).body is Events(events) else { abort("not a stream") }
+    events_bytes(events[:2])
+  }
+  let per_text = first_two("é") - first_two("a")
+  let overhead = first_two("a") - per_text
+  let at_bound = reply_of(text_of_bytes((1_048_576 - overhead) / per_text))
+  let one_more = reply_of(text_of_bytes((1_048_577 - overhead) / per_text))
+  inspect(
+    [
+      "the text up to exactly 1 MiB: \{stopped(at_bound, chat_chunk_kind)}",
+      "one byte more: \{stopped(one_more, chat_chunk_kind)}",
+    ].join("\n"),
+    content=(
+      #|the text up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; 3 events, the last a tool call's opening chunk, the first past 1 MiB: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; 2 events, the last a piece of the text, the first past 1 MiB: true
+    ),
+  )
+}
+
+///|
 /// What the load check says of `strings` on a declaration of `api`, by
 /// default `openai-chat`, with the chunk size `chunk_size`: `ok`, or the
 /// message.
