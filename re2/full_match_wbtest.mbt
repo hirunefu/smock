@@ -936,6 +936,11 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   // k = 11), and up to 20 inputs follow, which the Pike VM decides; the other
   // cases have 1 to 10 inputs, which keep it. Half of the characters are `a`,
   // so an input of more than k characters matches 1 time in 2.
+  //
+  // The maintainer confirmed these shares on 2026-12-01 (the forty-second
+  // round of #275's answers, #326): 1 case in 10 fills the budget, and a
+  // case ends at most 20 inputs after the one that drops the DFA, where the
+  // replaced test fed each regex 202 more.
   let mut last : (OverBudget, OverBudgetOutcome)? = None
   let mut dropped = 0
   @quickcheck.check(
@@ -1324,6 +1329,13 @@ test "full_match agrees with the Pike VM on every pattern and input up to a smal
   // patterns, and patterns of up to 4 nodes ten times fewer; the next
   // sizes, 5 nodes with 4 characters and 4 nodes with 6, take about 2 s and
   // 3 s on wasm-gc.
+  //
+  // The maintainer confirmed this size on 2026-12-01 (the forty-second round
+  // of #275's answers, #326): 5 nodes and 3 characters, as the largest
+  // within about 1 s. The other sizes under 1 s on wasm-gc that no other
+  // such size matches or exceeds in both bounds were 4 nodes with 5
+  // characters (0.74 s) and 3 nodes with 6 (0.32 s); 3 nodes with 7 take
+  // 1.17 s.
   let trees = small_trees(SMALL_NODES)
   let inputs = small_inputs(SMALL_LENGTH)
   let patterns : Map[String, Bool] = Map([])

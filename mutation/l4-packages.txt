@@ -22,3 +22,5 @@ prng
 grpc
 xml
 http1
+yaml
+re2

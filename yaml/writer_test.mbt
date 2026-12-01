@@ -1210,9 +1210,15 @@ fn Case::round_trip(self : Case) -> RoundTrip {
 /// `parse` reads back as the same tree: the same members in the same order,
 /// and numbers with the same text", and "a comment never changes the
 /// document"), so that the JSON text is the same; the mode for OpenAPI
-/// documents reads it as the same tree too, and the same tree written again
-/// gives the same bytes ("Writing does no I/O"), as the old random test
-/// held.
+/// documents reads it as the same tree too, as the old random test held,
+/// by the sentence of `write`'s doc that the maintainer asked for on
+/// 2026-12-01 (the forty-second round of #275's answers, #323): "In both
+/// modes of `parse`, the safe subset and the mode for OpenAPI documents
+/// (`openapi=true`), what `write` writes reads back as the same value: a
+/// tree equal to `value` with the same JSON text, as `stringify` writes
+/// it", which holds for these trees, since each number is as `@json.parse`
+/// reads it. The same tree written again gives the same bytes ("Writing
+/// does no I/O"), as the old random test held too.
 fn Case::holds(self : Case) -> Bool {
   let trip = self.round_trip()
   let expected = Ok(trip.expected)
