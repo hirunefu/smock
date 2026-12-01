@@ -114,8 +114,13 @@ pre-merge run compares with them.
   `NOTICE` among them, though the image copies these two beside the
   binary. Tests, `bench/`, `mutation/`, `exclusions.toml`, the Helm
   chart, and the other scripts and workflows do not count either, nor
-  does anything else that the build does not read. This is wider than
-  what the release's check of the weekly run, `scripts/check-weekly-run.py`,
+  does anything else that the build does not read. So a merge that
+  changes only `bench/` runs no benchmark, and the next pre-merge
+  comparisons are then with results of the plan, request mix, definition
+  set or targets as they were before it: `bench/compare.py`'s first lines
+  name a plan, request mix or definition set that differs, but not a
+  change to the targets, whose file it reads as it is now. This is wider
+  than what the release's check of the weekly run, `scripts/check-weekly-run.py`,
   counts as non-test source of a package: the package's `.mbt` files but
   its test files and generated ones
   ([The weekly mutation run](releasing.md#the-weekly-mutation-run)).
