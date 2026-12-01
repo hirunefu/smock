@@ -91,9 +91,18 @@ test "a field named like time, level or msg does not replace them" {
 /// last millisecond of 2024-02-29 and the first of 2024-03-01; 2000-02-29, a
 /// leap day in a year divisible by 400; and 2100-03-01, after a February with
 /// 28 days.
+///
+/// Then 2026-03-05T14:07:08.045Z, the instant of the table of date tokens in
+/// docs/definition-files/template-helpers.md (`T` writes 1772719628045
+/// there), whose 45 milliseconds take three digits, as the milliseconds of
+/// an entry's time do (Logger's doc comment: RFC 3339, UTC, milliseconds);
+/// and the last millisecond of the year 999 and the first of 1000, since RFC
+/// 3339 writes the year in four digits (section 5.6: date-fullyear =
+/// 4DIGIT). Their milliseconds are Python's: the datetime less the epoch.
 test "the time is UTC with milliseconds, across the calendar" {
   let times = [
     0L, -1L, 1_709_251_199_999L, 1_709_251_200_000L, 951_782_400_000L, 4_107_542_400_000L,
+    1_772_719_628_045L, -30_610_224_000_001L, -30_610_224_000_000L,
   ]
   let lines = []
   let mut next = 0
@@ -113,6 +122,10 @@ test "the time is UTC with milliseconds, across the calendar" {
       #|{"time":"2024-03-01T00:00:00.000Z","level":"info","msg":"tick"}
       #|{"time":"2000-02-29T00:00:00.000Z","level":"info","msg":"tick"}
       #|{"time":"2100-03-01T00:00:00.000Z","level":"info","msg":"tick"}
+      #|{"time":"2026-03-05T14:07:08.045Z","level":"info","msg":"tick"}
+      #|{"time":"0999-12-31T23:59:59.999Z","level":"info","msg":"tick"}
+      #|{"time":"1000-01-01T00:00:00.000Z","level":"info","msg":"tick"}
     ),
   )
 }
+
