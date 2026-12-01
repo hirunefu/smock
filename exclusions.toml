@@ -3462,13 +3462,14 @@ reviewer = ""
 # that almost have an authority; and serving_error_line's `+` -> `-` by a
 # Stub ID longer than the rest of its line, added to the error line's test
 # (the mutant's size hint goes below 0, and core's StringBuilder aborts on
-# one). Eight have an entry below: mockoon_prefix's capacity hint (ARID; a
+# one). Seven have an entry below: mockoon_prefix's capacity hint (ARID; a
 # hint is no log text, the text is what the builder writes);
 # write_json_escaped's two checks that skip writing an empty run (EQUIVALENT,
-# cost only); target_parts' two and authority_start's two that move a bound
-# to a value the code never reaches, or that the check after it rejects
-# anyway (EQUIVALENT); and authority_start's search run past the target's end
-# (UB-NATIVE). Four are left without an entry: the capacity hints of
+# cost only); and target_parts' two and authority_start's two that move a
+# bound to a value the code never reaches, or that the check after it
+# rejects anyway (EQUIVALENT). authority_start's search run past the
+# target's end had a UB-NATIVE entry, which the adversarial step took out
+# (below). Four are left without an entry: the capacity hints of
 # started_line, stopped_line, transaction_line and serving_error_line add a
 # constant to lengths, and each +1 differs only where that sum reaches the
 # largest Int32, at sizes no test may allocate (#465's point for the
@@ -3512,6 +3513,40 @@ reviewer = ""
 # bytes more in the first buffer, once per prefix built, and one growth fewer
 # for a prefix of exactly 41 code units (a Mock name of five that need no
 # escape). The hint is no log text: the text is what the builder writes.
+#
+# authority_start's search run past the target's end (AOR, `length - 2` ->
+# `length + 2`) had a UB-NATIVE entry, which the adversarial step took out:
+# natively, its argument rests on a size no test may allocate (the
+# twenty-second and twenty-fourth rounds). On wasm-gc the mutant traps at its
+# first read past the end, in every call on a target with no `://` (by hand:
+# the 8 of log's 25 tests that find a target's parts fail), so it is killed
+# there. Natively the read is undefined, but on today's runtime it changes no
+# answer: every string keeps a 0 after its last code unit (runtime.c's
+# moonbit_make_string_raw and moonbit_make_string write it; the C of log's
+# tests makes the arrays of UInt16 that become strings, StringBuilder's
+# included, with moonbit_make_string_raw), so no `://` can start at
+# `length - 2` to `length`, and one found at `length + 1` makes the scheme
+# check read that 0 and return -1, as the code does. A scratch white-box copy
+# of the mutant, natively (arm64, for information), returned the code's index
+# on 167,524 strings made at the test's start (up to five of the nine pieces
+# and up to seven of the five that the EQUIVALENT entries' attempts name, and
+# the structured targets), 2 of which held a `://` right after the 0, and on
+# 55,080 made by a builder after strings of `://` of 2 to 24 code units were
+# dropped, 419 of which did; no string held anything but 0 right after its
+# end; a control whose scheme check stops at the end, without reading the 0,
+# differed on 9. So natively the mutant gives the code's answer for every
+# target below 2^31 - 2 code units, and differs, with no read past the end,
+# only where `length + 2` wraps, at a target of 2^31 - 2 code units or more:
+# its search then takes no step and returns -1 where the code finds a `://`
+# after a scheme. An entry would rest on that size, so it does not stand: the
+# survivor waits for the maintainer with the four hints above, and CI's amd64
+# record shows it unexplained natively until then. The code change that
+# settles it: a checked access in the search (`target[i]`, `target[i + 1]`,
+# `target[i + 2]`), after which the mutant aborts natively at its first read
+# of `target[length]`, and log's tests kill it on both backends (#465's point
+# for the maintainer; #462's is the same for code_unit_order). If the
+# maintainer accepts the entry instead, the commit that took it out is
+# reverted.
 
 [[exclusion]]
 mutant = "log/mockoon.mbt,mockoon_prefix,INT,40,41,0"
@@ -3572,11 +3607,4 @@ category = "EQUIVALENT"
 reason = "In authority_start, the search for the first `://` starts at index 1 instead of 0: `for i in 1..<(length - 2)`. It differs from the code only for a string that starts with `://`. There the code finds that `://` at 0 and returns -1 (`colon <= 0`: no scheme before it). The mutant looks on from index 1, where no `://` can start before index 3, since indices 1 and 2 hold `/`. If it finds none, colon stays -1 and it returns -1. If it finds one, the scheme check reads index 0 first, `:`, which is not a letter, and returns -1. So authority_start returns the same index for every string, and target_parts the same parts. It differs nowhere, a white-box call included. It is equivalent only by the coincidence of the scheme check that follows, so it is no deletion candidate. The mutant costs the search past a leading `://`, for such a string only."
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-02, which wrote neither this entry nor any of log's tests, on ticket/337-log at 9f9512e0 (authority_start's text 91488a7bdc033252)", tests = ["read authority_start (log/target.mbt): the two searches differ only where the code's finds its `://` at index 0, a target that starts with `://`; the code then returns -1 (`colon <= 0`). The mutant looks on from index 1, where indices 1 and 2 hold `/`, so the next `://` it can find starts at 3 or later; the scheme check then reads index 0, `:`, which is no letter, and returns -1; if it finds none, `colon` stays -1. Where the code's first `://` is at 1 or later, both find that one. So the index is the same for every target, a white-box call included. It differs nowhere. Cost: the mutant saves the comparison at index 0 for every target of three code units or more, and for a target that starts with `://` it searches on to the next `://` or to the end before it returns -1, where the code stops at index 0 (target_parts runs for each request).", "a scratch white-box test in a copy of log made as a module of its own in my scratch directory (not committed; kept with a README outside the repository), run under the moon lock on wasm-gc and natively (arm64): copies of authority_start with `colon = 0` and with the search from index 1 (the two entries), and three controls (`colon = 1` for a target of one code unit or more, the search from index 2, the check `colon <= 1`), against the real function, on every string of up to six of nine pieces (`:`, `/`, `a`, `Z`, `9`, `+`, `?`, `#`, U+00E9; 597,871 strings), every string of up to eight of five (`:`, `/`, `h`, `.`, U+0000; 488,281) and 3,438 structured targets (RFC 3986's examples, `foo:/over/there` and `foo:over/there`, `://` at the start, at the end and twice around up to four of `:`, `/`, `h` and `.`, after a scheme of 0 to 300 letters, and runs of `://` and of `:` up to 50): 1,089,590 strings, all made at the test's start: both copies returned the code's index for every string, on both backends; the controls differed on 226,607, 1,027 and 1,027 strings. With the mutant applied to a copy of log, log's 25 tests pass on wasm-gc and natively.", "the implementer's own check: a scratch white-box test of log, not committed, compared copies of authority_start carrying this mutation and the starting value 0 (its other equivalent mutant), and a control (`colon < 0`, a mutant that #465's test kills), with the real function on every string of up to six of eight pieces (`a`, `Z`, `0`, `.`, `:`, `/`, `@` and `?`), 299,593 strings: both copies returned the code's index for every string on wasm-gc and natively (arm64), and the control differed on 585; with the mutant applied by hand, log's 25 tests pass on both backends, and by key it survived log's 24 tests and the importers' 1,465 on wasm-gc and natively"] }
-reviewer = ""
-
-[[exclusion]]
-mutant = "log/target.mbt,authority_start,AOR,-,+,0"
-text = "91488a7bdc033252"
-category = "UB-NATIVE"
-reason = "In authority_start, the search for the first `://` runs while `i` is below `length + 2` instead of `length - 2`, so its last four steps read at and past the end of `target` with the unchecked `unsafe_get`. On wasm-gc the read past the end traps, and every test of log that finds a target's parts fails with it (the weekly run's wasm-gc verdict; by hand here, 8 of log's 25 tests). Natively a read out of bounds is undefined behaviour, so no test can pin what it gives. On today's runtime every String keeps a zero code unit right after its last one, inside its allocation (moonbit_make_string_raw and moonbit_make_string write `result[len] = 0`; StringBuilder::to_string goes through moonbit_make_string_raw, and the C backend ends each literal with a 0). So no `://` can start at the last two indices or at the end, which would need that zero to be `:` or `/`. A `://` that the memory past the zero happens to hold starts at `length + 1` or later, and the scheme check then reads the zero at `length`, which is no letter, and returns -1, as the code does when it finds no `://`. So on today's runtime the mutant returns the code's index for every target a test can hold (arm64, for information: on 299,593 strings made at a test's start, 9 of which held such a `://` past their end, and on 12,800 made after strings of `://` were dropped, 605 of which did, it returned the code's index every time; by hand, log's 25 tests pass natively). It differs where `length + 2` wraps, at a target of 2^31 - 2 code units or more, which no test may allocate: its search then takes no step and returns -1, where the code finds a `://` that a scheme comes before. A request target smock reads is at most the head's limit, 2^30 bytes. A checked access in the search would make log's tests kill it natively too, by an abort (#465's point for the maintainer, with #462's on code_unit_order). The verdict that decides is CI's amd64 runner's."
 reviewer = ""
