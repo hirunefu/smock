@@ -81,13 +81,14 @@ pre-merge run compares with them.
   merge.
 
   Non-test source is what the release binary and the image are built
-  from, apart from documents, and the code of the packages of the
-  workspace that the binary does not link:
+  from, apart from documents. It lies in these files, which the diff
+  below lists when they differ:
 
   - each `.mbt` file of a package of the workspace (`moon.work`) that is
-    not a test file (`*_test.mbt`, `*_wbtest.mbt`), whether the binary
-    links its package or not, generated ones such as `unicode/data.mbt`
-    included;
+    not a test file (`*_test.mbt`, `*_wbtest.mbt`), generated ones such as
+    `unicode/data.mbt` included, in every package: which packages the
+    binary links is found by building it, below, not by a list that would
+    go stale;
   - the C stubs that a `moon.pkg` names as `native-stub`,
     `openssl/openssl.c` and `server/reset.c`;
   - `moon.work`, and each module's `moon.mod`, the root's and those of
@@ -103,7 +104,9 @@ pre-merge run compares with them.
     `scripts/build-release.sh`, `.github/actions/native-setup/`, and the
     jobs that build the binaries, `release` in
     `.github/workflows/build-test.yml` (the binaries that the GKE run
-    below takes) and `build` in `.github/workflows/release.yml`;
+    below takes) and `build` in `.github/workflows/release.yml`, with what
+    each takes from the rest of its file: the file's `env`, `defaults` and
+    `permissions`, and the inputs of its trigger;
   - what makes the image: the `Dockerfile`, with its base.
 
   The build information names the commit, so it differs at every merge;
@@ -111,14 +114,21 @@ pre-merge run compares with them.
   `NOTICE` among them, though the image copies these two beside the
   binary. Tests, `bench/`, `mutation/`, `exclusions.toml`, the Helm
   chart, and the other scripts and workflows do not count either, nor
-  does anything else that the build does not read. This is wider than
-  what the release's check of the weekly run, `scripts/check-weekly-run.py`,
+  does anything else that the build does not read. So a merge that
+  changes only `bench/` runs no benchmark, and the next pre-merge
+  comparisons are then with results of the plan, request mix, definition
+  set, targets or harness as they were before it: `bench/compare.py`'s
+  first lines name a plan, request mix or definition set that differs,
+  but not a change to the targets, whose file it reads as it is now, nor
+  one to the harness, `bench/bench.py` and `bench/gke/` with the GKE load
+  generator's image, which it does not compare. This is wider
+  than what the release's check of the weekly run, `scripts/check-weekly-run.py`,
   counts as non-test source of a package: the package's `.mbt` files but
   its test files and generated ones
   ([The weekly mutation run](releasing.md#the-weekly-mutation-run)).
 
-  With `main` up to date, as for the merge check, list the files of
-  non-test source that differ. The three dots compare the branch with its
+  With `main` up to date, as for the merge check, list the files above
+  that differ. The three dots compare the branch with its
   merge base with `main`, as the merge check does, so that a change only
   `main` has, such as Dependabot's new base, is not listed as one that
   the merge makes:
@@ -132,13 +142,31 @@ pre-merge run compares with them.
   ```
 
   It prints nothing when none differs. Read the diff of each file it lists
-  (`git diff main...integration/<name> -- <file>`): a `moon.pkg` changed in
-  its imports or settings for tests alone, and a workflow changed outside
-  the job named above, do not count. Nor does a `.mbt` or `moon.pkg` file
-  changed in its comments alone, doc comments included, when the release
-  binary is still `main`'s, byte for byte. Build both in one checkout,
-  since the binary holds the checkout's path, with the same build
-  information, and compare them:
+  (`git diff main...integration/<name> -- <file>`) first. A `moon.pkg`
+  changed in its imports or settings for tests alone does not count. A
+  workflow changed outside the two jobs above does not count either, as
+  in its other jobs or in the comments at its top, unless the change is
+  to what those jobs take from the rest of their file: that counts as a
+  change to the jobs. Today that is build-test.yml's
+  `permissions` and its input `toolchain`, which `release` passes to
+  native-setup, and release.yml's `permissions` and `env`; neither file
+  has `defaults`. release.yml's `plan` gives `build` only the version and
+  the commit, which are build information, and the toolchain's name that
+  its checks expect. Every other listed file but a `.mbt` file or a
+  `moon.pkg` counts whenever it differs: the C stubs, `moon.work` and the
+  `moon.mod` files, the toolchain's pin, what builds the binary and what
+  makes the image.
+
+  Any other listed `.mbt` file or `moon.pkg` does not count when the
+  release binary, built in one checkout with the same build information,
+  is still `main`'s, byte for byte, whatever the change: comments alone,
+  doc comments included; the code of a package of the workspace that the
+  binary does not link, such as the generated certificates of `testcerts`
+  and the testees of `protobuf-conformance` and `yaml-test-suite`; or
+  anything else that leaves the binary the same (decided by the
+  maintainer on 2026-12-01, in the forty-fourth round of #275's answers).
+  Build both in one checkout, since the binary holds the checkout's path,
+  with the same build information, and compare them:
 
   ```sh
   dir=$(mktemp -d)
@@ -148,9 +176,13 @@ pre-merge run compares with them.
   SMOCK_COMMIT=000000000000 scripts/build-release.sh && cmp dist/smock "$dir/main" && echo same
   ```
 
+  When they differ, those files count.
+
   The merge record says that no non-test source differs from `main`,
   names the two commits compared, and says why each listed file does not
-  count.
+  count. For a `.mbt` file or a `moon.pkg` that does not count by the
+  comparison, it says that the two release binaries were built so and
+  compared, and that `cmp` found them the same.
 - [ ] **Run the local Autopilot plan** on the usual machine, the full plan
   (about 54 minutes), as the benchmark's
   [GKE Autopilot profiles](../bench/README.md#gke-autopilot-profiles) section

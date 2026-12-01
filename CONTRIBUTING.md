@@ -44,7 +44,7 @@ The repository is a MoonBit workspace (`moon.work`) of seven modules:
 | `protobuf/` | `smock/protobuf` | Protobuf's wire format, a reader of Descriptor sets (FileDescriptorSets) that checks them and indexes their messages, fields, enums and methods for lookups, messages decoded into JSON and encoded from it, the well-known types in their ProtoJSON forms included, gRPC's `google.rpc.Status` encoded with error details, and JSON values checked against a field's type as smock prints it (documented in `protobuf/README.mbt.md`). |
 | `re2/` | `smock/re2` | RE2-syntax regular expressions. |
 | `xml/` | `smock/xml` | An XML parser that refuses DTDs, with simple paths that select values (documented in `xml/README.mbt.md`). |
-| `yaml/` | `smock/yaml` | Safe-subset YAML: `parse` turns a document into the tree `@json.parse` gives for the equivalent JSON, and `write` turns a tree into a document, with comments, that `parse` reads back as the same tree. `parse` also has a YAML 1.2 mode for OpenAPI documents, which Definition files never use (documented in `yaml/yaml.mbt`). |
+| `yaml/` | `smock/yaml` | Safe-subset YAML: `parse` turns a document into the tree `@json.parse` gives for the equivalent JSON, and `write` turns a tree into a document, with comments, that `parse` reads back with the same members in the same order, each number as `@json.parse` reads the text written for it. `parse` also has a YAML 1.2 mode for OpenAPI documents, which Definition files never use (documented in `yaml/yaml.mbt`). |
 
 The six protocol modules do no I/O and do not depend on smock, so they can
 be published on mooncakes on their own. `scripts/check-no-io.sh` checks
@@ -1404,7 +1404,8 @@ survivors that go with it, and whether it is on the request path. The
 maintainer decides a package's deletions in one round. An approved
 deletion is then a commit of its own, which removes the entries it makes
 needless. It changes the code of non-test source, on the request path or
-not, so it brings the pre-merge benchmarks
+not, so it brings the pre-merge benchmarks, unless the release binary is
+still `main`'s byte for byte
 ([Before merging into main](docs/merging-into-main.md#checklist)).
 
 When a mutant does differ, but only where a caller of the package cannot
