@@ -106,8 +106,8 @@ pre-merge run compares with them.
     `.github/workflows/build-test.yml` (the binaries that the GKE run
     below takes) and `build` in `.github/workflows/release.yml`, with what
     each takes from the rest of its file that the build reads: the file's
-    `env`, but for the variables named below, its `defaults`, and the
-    inputs of its trigger;
+    `env`, but for release.yml's three variables named below, its
+    `defaults`, and the inputs of its trigger;
   - what makes the image: the `Dockerfile`, with its base.
 
   The build information names the commit, so it differs at every merge;
@@ -154,7 +154,9 @@ pre-merge run compares with them.
   `IMAGE`, `CHARTS` and `COSIGN_RELEASE`, which the build of neither the
   binary nor the image reads: they name where the image and the chart are
   published and the release of cosign that signs both, and they do not
-  count. Any other variable of that `env`, a new one included, counts,
+  count because the build reads none of them. A change that makes the
+  build read one counts, and from then on that variable counts like any
+  other. Any other variable of that `env`, a new one included, counts,
   and so does a `defaults` that either file gains; neither has one today.
   The files' `permissions` do not count (decided by the maintainer on
   2026-12-01, in the forty-fifth round of #275's answers). release.yml's
