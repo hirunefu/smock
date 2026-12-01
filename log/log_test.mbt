@@ -148,6 +148,20 @@ test "the time is UTC with milliseconds, across the calendar" {
 /// digit is not a date-time, and neither is one that ends after its fraction
 /// or after its point. The milliseconds are Python's: the datetime less the
 /// epoch.
+///
+/// RFC 3339's own examples (section 5.8) are read as the instants that
+/// section gives: `1985-04-12T23:20:50.52Z`; `1996-12-19T16:39:57-08:00`,
+/// which is 1996-12-20T00:39:57Z; the leap second `1990-12-31T23:59:60Z`,
+/// and `1990-12-31T15:59:60-08:00`, the same second, both the first second
+/// of 1991, since a leap second counts as the first second of the next
+/// minute (parse_time's doc comment); and `1937-01-01T12:00:27.87+00:20`,
+/// which is 11:40:27.870 in UTC. A fraction is the second's decimal
+/// fraction (time-secfrac), so `.52` is 520 milliseconds and `.9` is 900;
+/// `9`, the last DIGIT, is read in it as any digit is; and a digit past the
+/// milliseconds is dropped (parse_time's doc comment). A letter other than
+/// `Z` in place of the offset, or a second offset after the `Z`, leaves a
+/// text that does not end with its offset (section 5.6: time-offset = "Z" /
+/// time-numoffset). Python's milliseconds, as above.
 test "parse_time reads an RFC 3339 date-time, and not a text with a character next to the digits in place of a digit, or one that ends without its offset" {
   let date_time = "2026-10-12T16:30:05.123+02:00"
   let chars : Array[Char] = date_time.iter().collect()
@@ -178,6 +192,30 @@ test "parse_time reads an RFC 3339 date-time, and not a text with a character ne
       #|2026-10-12T16:30:05.123+02:00: Some(1791815405123)
       #|2026-10-12T14:30:05.123: None
       #|2026-10-12T14:30:05.: None
+    ),
+  )
+  // RFC 3339's examples; fractions with a 9; texts that do not end with
+  // their offset.
+  inspect(
+    [
+      "1985-04-12T23:20:50.52Z", "1996-12-19T16:39:57-08:00", "1990-12-31T23:59:60Z",
+      "1990-12-31T15:59:60-08:00", "1937-01-01T12:00:27.87+00:20", "2026-10-12T14:30:05.9Z",
+      "2026-10-12T14:30:05.999Z", "2026-10-12T14:30:05.9999Z", "2026-10-12T14:30:05A",
+      "2026-10-12T14:30:05Z+02:00",
+    ]
+    .map(text => "\{text}: \{read(text)}")
+    .join("\n"),
+    content=(
+      #|1985-04-12T23:20:50.52Z: Some(482196050520)
+      #|1996-12-19T16:39:57-08:00: Some(851042397000)
+      #|1990-12-31T23:59:60Z: Some(662688000000)
+      #|1990-12-31T15:59:60-08:00: Some(662688000000)
+      #|1937-01-01T12:00:27.87+00:20: Some(-1041337172130)
+      #|2026-10-12T14:30:05.9Z: Some(1791815405900)
+      #|2026-10-12T14:30:05.999Z: Some(1791815405999)
+      #|2026-10-12T14:30:05.9999Z: Some(1791815405999)
+      #|2026-10-12T14:30:05A: None
+      #|2026-10-12T14:30:05Z+02:00: None
     ),
   )
   // 21 digits, each changed to either character, and none of the 42 texts
