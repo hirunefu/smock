@@ -3244,10 +3244,37 @@ reviewer = "the maintainer, 2026-11-29, on a reading page that gives every entry
 # maintainer reads one in five of its entries, drawn after the batch is
 # frozen.
 #
-# The adversarial step is still to be made (pending: a separate agent
-# context, after #462's implementer). The EQUIVALENT entry's `adversarial`
-# holds the pending note; UB-NATIVE takes no `adversarial` field, so its
-# attempt is to be recorded here, as #403's was.
+# The adversarial step: a separate agent context of #275's step 3 (stage
+# 2), on 2026-12-02, which wrote neither entry nor any of log's tests, on
+# ticket/337-log at d765f6a9. It found no test that kills either mutant
+# where its verdict decides. The EQUIVALENT entry's `adversarial` says what
+# it tried. On the UB-NATIVE entry, which takes no `adversarial` field: it
+# read code_unit_order, write_sorted and the native runtime. runtime.c's
+# moonbit_make_string_raw and moonbit_make_string write a 0 after a
+# string's last code unit, inside its allocation (moonbit_malloc_array pads
+# a string by one unit); StringBuilder::to_string, which makes the keys
+# built at run time, goes through moonbit_make_string_raw; and the generated
+# C ends each literal's data with a 0. So natively the mutant's first read
+# past `a` gives that 0, and it returns the code's -1 unless `b` goes on
+# after `a` with U+0000 and at least one more unit; it then reads past `a`'s
+# allocation. A scratch white-box test in a copy of log carrying the
+# mutation (a module of its own in its scratch directory, not committed),
+# natively on arm64, for information: on every pair of the 781 strings of
+# up to four of U+0000, `A`, `a`, U+D83D alone and U+FFFF, all made at the
+# test's start, it gave the code's sign on all 609,961 pairs, the 430 that
+# read past `a`'s allocation included. But a key `k` made later came after
+# `k` U+0000 U+0000 in 80 of 100 tries made one after another, in 100 of 100
+# after strings of three U+FFFF were dropped, and in 3 of 100 after strings
+# of three U+0000 were dropped (the code puts it first every time); and the
+# copy's Logger wrote a field `app` U+0000 `x` before the envelope's own
+# `app`, while `level` U+0000 U+0000 and `k` U+0000 `x` came after `level`
+# and `k`, as the code writes them. On wasm-gc the read traps, and the
+# existing test of code-unit order kills it there. So the mutant is not
+# equivalent natively, and what it gives there follows the binary's layout
+# and the heap's state: no test can pin it, and UB-NATIVE stands. A test
+# with such keys would kill it natively only by the chance of that layout,
+# so none was written. A checked access in code_unit_order would make the
+# existing test kill it natively too (#462's point for the maintainer).
 
 [[exclusion]]
 mutant = "log/envelope.mbt,code_unit_order,IFC,a.length() < b.length(),false,0"
@@ -3262,7 +3289,7 @@ text = "944cfab2ff56b03b"
 category = "EQUIVALENT"
 reason = "In code_unit_order, the loop's bound `if a.length() < b.length() { a.length() } else { b.length() }` takes `a.length()` also where the two lengths are equal (`<=`). There both arms give the same number, and for any other pair the condition holds or fails as in the code, so the bound is the shorter length for every pair of strings: the loop reads the same code units, none outside either string on either backend, and returns the same result. It differs nowhere, a white-box call of code_unit_order included. The comparison is needed, since it keeps the loop inside the shorter string, so it is no deletion candidate; only its choice at a tie is free."
 compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #462's implementer", tests = ["none yet; the implementer's own check: a scratch white-box test of log, not committed, compared copies of code_unit_order with this mutation and with a control (the bound one code unit short) with the real function over every pair of 1,111 strings of up to three pieces (U+0000, U+0001, `A`, `a`, `z`, U+007F, U+0080, U+FF01, U+FFFF and U+1F600): the mutant's copy gave the code's sign on all 1,234,321 pairs on wasm-gc and natively (arm64), and the control differed on 24,396; with the mutant applied by hand, log's 22 tests pass on both backends, and by key it survived them and the importers' 1,465 tests on both"] }
+adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-02, which wrote neither this entry nor any of log's tests, on ticket/337-log at d765f6a9 (code_unit_order's text 944cfab2ff56b03b)", tests = ["read code_unit_order and its one caller, write_sorted (log/envelope.mbt), which sorts the keys of every object of an entry in the `mockoon` format with it (Format::Mockoon's doc comment: UTF-16 code-unit order, as Mockoon's logger sorts them). The bound is the shorter of the two lengths; the mutant takes `a`'s length also where the lengths are equal, and there both arms are the same number. So for every pair of strings, of any length or content, the loop reads the same code units, none outside either string, and returns the same result: no input tells them apart, a white-box call included, and the cost is the same (one comparison, the same bound).", "a scratch white-box test in a copy of log made as a module of its own in my scratch directory (not committed; kept with a README outside the repository), run under the moon lock on wasm-gc and natively (arm64): a copy of code_unit_order with this mutation against the real function on every pair of the 781 strings of up to four of five code units (U+0000, `A`, `a`, the high surrogate U+D83D alone, and U+FFFF), each made at run time: 609,961 pairs, 406,901 of them of equal length, on which the code gives -1, 0 and 1 for 304,590, 781 and 304,590. The copy gave the code's sign on every pair on both backends. A control with the bound one code unit short where `a` is the shorter differed on 4,300 pairs.", "the implementer's own check: a scratch white-box test of log, not committed, compared copies of code_unit_order with this mutation and with a control (the bound one code unit short) with the real function over every pair of 1,111 strings of up to three pieces (U+0000, U+0001, `A`, `a`, `z`, U+007F, U+0080, U+FF01, U+FFFF and U+1F600): the mutant's copy gave the code's sign on all 1,234,321 pairs on wasm-gc and natively (arm64), and the control differed on 24,396; with the mutant applied by hand, log's 22 tests pass on both backends, and by key it survived them and the importers' 1,465 tests on both"] }
 reviewer = ""
 
 # log/log.mbt, its first half (#463, part 2 of 4 of log's triage for #337):
