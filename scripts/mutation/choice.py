@@ -43,6 +43,7 @@ import tempfile
 from pathlib import Path
 
 import operators as ops
+import rates
 import sites as finder
 
 SHARD = re.compile(r"^(\d+)/(\d+)$")
@@ -418,9 +419,8 @@ def write_totals(out, operator_set, chosen_by, directories, summaries, records, 
              "", "| package | listed | killed | timed out | survived | unviable | no longer apply | score |",
              "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for label, row in [(r["directory"], r) for r in rows] + [("total", total)]:
-        score = "none" if row["score"] is None else f"{row['score']:.1%}"
         cells = [row["listed"], row["killed"], row["timed_out"], row["survived"], row["unviable"],
-                 row["no_longer_apply"], score]
+                 row["no_longer_apply"], rates.kill_rate(row)]
         lines += ["| " + " | ".join([label] + [str(c) for c in cells]) + " |"]
     text = "\n".join(lines + [""])
     (out / "report.md").write_text(text, encoding="utf-8")

@@ -39,6 +39,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import rates
+
 BACKEND = "wasm-gc"
 # What moon says when a package selected for a test leaves the backend out.
 UNSUPPORTED = "do not support target backend"
@@ -196,9 +198,9 @@ def report_lines(summary):
     own, found = summary.get("own"), summary.get("importers")
     if own is None or found is None:
         return []
-    score = "none" if own["score"] is None else f"{own['score']:.1%}"
     out = [f"- With its own tests alone: {own['mutants']} mutants, killed {own['killed']}, timed out"
-           f" {own['timed_out']}, survived {own['survived']}, unviable {own['unviable']}, score {score}.",
+           f" {own['timed_out']}, survived {own['survived']}, unviable {own['unviable']},"
+           f" score {rates.kill_rate(own)}.",
            "- Importers that build on wasm-gc: " + (", ".join(found["packages"]) or "none") + "."]
     if found["native_only"]:
         out += ["- Importers that build only natively, whose tests give no credit: "
