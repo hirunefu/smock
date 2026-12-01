@@ -612,6 +612,94 @@ test "a Responses stream stops at the first event past the bound, at each event 
 }
 
 ///|
+/// What the `anthropic-messages` event whose data is `data` carries: its
+/// type, with the type of the block a `content_block_start` opens, and for
+/// a `content_block_delta` the type of its delta, or the empty
+/// `partial_json` that opens a tool call's arguments.
+fn messages_event_kind(data : String) -> String {
+  let event = @json.parse(data) catch { _ => return "not JSON" }
+  match event {
+    {
+      "type": "content_block_start",
+      "content_block": { "type": String(block), .. },
+      ..
+    } => "a \{block} block's content_block_start"
+    {
+      "type": "content_block_delta",
+      "delta": { "type": "input_json_delta", "partial_json": "", .. },
+      ..
+    } => "the empty partial_json"
+    {
+      "type": "content_block_delta",
+      "delta": { "type": String(delta), .. },
+      ..
+    } => "a \{delta}"
+    { "type": String(kind), .. } => kind
+    _ => "no type"
+  }
+}
+
+///|
+test "a Messages stream stops at the first event past the bound before a tool call's block: a text block that ends exactly at 1 MiB goes on to the call, and one byte more stops at its content_block_stop" {
+  // smock stops encoding a reply as soon as it passes the bound, and the
+  // client gets the size bound's message (docs/definition-files/
+  // llm-responses.md, The size bound). The events come in the order of
+  // docs/definition-files/llm-apis.md, Messages streams: `message_start`,
+  // the text block (`content_block_start`, a `text_delta` per piece,
+  // `content_block_stop`), then each tool call's `tool_use` block
+  // (`content_block_start`, the empty `partial_json`, a delta per piece of
+  // its arguments, `content_block_stop`), as in the event flow and the
+  // tool-use stream of Anthropic's Streaming messages
+  // (https://platform.claude.com/docs/en/build-with-claude/streaming, read
+  // on 2026-12-02). The text is one piece; the events up to the text
+  // block's `content_block_stop` take exactly 1 MiB, then one byte more
+  // (#336, cut-off streams). At the bound the stream goes on to the tool
+  // call's block; where it stops after that block's start is the next
+  // place's, not this one's.
+  let streamed : Json? = Some({ "stream": true })
+  let call = @llm.ToolCall(name="get_weather", arguments={
+    "location": "San Francisco, CA",
+  })
+  let reply_of = (a : Int32, b : Int32) => {
+    sized_reply(
+      @llm.Strings(
+        chunks=[text_of_bytes(a)],
+        tool_calls=[call],
+        model?=if b > 0 { Some(repeated("m", b)) } else { None },
+      ),
+      api=AnthropicMessages,
+      request=streamed,
+    )
+  }
+  let size = (a : Int32, b : Int32) => {
+    bytes_through(reply_of(a, b), messages_event_kind, "content_block_stop")
+  }
+  let (a, b) = reaching(1_048_576, size)
+  let at_bound = reply_of(a, b)
+  let goes_on = match at_bound.body {
+    Events(events) =>
+      events
+      .iter()
+      .any(event => {
+        messages_event_kind(event.data) ==
+        "a tool_use block's content_block_start"
+      })
+    Json(_) => false
+  }
+  let (a, b) = reaching(1_048_577, size)
+  inspect(
+    [
+      "the text block up to exactly 1 MiB: \{verdict(at_bound)}; it goes on to the tool call's block: \{goes_on}",
+      "one byte more: \{stopped_at(reply_of(a, b), messages_event_kind)}",
+    ].join("\n"),
+    content=(
+      #|the text block up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; it goes on to the tool call's block: true
+      #|one byte more: the reply takes more than 1 MiB as a stream; the last content_block_stop, the first past 1 MiB: true
+    ),
+  )
+}
+
+///|
 /// What the load check says of `strings` on a declaration of `api`, by
 /// default `openai-chat`, with the chunk size `chunk_size`: `ok`, or the
 /// message.
