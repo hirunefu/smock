@@ -129,3 +129,56 @@ test "the time is UTC with milliseconds, across the calendar" {
   )
 }
 
+///|
+/// parse_time's doc comment: it reads an RFC 3339 date-time, such as
+/// `2026-10-12T14:30:05Z` or `2026-10-12T16:30:05.123+02:00`, and gives
+/// `None` for a text that is not one. In RFC 3339, section 5.6, every number
+/// of a date-time is written with DIGIT, %x30-39 (RFC 5234, appendix B.1); a
+/// fraction has one DIGIT or more after its point (time-secfrac); and the
+/// time ends with its offset (full-time = partial-time time-offset), as
+/// docs/definition-files/template-helpers.md says of the dates it reads ("a
+/// date-time without an offset" is missing). So a text with `/` (%x2F) or
+/// `:` (%x3A), the characters on either side of the digits, in place of one
+/// digit is not a date-time, and neither is one that ends after its fraction
+/// or after its point. The milliseconds are Python's: the datetime less the
+/// epoch.
+test "parse_time reads an RFC 3339 date-time, and not a text with a character next to the digits in place of a digit, or one that ends without its offset" {
+  let date_time = "2026-10-12T16:30:05.123+02:00"
+  let chars : Array[Char] = date_time.iter().collect()
+  let read = (text : String) => {
+    match @log.parse_time(text) {
+      Some(ms) => "Some(\{ms})"
+      None => "None"
+    }
+  }
+  let near_misses = []
+  for i, c in chars {
+    if c >= '0' && c <= '9' {
+      for other in ['/', ':'] {
+        let changed = chars.copy()
+        changed[i] = other
+        near_misses.push(String::from_array(changed))
+      }
+    }
+  }
+  inspect(
+    [
+      "2026-10-12T14:30:05Z", date_time, "2026-10-12T14:30:05.123", "2026-10-12T14:30:05.",
+    ]
+    .map(text => "\{text}: \{read(text)}")
+    .join("\n"),
+    content=(
+      #|2026-10-12T14:30:05Z: Some(1791815405000)
+      #|2026-10-12T16:30:05.123+02:00: Some(1791815405123)
+      #|2026-10-12T14:30:05.123: None
+      #|2026-10-12T14:30:05.: None
+    ),
+  )
+  // 21 digits, each changed to either character, and none of the 42 texts
+  // is read.
+  inspect(near_misses.length(), content="42")
+  inspect(
+    near_misses.filter(text => @log.parse_time(text) is Some(_)).join("\n"),
+    content="",
+  )
+}
