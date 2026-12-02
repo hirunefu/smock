@@ -71,7 +71,10 @@ rendering shows the reply message as JSON, its initial metadata, and its
 gRPC status, message, trailing metadata and error details as
 `response.grpc`, never protobuf bytes. `--time` (RFC 3339) and `--seed` fix the clock and the
 random source of the rendering; without a seed, it uses the Stub's
-`fault.seed`, or a fresh one. A Stub with
+`fault.seed`, or a fresh one. `--time` refuses a date-time that falls
+outside the years 0 to 9999 once its offset is taken off, such as
+`0000-01-01T00:00:00+01:00`, an instant of the year -1, since RFC 3339
+cannot write the time the rendering would show. A Stub with
 [`responses`](definition-files/responses.md#several-responses) renders the one
 the seed picks, and `--response <i>` renders the one at index `i`, from 0.
 The rendering shows the `time`, the `seed` and the `responseIndex` it used,

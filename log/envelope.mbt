@@ -72,8 +72,8 @@ fn write_sorted(out : StringBuilder, value : Json) -> Unit {
 fn code_unit_order(a : String, b : String) -> Int32 {
   let length = if a.length() < b.length() { a.length() } else { b.length() }
   for i in 0..<length {
-    let x = a.unsafe_get(i)
-    let y = b.unsafe_get(i)
+    let x = a[i]
+    let y = b[i]
     if x != y {
       return x.compare(y)
     }

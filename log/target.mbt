@@ -50,9 +50,7 @@ fn authority_start(target : String) -> Int32 {
   // The first `://`, which ends the scheme of an absolute-form target.
   let mut colon = -1
   for i in 0..<(length - 2) {
-    if target.unsafe_get(i) == ':' &&
-      target.unsafe_get(i + 1) == '/' &&
-      target.unsafe_get(i + 2) == '/' {
+    if target[i] == ':' && target[i + 1] == '/' && target[i + 2] == '/' {
       colon = i
       break
     }

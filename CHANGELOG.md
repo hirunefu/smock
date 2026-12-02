@@ -857,6 +857,14 @@ of each GitHub release include its section
   key", and `smock import-openapi` now quotes such a string. OpenAPI
   documents are read as before
   ([smock#438](https://github.com/hirunefu/smock/issues/438)).
+- `smock render --time` and the Admin render operation's `time` now
+  refuse a date-time that falls outside the years 0 to 9999 once its
+  offset is taken off, such as `0000-01-01T00:00:00+01:00`, with the words
+  they give a text that is no RFC 3339 date-time. Such a time rendered,
+  and the rendering showed a `time` that is no RFC 3339 date-time and
+  that `--time` refused, such as `00-1-12-31T23:00:00.000Z`, so a time
+  that renders today may be refused. The template helpers already refused
+  such a time ([smock#466](https://github.com/hirunefu/smock/issues/466)).
 
 ## [0.4.0] - 2026-11-01
 

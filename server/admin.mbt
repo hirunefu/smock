@@ -468,7 +468,7 @@ fn render(admin : Admin, call : Call) -> Reply {
     Err(message) => return invalid(message)
     Ok(None) => @async.now()
     Ok(Some(text)) =>
-      match @log.parse_time(text) {
+      match @settings.parse_render_time(text) {
         Some(time) => time
         None =>
           return invalid(

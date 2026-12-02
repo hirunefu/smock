@@ -573,12 +573,24 @@ async test "the time and the seed can be given to smock render and to the Admin 
         .to_owned(),
       )
     }
+    // The Admin render operation's `time` refuses a date-time whose instant
+    // falls outside the years 0 to 9999 once its offset is taken off, with
+    // the words that a text that is no RFC 3339 date-time gets: the
+    // maintainer's fiftieth round of #275's answers (2026-12-02, point 4,
+    // #466) decided the refusal and confirmed the words, and
+    // docs/admin-api.md, Rendering a Stub, says so. The first and the last
+    // instants inside, 0000-01-01T00:00:00.000Z and
+    // 9999-12-31T23:59:59.999Z, render and show their time; outside them,
+    // a minute before the first and 59.001 seconds after the last (GNU
+    // date's -001-12-31T23:59:00Z and 10000-01-01T00:00:59Z), are refused.
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       for
         query in [
           "?time=2026-10-12T14:30:05Z&seed=42", "?time=2026-10-12T16%3A30%3A05%2B02%3A00",
           "?seed=7&other=ignored", "?time=yesterday", "?time=2026-10-12T14:30:05",
-          "?seed=1.5", "?seed=9007199254740992", "?seed=1&seed=2", "?time=%ZZ",
+          "?seed=1.5", "?seed=9007199254740992", "?seed=1&seed=2", "?time=%ZZ", "?time=0000-01-01T00:00:00Z",
+          "?time=9999-12-31T23:59:59.999Z", "?time=0000-01-01T00:00:00%2B00:01",
+          "?time=9999-12-31T23:59:59-00:01",
         ] {
         let response = smock.render("get-user", sample~, query~)
         if response.status == 200 {
@@ -634,6 +646,10 @@ async test "the time and the seed can be given to smock render and to the Admin 
         #|?seed=9007199254740992: 400 {"error":"invalid_request","message":"the seed query parameter must be an integer from 0 to 9007199254740991","warnings":[]}
         #|?seed=1&seed=2: 400 {"error":"invalid_request","message":"the seed query parameter is given more than once","warnings":[]}
         #|?time=%ZZ: 400 {"error":"invalid_request","message":"the time query parameter is not valid percent-encoded UTF-8","warnings":[]}
+        #|?time=0000-01-01T00:00:00Z: 200 {"stub":"get-user","mock":"users","response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"},{"name":"Accept-Ranges","value":"bytes"}],"body":{"encoding":"utf-8","data":"{\"id\":1,\"name\":\"Alice\"}\n","size":24,"truncated":false},"events":null},"failed":[]}, time 0000-01-01T00:00:00.000Z, seed <seed>
+        #|?time=9999-12-31T23:59:59.999Z: 200 {"stub":"get-user","mock":"users","response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"},{"name":"Accept-Ranges","value":"bytes"}],"body":{"encoding":"utf-8","data":"{\"id\":1,\"name\":\"Alice\"}\n","size":24,"truncated":false},"events":null},"failed":[]}, time 9999-12-31T23:59:59.999Z, seed <seed>
+        #|?time=0000-01-01T00:00:00%2B00:01: 400 {"error":"invalid_request","message":"the time query parameter must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z","warnings":[]}
+        #|?time=9999-12-31T23:59:59-00:01: 400 {"error":"invalid_request","message":"the time query parameter must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z","warnings":[]}
       ),
     )
   })
