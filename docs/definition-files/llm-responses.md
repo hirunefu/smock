@@ -482,7 +482,10 @@ characters from `A`-`Z`, `a`-`z` and `0`-`9`:
   id are always generated: no field fixes them.
 - `created`, and Responses' `created_at`, is the time smock received the
   request, in whole seconds since the Unix epoch: the time `now()` reads.
-  In a rendering, it is the rendering's time.
+  In a rendering, it is the rendering's time. A time before 1970 that is
+  not a whole second rounds toward zero, to the second after it, and so
+  does Responses' `completed_at`: with `smock render --time
+  1969-12-31T23:59:58.500Z`, `created` is -1, which is 23:59:59, not -2.
 - The reply's `model` is the Stub's `model` when given. Otherwise it is the
   request's `model` when that is a string, and otherwise the empty string,
   such as when the body is not JSON. `llm` adds no condition on the model,
