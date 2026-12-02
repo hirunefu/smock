@@ -206,6 +206,63 @@ test "a templated detail is a structured template, whose @type is looked up at l
       #|a.yaml: /stubs/0/responses/3/grpc/details/0: must give "@type", the type URL of the detail's message, such as "type.googleapis.com/google.rpc.ErrorInfo"
     ),
   )
+  // Each detail is an Any in ProtoJSON, an object whose "@type" is a type
+  // URL, and the type is the one the URL names after its last `/`; with
+  // `template: true`, a "@type" written without `${` must still name a type
+  // of the set when the files load (docs/definition-files/grpc.md, "gRPC
+  // error details"). So a templated detail that is a string is a problem at
+  // the detail, and one whose "@type" is a number, a name without `/` or a
+  // URL with nothing after its last `/` is a problem at "@type", the value
+  // at fault. Only the places are shown: no document words these problems.
+  inspect(
+    detail_problem_places(
+      (
+        #|  - id: hello
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    responses:
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [ErrorInfo] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": 5, reason: "${body.name}" }] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": google.rpc.ErrorInfo }] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": "type.googleapis.com/" }] }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/responses/0/grpc/details/0
+      #|a.yaml: /stubs/0/responses/1/grpc/details/0/@type
+      #|a.yaml: /stubs/0/responses/2/grpc/details/0/@type
+      #|a.yaml: /stubs/0/responses/3/grpc/details/0/@type
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `grpc_details` does, and renders where each problem
+/// is: its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn detail_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|  - { name: shipping, grpc: { descriptorSet: shipping.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [
+        ("details.binpb", set_bytes(details_set)),
+        ("shipping.binpb", set_bytes(shipping_set)),
+      ],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }
 
 ///|
