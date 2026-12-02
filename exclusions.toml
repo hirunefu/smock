@@ -4070,3 +4070,221 @@ reason = "In pieces_before's loop, the test for the piece that holds the cut, `i
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-02, which wrote none of #461's entries nor any of llm's tests, on ticket/336-llm after 63d91434", tests = ["read pieces_before and its only caller, Strings::sent_pieces, whose check returns no piece before it for an `after` of 0 or less (sends_text), so pieces_before is handed 1 or more, from every stream and from the load check. Compared pieces_before alone with the code's over every list of up to four pieces drawn from five (empty, one, two and three code points, surrogate pairs among them), 781 lists, and every `after` from -2 to 14, and sent_pieces over 900 calls (six texts as text and as chunks with empty elements, chunk sizes 1 to 5, no error and errors at -1 to 12): the mutant gives the code's pieces in every call, pieces_before alone too: `if held == left` returns before the test whenever the two are equal. The control without that return differs from `after` 1 on, and changes sent_pieces too", "a scratch white-box test of llm in a copy of the tree made with `git archive` (not committed), with #461's 27 mutants and 12 controls behind a switch in a copy of llm/llm.mbt, on wasm-gc; each digest folds only what the public interface gives (reply's content type, request-id field and size verdict, then its JSON body or each event's wait slot, type and data; the events after complete; check_reply_size's answer): 374,220 replies and 53,460 load checks (the three APIs; 135 declarations: chunk sizes 1, 2, 3, 4 and 1,000,000, no stop reason and two written ones, three usages, no error and errors at 0, 1, 2, 3, 4, 5, 8 and 100 code points; 132 strings: empty, ASCII, quoted, control and non-ASCII texts of up to eight pieces, chunks with empty elements, no tool call, one, three with a fixed call id, two with empty arguments, an empty one before a non-empty one, and two whose arguments are objects read by core's JSON parser and by smock's YAML reader with big integers, 1e400, -1e400, -0, -0.0, 5e-324, 4.9e-324, 1e-400, 1.50, 1E+2, 1e21, 2e308, 100000000000000000000.0, escapes, a surrogate pair and a duplicate key, each with a drawn or a fixed reply id and model; seven requests: no body, JSON with stop_sequences, streamed, with usage, with every setting a Response copies, and -0.0 in copied settings, streamed and not (#458); receive times 0, -1.5 s and 2026; two draws), every Responses stream among them handed the waits its slots take (71,280); 336 replies and 48 load checks whose tool call's arguments are those objects or one 1,019 levels deep through the JSON parser and 1,017 through the YAML reader (the deepest an Ephemeral Stub and a file give); 130 sweeps of 26 places where a stream checks the bound (each API's text piece before another, text before a call, text before an error, arguments before a call, the first of two argument pieces, the last call's arguments; Responses' text done, part done, arguments done, message item done, first and last call item done and closing event; Messages' call block stop before another call), each with the events through it at 1 MiB less two bytes to 1 MiB and two bytes, and the Responses opening events at seven lengths of copied instructions about the bound; and 2,124 long streams and 1,134 load checks (texts and arguments of up to 70,000 code points of one, two and four bytes and mixed with quotes and control characters, in pieces of 1, 2 and 3, errors at the 9,000th and the 9,036th to 9,041st code points, at 16,384 to 16,386, 20,000, 32,768, 32,770, 49,155 and the text's end, with and without usage; one and two calls with long arguments). Every mutant gave the code's digests. Controls in the same definitions changed them or stopped the test: every call item's done event taking pace.closing() (the replies); a count of 10 for response.in_progress and a marker event at the check before the closing event (the sweeps); tool_use_input's mutant with a parse of at most 100 levels (the deep objects) and with the numbers' kept texts dropped; caps of 9,037 and 8,963 pieces (the long streams), while caps of 9,038 and 9,040 kept them, as the 116-byte argument says; pieces_before without its return for a piece that ends at the cut; sent_pieces' check gone with pieces_before's first test; and ChatChunks::chunk's hint 159 lower and a Responses stream's capacity of -1, which stopped the test (core's abort for a negative hint, a trap for the array)", "by key (run.py --list, one worker, 4G, the runner's work directory in my scratch directory) on 63d91434: it survives llm's 170 tests and the importers' 1,195 on wasm-gc; the compiler's output differs", "#461's own check, a scratch black-box test of llm (not committed): one digest of what reply, check_size, complete and check_reply_size answer, 196,210 entries folded in: replies of the three APIs to five requests (no body, JSON, streamed, with usage, with copied settings and stop_sequences) with two draws, for empty, ASCII, quoted and non-ASCII texts as text and as chunks with empty pieces; no tool call, one, three (a fixed call id, empty and string arguments), arguments parsed from JSON with big integers, 1e400, -0, 5e-324, 1.50 and escapes, an object nested 1,017 deep, and two calls with empty arguments; chunk sizes 1, 2, 4 and 1,000,000; derived and written stop reasons; no error and errors at 0, 1, 2, 3, 5 and 100 code points; the load check of each; streams completed with four sets of waits; sweeps of each place a stream of each API checks the bound, from 1 MiB less two bytes to 1 MiB and two bytes, with no, one and two tool calls after a text and one to three calls with or without arguments; Responses opening events around the bound with copied instructions; and texts and arguments of 40,000 characters cut in pieces of 1, 2 and 4, with errors at 16,384 to 39,999 code points. With the mutant applied by hand the digest was the code's on wasm-gc (fe7fad0685b7d655), as with each of the 27 mutants of #461's entries, while seven controls in the same definitions changed it: every function call item's done event taking pace.closing(), max_pieces at max_reply_bytes / 128 + 1 and / 117 + 1, pieces_before without its return for a piece that ends at the cut, a marker event at the check before the closing event, `ahead=10` for response.in_progress, and tool_use_input's mutant with a parse limited to 100 levels; max_pieces at / 116 + 1 kept it, as the 116-byte argument says. By key (run.py --list, one worker) it survives llm's 170 tests and the importers' 1,195"] }
 reviewer = ""
+
+# serverparsers (#339, its closing ticket, which does its own triage: 33
+# survivors, under the forty-seventh round's 40): survivors of the weekly
+# run on main at 4beb02f5 (46647633119) that no input through serverparsers'
+# public interface tells from the code. 12 of the 33 are killed by tests of
+# certificate_expiry_test.mbt, client_hello_test.mbt and
+# reflection_test.mbt; 21 are left, below, each argument in its reason, all
+# EQUIVALENT. Twelve move a bound of the DER walk (three) or of the
+# ClientHello reader (nine) by one, where what is left is too short to hold
+# anything the reader still needs, so the answer is None either way; one
+# reads a content-length's digit more where the answer is still 2^32; two
+# change a value that nothing reads (same_token's stand-in octet for a given
+# token that is empty, and the scheme's `Z` folded or not); two change a
+# String slice that clamps to the same text; and four sit in code that
+# decides nothing: der_time's digit check, which @log.parse_time makes again
+# (one), with_imports' `imported >= 0`, always true since a Descriptor set
+# holds its imports (one), and the Bool values of with_imports' `sent`,
+# which only `contains` reads (two). Those three are put to the maintainer
+# with the package's deletions (#339); their mutants stand as EQUIVALENT
+# until then. The compiler's output differs for each. serverparsers uses no
+# unchecked access, so wasm-gc decides. The implementer folded into seven
+# digests what bearer_token, same_token, declared_length, certificate_expiry
+# (twice), read_client_hello and reflection_reply answer over corpora built
+# to reach each mutated bound: with each mutant applied by hand the digests
+# were the code's on wasm-gc, while fourteen controls in the same
+# definitions changed them or stopped the test (a scratch test, not
+# committed). By key, the 21 survive serverparsers' 31 tests; it has no
+# importer that builds on wasm-gc. The maintainer reads every entry of
+# serverparsers (the fourth round).
+
+[[exclusion]]
+mutant = "serverparsers/bearer_token.mbt,bearer_token,ROR,<=,<,0"
+text = "1490180b7fbad494"
+category = "EQUIVALENT"
+reason = "bearer_token folds each octet of the field's first six to lower case before it compares it with the scheme `bearer`: `if byte >= b'A' && byte <= b'Z' { byte + 32 }`. The mutant's `byte < b'Z'` leaves `Z` as it is, so a `Z` in the scheme's place is compared as `Z` instead of `z`. Neither is a letter of `bearer` (b, e, a and r), so both refuse the field, and every other octet folds as before. The folded octet is a local value that nothing else reads, so the mutant differs nowhere, a white-box call included. The bound is the end of the upper-case letters that the case-insensitive scheme folds (RFC 9110, section 11.1): not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, bearer_token's answers for 7,936 Authorization values (each octet 0 to 255 in each of the scheme's six places, before five tails, and 256 words of six letters among aAbBeErRzZyY@[`{) were the code's on wasm-gc, while the control `byte >= b'B'` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/bearer_token.mbt,same_token,INT,0,1,1"
+text = "f57bd4d7e6f8575a"
+category = "EQUIVALENT"
+reason = "same_token compares `given` with `token` in constant time: `difference` starts as the lengths' XOR, and each octet of `token` ORs in its XOR with the octet of `given` at `i % given.length()`. For an empty `given`, which has no such octet, the arm `if given.length() == 0 { 0 }` stands in for it, so that no remainder by zero is taken; the mutant stands 1 in. The arm runs only when `given` is empty and `token` is not (with both empty the loop does not run), and then `difference` already holds `token.length() ^ 0`, at least 1, which OR never clears: false either way, after the same steps. It differs nowhere, the time taken included. The arm is needed for the remainder: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, same_token's answers for 121,836 pairs (every token of up to three octets over a, b, 0x00, 0x01 and 0xFF, against every given value of up to four) were the code's on wasm-gc, while the control `given[(i + 1) % given.length()]` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/certificate_expiry.mbt,der_element,INT,2,3,0"
+text = "087e2b5b991b9c02"
+category = "EQUIVALENT"
+reason = "der_element refuses an element whose identifier octet and first length octet do not fit in its data: `if pos + 2 > data.length() { return None }`. The mutant's `pos + 3` also refuses one with exactly two octets left. With two octets left the code reads an element only when it has no contents and a short length, such as `05 00` at the end of its data, as Some((tag, empty contents, the data's end)); a long form or a length above 0 does not fit, and both refuse it. certificate_expiry reads past no element of no contents at the end of its data: the Certificate and the TBSCertificate need contents to walk into, the version needs the serial number after it, the serial number, the signature's algorithm and the issuer need the Validity after them, the Validity needs notBefore and notAfter inside it, notBefore needs notAfter, and a notAfter of no contents is no UTCTime (13 octets) or GeneralizedTime (15), so der_time gives None. So certificate_expiry answers None for every such PEM, as with the mutant. It differs only in der_element's own result when it is called alone (a private function, which certificate_expiry calls only on that walk). The bound keeps the reads of `data[pos]` and `data[pos + 1]` in the data: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, certificate_expiry's answers for 2,513 PEMs (every prefix of the TBSCertificate's, the Validity's and the Certificate's contents and of the whole DER, with and without the version; each element of the walk in its short form, in the long form of 1 to 4 octets and with no contents in both forms, with what follows it and without) and for 15,172 notAfter values were the code's on wasm-gc, while the controls `end >= data.length()` and `start + count > data.length() + 1` changed them or stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/certificate_expiry.mbt,der_element,ROR,>,>=,0"
+text = "087e2b5b991b9c02"
+category = "EQUIVALENT"
+reason = "der_element refuses an element whose identifier octet and first length octet do not fit in its data: `if pos + 2 > data.length() { return None }`. The mutant's `pos + 2 >= data.length()` also refuses one with exactly two octets left. With two octets left the code reads an element only when it has no contents and a short length, such as `05 00` at the end of its data, as Some((tag, empty contents, the data's end)); a long form or a length above 0 does not fit, and both refuse it. certificate_expiry reads past no element of no contents at the end of its data: the Certificate and the TBSCertificate need contents to walk into, the version needs the serial number after it, the serial number, the signature's algorithm and the issuer need the Validity after them, the Validity needs notBefore and notAfter inside it, notBefore needs notAfter, and a notAfter of no contents is no UTCTime (13 octets) or GeneralizedTime (15), so der_time gives None. So certificate_expiry answers None for every such PEM, as with the mutant. It differs only in der_element's own result when it is called alone (a private function, which certificate_expiry calls only on that walk). The bound keeps the reads of `data[pos]` and `data[pos + 1]` in the data: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, certificate_expiry's answers for 2,513 PEMs (every prefix of the TBSCertificate's, the Validity's and the Certificate's contents and of the whole DER, with and without the version; each element of the walk in its short form, in the long form of 1 to 4 octets and with no contents in both forms, with what follows it and without) and for 15,172 notAfter values were the code's on wasm-gc, while the controls `end >= data.length()` and `start + count > data.length() + 1` changed them or stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/certificate_expiry.mbt,der_element,ROR,>,>=,2"
+text = "087e2b5b991b9c02"
+category = "EQUIVALENT"
+reason = "In the long form, der_element checks that the length octets fit in the data: `start + count > data.length()` returns None. The mutant's `>=` also returns None when they end exactly at the data's end. That leaves no octet for contents, so the code then reads an element only when the length octets say 0, a zero length in the long form at the end of its data, such as `05 81 00` (which DER writes `05 00`, X.690, section 10.1), as Some((tag, empty contents, the data's end)); any other length does not fit, and both refuse it. certificate_expiry reads past no element of no contents at the end of its data: the Certificate and the TBSCertificate need contents to walk into, the version needs the serial number after it, the serial number, the signature's algorithm and the issuer need the Validity after them, the Validity needs notBefore and notAfter inside it, notBefore needs notAfter, and a notAfter of no contents is no UTCTime (13 octets) or GeneralizedTime (15), so der_time gives None. So certificate_expiry answers None for every such PEM, as with the mutant. It differs only in der_element's own result when it is called alone (a private function, which certificate_expiry calls only on that walk). The check keeps the reads of the length octets in the data: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, certificate_expiry's answers for 2,513 PEMs (every prefix of the TBSCertificate's, the Validity's and the Certificate's contents and of the whole DER, with and without the version; each element of the walk in its short form, in the long form of 1 to 4 octets and with no contents in both forms, with what follows it and without) and for 15,172 notAfter values were the code's on wasm-gc, while the controls `end >= data.length()` and `start + count > data.length() + 1` changed them or stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/certificate_expiry.mbt,der_time,LCR,&&,||,0"
+text = "2bb993386c284f91"
+category = "EQUIVALENT"
+reason = "der_time refuses a time whose 12 or 14 octets before the `Z` are not all ASCII digits: `!digits.iter().all(b => b >= b'0' && b <= b'9')`. With `||` every octet passes, so such a time goes on to @log.parse_time, as the text `YYYY-MM-DDTHH:MM:SSZ` made of the octets decoded, a UTCTime's century first. parse_time reads each of the 14 places of digits and refuses any that is not `0` to `9`. An ASCII octet other than a digit lands in its place as itself; an octet above 0x7F decodes to U+FFFD or into a character with the octets after it, no digit either, and when that makes the text shorter than 14 characters the slices that punctuate it come out short, so a `-`, `T`, `:` or `Z` lands where parse_time wants a digit. So der_time, and certificate_expiry, give None for every such time either way. It differs nowhere, der_time's own result included. The check decides nothing that parse_time does not decide again: a deletion candidate, put to the maintainer with the package's deletions (#339). It runs when a certificate is loaded, at startup or at a reload, not on the request path."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, certificate_expiry's answers for 15,172 notAfter values (four UTCTimes and GeneralizedTimes with each octet 0 to 255 in each place, sequences of UTF-8 of two to four octets and broken ones at each place, and every cut of each under four tags) and for 2,513 PEMs of the DER walk were the code's on wasm-gc, while the controls `digits[0] < b'6'` and `d[12:13]` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/certificate_expiry.mbt,der_time,INT,0,-1,1"
+text = "2bb993386c284f91"
+category = "EQUIVALENT"
+reason = "der_time punctuates the time's 14 digits for @log.parse_time as `\\{d[0:4]}-\\{d[4:6]}-...`; the mutant writes the year as `d[-1:4]`. A String's slice clamps its offsets to the string, a negative offset to 0 (String::clamped_view's doc comment, in core), so `d[-1:4]` is `d[0:4]` for every `d`. It differs nowhere, der_time's own result included. Not a deletion candidate: the slice is the year."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, certificate_expiry's answers for 15,172 notAfter values (four UTCTimes and GeneralizedTimes with each octet 0 to 255 in each place, sequences of UTF-8 of two to four octets and broken ones at each place, and every cut of each under four tags) and for 2,513 PEMs of the DER walk were the code's on wasm-gc, while the controls `digits[0] < b'6'` and `d[12:13]` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/certificate_expiry.mbt,der_time,INT,14,15,0"
+text = "2bb993386c284f91"
+category = "EQUIVALENT"
+reason = "der_time punctuates the time's 14 digits for @log.parse_time, the seconds last as `d[12:14]`; the mutant writes `d[12:15]`. `d` has at most 14 characters: a UTCTime's 12 octets after its century of two, or a GeneralizedTime's 14, decoded at most one character to an octet. A String's slice clamps an end past the string to its length (String::clamped_view's doc comment, in core), so `d[12:15]` is `d[12:14]` for every `d`. It differs nowhere, der_time's own result included. Not a deletion candidate: the slice is the seconds."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, certificate_expiry's answers for 15,172 notAfter values (four UTCTimes and GeneralizedTimes with each octet 0 to 255 in each place, sequences of UTF-8 of two to four octets and broken ones at each place, and every cut of each under four tags) and for 2,513 PEMs of the DER walk were the code's on wasm-gc, while the controls `digits[0] < b'6'` and `d[12:13]` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,server_name,ROR,>,>=,0"
+text = "a151417313cd8a77"
+category = "EQUIVALENT"
+reason = "server_name skips the session ID, the cipher suites and the compression methods, each after its length field of 1, 2 and 1 octets, checking first that the field fits: `if pos + length_size > hello.length() { return None }`. The mutant's `>=` also returns None when the field ends exactly at the ClientHello's end. The code then reads that length and moves past what it counts, to the end or beyond it, and its next check, of the next length field or of the extensions' length (`pos + 2 > hello.length()`), returns None: no octet is left for the extensions, which hold the name. So both give None for every such ClientHello, and read_client_hello answers ServerName(None) either way. It differs nowhere, server_name's own result included. The check keeps the read of the length field in the ClientHello: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the controls `pos + length_size - 1 > hello.length()` and `pos + 1 > hello.length()` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,server_name,INT,2,3,1"
+text = "a151417313cd8a77"
+category = "EQUIVALENT"
+reason = "server_name checks that the extensions' length field, two octets, fits after the compression methods: `if pos + 2 > hello.length() { return None }`. The mutant's `pos + 3` also returns None when exactly two octets are left, the length field alone. The code then reads that length: above 0, the extensions it counts do not fit (`end > hello.length()`), and None; 0, there is no extension to read, and None. So both give None for every such ClientHello, and read_client_hello answers ServerName(None) either way. It differs nowhere, server_name's own result included. The check keeps the read of the length field in the ClientHello: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `pos + 1 > hello.length()` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,server_name,ROR,>,>=,1"
+text = "a151417313cd8a77"
+category = "EQUIVALENT"
+reason = "server_name checks that the extensions' length field, two octets, fits after the compression methods: `if pos + 2 > hello.length() { return None }`. The mutant's `pos + 2 >= hello.length()` also returns None when exactly two octets are left, the length field alone. The code then reads that length: above 0, the extensions it counts do not fit (`end > hello.length()`), and None; 0, there is no extension to read, and None. So both give None for every such ClientHello, and read_client_hello answers ServerName(None) either way. It differs nowhere, server_name's own result included. The check keeps the read of the length field in the ClientHello: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `pos + 1 > hello.length()` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,server_name,INT,4,5,0"
+text = "a151417313cd8a77"
+category = "EQUIVALENT"
+reason = "server_name reads extensions while a header, the type and the length of four octets, fits before their end: `while pos + 4 <= end`. The mutant's `pos + 5` stops when exactly four octets are left, the header of a last extension with no room for data. The loop gets there only when no server_name came before (it returns at the first). The code reads that header: a length above 0 does not fit, and None; a length of 0 of server_name hands host_name an empty list, which gives None (`list.length() < 2`), and one of another type is skipped, the loop ends, and None. So both give None for every such ClientHello. It differs nowhere, server_name's own result included. The bound keeps the reads of the header in the extensions: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `pos + 3 <= end` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,server_name,ROR,<=,<,0"
+text = "a151417313cd8a77"
+category = "EQUIVALENT"
+reason = "server_name reads extensions while a header, the type and the length of four octets, fits before their end: `while pos + 4 <= end`. The mutant's `pos + 4 < end` stops when exactly four octets are left, the header of a last extension with no room for data. The loop gets there only when no server_name came before (it returns at the first). The code reads that header: a length above 0 does not fit, and None; a length of 0 of server_name hands host_name an empty list, which gives None (`list.length() < 2`), and one of another type is skipped, the loop ends, and None. So both give None for every such ClientHello. It differs nowhere, server_name's own result included. The bound keeps the reads of the header in the extensions: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `pos + 3 <= end` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,host_name,ROR,<,<=,0"
+text = "59f3c89fbd897f5f"
+category = "EQUIVALENT"
+reason = "host_name returns None for a server_name extension shorter than the list's length field of two octets: `if list.length() < 2`. The mutant's `<= 2` also returns None for one of exactly those two octets. The code reads that length: above 0, the ServerNames it counts do not fit (`end > list.length()`), and None; 0, there is no ServerName to read, and None. So both give None for every such extension, and read_client_hello answers ServerName(None) either way. It differs nowhere, host_name's own result included. The check keeps the read of the length field in the extension: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `list.length() < 1` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,host_name,INT,2,3,0"
+text = "59f3c89fbd897f5f"
+category = "EQUIVALENT"
+reason = "host_name returns None for a server_name extension shorter than the list's length field of two octets: `if list.length() < 2`. The mutant's `< 3` also returns None for one of exactly those two octets. The code reads that length: above 0, the ServerNames it counts do not fit (`end > list.length()`), and None; 0, there is no ServerName to read, and None. So both give None for every such extension, and read_client_hello answers ServerName(None) either way. It differs nowhere, host_name's own result included. The check keeps the read of the length field in the extension: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `list.length() < 1` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,host_name,INT,3,4,0"
+text = "59f3c89fbd897f5f"
+category = "EQUIVALENT"
+reason = "host_name reads ServerNames while a header, the name_type and a length of three octets, fits before the list's end: `while pos + 3 <= end`. The mutant's `pos + 4` stops when exactly three octets are left, the header of a last ServerName with no room for its name. The loop gets there only when no host_name came before (it returns at the first). The code reads that header: a length above 0 does not fit, and None; a length of 0 is no host name (`length > 0`), whatever its type, so it moves on by 0, the loop ends, and None. So both give None for every such list. It differs nowhere, host_name's own result included. The bound keeps the reads of the header in the list: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `pos + 2 <= end` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/client_hello.mbt,host_name,ROR,<=,<,0"
+text = "59f3c89fbd897f5f"
+category = "EQUIVALENT"
+reason = "host_name reads ServerNames while a header, the name_type and a length of three octets, fits before the list's end: `while pos + 3 <= end`. The mutant's `pos + 3 < end` stops when exactly three octets are left, the header of a last ServerName with no room for its name. The loop gets there only when no host_name came before (it returns at the first). The code reads that header: a length above 0 does not fit, and None; a length of 0 is no host name (`length > 0`), whatever its type, so it moves on by 0, the loop ends, and None. So both give None for every such list. It differs nowhere, host_name's own result included. The bound keeps the reads of the header in the list: not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, read_client_hello's answers for 7,462 ClientHellos derived from the three captures (cut at every octet, with the structures that hold the cut ending there or only the handshake length fixed; one to four octets of 00, FF or 00 01 after each structure's end, inside what holds it; each length field one to three below and above its value) were the code's on wasm-gc, while the control `pos + 2 <= end` stopped the test; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/http2_checks.mbt,declared_length,ROR,>=,>,0"
+text = "96cf5b104d36beca"
+category = "EQUIVALENT"
+reason = "declared_length reads a content-length's digits and returns too_long, 2^32, as soon as the length reaches it: `if length >= too_long { return too_long }`. With `>` it returns there only past 2^32, so a length that is exactly 2^32 after some digit reads one digit more. If none follows, it returns the length, 2^32, which is too_long; if one follows, the length becomes at least 10 times 2^32 less 48 (an octet, digit or not, takes at most 48 off), past too_long, and it returns too_long. So it gives too_long whenever the code does, and the same length otherwise, for every value, of digits alone as moonhttp passes it or not. It differs nowhere; with the code, it reads one digit less for such a value. The test is the bound docs/http2.md states (Request bodies: smock reads digits until the length reaches 2^32): not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, declared_length's answers for 66,683 values (every prefix of eight numbers around 2^32, alone, with each octet 0 to 255 after it, and with a 7 after that; and 20,000 seeded strings of 1 to 25 digits) were the code's on wasm-gc, while the control `length >= too_long - 1L` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/reflection.mbt,ReflectionSource::with_imports,BOOL,true,false,0"
+text = "a6c0179d9eae92fd"
+category = "EQUIVALENT"
+reason = "with_imports marks the files already queued in `sent`, a Map[Int32, Bool], first the file asked for: `Map::from_array([(index, true)])`. The mutant stores false there. `sent` is read only by `sent.contains(imported)`, which looks at its keys and never at a value, so the files sent and their order are the same for every request and every set. It differs nowhere, with_imports' own result included. The values decide nothing (`sent` is a set of indexes): a candidate put to the maintainer with the package's deletions (#339), as a Set[Int32] in place of the map, which takes this mutant's site and that of `sent[imported] = true` with it. with_imports runs when a Mock's reflection service answers file_by_filename, file_containing_symbol or file_containing_extension, on that call's request path."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, reflection_reply's answers to 96 requests (file_by_filename for every file of the annotated, diamond, health and health.proto sets and for a file none has, and file_containing_symbol for every top-level message of each, with health on and off) were the code's on wasm-gc, while the controls `imported >= 1` and no `sent[imported] = true` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/reflection.mbt,ReflectionSource::with_imports,INT,0,-1,1"
+text = "a6c0179d9eae92fd"
+category = "EQUIVALENT"
+reason = "with_imports queues each file that a file sent imports, when the set has it and it is not queued yet: `if imported >= 0 && !sent.contains(imported)`, where `imported` is index_of's index of the import's name in the set, or -1 without one. The mutant's `imported >= -1` would also queue -1 for an import the set lacks, and abort at `self.files[-1]`. But every set holds the files its files import: a DescriptorSet comes only from @protobuf.read_descriptor_set (its other fields are the protobuf package's own, so no other package can build one), which raises Invalid when a file imports a file that is not in the set (its doc comment), and the embedded health.proto imports nothing. So index_of never gives -1 here, `imported >= 0` is always true, and the mutant differs nowhere, a white-box call of with_imports included. The test decides nothing: a deletion candidate, put to the maintainer with the package's deletions (#339). with_imports runs when a Mock's reflection service answers file_by_filename, file_containing_symbol or file_containing_extension, on that call's request path."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, reflection_reply's answers to 96 requests (file_by_filename for every file of the annotated, diamond, health and health.proto sets and for a file none has, and file_containing_symbol for every top-level message of each, with health on and off) were the code's on wasm-gc, while the controls `imported >= 1` and no `sent[imported] = true` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "serverparsers/reflection.mbt,ReflectionSource::with_imports,BOOL,true,false,1"
+text = "a6c0179d9eae92fd"
+category = "EQUIVALENT"
+reason = "with_imports marks each file it queues in `sent`, a Map[Int32, Bool]: `sent[imported] = true`. The mutant stores false. `sent` is read only by `sent.contains(imported)`, which looks at its keys and never at a value, so the files sent and their order are the same for every request and every set (deleting the statement, which drops the key, is killed). It differs nowhere, with_imports' own result included. The values decide nothing (`sent` is a set of indexes): a candidate put to the maintainer with the package's deletions (#339), as a Set[Int32] in place of the map, which takes this mutant's site and that of `(index, true)` with it. with_imports runs when a Mock's reflection service answers file_by_filename, file_containing_symbol or file_containing_extension, on that call's request path."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #339's implementer (ticket/339-serverparsers, 2026-12-02)", tests = ["none yet; the implementer's own check (a scratch test, not committed): with the mutant applied by hand, reflection_reply's answers to 96 requests (file_by_filename for every file of the annotated, diamond, health and health.proto sets and for a file none has, and file_containing_symbol for every top-level message of each, with health on and off) were the code's on wasm-gc, while the controls `imported >= 1` and no `sent[imported] = true` changed them; by key, it survives serverparsers' 31 tests"] }
+reviewer = ""
