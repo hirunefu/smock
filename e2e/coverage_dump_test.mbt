@@ -119,3 +119,80 @@ async test "with SMOCK_COVERAGE_DUMP set, smock serve writes its coverage counte
     ),
   )
 }
+
+///|
+async test "with SMOCK_COVERAGE_DUMP set, smock import-openapi writes its coverage counters after its summary line, even when the output it names holds a line that reads as their first" {
+  // #341, as above: the harness "strips the dump from each process's stdout
+  // into a log, and leaves stdout as the test expects it". docs/commands.md:
+  // smock import-openapi ends with the summary line `wrote <file>: <n> Stubs
+  // from <m> operations, <w> warnings`, here with a file name that holds a
+  // newline and then the counters' first line. The counters come after all
+  // else smock writes to stdout (CONTRIBUTING, "Build and test"), so the
+  // last such line begins them. The first run is as every test sees smock,
+  // as above.
+  with_definitions(
+    [
+      (
+        "petstore.json",
+        (
+          #|{
+          #|  "openapi": "3.1.0",
+          #|  "info": { "title": "Petstore", "version": "1.0.0" },
+          #|  "paths": {
+          #|    "/pets": {
+          #|      "get": {
+          #|        "operationId": "listPets",
+          #|        "responses": { "200": { "description": "A list of pets" } }
+          #|      }
+          #|    }
+          #|  }
+          #|}
+        ),
+      ),
+    ],
+    dir => {
+      let args = [
+        "import-openapi",
+        "\{dir}/petstore.json",
+        "--mock",
+        "petstore",
+        "--output",
+        "\{dir}/a\n----- BEGIN MOONBIT COVERAGE -----\nb.json",
+        "--overwrite",
+        "on",
+      ]
+      let (status, stdout, stderr) = smock_output(args)
+      let (dumped_status, dumped, dumped_stderr) = smock_output(args, dump=true)
+      guard dumped.rev_find("\n----- BEGIN MOONBIT COVERAGE -----\n")
+        is Some(at) else {
+        fail("no coverage counters on stdout:\n\{dumped}")
+      }
+      // The output ends with a newline, so the last piece is empty.
+      let lines = dumped[at + 1:]
+        .split("\n")
+        .map(line => line.to_owned())
+        .collect()
+      inspect(
+        (
+          $|exit status \{status}, and \{dumped_status} with the counters
+          $|stdout as tests see it:
+          $|\{stdout.replace_all(old=dir, new="<dir>")}stdout with the counters, before the last line that begins them, the same: \{dumped[:at + 1].to_owned() == stdout}
+          $|then: \{counters_shape(lines[:lines.length() - 1])}
+          $|then the end of stdout: \{lines[lines.length() - 1] == ""}
+          $|stderr the same: \{dumped_stderr == stderr}
+        ),
+        content=(
+          #|exit status 0, and 0 with the counters
+          #|stdout as tests see it:
+          #|wrote <dir>/a
+          #|----- BEGIN MOONBIT COVERAGE -----
+          #|b.json: 1 Stubs from 1 operations, 0 warnings
+          #|stdout with the counters, before the last line that begins them, the same: true
+          #|then: the coverage counters
+          #|then the end of stdout: true
+          #|stderr the same: true
+        ),
+      )
+    },
+  )
+}

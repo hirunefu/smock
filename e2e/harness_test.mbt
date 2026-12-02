@@ -109,13 +109,16 @@ async fn keep_counters(counters : String) -> Unit {
 ///|
 /// Splits `stdout`, all that smock wrote to stdout, into what it wrote
 /// besides its coverage counters, and the counters, from their first line
-/// to their last, or `None` when it wrote none. Counters cut short, with
-/// no last line, are left out, and not returned.
+/// to their last, or `None` when it wrote none. The counters come after all
+/// else smock writes there, so they begin at the last line that reads as
+/// their first: smock's own output can hold such a line too, as the file
+/// that `smock import-openapi`'s summary line names can. Counters cut
+/// short, with no last line, are left out, and not returned.
 fn split_counters(stdout : String) -> (String, String?) {
-  let begin = if stdout.has_prefix("\{counters_begin}\n") {
-    Some(0)
-  } else {
-    stdout.find("\n\{counters_begin}\n").map(at => at + 1)
+  let begin = match stdout.rev_find("\n\{counters_begin}\n") {
+    Some(at) => Some(at + 1)
+    None if stdout.has_prefix("\{counters_begin}\n") => Some(0)
+    None => None
   }
   guard begin is Some(begin) else { return (stdout, None) }
   guard stdout[begin:].find("\n\{counters_end}\n") is Some(at) else {
