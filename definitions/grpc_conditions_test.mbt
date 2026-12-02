@@ -207,6 +207,38 @@ test "each key must name a field of the type at its place, by its proto name or 
       #|a.yaml: /stubs/3/request/body/json/limit
     ),
   )
+  // A pattern that does not compile is one problem, at the JSON Pointer of
+  // its `pattern` field in the file (docs/definition-files/matching.md,
+  // "Pattern conditions": "with the JSON Pointer of the `pattern` field"), wherever
+  // it is in a gRPC Stub's condition: as a field's value, as an element of
+  // a repeated field, and inside a message that is one
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions": "Patterns and
+  // operators are allowed in any place"; "Each problem is reported at the
+  // JSON Pointer of the value at fault"). Each condition has no other
+  // fault. Only the places are shown.
+  inspect(
+    condition_problem_places(
+      (
+        #|  - id: field
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { user_id: { pattern: "(" } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: element
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { history: [ACTIVE, { pattern: "(" }] } } }
+        #|    response: { json: { id: found } }
+        #|  - id: inside-an-element
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { friends: [{ display_name: { pattern: "(" } }] } } }
+        #|    response: { json: { id: found } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/user_id/pattern
+      #|a.yaml: /stubs/1/request/body/json/history/1/pattern
+      #|a.yaml: /stubs/2/request/body/json/friends/0/display_name/pattern
+    ),
+  )
 }
 
 ///|
