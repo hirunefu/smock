@@ -497,6 +497,35 @@ test "hosts are host names or IP addresses, optionally with a port, and default 
       #|a.json: /mocks/4/default: must be true or false
     ),
   )
+  // The JSON Schema's host pattern, `^[A-Za-z0-9._:\[\]-]+$`
+  // (schema/v1/definitions.json, host), takes the letters up to `z` and
+  // `Z`, and not the characters just past or before the letters' ranges:
+  // `{` after `z`, `` ` `` before `a` and `@` before `A`. So Hosts with `z`
+  // and `Z` load, and host_problem, which read_hosts and `smock
+  // import-openapi --hosts` check with, gives a problem for each of the
+  // others (only whether it gives one is shown).
+  inspect(
+    problems([
+      (
+        "a.json",
+        (
+          #|{ "mocks": [
+          #|  { "name": "a", "hosts": ["zoo.example.com", "ZOO.EXAMPLE.NET", "z", "Z:8080"] } ] }
+        ),
+      ),
+    ]),
+    content="valid",
+  )
+  inspect(
+    ["a{b", "a`b", "a@b"]
+    .map(host => "\{host}: \{@definitions.host_problem(host) is Some(_)}")
+    .join("\n"),
+    content=(
+      #|a{b: true
+      #|a`b: true
+      #|a@b: true
+    ),
+  )
 }
 
 ///|
