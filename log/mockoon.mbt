@@ -165,11 +165,7 @@ fn line_end(out : StringBuilder, at : Int64) -> String {
 
 ///|
 /// Writes the code units of `s` from `start` to `end` as a JSON string, in
-/// quotes, escaped as JavaScript's `JSON.stringify` escapes them: `"` and
-/// `\` with a backslash; `\b`, `\f`, `\n`, `\r` and `\t` by name; the other
-/// control characters below U+0020 as `\u00xx`, in lower-case hex. Every
-/// other code unit is written as it is, `/` and non-ASCII ones included.
-/// Runs that need no escape are copied whole.
+/// quotes, escaped as `write_json_escaped` escapes them.
 fn write_json_string(
   out : StringBuilder,
   s : String,
@@ -182,12 +178,18 @@ fn write_json_string(
 }
 
 ///|
-/// Writes the code units of `s` from `start` to `end` escaped as
-/// `write_json_string` escapes them, without the quotes, so that they can
-/// follow text of the same JSON string, such as the fixed start of the
-/// error line's message. The template package writes its JSON strings
-/// with it too, and counts their bytes with its own `json_char_length`,
-/// which a change to the escapes must follow.
+/// Writes the code units of `s` from `start` to `end` escaped for a JSON
+/// string, without the quotes, so that they can follow text of the same
+/// JSON string, such as the fixed start of the error line's message. It
+/// escapes the quote, the backslash and the code units below U+0020, as
+/// JavaScript's `JSON.stringify` does: `"` and `\` with a backslash; `\b`,
+/// `\f`, `\n`, `\r` and `\t` by name; the other code units below U+0020 as
+/// `\u00xx`, in lower-case hex. Every other code unit is copied as it is,
+/// `/` and non-ASCII ones included, and so is a lone surrogate, which
+/// `JSON.stringify` writes as a `\u` escape. Runs that need no escape are
+/// copied whole. The template package writes its JSON strings with it too,
+/// and counts their bytes with its own `json_char_length`, which a change
+/// to the escapes must follow.
 ///
 /// It reads code units unchecked, so `start` and `end` must lie within
 /// `s`, and copies them as they are, with `unsafe_view`: unlike
