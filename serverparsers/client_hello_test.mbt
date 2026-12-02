@@ -133,6 +133,40 @@ test "a whole ClientHello from a real client reads as the name it asks for by SN
 }
 
 ///|
+test "a ClientHello reads as the name it asks for in other forms that RFC 5246 and RFC 6066 allow: compression methods with null first and DEFLATE after it, a HostName of one octet, the least RFC 6066 allows, and a ServerName of another name_type before the host_name, which RFC 6066 has begin with a 16-bit length so that a reader skips it (RFC 5246, section 7.4.1.2; RFC 3749, section 2; RFC 6066, section 3)" {
+  // The TLS 1.2 capture, with one structure changed and the lengths that
+  // hold it changed to match, at the offsets of its layout. RFC 5246,
+  // section 7.4.1.2: compression_methods lists the methods a client
+  // supports in its order of preference, null among them; RFC 3749 names
+  // DEFLATE 1. OpenSSL 4.1.0's s_server with `-servername
+  // orders.example.test -servername_fatal` went on with the handshake for
+  // the first, and with `-servername o` for the second, and sent
+  // unrecognized_name for each with another -servername: it read the name
+  // each asks for.
+  let tls12 = message(tls12_sni)
+  let name_lengths = [(1, 3), (97, 2), (190, 2), (192, 2)]
+  // RFC 6066, section 3: a ServerName is its name_type, then the name;
+  // `opaque HostName<1..2^16-1>`; and "all future data structures
+  // associated with new NameTypes MUST begin with a 16-bit length field".
+  // Before the capture's host_name, a ServerName of name_type 1, which
+  // RFC 6066 leaves to later RFCs, with a length of 1 and the octet `x`.
+  // OpenSSL 4.1.0 reads a server_name_list of one host_name alone, and
+  // refused this one (decode_error), whatever certificate the name chose.
+  inspect(
+    [
+      "compression methods null, then DEFLATE: \{read(records(resized(tls12, 95, 97, b"\x02\x00\x01", lengths=[(1, 3)]))[:])}",
+      "a HostName of one octet: \{read(records(resized(tls12, 197, 216, b"o", lengths=[..name_lengths, (195, 2)]))[:])}",
+      "a ServerName of name_type 1 before the host_name: \{read(records(resized(tls12, 194, 194, b"\x01\x00\x01x", lengths=name_lengths))[:])}",
+    ].join("\n"),
+    content=(
+      #|compression methods null, then DEFLATE: ServerName(Some("orders.example.test"))
+      #|a HostName of one octet: ServerName(Some("o"))
+      #|a ServerName of name_type 1 before the host_name: ServerName(Some("orders.example.test"))
+    ),
+  )
+}
+
+///|
 test "a ClientHello split across reads is incomplete until its last octet arrives, then reads as its name (RFC 8446, section 5.1: a record is complete once its length's octets follow its header)" {
   // Every split of a read is a prefix of what the client sent: the reader
   // is given all octets received so far after each read.
