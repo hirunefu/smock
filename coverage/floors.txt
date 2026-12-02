@@ -26,7 +26,7 @@ grpc 0
 http1 0
 importopenapi 39
 llm 21
-log 12
+log 6
 metrics 0
 openssl 24
 prng 0
