@@ -569,6 +569,20 @@ test "no expiry when the PEM holds no certificate, or a certificate whose encodi
     ),
     // X.690, section 8.1.3.5: the long form's octets follow its first.
     ("the long form cut", pem_of(b"\x30\x82\x01")),
+    // X.690, section 8.1.3.5: a serial number whose four length octets,
+    // 80 00 00 00, count 2^31 octets, far more than the TBSCertificate
+    // holds after them. A count kept in 32 bits would wrap to a negative
+    // length; the contents are no shorter for that.
+    (
+      "a serial number of 2^31 octets",
+      pem_of_tbs(
+        der(0xa0, der(0x02, b"\x02")) +
+        b"\x02\x84\x80\x00\x00\x00\x01" +
+        ecdsa_with_sha256 +
+        name("smock") +
+        der(0x30, not_before + utc("491231235959Z")),
+      ),
+    ),
     // RFC 5280, section 4.1: a serial number, the signature's algorithm and
     // the issuer come first; the Validity follows them, and is a SEQUENCE
     // of notBefore and notAfter.
@@ -619,6 +633,7 @@ test "no expiry when the PEM holds no certificate, or a certificate whose encodi
       #|the length octet 0xff: None
       #|a serial number of indefinite length: None
       #|the long form cut: None
+      #|a serial number of 2^31 octets: None
       #|an empty TBSCertificate: None
       #|nothing after the serial number: None
       #|nothing after the issuer: None
