@@ -679,6 +679,15 @@ test "a gRPC Stub gives the path of its method, and an HTTP Stub none, whatever 
 
 ///|
 test "an HTTP Stub of a Mock with a set whose exact path has the form /package.Service/Method, but names no method of the set, gets a warning at its path" {
+  // Source: definition-files.md, "A path that looks like a gRPC method": the
+  // form is `/`, two or more names joined by `.`, `/` and one name, each name
+  // a letter or `_` followed by letters, digits and `_`; the warning's line
+  // is the one its example shows. A name may be one letter, as in the
+  // Protocol Buffers Version 3 Language Specification's `ident = letter {
+  // letter | decimalDigit | "_" }`: `/a.B/C` has the form, and so do names
+  // with digits after their first character, `v1` and `SayHello2`. Near
+  // misses get no warning: a name that starts with a digit, `1helloworld`,
+  // and an empty name after the first `/`, `//helloworld.Greeter/SayHello`.
   inspect(
     check_stubs(
       (
@@ -721,6 +730,22 @@ test "an HTTP Stub of a Mock with a set whose exact path has the form /package.S
         #|  - id: crud
         #|    mock: greeter
         #|    crud: { bucket: greetings, path: /helloworld.Greeter/List }
+        #|  - id: one-letter-names
+        #|    mock: greeter
+        #|    request: { path: /a.B/C }
+        #|    response: { status: 200 }
+        #|  - id: digits-after-the-first
+        #|    mock: greeter
+        #|    request: { path: /helloworld.v1.Greeter/SayHello2 }
+        #|    response: { status: 200 }
+        #|  - id: digit-first
+        #|    mock: greeter
+        #|    request: { path: /1helloworld.Greeter/SayHello }
+        #|    response: { status: 200 }
+        #|  - id: empty-first-name
+        #|    mock: greeter
+        #|    request: { path: //helloworld.Greeter/SayHello }
+        #|    response: { status: 200 }
         #|data:
         #|  - { mock: greeter, name: greetings, key: id, json: [] }
       ),
@@ -735,9 +760,15 @@ test "an HTTP Stub of a Mock with a set whose exact path has the form /package.S
       #|greeter: three-names: HTTP Stub
       #|greeter: pattern: HTTP Stub
       #|greeter: crud: HTTP Stub
+      #|greeter: one-letter-names: HTTP Stub
+      #|greeter: digits-after-the-first: HTTP Stub
+      #|greeter: digit-first: HTTP Stub
+      #|greeter: empty-first-name: HTTP Stub
       #|plain: plain-typo: HTTP Stub
       #|a.yaml: /stubs/1/request/path: warning: the Stub "typo" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method helloworld.Greeter/SayHelo
       #|a.yaml: /stubs/2/request/path: warning: the Stub "no-such-service" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method helloworld.Greeters/SayHello
+      #|a.yaml: /stubs/10/request/path: warning: the Stub "one-letter-names" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method a.B/C
+      #|a.yaml: /stubs/11/request/path: warning: the Stub "digits-after-the-first" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method helloworld.v1.Greeter/SayHello2
     ),
   )
 }
