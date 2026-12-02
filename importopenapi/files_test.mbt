@@ -388,6 +388,20 @@ test "a document that cannot be read is an error at every $ref that names it, an
       #|
     ),
   )
+  // Problem::is_error tells the errors from the warnings, as the CLI
+  // counts them for `nothing written: <e> errors` (the guide's Problems
+  // and exit codes, where errors have no `warning:`): webhooks get one
+  // warning (What is generated), and a file that cannot be read, one that
+  // is not valid JSON and a field of the wrong type are errors (References
+  // and bundling; Problems and exit codes).
+  inspect(
+    converter
+    .convert()
+    .problems()
+    .map(problem => if problem.is_error() { "error" } else { "warning" })
+    .join(" "),
+    content="warning error error error error error error error",
+  )
   // The root document itself may be one that cannot be read, as a caller
   // that reads it tells the converter with give_unreadable. Nothing is
   // written, and the error is in the root's own file, about the whole of
