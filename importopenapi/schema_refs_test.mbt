@@ -477,6 +477,21 @@ test "a sample nests at most 32 levels: an object or an array inside 32 others i
       #|36 levels, with 1 there
     ),
   )
+  // Items from prefixItems are inside their array as items' are: arrays
+  // whose first item is the next array, 40 levels, written in place, are
+  // null inside 32 others (Depth: "an object or an array inside 32 others
+  // is null").
+  let mut prefixed = "{ \"type\": \"boolean\" }"
+  for _ in 0..<40 {
+    prefixed = "{ \"type\": \"array\", \"prefixItems\": [\{prefixed}] }"
+  }
+  let sample = referenced_sample(prefixed, schemas)
+  let json = @json.parse(sample) catch { _ => fail(sample) }
+  let (levels, value) = deepest(json)
+  inspect(
+    "\{levels} levels, with \{value} there",
+    content="32 levels, with null there",
+  )
 }
 
 ///|
