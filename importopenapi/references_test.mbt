@@ -220,6 +220,37 @@ test "a fragment is an RFC 6901 JSON Pointer, percent-decoded, with ~0 and ~1, t
       #|
     ),
   )
+  // RFC 6901, section 4: a token of digits names "the array element with
+  // the zero-based index identified by the token", an unsigned base-10
+  // integer. So 10 names the eleventh item, whose response here is 210.
+  inspect(
+    stubs_of(
+      (
+        #|{
+        #|  "openapi": "3.1.0",
+        #|  "paths": { "/a": { "$ref": "#/x-items/10" } },
+        #|  "x-items": [
+        #|    { "get": { "responses": { "200": {} } } },
+        #|    { "get": { "responses": { "201": {} } } },
+        #|    { "get": { "responses": { "202": {} } } },
+        #|    { "get": { "responses": { "203": {} } } },
+        #|    { "get": { "responses": { "204": {} } } },
+        #|    { "get": { "responses": { "205": {} } } },
+        #|    { "get": { "responses": { "206": {} } } },
+        #|    { "get": { "responses": { "207": {} } } },
+        #|    { "get": { "responses": { "208": {} } } },
+        #|    { "get": { "responses": { "209": {} } } },
+        #|    { "get": { "responses": { "210": {} } } },
+        #|    { "get": { "responses": { "211": {} } } }
+        #|  ]
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.GET /a.210: GET /a -> 210
+      #|
+    ),
+  )
 }
 
 ///|
@@ -268,6 +299,68 @@ test "a $ref that cannot be followed is an error at the $ref: one that is not a 
       #|petstore.json: /paths/~1n/$ref: smock reads no URLs and no absolute paths: bundle the document into one file first, with another tool
       #|petstore.json: /paths/~1o/get/responses/200/$ref: must be a string
       #|petstore.json: /paths/~1p/get/responses/200/$ref: the document has nothing at /components/responses/Missing
+      #|nothing written
+      #|
+    ),
+  )
+  // RFC 6901, section 4: an array index is "0", or digits without a
+  // leading "0" (`array-index = %x30 / ( %x31-39 *(%x30-39) )`), and names
+  // the item at that zero-based index; a reference to a part the document
+  // does not have is an error at the $ref (the guide's References and
+  // bundling). With twelve items, 01 and 00 have a leading zero, 12 is past
+  // the last item, and 4294967296 (2^32) and 4294967306 (2^32 + 10) are far
+  // past it. The guide does not state the words of the error.
+  inspect(
+    problem_kinds(
+      @importopenapi.convert(
+        [
+          (
+            "petstore.json",
+            @utf8.encode(
+              (
+                #|{
+                #|  "openapi": "3.1.0",
+                #|  "paths": {
+                #|    "/a": { "$ref": "#/x-items/01" },
+                #|    "/b": { "$ref": "#/x-items/00" },
+                #|    "/c": { "$ref": "#/x-items/12" },
+                #|    "/d": { "$ref": "#/x-items/4294967296" },
+                #|    "/e": { "$ref": "#/x-items/4294967306" },
+                #|    "/f": { "$ref": "#/x-items/0" },
+                #|    "/g": { "$ref": "#/x-items/11" }
+                #|  },
+                #|  "x-items": [
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "put": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "put": { "responses": { "200": {} } } },
+                #|    { "post": { "responses": { "200": {} } } }
+                #|  ]
+                #|}
+              ),
+            ),
+          ),
+        ],
+        @importopenapi.Options(
+          root="petstore.json",
+          mock="petstore",
+          output="defs/petstore.json",
+        ),
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a/$ref: error
+      #|petstore.json: /paths/~1b/$ref: error
+      #|petstore.json: /paths/~1c/$ref: error
+      #|petstore.json: /paths/~1d/$ref: error
+      #|petstore.json: /paths/~1e/$ref: error
       #|nothing written
       #|
     ),
