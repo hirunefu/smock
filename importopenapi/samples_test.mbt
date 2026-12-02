@@ -286,6 +286,33 @@ test "an array has minItems items, at least 1 and at most 100, with a warning pa
     "\{items.length()} items, all \{items.iter().all(item => item is True)}",
     content="100 items, all true",
   )
+  // At the bound and one past it: minItems 100 gives 100 items with no
+  // warning, and 101 gives 100 items with a warning at minItems (the guide's
+  // Limits: "A sampled array has at most 100 items. A larger minItems gives
+  // 100 items, with a warning."). The words of the warning are left out.
+  let rows = []
+  for min in [100, 101] {
+    let lines = unworded(
+        sample_of(
+          "{ \"type\": \"array\", \"items\": { \"type\": \"boolean\" }, \"minItems\": \{min} }",
+        ),
+      )
+      .split("\n")
+      .map(line => line.to_owned())
+      .collect()
+    guard @json.parse(lines[lines.length() - 1]) is Array(items) else {
+      fail("not an array")
+    }
+    lines[lines.length() - 1] = "\{items.length()} items"
+    rows.push("minItems \{min}: \{lines.join(", ")}")
+  }
+  inspect(
+    rows.join("\n"),
+    content=(
+      #|minItems 100: 100 items
+      #|minItems 101: petstore.json: /schema/minItems: warning, 100 items
+    ),
+  )
 }
 
 ///|
