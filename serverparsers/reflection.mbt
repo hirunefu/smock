@@ -194,7 +194,7 @@ fn ReflectionSource::with_imports(
     writer.length_delimited(self.files[at])
     for name in self.set.files[at].dependencies {
       let imported = self.index_of(name)
-      if imported >= 0 && !sent.contains(imported) {
+      if !sent.contains(imported) {
         sent[imported] = true
         queue.push(imported)
       }
