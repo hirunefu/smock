@@ -627,4 +627,61 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // A branch whose $ref names true, which adds nothing, is taken, as true
+  // is (the guide's `true` and `false`). So is a branch whose chain of
+  // $refs is a cycle of schemas, which is allowed (Cycles in allOf): in
+  // 3.1 and 3.2, the keywords beside each $ref count, so X samples as Y's
+  // boolean.
+  let others =
+    #|{
+    #|  "Any": true,
+    #|  "X": { "$ref": "#/components/schemas/Y" },
+    #|  "Y": { "$ref": "#/components/schemas/X", "type": "boolean" }
+    #|}
+  inspect(
+    referenced_kinds(
+      [
+        "{ \"type\": \"string\", \"oneOf\": [{ \"$ref\": \"#/components/schemas/Any\" }, { \"format\": \"date\" }] }",
+        "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/X\" }, { \"type\": \"string\" }] }",
+      ],
+      others,
+    ),
+    content=(
+      #|{ "type": "string", "oneOf": [{ "$ref": "#/components/schemas/Any" }, { "format": "date" }] } => written
+      #|"string"
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/X" }, { "type": "string" }] } => written
+      #|true
+      #|
+    ),
+  )
+  // In 3.0, the keywords beside a $ref are ignored (Keywords beside a
+  // $ref), so a schema with `enum: [null]` beside its $ref is the schema
+  // it names, not one that is only null. A branch whose chain leads through
+  // one is taken: through a cycle of schemas, which samples as null, as X
+  // does in the test of cycles; to a part the document does not have, which
+  // is an error at that $ref (References and bundling), so nothing is
+  // written.
+  let ignored =
+    #|{
+    #|  "A": { "$ref": "#/components/schemas/B", "enum": [null] },
+    #|  "B": { "$ref": "#/components/schemas/A" },
+    #|  "C": { "$ref": "#/components/schemas/Missing", "enum": [null] }
+    #|}
+  inspect(
+    referenced_kinds(
+      [
+        "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/A\" }, { \"type\": \"boolean\" }] }",
+        "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/C\" }, { \"type\": \"boolean\" }] }",
+      ],
+      ignored,
+      openapi="3.0.3",
+    ),
+    content=(
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/A" }, { "type": "boolean" }] } => written
+      #|null
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/C" }, { "type": "boolean" }] } => petstore.json: /components/schemas/C/$ref: error
+      #|nothing written
+      #|
+    ),
+  )
 }
