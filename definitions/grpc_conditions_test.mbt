@@ -214,7 +214,10 @@ test "each key must name a field of the type at its place, by its proto name or 
   // a repeated field, and inside a message that is one
   // (docs/definition-files/grpc.md, "gRPC Stub conditions": "Patterns and
   // operators are allowed in any place"; "Each problem is reported at the
-  // JSON Pointer of the value at fault"). Each condition has no other
+  // JSON Pointer of the value at fault"). So is an operator beside another
+  // key, at that key, whatever the order of the keys (matching.md,
+  // "Negation and presence"; "Operators in json conditions", whose example
+  // reports `tags/length` beside `$includes`). Each condition has no other
   // fault. Only the places are shown.
   inspect(
     condition_problem_places(
@@ -231,12 +234,22 @@ test "each key must name a field of the type at its place, by its proto name or 
         #|    mock: users
         #|    request: { path: /users.Users/Find, body: { json: { friends: [{ display_name: { pattern: "(" } }] } } }
         #|    response: { json: { id: found } }
+        #|  - id: beside-an-operator
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { user_id: { $exists: true, x: 1 } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: before-an-operator
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { status: { x: 1, $exists: false } } } }
+        #|    response: { json: { id: found } }
       ),
     ),
     content=(
       #|a.yaml: /stubs/0/request/body/json/user_id/pattern
       #|a.yaml: /stubs/1/request/body/json/history/1/pattern
       #|a.yaml: /stubs/2/request/body/json/friends/0/display_name/pattern
+      #|a.yaml: /stubs/3/request/body/json/user_id/x
+      #|a.yaml: /stubs/4/request/body/json/status/x
     ),
   )
 }
