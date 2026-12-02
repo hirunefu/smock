@@ -709,6 +709,24 @@ test "at most 64 MiB are read in all, the root included: the document with which
       #|
     ),
   )
+  // A name given again keeps what it was first given (Converter::give's
+  // doc comment): the conversion reads each document once (the guide's
+  // References to other files), so the bytes given again are not read and
+  // do not count. Half the bound, given twice, passes it only if counted
+  // twice.
+  let half = Bytes::make(@importopenapi.max_read_bytes / 2, 0)
+  let given_twice = @importopenapi.convert(
+    [
+      ("openapi.json", @utf8.encode(root)),
+      ("padding.txt", half),
+      ("padding.txt", half),
+    ],
+    options,
+  )
+  inspect(
+    first_line(rendered(given_twice)),
+    content="1 Stubs from 1 operations",
+  )
 }
 
 ///|
