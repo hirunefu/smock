@@ -178,6 +178,14 @@ test "a response reads Variables when one of its templates reads vars: a header,
     #|      - status: 200
     #|        template: true
     #|        events: [{ event: "${path}", data: "a" }]
+    #|  - id: events
+    #|    mock: m
+    #|    responses:
+    #|      - status: 200
+    #|        events: [{ event: "${vars.x}", id: "${vars.x}", data: "${vars.x}" }]
+    #|      - status: 200
+    #|        template: true
+    #|        events: [{ data: "a" }, { event: "${vars.x ?? 'e'}", data: "b" }]
   let set : @definitions.DefinitionSet = {
     files: [("a.yaml", @utf8.encode(file))],
     body_files: [],
@@ -195,6 +203,11 @@ test "a response reads Variables when one of its templates reads vars: a header,
       out.push("\{stub.id} \{i}: \{weighted.response.reads_variables}")
     }
   }
+  // The Stub `events`: with `template` off, events are sent as written and
+  // `${` is plain text, so they read nothing; with it on, an event's
+  // `event`, like its `id` and `data`, is a text template
+  // (docs/definition-files/templates.md, "What is a template with
+  // `template: true`"), so the second event's type reads vars.
   inspect(
     out.join("\n"),
     content=(
@@ -206,6 +219,8 @@ test "a response reads Variables when one of its templates reads vars: a header,
       #|reads 3: true
       #|reads 4: true
       #|reads 5: false
+      #|events 0: false
+      #|events 1: true
     ),
   )
 }
