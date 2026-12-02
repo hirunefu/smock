@@ -514,6 +514,23 @@ test "a branch's const, examples, example, default and enum are used only when t
     ),
     content="\"e\"",
   )
+  // The branch that oneOf or anyOf takes is a branch too: the guide's
+  // Composed schemas merges a schema "with its branches", allOf's, oneOf's
+  // and anyOf's, so its values are used only when the merged schema is not
+  // an object.
+  inspect(
+    samples_of([
+      "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"string\" } }, \"oneOf\": [{ \"properties\": { \"b\": { \"type\": \"boolean\" } }, \"example\": { \"b\": false } }] }",
+      "{ \"type\": \"object\", \"anyOf\": [{ \"type\": \"null\" }, { \"properties\": { \"b\": { \"type\": \"boolean\" } }, \"default\": { \"b\": false } }] }",
+      "{ \"anyOf\": [{ \"type\": \"string\", \"example\": \"branch\" }] }",
+    ]),
+    content=(
+      #|{ "type": "object", "properties": { "a": { "type": "string" } }, "oneOf": [{ "properties": { "b": { "type": "boolean" } }, "example": { "b": false } }] } => {"a":"string","b":true}
+      #|{ "type": "object", "anyOf": [{ "type": "null" }, { "properties": { "b": { "type": "boolean" } }, "default": { "b": false } }] } => {"b":true}
+      #|{ "anyOf": [{ "type": "string", "example": "branch" }] } => "branch"
+      #|
+    ),
+  )
 }
 
 ///|
