@@ -111,6 +111,32 @@ test "the bound is on the compact JSON of the sample: 64 KiB exactly is not cut,
       #|{"a":{"b":{}}}
     ),
   )
+  // A value that would nest deeper than the file's 1024 levels is left out
+  // of its body, with a warning (the guide's Limits), so it is not in the
+  // sample's compact JSON and takes none of the 64 KiB. Deep's const is
+  // 1019 arrays, which would sit from the file's seventh level, in the
+  // object `a` of the body, to its 1025th. {"a":{},"s":"…"} is 15 bytes
+  // and the string's length.
+  let deep = "[".repeat(1019) + "]".repeat(1019)
+  let left_out = fn(length : Int32) raise {
+    unworded(
+      sized(
+        "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"object\", \"properties\": { \"deep\": { \"$ref\": \"#/components/schemas/Deep\" } } }, \"s\": { \"type\": \"string\", \"minLength\": \{length} } } }",
+        schemas="{ \"Deep\": { \"const\": \{deep} } }",
+      ),
+    )
+  }
+  inspect(
+    left_out(65521) + "\n" + left_out(65522),
+    content=(
+      #|petstore.json: /components/schemas/Deep/const: warning
+      #|GET /r, 200
+      #|a body of 65536 bytes
+      #|petstore.json: /components/schemas/Deep/const: warning
+      #|GET /r, 200, sample cut
+      #|a body of 65537 bytes
+    ),
+  )
 }
 
 ///|
