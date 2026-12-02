@@ -410,6 +410,40 @@ test "a $ref met again while merging allOf is skipped, so a cycle of schemas is 
       #|
     ),
   )
+  // The same cycle when one of the two schemas is written in place, as the
+  // response's own schema or as an allOf branch, and the other names it by
+  // its pointer: two schemas whose allOf name each other are merged once
+  // each (the guide's Cycles in allOf), and the schema a $ref names is
+  // sampled in its place (Schema references and recursion). So each samples
+  // as A does above, where a $ref names it: allOf in order, a nested allOf
+  // included (Composed schemas), the branch that names it back first, with
+  // its property, then its own other branch.
+  let in_place_schemas =
+    #|{
+    #|  "Back": { "allOf": [{ "$ref": "#/paths/~1r/get/responses/200/content/application~1json/schema" }, { "properties": { "b": { "type": "integer" } } }] },
+    #|  "Holder": { "allOf": [{ "allOf": [{ "$ref": "#/components/schemas/C" }, { "properties": { "a": { "type": "string" } } }] }] },
+    #|  "C": { "allOf": [{ "$ref": "#/components/schemas/Holder/allOf/0" }, { "properties": { "c": { "type": "integer" } } }] }
+    #|}
+  let in_place = [
+    "{ \"allOf\": [{ \"$ref\": \"#/components/schemas/Back\" }, { \"properties\": { \"a\": { \"type\": \"string\" } } }] }",
+    "{ \"$ref\": \"#/components/schemas/Holder\" }",
+  ]
+  inspect(
+    referenced_samples(in_place, in_place_schemas),
+    content=(
+      #|{ "allOf": [{ "$ref": "#/components/schemas/Back" }, { "properties": { "a": { "type": "string" } } }] } => {"b":0,"a":"string"}
+      #|{ "$ref": "#/components/schemas/Holder" } => {"c":0,"a":"string"}
+      #|
+    ),
+  )
+  inspect(
+    referenced_samples(in_place, in_place_schemas, openapi="3.0.3"),
+    content=(
+      #|{ "allOf": [{ "$ref": "#/components/schemas/Back" }, { "properties": { "a": { "type": "string" } } }] } => {"b":0,"a":"string"}
+      #|{ "$ref": "#/components/schemas/Holder" } => {"c":0,"a":"string"}
+      #|
+    ),
+  )
 }
 
 ///|

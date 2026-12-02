@@ -4624,30 +4624,24 @@ reviewer = ""
 # interface tells from the code. 24 of the ticket's 27 survivors are killed by
 # tests of samples_test.mbt, schema_refs_test.mbt, sample_size_test.mbt and
 # samples_wbtest.mbt; one, Sampler::branch_target's rollback, waits on the
-# maintainer; 2 are left, below, both EQUIVALENT. Sampler::referenced's skip
-# of a $ref that names a schema already merged in as a layer, which only
-# saves cost: merging that schema again adds nothing the first copy has not;
-# and Sampler::under_id's answer for a place whose pointer is not a JSON
-# Pointer, which no place the package builds has. The compiler's output
-# differs for each. None of these definitions uses an unchecked access, so
-# wasm-gc decides. The implementer folded into digests what the converter
-# gives for 3,288 conversions of schemas whose $refs name the schema itself
-# or a branch written in place, beside other keywords, in 3.0, 3.1 and 3.2,
-# and 216 of documents whose schema names hold `~`, `/`, `%` and other
-# characters, named by escaped $refs, under a $id too: with each mutant
-# applied by hand the digests were the code's on wasm-gc, and five controls
-# changed them (a scratch test, not committed). The adversarial step is
-# pending. The maintainer reads one in five of the entries, drawn after the
-# batch is frozen, since importopenapi is not a protocol package.
-
-[[exclusion]]
-mutant = "importopenapi/samples.mbt,Sampler::referenced,IFC,layer.pointer == target.pointer,false,0"
-text = "9d4504692b6a3365"
-category = "EQUIVALENT"
-reason = "Sampler::referenced no longer skips a $ref that names a schema already merged into `merged` as a layer that no $ref named: the schema itself, or an allOf, oneOf or anyOf branch written in place, named again by a $ref inside it. That schema is then merged a second time, as more layers after the first ones; its own $refs are by then in `merged.refs`, and are skipped. Merging a schema twice gives the same merged schema. For every keyword the first layer that has it decides (Sampler::value, type_of, format, count, write_only, and the prefixItems and items of Sampler::array), and each first copy comes before its second, with the same keywords, so the second is never reached, or is passed as its first was. `properties` are joined by name, so each property of the schema is met twice and merged with itself as a branch, which adds nothing. `required` is joined without repeats. never, only_null and recursive are set by the first merge as by the second. A problem the second merge reports again is reported once (Report::add keeps each problem once). The schema's place goes into `merged.refs`, but it is a layer's place already, so `generating` holds the same places. So the sample and the problems are the same for every input. The check only saves cost: the mutant merges such a schema, and what it merges in, once more for each such $ref. Not a deletion candidate, since code that only saves cost stays."
-compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #476's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 3,288 conversions was the code's. Ten forms of schema whose $ref names a schema merged in place: the response's schema itself from its allOf (once, and twice beside a branch), an allOf branch from a later one, a oneOf branch and an anyOf branch from the allOf, an allOf branch from the allOf nested in it, a component's allOf branch from its next branch beside a $ref to the component itself, a property's allOf branch, an items' allOf branch, and a oneOf branch's allOf branch beside a $ref to that oneOf branch; each with seven sets of own keywords (none, type object, example, a required property, type string with maxLength, writeOnly with a default, minItems) and 16 branches (an object with a required and a writeOnly property, a string with an example, a format with a default, minItems with integer items, prefixItems with const and items with enum, keywords of the wrong type, enum [null], an object const, a oneOf of null and boolean, a property that names a recursive component, examples of an array, $dynamicRef, true, a nested allOf's example, a type array with exclusiveMinimum, and an object's examples), in 3.0.3, 3.1.0 and 3.2.0. A probe counted the skip taken 2,808 times on those inputs. Controls changed the digest: every layer made a branch, and an allOf branch made not a branch"] }
-reviewer = ""
+# maintainer; the triage proposed 2 entries, and the adversarial step killed
+# one of them: Sampler::referenced's skip of a $ref that names a schema
+# already merged in as a layer that no $ref named. Its mutant merges that
+# schema again where the $ref is, so that in a cycle of allOf through a schema
+# written in place, that schema's later branches come before the other
+# schema's (schema_refs_test.mbt's test of cycles, extended). 1 is left,
+# below, EQUIVALENT: Sampler::under_id's answer for a place whose pointer is
+# not a JSON Pointer, which no place the package builds has. The compiler's
+# output differs for it. None of these definitions uses an unchecked access,
+# so wasm-gc decides. The implementer folded into digests what the converter
+# gives for 3,288 conversions of schemas whose $refs name the schema itself or
+# a branch written in place, beside other keywords, in 3.0, 3.1 and 3.2, and
+# 216 of documents whose schema names hold `~`, `/`, `%` and other characters,
+# named by escaped $refs, under a $id too: with each mutant applied by hand
+# the digests were the code's on wasm-gc, and five controls changed them (a
+# scratch test, not committed). The adversarial step is pending. The
+# maintainer reads one in five of the entries, drawn after the batch is
+# frozen, since importopenapi is not a protocol package.
 
 [[exclusion]]
 mutant = "importopenapi/samples.mbt,Sampler::under_id,BOOL,false,true,0"
