@@ -207,12 +207,19 @@ test "created is the time the request was received, in whole seconds" {
       model_and_created(None, now=999L),
       model_and_created(None, now=1_000L),
       model_and_created(None, now=1_792_713_600_999L),
+      // A time before 1970 that is not a whole second rounds toward zero,
+      // to the second after it: 1969-12-31T23:59:58.500Z, -1,500 ms, gives
+      // -1, not -2 (docs/definition-files/llm-responses.md, Ids, seeds and
+      // time, as the maintainer's fiftieth round of #275's answers had it
+      // written, point 10).
+      model_and_created(None, now=-1_500L),
     ].join("\n"),
     content=(
       #|"created":0,"model":""
       #|"created":0,"model":""
       #|"created":1,"model":""
       #|"created":1792713600,"model":""
+      #|"created":-1,"model":""
     ),
   )
 }
