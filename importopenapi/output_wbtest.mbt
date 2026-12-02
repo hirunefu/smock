@@ -79,6 +79,56 @@ test "a file that would not load, or would give a warning, is an error with the 
       #|passed: false
     ),
   )
+  // The file of the imported operations goes through the same check before
+  // it is written: "If not, nothing is written, and the message calls it a
+  // smock bug" (the guide's Problems and exit codes), and a problem with
+  // the output is named by it, with no pointer. An operation of the test's
+  // own, whose Stub answers the status 99, which no conversion gives,
+  // stands for such a bug.
+  let conversion = in_memory(
+    Options(root="api.json", mock="m", output="defs/m.json"),
+    no_document(),
+  )
+  let stub : Stub = {
+    id: "m.a.200",
+    meth: "GET",
+    path: Exact("/a"),
+    response: "200",
+    status: 99,
+    selected: false,
+    example: None,
+    named: false,
+    cut: false,
+    payload: no_payload,
+    headers: [],
+  }
+  let outcome = conversion.file([
+    {
+      key: "/a",
+      summary: "",
+      deprecated: false,
+      segments: [Literal, Literal],
+      stubs: [stub],
+    },
+  ])
+  let shown = match outcome {
+    Failed(problems) =>
+      problems
+      .map(problem => match problem {
+        Error(error) =>
+          "error with \{error.file}, pointer \{error.pointer.escape()}, a smock bug: \{error.message.has_prefix("smock bug: ")}"
+        Warning(warning) => "warning with \{warning.file}"
+      })
+      .join("\n")
+    Converted(..) => "written"
+    Needs(_) => "needs documents"
+  }
+  inspect(
+    shown,
+    content=(
+      #|error with defs/m.json, pointer "", a smock bug: true
+    ),
+  )
 }
 
 ///|
