@@ -346,9 +346,14 @@ pub struct ToolCall {
 ///|
 /// The tool call of the function `name` with `arguments`, and the call id
 /// `id` when given. A string is sent as written, so arguments that are not
-/// valid JSON can be tested; any other value, an object as the definitions
-/// allow, as compact JSON, its members in the order written and its numbers
-/// as smock writes JSON.
+/// valid JSON can be tested. An object, as the definitions allow, is sent
+/// as compact JSON, its members in the order written and its numbers as
+/// smock writes JSON. Any other value, which the definitions refuse (an
+/// array, a number, `true`, `false` or `null`), is sent as its compact
+/// JSON too: `[1, 2]` as `[1,2]`, the arguments of a Chat or Responses
+/// call, and as the JSON string `"[1,2]"`, the `input` of a Messages
+/// `tool_use` block. A stream cuts that text into pieces as it cuts any
+/// arguments.
 pub fn ToolCall::ToolCall(
   name~ : String,
   arguments~ : Json,
