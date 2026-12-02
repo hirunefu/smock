@@ -483,6 +483,23 @@ test "the walk to the notAfter reads a v1 certificate, which leaves out its vers
       #|v1, an issuer of 300: 253402300799000
     ),
   )
+  // X.690, section 8.1.3.4: the short form holds a length of 0 to 127 in
+  // one octet, and section 10.1: DER takes it for every length it holds,
+  // and the long form only from 128. An issuer whose commonName has 116
+  // characters is a Name of 127 octets, `30 7f`, the largest in the short
+  // form; one of 117 characters, 128 octets, `30 81 80`, the smallest in
+  // the long form. The issuer comes before the Validity, so the walk reads
+  // both lengths.
+  inspect(
+    [
+      "v3, an issuer of 127 octets: \{expiry(pem_of(certificate(validity, issuer="x".repeat(116))))}",
+      "v3, an issuer of 128 octets: \{expiry(pem_of(certificate(validity, issuer="x".repeat(117))))}",
+    ].join("\n"),
+    content=(
+      #|v3, an issuer of 127 octets: 253402300799000
+      #|v3, an issuer of 128 octets: 253402300799000
+    ),
+  )
 }
 
 ///|
