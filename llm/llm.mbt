@@ -1658,11 +1658,7 @@ fn responses_stream(
       status="completed",
     )
     out.push(
-      if last {
-        pace.closing()
-      } else {
-        NoWait
-      },
+      NoWait,
       "response.output_item.done",
       "\"output_index\":\{output_index},\"item\":\{@template.compact_json(item)}",
     )

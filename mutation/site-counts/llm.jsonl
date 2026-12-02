@@ -49,7 +49,7 @@
 {"file":"llm/llm.mbt","definition":"function_call_item","text":"886e77cc13d79041","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"llm/llm.mbt","definition":"output_text_part","text":"0db933748aa761eb","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"llm/llm.mbt","definition":"response_object","text":"597ff3c04e78fc07","pinned":{"BODY":1,"DEL":31,"BOOL":2,"INT":1},"full":{"BODY":1,"DEL":31,"BOOL":2,"INT":3}}
-{"file":"llm/llm.mbt","definition":"responses_stream","text":"9f531eb5447f193d","pinned":{"IFC":19,"LCR":1,"DEL":16,"AOR":7,"INT":8},"full":{"IFC":37,"LCR":1,"DEL":16,"AOR":7,"INT":17}}
+{"file":"llm/llm.mbt","definition":"responses_stream","text":"d6feef1b11dd0237","pinned":{"IFC":18,"LCR":1,"DEL":16,"AOR":7,"INT":8},"full":{"IFC":35,"LCR":1,"DEL":16,"AOR":7,"INT":17}}
 {"file":"llm/llm.mbt","definition":"responses_error","text":"79d564cb46e96a9b","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"llm/llm.mbt","definition":"ResponsesEvents::new","text":"9e79ca6a78f88d22","pinned":{"INT":1},"full":{"INT":2}}
 {"file":"llm/llm.mbt","definition":"ResponsesEvents::over","text":"f409fcfe482536c3","pinned":{"BODY":1},"full":{"BODY":1}}
