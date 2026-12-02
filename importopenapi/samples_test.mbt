@@ -566,6 +566,28 @@ test "oneOf and anyOf take their first branch that is not only null, merged with
       #|
     ),
   )
+  // Branches that are not only null, though they come close: `true`, which
+  // adds nothing (the guide's `true` and `false`), and a type or an enum
+  // that allows no value, or another value beside null. By JSON Schema
+  // Validation 2020-12, an instance is valid against a type array when its
+  // type is one of those listed (section 6.1.1), and against an enum when
+  // it equals one of its elements (section 6.1.2): an empty array allows no
+  // value, null included. Each is taken, merged after the schema's own
+  // keywords, whose type wins, and an empty enum gives no sample.
+  inspect(
+    samples_of([
+      "{ \"type\": \"string\", \"oneOf\": [true, { \"format\": \"date\" }] }", "{ \"type\": \"string\", \"anyOf\": [{ \"type\": [] }, { \"format\": \"date\" }] }",
+      "{ \"type\": \"string\", \"oneOf\": [{ \"enum\": [] }, { \"format\": \"date\" }] }",
+      "{ \"oneOf\": [{ \"enum\": [\"a\", null] }, { \"type\": \"boolean\" }] }",
+    ]),
+    content=(
+      #|{ "type": "string", "oneOf": [true, { "format": "date" }] } => "string"
+      #|{ "type": "string", "anyOf": [{ "type": [] }, { "format": "date" }] } => "string"
+      #|{ "type": "string", "oneOf": [{ "enum": [] }, { "format": "date" }] } => "string"
+      #|{ "oneOf": [{ "enum": ["a", null] }, { "type": "boolean" }] } => "a"
+      #|
+    ),
+  )
 }
 
 ///|
