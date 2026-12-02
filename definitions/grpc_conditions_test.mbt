@@ -106,12 +106,30 @@ test "each key must name a field of the type at its place, by its proto name or 
         #|    mock: users
         #|    request: { path: /users.Users/Find, body: { json: { pattern: "\\{.*" } } }
         #|    response: { json: { id: found } }
+        #|  - id: not-empty
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { history: { $not: [] } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: not-these
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { history: { $not: [ENABLED, 2] } } } }
+        #|    response: { json: { id: found } }
       ),
     ),
+    // `$not` on the repeated field history is checked as the value in its
+    // place, an array, and only `$includes` and `$last` take one of its
+    // elements (docs/definition-files/grpc.md, "gRPC Stub conditions";
+    // docs/grpc/messages.md, "Conditions on the message"). So "not empty",
+    // `{ "$not": [] }` (docs/definition-files/matching.md, "Operators in
+    // json conditions"), stays as written, and the elements of an array
+    // under `$not` become the enum's first names, as the field's own
+    // elements do (ENABLED is an alias of ACTIVE, 2 is SUSPENDED).
     content=(
       #|keys: {"userId":{"$not":7},"profile":{"displayName":{"pattern":"T.*"},"scores":{"$exists":true}},"history":{"$includes":"SUSPENDED"},"labels":{"$not":{"7":{"$exists":false}}},"token":{"pattern":".*"}}
       #|patterns-anywhere: {"profile":{"pattern":"x"},"history":{"$last":"ACTIVE"},"status":{"$not":{"$not":"SUSPENDED"}}}
       #|a-pattern: {"pattern":"\\{.*"}
+      #|not-empty: {"history":{"$not":[]}}
+      #|not-these: {"history":{"$not":["ACTIVE","SUSPENDED"]}}
     ),
   )
   inspect(
