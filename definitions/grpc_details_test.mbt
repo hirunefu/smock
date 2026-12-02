@@ -234,9 +234,9 @@ test "encoded statuses are equal when they are encoded with the same set into th
   // Source: the doc comment of `impl Eq for EncodedStatus`: encoded
   // statuses are equal when they are encoded with the same set, not merely
   // an equal one, into the same value. The Stub's three responses are
-  // encoded with its Mock's set, the first two from the same status,
-  // message and detail, the third with another reason; a second load of
-  // the same files decodes the set again, into an equal set.
+  // encoded with its Mock's set, the first two from the same status and
+  // detail, the third with another reason; a second load of the same files
+  // decodes the set again, into an equal set.
   let yaml =
     #|mocks:
     #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
