@@ -366,6 +366,24 @@ test "a document that cannot be read is an error at every $ref that names it, an
       #|
     ),
   )
+  // The root document itself may be one that cannot be read, as a caller
+  // that reads it tells the converter with give_unreadable. Nothing is
+  // written, and the error is in the root's own file, about the whole of
+  // it: the guide's Problems and exit codes lists the files that cannot be
+  // read among the document-level problems, and its exit status 1 is
+  // "Nothing was written: the document or the output had an error"; a
+  // Failed outcome holds at least one error (its doc comment). The guide
+  // does not state the words.
+  let unread = @importopenapi.Converter::new(options)
+  unread.give_unreadable("openapi.yaml", Missing)
+  inspect(
+    problem_kinds(unread.convert()),
+    content=(
+      #|api/openapi.yaml: error
+      #|nothing written
+      #|
+    ),
+  )
 }
 
 ///|
