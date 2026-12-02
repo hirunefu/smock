@@ -580,9 +580,9 @@ async test "the time and the seed can be given to smock render and to the Admin 
     // #466) decided the refusal and confirmed the words, and
     // docs/admin-api.md, Rendering a Stub, says so. The first and the last
     // instants inside, 0000-01-01T00:00:00.000Z and
-    // 9999-12-31T23:59:59.999Z, render and show their time; the last
-    // outside each, a minute before the first and after the last (GNU
-    // date's years -1 and 10000), are refused.
+    // 9999-12-31T23:59:59.999Z, render and show their time; outside them,
+    // a minute before the first and 59.001 seconds after the last (GNU
+    // date's -001-12-31T23:59:00Z and 10000-01-01T00:00:59Z), are refused.
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       for
         query in [

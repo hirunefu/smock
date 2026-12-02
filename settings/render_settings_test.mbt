@@ -129,9 +129,10 @@ test "render: --time takes an RFC 3339 date-time, in milliseconds since the Unix
   // the first and the last inside, 0000-01-01T00:00:00.000Z
   // (-62167219200000, GNU date's `date -u -d 0000-01-01T00:00:00Z +%s`
   // times 1000) and 9999-12-31T23:59:59.999Z (253402300799999, Python's
-  // datetime), each also written with an offset; and the last outside each,
-  // a millisecond and a minute before the first and after the last, which
-  // GNU date puts in the years -1 and 10000.
+  // datetime), each also written with an offset; and outside them, a
+  // millisecond and a minute before the first, and a millisecond and 59.001
+  // seconds after the last, which GNU date puts at -001-12-31T23:59:59.999Z,
+  // -001-12-31T23:59:00Z, 10000-01-01T00:00:00Z and 10000-01-01T00:00:59Z.
   let time = (settings : @settings.RenderSettings) => {
     match settings.time {
       Some(time) => time.to_string()
