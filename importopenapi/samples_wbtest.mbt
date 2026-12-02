@@ -27,6 +27,17 @@ fn nested(levels : Int32) -> Json {
 }
 
 ///|
+/// An object nested `levels` deep, each holding the next as `a`, the
+/// innermost one empty.
+fn nested_objects(levels : Int32) -> Json {
+  let mut json = Json::object({})
+  for _ in 1..<levels {
+    json = Json::object({ "a": json })
+  }
+  json
+}
+
+///|
 /// Converts a document whose only operation is `GET /r`, whose `200`
 /// response is `application/json` with the schema `schema`, into the file
 /// `output`, and renders the problems, one per line, then the keys of the
@@ -113,6 +124,35 @@ test "a value nested so deep that the file would pass the parsers' limit of 1024
       #|written, with no body
     ),
   )
+  // Objects count as arrays do, an empty one included (the guide's Limits:
+  // the file nests at most 1024 levels): a property's value fits in 1019
+  // levels, from the file's sixth to its 1024th, and not in 1020. The words
+  // of the warning are left out.
+  let objects : Json = {
+    "type": "object",
+    "properties": {
+      "fits": { "const": nested_objects(max_nesting - 5) },
+      "deep": { "const": nested_objects(max_nesting - 4) },
+    },
+  }
+  for output in ["m.json", "m.yaml"] {
+    let lines = deep_sample(objects, output)
+      .split("\n")
+      .map(line => {
+        match line.find(": warning: ") {
+          Some(i) => line[:i + ": warning".length()].to_owned()
+          None => line.to_owned()
+        }
+      })
+      .collect()
+    inspect(
+      lines.join("\n"),
+      content=(
+        #|api.json: /paths/~1r/get/responses/200/content/application~1json/schema/properties/deep/const: warning
+        #|written, with the body keys fits
+      ),
+    )
+  }
 }
 
 ///|

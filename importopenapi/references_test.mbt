@@ -220,6 +220,37 @@ test "a fragment is an RFC 6901 JSON Pointer, percent-decoded, with ~0 and ~1, t
       #|
     ),
   )
+  // RFC 6901, section 4: a token of digits names "the array element with
+  // the zero-based index identified by the token", an unsigned base-10
+  // integer. So 10 names the eleventh item, whose response here is 210.
+  inspect(
+    stubs_of(
+      (
+        #|{
+        #|  "openapi": "3.1.0",
+        #|  "paths": { "/a": { "$ref": "#/x-items/10" } },
+        #|  "x-items": [
+        #|    { "get": { "responses": { "200": {} } } },
+        #|    { "get": { "responses": { "201": {} } } },
+        #|    { "get": { "responses": { "202": {} } } },
+        #|    { "get": { "responses": { "203": {} } } },
+        #|    { "get": { "responses": { "204": {} } } },
+        #|    { "get": { "responses": { "205": {} } } },
+        #|    { "get": { "responses": { "206": {} } } },
+        #|    { "get": { "responses": { "207": {} } } },
+        #|    { "get": { "responses": { "208": {} } } },
+        #|    { "get": { "responses": { "209": {} } } },
+        #|    { "get": { "responses": { "210": {} } } },
+        #|    { "get": { "responses": { "211": {} } } }
+        #|  ]
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.GET /a.210: GET /a -> 210
+      #|
+    ),
+  )
 }
 
 ///|
@@ -270,6 +301,120 @@ test "a $ref that cannot be followed is an error at the $ref: one that is not a 
       #|petstore.json: /paths/~1p/get/responses/200/$ref: the document has nothing at /components/responses/Missing
       #|nothing written
       #|
+    ),
+  )
+  // RFC 6901, section 4: an array index is "0", or digits without a
+  // leading "0" (`array-index = %x30 / ( %x31-39 *(%x30-39) )`), and names
+  // the item at that zero-based index; a reference to a part the document
+  // does not have is an error at the $ref (the guide's References and
+  // bundling). With twelve items, 01 and 00 have a leading zero, 12 is past
+  // the last item, and 4294967296 (2^32) and 4294967306 (2^32 + 10) are far
+  // past it. The guide does not state the words of the error.
+  inspect(
+    problem_kinds(
+      @importopenapi.convert(
+        [
+          (
+            "petstore.json",
+            @utf8.encode(
+              (
+                #|{
+                #|  "openapi": "3.1.0",
+                #|  "paths": {
+                #|    "/a": { "$ref": "#/x-items/01" },
+                #|    "/b": { "$ref": "#/x-items/00" },
+                #|    "/c": { "$ref": "#/x-items/12" },
+                #|    "/d": { "$ref": "#/x-items/4294967296" },
+                #|    "/e": { "$ref": "#/x-items/4294967306" },
+                #|    "/f": { "$ref": "#/x-items/0" },
+                #|    "/g": { "$ref": "#/x-items/11" }
+                #|  },
+                #|  "x-items": [
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "put": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "get": { "responses": { "200": {} } } },
+                #|    { "put": { "responses": { "200": {} } } },
+                #|    { "post": { "responses": { "200": {} } } }
+                #|  ]
+                #|}
+              ),
+            ),
+          ),
+        ],
+        @importopenapi.Options(
+          root="petstore.json",
+          mock="petstore",
+          output="defs/petstore.json",
+        ),
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a/$ref: error
+      #|petstore.json: /paths/~1b/$ref: error
+      #|petstore.json: /paths/~1c/$ref: error
+      #|petstore.json: /paths/~1d/$ref: error
+      #|petstore.json: /paths/~1e/$ref: error
+      #|nothing written
+      #|
+    ),
+  )
+}
+
+///|
+test "a reference starts with a URI scheme when it starts with a letter, then letters, digits, +, - or ., then a colon, as RFC 3986 section 3.1 has it" {
+  // RFC 3986, section 3.1: "Scheme names consist of a sequence of
+  // characters beginning with a letter and followed by any combination of
+  // letters, digits, plus ("+"), period ("."), or hyphen ("-")", and
+  // section 3: `URI = scheme ":" hier-part ...`. A letter is ASCII (ALPHA,
+  // RFC 5234, appendix B.1). smock reads no URLs, of any scheme (the
+  // guide's References and bundling), and the CLI says so for a document
+  // it cannot read whose name starts with one.
+  let references = [
+    "https://example.com/api.json", "file:///api.json", "urn:example:pets", "a:",
+    "a:pets.json", "A:pets.json", "a1:pets.json", "a+:x", "a-:x", "a.:x", "svn+ssh://example.com",
+    "z39.50r:x", "", ":", ":pets.json", "1a:pets.json", "+a:x", "-a:x", ".a:x", "a_b:x",
+    "a/b:x", "é:x", "pets.json", "pets", "./a:b.json", "#/a:b",
+  ]
+  inspect(
+    references
+    .map(reference => {
+      "\{reference.escape()}: \{@importopenapi.has_scheme(reference)}"
+    })
+    .join("\n"),
+    content=(
+      #|"https://example.com/api.json": true
+      #|"file:///api.json": true
+      #|"urn:example:pets": true
+      #|"a:": true
+      #|"a:pets.json": true
+      #|"A:pets.json": true
+      #|"a1:pets.json": true
+      #|"a+:x": true
+      #|"a-:x": true
+      #|"a.:x": true
+      #|"svn+ssh://example.com": true
+      #|"z39.50r:x": true
+      #|"": false
+      #|":": false
+      #|":pets.json": false
+      #|"1a:pets.json": false
+      #|"+a:x": false
+      #|"-a:x": false
+      #|".a:x": false
+      #|"a_b:x": false
+      #|"a/b:x": false
+      #|"é:x": false
+      #|"pets.json": false
+      #|"pets": false
+      #|"./a:b.json": false
+      #|"#/a:b": false
     ),
   )
 }
