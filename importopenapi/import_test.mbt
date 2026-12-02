@@ -746,6 +746,20 @@ test "an operation without responses, or with an empty one, answers 200 with an 
       #|
     ),
   )
+  // That 200 is the operation's main response, which a request gets
+  // without Smock-Status (the guide's Selecting responses), so its Stub
+  // has none. The guide does not state the warning's words.
+  inspect(
+    unworded(selected("{}")) + "\n" + unworded(selected("{ \"x-note\": \"none\" }")),
+    content=(
+      #|petstore.json: /paths/~1r/get/responses: warning
+      #|petstore.r.200: -> 200
+      #|
+      #|petstore.json: /paths/~1r/get/responses: warning
+      #|petstore.r.200: -> 200
+      #|
+    ),
+  )
 }
 
 ///|
