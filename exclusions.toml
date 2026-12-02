@@ -3893,6 +3893,19 @@ reviewer = ""
 # `- 1` drawn as 4 is now 2, with its reviewer empty, as is the drawn
 # messages_stream `5` to `6`. response_object's map and pieces' hint, no
 # sums, are unchanged, and their entries stand.
+#
+# The thirteen ARID entries proposed again on ticket/336-round-50 (no
+# `adversarial` field), the block before this one's five and this block's
+# chunk `1` to `2`, responses_reply's, responses_stream's three,
+# messages_reply's and messages_stream's two: the attempt on them is
+# pending, for a separate agent context after the implementer of the
+# fiftieth round's changes. The implementer's own check: each mutant
+# changes only the room that room is asked for, which sizes what core's
+# Array or StringBuilder first allocates, never what is pushed or written;
+# room_wbtest.mbt checks that room never wraps, at and around the counts
+# where an Int32 sum would, up to the largest Int32; and by key on that
+# branch each of the thirteen survives llm's 172 tests and the importers'
+# 1,195 on wasm-gc.
 
 [[exclusion]]
 mutant = "llm/llm.mbt,ChatChunks::chunk,INT,1,2,0"
