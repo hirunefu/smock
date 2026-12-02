@@ -4657,3 +4657,135 @@ reason = "Sampler::under_id answers true instead of false when the place's point
 compiler_output = "differs"
 adversarial = { context = "pending: a separate agent context, after #476's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 216 conversions was the code's: schemas named `a~b`, `a/b`, `~`, `~0`, `~1`, `a~1b`, `%`, `a%2Fb`, ` sp`, `é`, the empty name and `x/~y`, each with a property named `k~/x` that names it again and a oneOf of a null schema and its own property, named by $refs that escape and percent-encode the name (`a~0b`, `a~1b`, `~0`, `~00`, `~01`, `a~01b`, `%25`, `a%252Fb`, `%20sp`, `%C3%A9`, the empty token, `x~1~0y`), as the response's schema, a property's, a oneOf branch, an anyOf branch's chain, from under a $id beside properties and from under a $id beside a oneOf, in 3.0.3, 3.1.0 and 3.2.0; and the 3,288 conversions of this block's other entry. A probe that aborts in the guard's else arm was never reached on any of them. Controls changed the digest: under_id's `found = true` made false, and pointer_keys reading `~1` as `~`"] }
 reviewer = ""
+
+# importopenapi/samples.mbt, its second part (#477, part 5 of 6 of
+# importopenapi's triage for #335): survivors of the weekly run on main at
+# 4beb02f5 (46647633119) that no input through importopenapi's public
+# interface tells from the code. Of the ticket's 27 survivors, 13 are killed
+# by tests (two by #476's test of nests_deeper in samples_wbtest.mbt, 11 by
+# tests of samples_test.mbt, schema_refs_test.mbt and sample_size_test.mbt);
+# Sampler::count's cap made 2147483646 differs only in the words of a
+# warning, and Sampler::array's stop before prefixItems in an array with no
+# items (two survivors) only in a warning, which wait on the maintainer; 11
+# are left, below, all EQUIVALENT. Sampler::count's cap at 2147483647,
+# twice, which Double::to_int gives anyway (it decides nothing, a deletion
+# candidate); Sampler::string's two bounds and Sampler::array's minItems
+# bound moved to include a tie, where the length is set to the value it
+# has; Sampler::array's starting value of rest_bytes, which is never read;
+# Sampler::object's own_write_only, which is true only where `!schemas` is
+# (it decides nothing, a deletion candidate); and compact_size's stop past
+# its limit and the limit it gives an item or a name, twice each, which
+# change only the number it gives past the limit and what it walks. The
+# compiler's output differs for each. Sampler::string reads with
+# unsafe_get, so its native verdict decides on amd64; the read is at an
+# index inside its word whatever the length, and neither mutant there
+# changes an index. The other definitions use no unchecked access, so
+# wasm-gc decides. The implementer folded into digests what the converter
+# gives for 7,650 conversions (strings and arrays with every count of a
+# set of 20, objects whose property is written in up to three places,
+# values copied as data around 64 KiB and 1 MiB) and what compact_size
+# gives called alone: with each mutant applied by hand the digests were
+# the code's on wasm-gc (compact_size's own number past its limit aside,
+# as its entries say), and seven controls changed them (a scratch test,
+# not committed). The adversarial step is pending. The maintainer reads
+# one in five of the entries, drawn after the batch is frozen, since
+# importopenapi is not a protocol package.
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,Sampler::count,IFC,n >= 2147483647.0,false,0"
+text = "65a4940b00c62ba7"
+category = "EQUIVALENT"
+reason = "Sampler::count gives `n.to_int()` for every non-negative whole number, instead of 2147483647 for one at or above 2147483647. core's Double::to_int gives 2147483647 for any value greater than or equal to it, on every backend: its doc comment says so, wasm-gc compiles it to a saturating conversion, and the native one checks the value first. So the count is the same for every number, and no input differs, a call of count alone included. The check decides nothing: a deletion candidate, put to the maintainer with this definition's other survivors on it (count would give `n.to_int()`, and its doc comment's `One above the largest Int counts as it` holds by to_int's saturation). The converter runs only in `smock import-openapi`, never while a request is answered. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digests of what the converter gives (problems and file) for 800 conversions of strings (minLength and maxLength each absent or one of 0, 1, 2, 5, 6, 7, 99, 100, 101, 2147483646, 2147483647, 2147483648, 1e10, 1.5, -1, the string 6, 6.0, 1e400 and true, on the schema and split over an allOf) and 1,600 of arrays (minItems the same, maxItems absent, 0, 1, 3 or the string 0, eight forms of items and prefixItems, as the body and two levels below it in a cut sample) were the code's. A probe counted 1,000 counts at or above 2147483647 read on those inputs. A control, the cap made 100, changed both digests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,Sampler::count,ROR,>=,>,1"
+text = "65a4940b00c62ba7"
+category = "EQUIVALENT"
+reason = "Sampler::count's cap applies above 2147483647 instead of from it. At exactly 2147483647.0 the other arm's `n.to_int()` gives 2147483647, the cap's value, so no input differs, a call of count alone included. The check decides nothing, as this definition's other entry says: a deletion candidate, put to the maintainer, with which this site would go. The converter runs only in `smock import-openapi`, never while a request is answered. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digests of what the converter gives (problems and file) for 800 conversions of strings (minLength and maxLength each absent or one of 0, 1, 2, 5, 6, 7, 99, 100, 101, 2147483646, 2147483647, 2147483648, 1e10, 1.5, -1, the string 6, 6.0, 1e400 and true, on the schema and split over an allOf) and 1,600 of arrays (minItems the same, maxItems absent, 0, 1, 3 or the string 0, eight forms of items and prefixItems, as the body and two levels below it in a cut sample) were the code's. A probe counted 1,000 counts at or above 2147483647 read on those inputs. A control, the cap made 100, changed both digests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,Sampler::string,ROR,>,>=,0"
+text = "341111acf4b0f988"
+category = "EQUIVALENT"
+reason = "Sampler::string sets the length to maxLength when the length so far equals it, too. The length so far is 6, the length of `string`, so the mutant acts only for maxLength 6, and sets the length to 6, which it is already. Nothing else happens in that branch, so no input differs, a call alone included. The definition reads `word` with unsafe_get at `i % word.length()`, an index inside the word whatever the length, and the mutant changes no index and no length, so its native verdict is the same as on wasm-gc. It is not code that decides nothing: the bound applies maxLength. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 800 conversions of strings (minLength and maxLength each absent or one of 0, 1, 2, 5, 6, 7, 99, 100, 101, 2147483646, 2147483647, 2147483648, 1e10, 1.5, -1, the string 6, 6.0, 1e400 and true, on the schema and split over an allOf whose other branch has the format binary) was the code's. A probe counted 100 strings whose maxLength equals the length so far. A control in the same definition, maxLength applied from one more, changed the digest"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,Sampler::string,ROR,<,<=,0"
+text = "341111acf4b0f988"
+category = "EQUIVALENT"
+reason = "Sampler::string sets the length to minLength when the length so far equals it, too. The length so far is 6, or maxLength when that cut it, and the mutant sets it to the value it has, and nothing else happens in that branch, so no input differs, a call alone included. The definition reads `word` with unsafe_get at `i % word.length()`, an index inside the word whatever the length, and the mutant changes no index and no length, so its native verdict is the same as on wasm-gc. It is not code that decides nothing: the bound applies minLength. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 800 conversions of strings (minLength and maxLength each absent or one of 0, 1, 2, 5, 6, 7, 99, 100, 101, 2147483646, 2147483647, 2147483648, 1e10, 1.5, -1, the string 6, 6.0, 1e400 and true, on the schema and split over an allOf whose other branch has the format binary) was the code's. A probe counted 72 strings whose minLength equals the length so far. A control in the same definition, maxLength applied from one more, changed the digest"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,Sampler::array,ROR,>,>=,0"
+text = "034249d92b60a23b"
+category = "EQUIVALENT"
+reason = "Sampler::array sets the length to minItems when it equals the starting length too: 0 in an array that a cut sample cuts, else 1. It then sets the length to the value it has, and the check for more than 100 items that follows is false for 0 and 1, so no warning is added. No input differs, a call alone included. It is not code that decides nothing: the bound applies minItems. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 1,600 conversions of arrays was the code's: minItems absent or one of 0, 1, 2, 5, 6, 7, 99, 100, 101, 2147483646, 2147483647, 2147483648, 1e10, 1.5, -1, the string 6, 6.0, 1e400 and true; maxItems absent, 0, 1, 3 or the string 0; items of booleans, prefixItems with items, prefixItems of the wrong type, neither, items false, prefixItems [true] beside items of the wrong type, items of objects with a const, and prefixItems over an allOf; each as the body, and two levels below it in a cut sample. A probe counted 96 arrays whose minItems equals the starting length. A control in the same definition, minItems applied from one more, changed the digest"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,Sampler::array,INT,0,1,2"
+text = "034249d92b60a23b"
+category = "EQUIVALENT"
+reason = "Sampler::array's rest_bytes starts at 1 instead of 0. It is read only in the arm `else if rest_drawn`, and rest_drawn becomes true only in the arm that draws the first item from `items`, which sets rest_bytes to the bytes that item took before it ends; if the sample stops inside it (Passed), the function ends with it. So the starting value is never read, and no input differs, a call alone included. Not a deletion candidate: a `let mut` needs a value. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 1,600 conversions of arrays was the code's: minItems absent or one of 0, 1, 2, 5, 6, 7, 99, 100, 101, 2147483646, 2147483647, 2147483648, 1e10, 1.5, -1, the string 6, 6.0, 1e400 and true; maxItems absent, 0, 1, 3 or the string 0; items of booleans, prefixItems with items, prefixItems of the wrong type, neither, items false, prefixItems [true] beside items of the wrong type, items of objects with a const, and prefixItems over an allOf; each as the body, and two levels below it in a cut sample. So was it with rest_bytes starting at -1000000, a probe that any read would show. A control in the same definition, minItems applied from one more, changed the digest"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,Sampler::object,BOOL,true,false,0"
+text = "53a40783a9ed8f43"
+category = "EQUIVALENT"
+reason = "Sampler::object leaves own_write_only false where a property is writeOnly itself. own_write_only is set only just before the `break` of a branch taken only while `schemas` is false, and nothing sets `schemas` after that break, so after the loop `!schemas || own_write_only` is true by `!schemas` alone whenever own_write_only is true. The property is left out either way, and no input differs, a call alone included. own_write_only decides nothing: a deletion candidate, put to the maintainer (the variable, its assignment and `|| own_write_only` would go; the break and its comment stay). The converter runs only in `smock import-openapi`, never while a request is answered. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 5,070 conversions of objects was the code's: a property p written on the object and met again in one or two allOf branches, each of 13 forms (a string with writeOnly true, false or yes; writeOnly true beside a $ref to a plain schema, to a writeOnly one and to a missing one; a $ref to a writeOnly schema; 5, false and true; writeOnly in its own allOf branch; an object with its own example; a string with an example; writeOnly false with an allOf branch writeOnly true), required or not, beside a boolean property, in 3.0.3, 3.1.0 and 3.2.0. A probe counted own_write_only set 986 times. Controls in the same definitions changed the digest: the own writeOnly checked after a schema too, and writeOnly false passed on to the next layer"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,compact_size,IFC,size > limit,false,0"
+text = "b4815d7a21efd897"
+category = "EQUIVALENT"
+reason = "compact_size no longer stops an array's walk once its size has passed the limit: it adds the rest of the array's items, each walked with a limit below 0, where every value gives at least 1 byte. So the size stays above the limit once it has passed it, and is exact while it has not: what the doc comment promises, the length or a length above the limit. Every caller compares the result with the bytes the sample may still take, the limit it passed, and stops the sample (Passed) exactly when the result is above it (Sampler::charged, and merged_sample for a value copied as data, which takes back exactly what it took when the value is left out for its depth); Sampler::object passes only names, strings, which this arm does not walk. So the sample, the problems and the file are the same for every input. The mutant differs only for compact_size called alone: the number it gives past the limit, which its doc comment does not fix. What it costs: once past the limit, the walk goes on to the end of the value, every array in it, a value copied from the document, which the parser has read whole already, so the time grows with that value as reading it did, and no memory is taken; it happens at most once a sample, since the sample stops at that charge. Not a deletion candidate: the check only saves cost."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 180 conversions of values copied as data was the code's: five shapes (an array of a string and 0, an object of a string and 0, nested arrays and objects, an object of an array and an empty object, an array of 0, 1, [], {} and a string), each of compact JSON from 3 bytes below the bound to 8 above, at 64 KiB as the body's const and as a property's after an integer, and at 1 MiB as a property's beside a string that passes 64 KiB. compact_size called alone on 14 values of every kind, with limits from -3 to 3 past their size (384 calls): the size when it is at most the limit and else only `above` was the code's on every call; the number itself differs past the limit, as the reason says. A probe counted the array arm stopping past its limit 243 times. Controls in the same definition changed the digests: the array's and the object's stop made `size >= limit`"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,compact_size,AOR,-,+,0"
+text = "b4815d7a21efd897"
+category = "EQUIVALENT"
+reason = "compact_size walks each item of an array with the limit plus the size so far, instead of minus. An item within what is left, `limit - size`, is within the larger limit too and gives its exact size, so a value within the limit gives its exact size as before. An item that passes what is left gives its exact size, which passes it, or more than the larger limit; either way the size passes the limit, and the walk stops at the next item. So the result is above the limit exactly when the code's is, and exact when it is not: what the doc comment promises. Every caller compares the result with the bytes the sample may still take, the limit it passed, and stops the sample exactly when the result is above it (Sampler::charged, and merged_sample for a value copied as data); Sampler::object passes only names. So the sample, the problems and the file are the same for every input. The mutant differs only for compact_size called alone: the number it gives past the limit, which its doc comment does not fix. What it costs: an item that passes the limit is walked further, up to the larger limit, at most to the end of the value, which the parser has read already; at most once a sample. Not a deletion candidate: it is the limit's arithmetic, and the item's limit only saves cost."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 180 conversions of values copied as data was the code's: five shapes (an array of a string and 0, an object of a string and 0, nested arrays and objects, an object of an array and an empty object, an array of 0, 1, [], {} and a string), each of compact JSON from 3 bytes below the bound to 8 above, at 64 KiB as the body's const and as a property's after an integer, and at 1 MiB as a property's beside a string that passes 64 KiB. compact_size called alone on 14 values of every kind, with limits from -3 to 3 past their size (384 calls): the size when it is at most the limit and else only `above` was the code's on every call; the number itself differs past the limit, as the reason says. Controls in the same definition changed the digests: the array's and the object's stop made `size >= limit`"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,compact_size,IFC,size > limit,false,1"
+text = "b4815d7a21efd897"
+category = "EQUIVALENT"
+reason = "compact_size no longer stops an object's walk once its size has passed the limit: it adds the rest of the object's members, each name walked with a limit below 0, which gives at least 2 bytes, its colon, and its value, at least 1 byte. So the size stays above the limit once it has passed it, and is exact while it has not: what the doc comment promises, the length or a length above the limit. Every caller compares the result with the bytes the sample may still take, the limit it passed, and stops the sample (Passed) exactly when the result is above it (Sampler::charged, and merged_sample for a value copied as data, which takes back exactly what it took when the value is left out for its depth); Sampler::object passes only names, strings, which this arm does not walk. So the sample, the problems and the file are the same for every input. The mutant differs only for compact_size called alone: the number it gives past the limit, which its doc comment does not fix. What it costs: once past the limit, the walk goes on to the end of the value, every object in it, a value copied from the document, which the parser has read whole already, so the time grows with that value as reading it did, and no memory is taken; it happens at most once a sample, since the sample stops at that charge. Not a deletion candidate: the check only saves cost."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 180 conversions of values copied as data was the code's: five shapes (an array of a string and 0, an object of a string and 0, nested arrays and objects, an object of an array and an empty object, an array of 0, 1, [], {} and a string), each of compact JSON from 3 bytes below the bound to 8 above, at 64 KiB as the body's const and as a property's after an integer, and at 1 MiB as a property's beside a string that passes 64 KiB. compact_size called alone on 14 values of every kind, with limits from -3 to 3 past their size (384 calls): the size when it is at most the limit and else only `above` was the code's on every call; the number itself differs past the limit, as the reason says. A probe counted the object arm stopping past its limit 183 times. Controls in the same definition changed the digests: the array's and the object's stop made `size >= limit`"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/samples.mbt,compact_size,AOR,-,+,1"
+text = "b4815d7a21efd897"
+category = "EQUIVALENT"
+reason = "compact_size walks each name of an object with the limit plus the size so far, instead of minus. A name within what is left, `limit - size`, is within the larger limit too and gives its exact size, so a value within the limit gives its exact size as before. A name that passes what is left gives its exact size, which passes it, or more than the larger limit; either way the size passes the limit, its value is then walked with a limit below 0, which gives at least 1 byte, and the walk stops at the next member. So the result is above the limit exactly when the code's is, and exact when it is not: what the doc comment promises. Every caller compares the result with the bytes the sample may still take, the limit it passed, and stops the sample exactly when the result is above it (Sampler::charged, and merged_sample for a value copied as data); Sampler::object passes only names, as strings, which this arm does not walk. So the sample, the problems and the file are the same for every input. The mutant differs only for compact_size called alone: the number it gives past the limit, which its doc comment does not fix. What it costs: a name that passes the limit is walked further, up to the larger limit, at most to its end; at most once a sample. Not a deletion candidate: it is the limit's arithmetic, and the name's limit only saves cost."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #477's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 180 conversions of values copied as data was the code's: five shapes (an array of a string and 0, an object of a string and 0, nested arrays and objects, an object of an array and an empty object, an array of 0, 1, [], {} and a string), each of compact JSON from 3 bytes below the bound to 8 above, at 64 KiB as the body's const and as a property's after an integer, and at 1 MiB as a property's beside a string that passes 64 KiB. compact_size called alone on 14 values of every kind, with limits from -3 to 3 past their size (384 calls): the size when it is at most the limit and else only `above` was the code's on every call; the number itself differs past the limit, as the reason says. Controls in the same definition changed the digests: the array's and the object's stop made `size >= limit`"] }
+reviewer = ""
