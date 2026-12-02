@@ -21,6 +21,23 @@ fn stub_problems(
 }
 
 ///|
+/// Loads `a.json` as `stub_problems` does, and renders where each problem
+/// is: its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `valid`.
+fn stub_problem_places(stubs : Array[String]) -> String {
+  let file = "{ \"mocks\": [{ \"name\": \"m\" }], \"stubs\": [\{stubs.join(", ")}] }"
+  let set : @definitions.DefinitionSet = {
+    files: [("a.json", @utf8.encode(file))],
+    body_files: [],
+  }
+  match @definitions.load(set) {
+    Ok(_) => "valid"
+    Err(diagnostics) =>
+      diagnostics.map(d => "\{d.file}: \{d.pointer}").join("\n")
+  }
+}
+
+///|
 /// A Stub of Mock `m` with `fields`, given as JSON members, and a 200
 /// response.
 fn stub_with(id : String, fields : String) -> String {

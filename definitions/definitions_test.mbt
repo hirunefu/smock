@@ -92,6 +92,14 @@ test "every problem is reported, each with its file and JSON Pointer" {
       #|d.json: /stubs/5: must be an object
     ),
   )
+  // A Stub in a Definition file needs both its id and its mock
+  // (schema/v1/definitions.json, fileStub's "required"): one that leaves
+  // out mock alone is one problem at the Stub, as /stubs/1 above is for
+  // its id. Only the place is shown: no document words it.
+  inspect(
+    stub_problem_places(["{ \"id\": \"s\", \"response\": { \"status\": 200 } }"]),
+    content="a.json: /stubs/0",
+  )
 }
 
 ///|
