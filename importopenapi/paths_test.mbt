@@ -144,6 +144,48 @@ test "operations are sorted segment by segment: literal, then mixed, then one pa
       #|
     ),
   )
+  // The same rules hold however many operations there are. Twenty, written
+  // templated and concrete in turn: the ten concrete ones come first, in
+  // the document's order, then the ten templated ones, in the document's
+  // order (What is generated, Paths with parameters).
+  let paths = StringBuilder()
+  for i in 0..<10 {
+    if i > 0 {
+      paths.write_string(",\n")
+    }
+    paths.write_string(
+      "\"/t\{i}/{id}\": { \"get\": { \"operationId\": \"t\{i}\", \"responses\": { \"200\": {} } } },\n",
+    )
+    paths.write_string(
+      "\"/e\{i}/x\": { \"get\": { \"operationId\": \"e\{i}\", \"responses\": { \"200\": {} } } }",
+    )
+  }
+  inspect(
+    stubs_of(with_paths("{\n\{paths}\n}")),
+    content=(
+      #|petstore.e0.200: GET /e0/x -> 200
+      #|petstore.e1.200: GET /e1/x -> 200
+      #|petstore.e2.200: GET /e2/x -> 200
+      #|petstore.e3.200: GET /e3/x -> 200
+      #|petstore.e4.200: GET /e4/x -> 200
+      #|petstore.e5.200: GET /e5/x -> 200
+      #|petstore.e6.200: GET /e6/x -> 200
+      #|petstore.e7.200: GET /e7/x -> 200
+      #|petstore.e8.200: GET /e8/x -> 200
+      #|petstore.e9.200: GET /e9/x -> 200
+      #|petstore.t0.200: GET pattern /t0/[^/]+ -> 200
+      #|petstore.t1.200: GET pattern /t1/[^/]+ -> 200
+      #|petstore.t2.200: GET pattern /t2/[^/]+ -> 200
+      #|petstore.t3.200: GET pattern /t3/[^/]+ -> 200
+      #|petstore.t4.200: GET pattern /t4/[^/]+ -> 200
+      #|petstore.t5.200: GET pattern /t5/[^/]+ -> 200
+      #|petstore.t6.200: GET pattern /t6/[^/]+ -> 200
+      #|petstore.t7.200: GET pattern /t7/[^/]+ -> 200
+      #|petstore.t8.200: GET pattern /t8/[^/]+ -> 200
+      #|petstore.t9.200: GET pattern /t9/[^/]+ -> 200
+      #|
+    ),
+  )
 }
 
 ///|
