@@ -158,8 +158,16 @@ pre-merge run compares with them.
   build read one counts, and from then on that variable counts like any
   other. Any other variable of that `env`, a new one included, counts,
   and so does a `defaults` that either file gains; neither has one today.
-  The files' `permissions` do not count (decided by the maintainer on
-  2026-12-01, in the forty-fifth round of #275's answers). release.yml's
+  build-test.yml's job `release` holds one setting today that the build of
+  neither the binary nor the image reads: `syft-version`, the release of
+  syft that the job downloads once it has built both, to make the image's
+  SBOM. It does not count because the build does not read it (decided by
+  the maintainer on 2026-12-02, in the forty-ninth round of #275's
+  answers). A change that makes the build read it counts, and from then on
+  it counts like any other change inside the job. Every other change
+  inside the two jobs counts. The files' `permissions` do not count
+  (decided by the maintainer on 2026-12-01, in the forty-fifth round of
+  #275's answers). release.yml's
   `plan` gives `build` only the version and the commit, which are build
   information, and the toolchain's name that its checks expect. Every
   other listed file but a `.mbt` file or a `moon.pkg` counts whenever it
