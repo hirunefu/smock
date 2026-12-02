@@ -286,6 +286,30 @@ test "the arithmetic is exact decimal arithmetic on the shortest decimal text of
       #|
     ),
   )
+  // A bound beyond a double's range, written as 10^155 in digits with the
+  // exponent 155 (RFC 8259, section 6: `e` or `E`, then an optional sign),
+  // is 10^310: 311 digits before the point, more than 18 however it is
+  // written, so it is ignored with a warning at its pointer, and the
+  // sample is 0 (the guide's Numbers: "Large bounds" and "The value"). The
+  // guide states the warning, not its words.
+  let ten_to_155 = "1" + "0".repeat(155)
+  let rows = StringBuilder()
+  for row in [
+    ("minimum 10^155e155", "{ \"type\": \"number\", \"minimum\": \{ten_to_155}e155 }"),
+    ("maximum -10^155E+155", "{ \"type\": \"number\", \"maximum\": -\{ten_to_155}E+155 }"),
+  ] {
+    rows.write_string("\{row.0} => \{unworded(number_of(row.1))}\n")
+  }
+  inspect(
+    rows.to_string(),
+    content=(
+      #|minimum 10^155e155 => petstore.json: /schema/minimum: warning
+      #|0
+      #|maximum -10^155E+155 => petstore.json: /schema/maximum: warning
+      #|0
+      #|
+    ),
+  )
 }
 
 ///|
