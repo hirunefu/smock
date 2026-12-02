@@ -3660,6 +3660,9 @@ reviewer = ""
 # when the error cuts at 0: its mutant made false sends an empty piece
 # before the error, which chat_error_test.mbt's test of an error after 0
 # code points kills. Its entry went. The check stays, as decided.
+# Its point 8 has room compute the capacities and the size hints: this
+# block's five ARID entries are proposed again on the new text, the
+# chunk's renumbered (the next block's header says how).
 
 [[exclusion]]
 mutant = "llm/llm.mbt,Reply::complete,INT,0,1,0"
@@ -3780,30 +3783,37 @@ reviewer = "the maintainer, 2026-12-02, in the sample drawn with seed 4677125766
 
 [[exclusion]]
 mutant = "llm/llm.mbt,chat_stream,INT,4,5,0"
-text = "77313ea241792916"
+text = "59ed31546376fad9"
 category = "ARID"
-reason = "A capacity hint: a Chat stream's array of events is made with room for the text's pieces, the tool calls and 5 events instead of 4. The array grows as events are pushed and holds what was pushed, so every stream is the same."
+reason = "A capacity hint: a Chat stream's array of events is made with room for the text's pieces, the tool calls and 5 events instead of 4, room's `fixed`. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,ChatChunks::chunk,AOR,+,-,0"
-text = "79a8ffcd3682a2fb"
+text = "d3d19e2e5ceb39c8"
 category = "ARID"
-reason = "A capacity hint: the builder of one Chat chunk is made with a size hint that subtracts the length of the choice's opening, `{\"index\":0,\"delta\":` (19 code units), instead of adding it. The hint stays above 0 for every chunk, at least 99, since the head alone takes 76 code units with an empty id and model (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
+reason = "A capacity hint: the builder of one Chat chunk is made with a size hint whose fixed part, the length of everything but the head and the delta, subtracts the length of `,\"logprobs\":null,\"finish_reason\":` (33 code units) instead of adding it. That part, at most 84 code units, then goes down to -7, and room adds the head's and the delta's lengths and the fixed part in Int64 and holds the sum at the largest Int32, so no sum wraps: the hint stays above 0 for every chunk, at least 71, since the head alone takes 76 code units with an empty id and model and the delta at least 2, `{}` (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
+reviewer = ""
+
+[[exclusion]]
+mutant = "llm/llm.mbt,ChatChunks::chunk,AOR,+,-,1"
+text = "d3d19e2e5ceb39c8"
+category = "ARID"
+reason = "A capacity hint: the builder of one Chat chunk is made with a size hint whose fixed part, the length of everything but the head and the delta, subtracts the finish reason's length (`null`, or a quoted word of the API, at most 16 code units for `\"content_filter\"`) instead of adding it. room adds the head's and the delta's lengths and the fixed part in Int64 and holds the sum at the largest Int32, so no sum wraps: the hint stays above 0 for every chunk, at least 117, the shortest chunk's 133 code units without the finish reason, less 16 (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,ChatChunks::chunk,AOR,+,-,2"
-text = "79a8ffcd3682a2fb"
+text = "d3d19e2e5ceb39c8"
 category = "ARID"
-reason = "A capacity hint: the builder of one Chat chunk is made with a size hint that subtracts the length of `,\"logprobs\":null,\"finish_reason\":` (33 code units) instead of adding it. The hint stays above 0 for every chunk, at least 71, since the head and the choice's opening alone take 95 code units with an empty id and model (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
+reason = "A capacity hint: the builder of one Chat chunk is made with a size hint whose fixed part, the length of everything but the head and the delta, subtracts the 1 for the choice's closing `}` instead of adding it, two code units below the chunk's length. room adds the head's and the delta's lengths and the fixed part in Int64 and holds the sum at the largest Int32, so no sum wraps: the hint stays above 0 for every chunk, at least 135, since a chunk takes at least 137 code units: the head 76 with an empty id and model, the choice's opening 19, the delta `{}` 2, the members before the finish reason 33, `null` 4, `}` and `]}` 3 (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,ChatChunks::chunk,AOR,+,-,3"
-text = "79a8ffcd3682a2fb"
+text = "d3d19e2e5ceb39c8"
 category = "ARID"
-reason = "A capacity hint: the builder of one Chat chunk is made with a size hint that subtracts the finish reason's length (`null`, or a quoted word of the API, at most 16 code units for `\"content_filter\"`) instead of adding it. The hint stays above 0 for every chunk, at least 117 (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
+reason = "A capacity hint: the builder of one Chat chunk is made with a size hint whose fixed part, the length of everything but the head and the delta, subtracts the tail's length (`]}`, 2 code units, or `],\"usage\":null}`, 15) instead of adding it. room adds the head's and the delta's lengths and the fixed part in Int64 and holds the sum at the largest Int32, so no sum wraps: the hint stays above 0 for every chunk, at least 120, since a chunk takes at least 137 code units, and at least 150 with the longer tail (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
 reviewer = ""
 
 # llm/llm.mbt (#461, part 2 of 2 of llm's triage for #336): survivors of
@@ -3850,10 +3860,8 @@ reviewer = ""
 # tried too: every hint and capacity the corpus handed core stayed at least
 # 0 under them (a chunk's hint at least 141, a piece's 0, a capacity 1) and
 # the digests were the code's, while a chunk hint 159 lower and a capacity
-# of -1 stopped the test. They differ only where an Int32 sum of counts
-# wraps, past 429 million tool calls for the two that make a 4 a 5, which no
-# Definition file reaches; that point is the maintainer's. Each EQUIVALENT
-# entry's attempt says what was tried. The maintainer reads one in five of
+# of -1 stopped the test. Each EQUIVALENT entry's attempt says what was
+# tried. The maintainer reads one in five of
 # the entries, drawn after the batch is frozen, since llm is not a protocol
 # package.
 #
@@ -3869,33 +3877,35 @@ reviewer = ""
 # EQUIVALENT with their attempts pending and the reviewer that the draw
 # had given one of them emptied, as the round said of the drawn entries it
 # makes stale.
-
-[[exclusion]]
-mutant = "llm/llm.mbt,ChatChunks::chunk,AOR,+,-,4"
-text = "79a8ffcd3682a2fb"
-category = "ARID"
-reason = "A capacity hint: the builder of one Chat chunk is made with a size hint that subtracts the 1 for the choice's closing `}` instead of adding it, two code units below the chunk's length. The hint stays above 0 for every chunk, at least 135, since a chunk takes at least 137 code units: the head 76 with an empty id and model, the choice's opening 19, the delta `{}` 2, the members before the finish reason 33, `null` 4, `}` and `]}` 3 (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
-reviewer = "the maintainer, 2026-12-02, in the sample drawn with seed 46771257665"
-
-[[exclusion]]
-mutant = "llm/llm.mbt,ChatChunks::chunk,AOR,+,-,5"
-text = "79a8ffcd3682a2fb"
-category = "ARID"
-reason = "A capacity hint: the builder of one Chat chunk is made with a size hint that subtracts the tail's length (`]}`, 2 code units, or `],\"usage\":null}`, 15) instead of adding it. The hint stays above 0 for every chunk, at least 120, since a chunk takes at least 137 code units, and at least 150 with the longer tail (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
-reviewer = ""
+# The capacities and the size hints are room's (point 8): it adds the
+# counts in Int64 and holds the sum at the largest Int32, and a white-box
+# test checks it at the counts where an Int32 sum wraps. So no sum wraps
+# below 0 any more, for the code or a mutant, and the fifteen entries of
+# the six definitions it changed (chat_stream, ChatChunks::chunk,
+# responses_reply, responses_stream, messages_reply, messages_stream) are
+# proposed again with no clause about a size: where the ARID entries
+# differed, a sum that wrapped, they now differ nowhere but in what is
+# allocated, and the two EQUIVALENT of responses_stream hold as written.
+# The chunk's hint now adds its fixed part apart from the head and the
+# delta, so its mutants are renumbered: the AOR entries 0 to 3 are those of
+# the fixed part's `- middle`, `- finish_reason`, `- 1` and `- tail`, those
+# of the chunk's old `- choice` and of the old ids 4 and 5 went, and the
+# `- 1` drawn as 4 is now 2, with its reviewer empty, as is the drawn
+# messages_stream `5` to `6`. response_object's map and pieces' hint, no
+# sums, are unchanged, and their entries stand.
 
 [[exclusion]]
 mutant = "llm/llm.mbt,ChatChunks::chunk,INT,1,2,0"
-text = "79a8ffcd3682a2fb"
+text = "d3d19e2e5ceb39c8"
 category = "ARID"
-reason = "A capacity hint: the builder of one Chat chunk is made with a size hint one code unit above the chunk's length instead of exactly it. The builder holds what was written, so every chunk is the same."
+reason = "A capacity hint: the builder of one Chat chunk is made with a size hint one code unit above the chunk's length instead of exactly it, the fixed part's 1 for the choice's closing `}` made 2. room adds the head's and the delta's lengths and the fixed part in Int64 and holds the sum at the largest Int32, so no sum wraps, and the hint is above 0 either way. The builder grows as it is written and holds what was written, so every chunk is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,responses_reply,INT,1,2,0"
-text = "c277aaf304a44532"
+text = "40e98ebdfa36c811"
 category = "ARID"
-reason = "A capacity hint: the output array of a Responses JSON reply is made with room for the tool calls and 2 items instead of 1. The array grows as it is pushed to and holds what was pushed, so every reply is the same."
+reason = "A capacity hint: the output array of a Responses JSON reply is made with room for the tool calls and 2 items instead of 1, room's `fixed`. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every reply is the same."
 reviewer = ""
 
 [[exclusion]]
@@ -3907,45 +3917,45 @@ reviewer = "the maintainer, 2026-12-02, in the sample drawn with seed 4677125766
 
 [[exclusion]]
 mutant = "llm/llm.mbt,responses_stream,INT,4,5,0"
-text = "d6feef1b11dd0237"
+text = "be2f68fa4e982195"
 category = "ARID"
-reason = "A capacity hint: a Responses stream's array of events is made with room for the text's pieces, 5 events per tool call instead of 4, and 8. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
+reason = "A capacity hint: a Responses stream's array of events is made with room for the text's pieces, 5 events per tool call instead of 4, room's `each`, and 8. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,responses_stream,INT,8,9,0"
-text = "d6feef1b11dd0237"
+text = "be2f68fa4e982195"
 category = "ARID"
-reason = "A capacity hint: a Responses stream's array of events is made with room for the text's pieces, 4 events per tool call and 9 instead of 8. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
+reason = "A capacity hint: a Responses stream's array of events is made with room for the text's pieces, 4 events per tool call and 9 instead of 8, room's `fixed`. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,responses_stream,INT,1,2,1"
-text = "d6feef1b11dd0237"
+text = "be2f68fa4e982195"
 category = "ARID"
-reason = "A capacity hint: the output array of a Responses stream's closing event is made with room for the tool calls and 2 items instead of 1. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
+reason = "A capacity hint: the output array of a Responses stream's closing event is made with room for the tool calls and 2 items instead of 1, room's `fixed`. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,messages_reply,INT,1,2,0"
-text = "265a06341217639c"
+text = "54ab60839e26dc83"
 category = "ARID"
-reason = "A capacity hint: the content array of a Messages JSON reply is made with room for the tool calls and 2 blocks instead of 1. The array grows as it is pushed to and holds what was pushed, so every reply is the same."
+reason = "A capacity hint: the content array of a Messages JSON reply is made with room for the tool calls and 2 blocks instead of 1, room's `fixed`. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every reply is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,messages_stream,INT,4,5,0"
-text = "3c67c23f77b46c35"
+text = "77a2567a14f1e70a"
 category = "ARID"
-reason = "A capacity hint: a Messages stream's array of events is made with room for the text's pieces, 5 events per tool call instead of 4, and 5. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
+reason = "A capacity hint: a Messages stream's array of events is made with room for the text's pieces, 5 events per tool call instead of 4, room's `each`, and 5. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,messages_stream,INT,5,6,0"
-text = "3c67c23f77b46c35"
+text = "77a2567a14f1e70a"
 category = "ARID"
-reason = "A capacity hint: a Messages stream's array of events is made with room for the text's pieces, 4 events per tool call and 6 instead of 5. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
-reviewer = "the maintainer, 2026-12-02, in the sample drawn with seed 46771257665"
+reason = "A capacity hint: a Messages stream's array of events is made with room for the text's pieces, 4 events per tool call and 6 instead of 5, room's `fixed`. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every stream is the same."
+reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,pieces,IFC,size < text.length(),false,0"
@@ -3963,20 +3973,20 @@ reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,responses_stream,INT,1,2,0"
-text = "d6feef1b11dd0237"
+text = "be2f68fa4e982195"
 category = "EQUIVALENT"
 reason = "A Responses stream counts the bytes of its two opening events before it writes them, with `response.in_progress` numbered as the event 2 after the next one (`ahead=2`) instead of 1. The stream is new there, so the next sequence_number is 0, and the count takes `response.in_progress`'s sequence_number as 2 instead of 1: both take one digit, so the count of bytes is the same for every request, the stream stops before its opening events, or writes them, exactly as with the code, and the event itself is written with its own number, 1. It differs nowhere."
 compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #336's fiftieth round (ticket/336-round-50) proposed it again on responses_stream's text in which a function call item's `response.output_item.done` takes NoWait", tests = ["none yet; the proposer's own check: read responses_stream once the fiftieth round's point 7 makes the wait slot of a function call item's `response.output_item.done` NoWait: the opening events' count, where `ahead=1` sits, comes before any item and is untouched, and the change moves no event and no sequence_number, so the argument holds as written; by key (run.py --list, one worker, 4G, the runner's work directory in my scratch directory) on that tree it survives llm's 170 tests and the importers' 1,195 on wasm-gc. The separate context's attempt on the text before (ticket/336-llm after 63d91434) is in the notes of #461's adversarial step"] }
+adversarial = { context = "pending: a separate agent context, after #336's fiftieth round (ticket/336-round-50) proposed it again on responses_stream's text in which a function call item's `response.output_item.done` takes NoWait (point 7) and the stream's capacities are room's (point 8)", tests = ["none yet; the proposer's own check: read responses_stream once the fiftieth round's point 7 makes the wait slot of a function call item's `response.output_item.done` NoWait and point 8 has room compute the capacities of the events and of the closing event's output: the opening events' count, where `ahead=1` sits, is untouched, and neither change moves an event or a sequence_number, so the argument holds as written; by key (run.py --list, one worker, 4G, the runner's work directory in my scratch directory) on that tree it survives llm's 172 tests and the importers' 1,195 on wasm-gc. The separate context's attempt on the text before (ticket/336-llm after 63d91434) is in the notes of #461's adversarial step"] }
 reviewer = ""
 
 [[exclusion]]
 mutant = "llm/llm.mbt,responses_stream,IFC,out.over(),false,8"
-text = "d6feef1b11dd0237"
+text = "be2f68fa4e982195"
 category = "EQUIVALENT"
 reason = "The check before a Responses stream's closing event, `if out.over() { return out.reply(request_id) }`, becomes `if false`: a stream whose last item already took it past max_reply_bytes goes on to build the closing Response object and count its bytes. Stream::passes then adds that count to the stream's, which is already past the bound, so it answers true, and the stream returns at once, as the code does: the same events, over the bound, with no closing event for Reply::complete (both returns give none), so check_size gives the same message and complete changes nothing. passes sets the private count to the bound plus 1, which nothing reads after. The check only saves cost: building the closing Response object (the whole text, every item with its whole arguments, and the settings the request copies) and counting its compact JSON, as many bytes as the stream's last events carry, up to about 1 MiB, for each Responses stream that passes the bound at its last item, on the request path and at load. Not a deletion candidate: code that only saves cost stays. It differs nowhere."
 compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #336's fiftieth round (ticket/336-round-50) proposed it again on responses_stream's text in which a function call item's `response.output_item.done` takes NoWait", tests = ["none yet; the proposer's own check: read responses_stream once the fiftieth round's point 7 makes the wait slot of a function call item's `response.output_item.done` NoWait: the check before the closing event and the passes after it are untouched, no event's bytes change (a wait slot is not sent), and a stream that returns there has no closing event for Reply::complete either way, so the argument holds as written; by key (run.py --list, one worker, 4G, the runner's work directory in my scratch directory) on that tree it survives llm's 170 tests and the importers' 1,195 on wasm-gc. The separate context's attempt on the text before (ticket/336-llm after 63d91434), and the maintainer's acceptance of the entry in the sample drawn with seed 46771257665 on that text, are in the notes of #461's adversarial step and of the fiftieth round"] }
+adversarial = { context = "pending: a separate agent context, after #336's fiftieth round (ticket/336-round-50) proposed it again on responses_stream's text in which a function call item's `response.output_item.done` takes NoWait (point 7) and the stream's capacities are room's (point 8)", tests = ["none yet; the proposer's own check: read responses_stream once the fiftieth round's point 7 makes the wait slot of a function call item's `response.output_item.done` NoWait and point 8 has room compute the capacities of the events and of the closing event's output: the check before the closing event and the passes after it are untouched, no event's bytes change (a wait slot is not sent, and a capacity holds no event), and a stream that returns there has no closing event for Reply::complete either way, so the argument holds as written; by key (run.py --list, one worker, 4G, the runner's work directory in my scratch directory) on that tree it survives llm's 172 tests and the importers' 1,195 on wasm-gc. The separate context's attempt on the text before (ticket/336-llm after 63d91434), and the maintainer's acceptance of the entry in the sample drawn with seed 46771257665 on that text, are in the notes of #461's adversarial step and of the fiftieth round"] }
 reviewer = ""
 
 [[exclusion]]
