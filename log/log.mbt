@@ -122,9 +122,11 @@ fn add_fields(
 }
 
 ///|
-/// Formats milliseconds since the Unix epoch as an RFC 3339 UTC timestamp
-/// with milliseconds, such as `2026-10-12T14:30:05.123Z`: the time format
-/// of log entries, also used for times the Admin API shows.
+/// Formats milliseconds since the Unix epoch, for a time in the years 0 to
+/// 9999, as an RFC 3339 UTC timestamp with milliseconds, such as
+/// `2026-10-12T14:30:05.123Z`: the time format of log entries, also used
+/// for times the Admin API shows. RFC 3339 has no form for a year outside
+/// them.
 pub fn format_time(ms : Int64) -> String {
   let out = StringBuilder(size_hint=24)
   write_time(out, ms)

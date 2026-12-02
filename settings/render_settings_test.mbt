@@ -121,6 +121,17 @@ test "render: --time takes an RFC 3339 date-time, in milliseconds since the Unix
   // .timestamp() * 1000. @log.parse_time reads the date-time, as its
   // documentation says; the template and Journal tests that use it check
   // more of its forms.
+  // A date-time whose instant falls outside the years 0 to 9999 once its
+  // offset is taken off is refused, with the words that a text that is no
+  // RFC 3339 date-time gets: the maintainer's fiftieth round of #275's
+  // answers (2026-12-02, point 4, #466) decided the refusal and confirmed
+  // the words, and docs/commands.md, smock render, says so. The instants:
+  // the first and the last inside, 0000-01-01T00:00:00.000Z
+  // (-62167219200000, GNU date's `date -u -d 0000-01-01T00:00:00Z +%s`
+  // times 1000) and 9999-12-31T23:59:59.999Z (253402300799999, Python's
+  // datetime), each also written with an offset; and the last outside each,
+  // a millisecond and a minute before the first and after the last, which
+  // GNU date puts in the years -1 and 10000.
   let time = (settings : @settings.RenderSettings) => {
     match settings.time {
       Some(time) => time.to_string()
@@ -135,6 +146,14 @@ test "render: --time takes an RFC 3339 date-time, in milliseconds since the Unix
       render_shows(["--time", "2026-10-12 14:30:05"], time),
       render_shows(["--time", "1791815405000"], time),
       render_shows(["--time="], time),
+      render_shows(["--time", "0000-01-01T00:00:00Z"], time),
+      render_shows(["--time", "0000-01-01T00:01:00+00:01"], time),
+      render_shows(["--time", "9999-12-31T23:59:59.999Z"], time),
+      render_shows(["--time", "9999-12-31T23:58:59.999-00:01"], time),
+      render_shows(["--time", "0000-01-01T00:00:59.999+00:01"], time),
+      render_shows(["--time", "0000-01-01T00:00:00+00:01"], time),
+      render_shows(["--time", "9999-12-31T23:59:00-00:01"], time),
+      render_shows(["--time", "9999-12-31T23:59:59-00:01"], time),
     ].join("\n"),
     content=(
       #|now
@@ -143,6 +162,14 @@ test "render: --time takes an RFC 3339 date-time, in milliseconds since the Unix
       #|invalid value "2026-10-12 14:30:05" for --time: must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z
       #|invalid value "1791815405000" for --time: must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z
       #|invalid value "" for --time: must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z
+      #|-62167219200000
+      #|-62167219200000
+      #|253402300799999
+      #|253402300799999
+      #|invalid value "0000-01-01T00:00:59.999+00:01" for --time: must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z
+      #|invalid value "0000-01-01T00:00:00+00:01" for --time: must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z
+      #|invalid value "9999-12-31T23:59:00-00:01" for --time: must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z
+      #|invalid value "9999-12-31T23:59:59-00:01" for --time: must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z
     ),
   )
 }

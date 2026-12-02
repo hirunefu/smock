@@ -19,6 +19,7 @@
 {"file":"settings/settings.mbt","definition":"parse_seed","text":"a0c73f7d84f92ec2","pinned":{"BODY":1,"ROR":1,"IFC":1},"full":{"BODY":1,"ROR":1,"IFC":2}}
 {"file":"settings/settings.mbt","definition":"parse_response_index","text":"e068f1bd05d1f7e7","pinned":{"BODY":1,"ROR":1,"IFC":1},"full":{"BODY":1,"ROR":1,"IFC":2}}
 {"file":"settings/settings.mbt","definition":"response_index_reason","text":"095a2a70704433db","pinned":{"BODY":1,"AOR":1,"INT":1},"full":{"BODY":1,"AOR":1,"INT":2}}
+{"file":"settings/settings.mbt","definition":"parse_render_time","text":"604d5db6f37d2a28","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"INT":4},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"INT":6}}
 {"file":"settings/settings.mbt","definition":"random_seed","text":"d7438a78693ef3a1","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"settings/settings.mbt","definition":"decimal","text":"bf515927d9f5ee1a","pinned":{"BODY":1,"ROR":3,"IFC":2,"LCR":2,"NOT":1,"AOR":3,"INT":4},"full":{"BODY":1,"ROR":3,"IFC":4,"LCR":2,"NOT":1,"AOR":3,"INT":7}}
 {"file":"settings/settings.mbt","definition":"max_size","text":"6def0b9126bb6486","pinned":{"AOR":2,"INT":3},"full":{"AOR":2,"INT":9}}
@@ -26,7 +27,7 @@
 {"file":"settings/settings.mbt","definition":"max_replicas","text":"0171845748c16351","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"settings/settings.mbt","definition":"max_duration_ms","text":"4e60b60aa7068473","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"settings/settings.mbt","definition":"CheckSettings::from_matches","text":"e223442bb1403818","pinned":{"IFC":1},"full":{"IFC":2}}
-{"file":"settings/settings.mbt","definition":"RenderSettings::from_matches","text":"d6b87223b7a8c096","pinned":{"IFC":2},"full":{"IFC":4}}
+{"file":"settings/settings.mbt","definition":"RenderSettings::from_matches","text":"837f7d5818eaa0aa","pinned":{"IFC":2},"full":{"IFC":4}}
 {"file":"settings/settings.mbt","definition":"ImportOpenapiSettings::from_matches","text":"501c7d8d14173e2c","pinned":{"IFC":4,"NOT":2},"full":{"IFC":8,"NOT":2}}
 {"file":"settings/settings.mbt","definition":"hosts_value","text":"c0879c317a95d30c","pinned":{"BODY":1,"IFC":4,"NOT":1,"DEL":2},"full":{"BODY":1,"IFC":7,"NOT":1,"DEL":2}}
 {"file":"settings/settings.mbt","definition":"base_path_value","text":"4182e9146754ff30","pinned":{"BODY":1,"IFC":2,"LCR":1,"NOT":1},"full":{"BODY":1,"IFC":5,"LCR":1,"NOT":1}}

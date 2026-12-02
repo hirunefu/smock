@@ -14,7 +14,7 @@
 {"file":"server/admin.mbt","definition":"Admin::engine","text":"4dde44835b35fc63","pinned":{"STR":1},"full":{"STR":2}}
 {"file":"server/admin.mbt","definition":"Admin::probe_ok","text":"bbed814499da6df1","pinned":{"INT":1,"STR":2},"full":{"INT":3,"STR":4}}
 {"file":"server/admin.mbt","definition":"readiness_probe","text":"64fdb9dfdfde0fe7","pinned":{"INT":2,"STR":4},"full":{"INT":6,"STR":8}}
-{"file":"server/admin.mbt","definition":"render","text":"33947a8e7b7543d4","pinned":{"INT":3,"STR":13},"full":{"IFC":1,"INT":9,"STR":26}}
+{"file":"server/admin.mbt","definition":"render","text":"fae7417e2640a5f3","pinned":{"INT":3,"STR":13},"full":{"IFC":1,"INT":9,"STR":26}}
 {"file":"server/admin.mbt","definition":"query_parameter","text":"c34c6bc29ad4b394","pinned":{"BODY":1,"IFC":2,"DEL":1,"AOR":2,"INT":4,"STR":6},"full":{"BODY":1,"IFC":5,"DEL":1,"AOR":2,"INT":4,"STR":11}}
 {"file":"server/admin.mbt","definition":"refresh_metrics","text":"61d1da0f5d409ab6","pinned":{"BODY":1,"IFC":1,"DEL":4},"full":{"BODY":1,"IFC":1,"DEL":4}}
 {"file":"server/admin.mbt","definition":"metrics","text":"3c3a0cee13114124","pinned":{"INT":1,"STR":2},"full":{"INT":3,"STR":4}}
