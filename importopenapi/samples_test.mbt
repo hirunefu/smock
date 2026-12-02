@@ -653,4 +653,23 @@ test "an allOf, oneOf or anyOf that is not an array, and a branch that is not a 
       #|petstore.json: /schema/allOf/0/minItems: warning: changed: the sample has 100 items, the most a sample has, not 250
     ),
   )
+  // A branch whose $ref names a value that is not a schema is such a
+  // branch too: the schema a $ref names is sampled in its place (Schema
+  // references and recursion), and a problem in a part a reference names
+  // is reported where that part is written (References and bundling). The
+  // words of the warning are left out, as the guide does not state them.
+  inspect(
+    referenced_kinds(
+      [
+        "{ \"type\": \"boolean\", \"allOf\": [{ \"$ref\": \"#/components/schemas/Five\" }] }",
+      ],
+      "{ \"Five\": 5 }",
+    ),
+    content=(
+      #|{ "type": "boolean", "allOf": [{ "$ref": "#/components/schemas/Five" }] } => petstore.json: /components/schemas/Five: warning
+      #|written
+      #|true
+      #|
+    ),
+  )
 }
