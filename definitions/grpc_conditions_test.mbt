@@ -214,6 +214,50 @@ test "an enum number or alias becomes the enum's first name and a float literal 
       #|map-keys: {"labels":{"-7":"seven","10":"ten"},"profile":{"displayName":"Tom","scores":{"math_score":90,"mathScore":80,"$$cash":1}}}
     ),
   )
+  // `$$7` is the key `$7` (a key that starts with `$` is written `$$` and
+  // the rest: docs/definition-files/matching.md, docs/grpc/messages.md,
+  // "Conditions on the message"), which is no int32, the type of labels'
+  // keys, so it can never match: a problem at its JSON Pointer
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions"), while `$$7`
+  // among scores' string keys is data, kept as written. Only the places
+  // are shown: no document words the problem.
+  inspect(
+    condition_problem_places(
+      (
+        #|  - id: dollar-keys
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { labels: { $$7: seven }, profile: { scores: { $$7: 7 } } } }
+        #|    response: { json: { id: found } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/labels/$$7
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `conditions` does, and renders where each problem is:
+/// its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn condition_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: users, grpc: { descriptorSet: users.binpb } }
+    #|  - { name: plain }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [("users.binpb", set_bytes(users_set))],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }
 
 ///|
