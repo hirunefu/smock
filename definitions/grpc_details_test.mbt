@@ -139,6 +139,11 @@ test "the ticket's example: an error's details as written go out in google.rpc.S
 
 ///|
 test "details with OK are a load error, since gRPC sends them only with an error, and so are details that are not Anys of the set's types" {
+  // The last two responses give an empty array with OK, left out and given,
+  // and are no problem: with OK the JSON Schema lets `details` hold no
+  // element (schema/v1/definitions.json, `grpc`'s `if` and `then`:
+  // `maxItems: 0`), and "An empty array sends no details"
+  // (docs/definition-files/grpc.md, "gRPC error details").
   inspect(
     grpc_details(
       (
@@ -155,6 +160,8 @@ test "details with OK are a load error, since gRPC sends them only with an error
         #|      - grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/google.rpc.Status }] }
         #|      - grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reasons: USER_UNKNOWN }] }
         #|      - grpc: { status: UNAVAILABLE, details: [{ "@type": type.googleapis.com/google.rpc.RetryInfo }, { "@type": type.googleapis.com/google.rpc.RetryInfo, retryDelay: 1.5 }] }
+        #|      - grpc: { details: [] }
+        #|      - grpc: { status: OK, details: [] }
       ),
     ),
     content=(
