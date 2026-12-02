@@ -379,12 +379,14 @@ test "a reference starts with a URI scheme when it starts with a letter, then le
   let references = [
     "https://example.com/api.json", "file:///api.json", "urn:example:pets", "a:",
     "a:pets.json", "A:pets.json", "a1:pets.json", "a+:x", "a-:x", "a.:x", "svn+ssh://example.com",
-    "z39.50r:x", "", ":", ":pets.json", "1a:pets.json", "+a:x", "-a:x", ".a:x",
-    "a_b:x", "a/b:x", "é:x", "pets.json", "pets", "./a:b.json", "#/a:b",
+    "z39.50r:x", "", ":", ":pets.json", "1a:pets.json", "+a:x", "-a:x", ".a:x", "a_b:x",
+    "a/b:x", "é:x", "pets.json", "pets", "./a:b.json", "#/a:b",
   ]
   inspect(
     references
-    .map(reference => "\{reference.escape()}: \{@importopenapi.has_scheme(reference)}")
+    .map(reference => {
+      "\{reference.escape()}: \{@importopenapi.has_scheme(reference)}"
+    })
     .join("\n"),
     content=(
       #|"https://example.com/api.json": true

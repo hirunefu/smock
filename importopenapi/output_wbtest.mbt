@@ -114,10 +114,12 @@ test "a file that would not load, or would give a warning, is an error with the 
   let shown = match outcome {
     Failed(problems) =>
       problems
-      .map(problem => match problem {
-        Error(error) =>
-          "error with \{error.file}, pointer \{error.pointer.escape()}, a smock bug: \{error.message.has_prefix("smock bug: ")}"
-        Warning(warning) => "warning with \{warning.file}"
+      .map(problem => {
+        match problem {
+          Error(error) =>
+            "error with \{error.file}, pointer \{error.pointer.escape()}, a smock bug: \{error.message.has_prefix("smock bug: ")}"
+          Warning(warning) => "warning with \{warning.file}"
+        }
       })
       .join("\n")
     Converted(..) => "written"
