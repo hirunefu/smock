@@ -492,6 +492,13 @@ message bench shop.proto bench.shop.v1.TrackOrderRequest track-order
   helloworld.proto grpc/health/v1/health.proto
 wrote scripts/doc-examples/greeter-health.binpb
 
+# A service whose methods reach the enum and the message of labels.proto,
+# an editions file, through a field, two fields, a map's values, a repeated
+# field and the first of two message fields; and one whose method reaches
+# proto2 types in each of those ways.
+descriptor_set shipping printing.binpb printing.proto
+hex_test shipping/printing.binpb printing_set "The Descriptor set of fixtures/protobuf/shipping/printing.proto and its imports, fixtures/protobuf/shipping/printing.binpb, in hex." definitions
+
 # The end of the list of fixtures. With --check: every file the script
 # wrote, compared with the committed one.
 if [ -n "$check" ]; then

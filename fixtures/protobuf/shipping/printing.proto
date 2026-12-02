@@ -1,0 +1,76 @@
+// Written for smock's tests of the types that a gRPC Stub's method reaches:
+// the enum and the message of labels.proto, an editions file, which gRPC
+// Stubs do not serve yet, reached through a field, through two fields, as
+// a map's values, through a repeated field, and through the first of two
+// message fields; and this file's own enum and messages, which gRPC Stubs
+// serve, reached in each of those ways.
+syntax = "proto2";
+
+package printing;
+
+import "labels.proto";
+
+service Printer {
+  // Each method takes and returns one type, so that both of its sides reach
+  // the same types.
+  rpc Tint (Tinted) returns (Tinted);
+  rpc Paint (Palette) returns (Palette);
+  rpc Mix (TwoTone) returns (TwoTone);
+  rpc Wind (Roll) returns (Roll);
+  rpc File (Folder) returns (Folder);
+  rpc Copy (Plain) returns (Plain);
+}
+
+// A field of the enum of labels.proto.
+message Tinted {
+  optional labels.Color color = 1;
+}
+
+// A map whose values are the enum of labels.proto.
+message Palette {
+  map<string, labels.Color> colors = 1;
+}
+
+// Two fields of the enum of labels.proto.
+message TwoTone {
+  optional labels.Color front = 1;
+  optional labels.Color back = 2;
+}
+
+// A repeated field of the message of labels.proto.
+message Roll {
+  repeated labels.Label labels = 1;
+}
+
+// Two message fields, the first of the message of labels.proto.
+message Folder {
+  optional labels.Label label = 1;
+  optional Sleeve sleeve = 2;
+}
+
+// This file's own enum. A map's values may be one only if it defines 0
+// first.
+enum Ink {
+  BLACK = 0;
+  CYAN = 1;
+}
+
+// This file's own messages.
+message Sleeve {
+  optional string size = 1;
+  optional Ink ink = 2;
+}
+
+message Card {
+  optional string text = 1;
+}
+
+// Each of the ways above, with this file's own types.
+message Plain {
+  optional Ink ink = 1;
+  map<string, Ink> inks = 2;
+  optional Ink back = 3;
+  repeated Sleeve sleeves = 4;
+  optional Sleeve sleeve = 5;
+  optional Card card = 6;
+}

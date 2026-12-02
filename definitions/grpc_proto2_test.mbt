@@ -4,7 +4,9 @@
 // of an editions file and a MessageSet are load errors, per method. The
 // set is
 // fixtures/protobuf/shipping/shipping.proto (shipping_set_test.mbt), which
-// imports labels.proto, an editions file.
+// imports labels.proto, an editions file; and, for the ways a type reaches
+// another, fixtures/protobuf/shipping/printing.proto
+// (printing_set_test.mbt), which imports labels.proto too.
 
 ///|
 /// Loads `a.yaml`, which declares the Mock `shipping`, whose set is
@@ -152,4 +154,84 @@ test "a method whose types are, or reach, types of an editions file or a Message
       #|shipping: stamp: gRPC Stub of Stamp
     ),
   )
+  // The ways a type reaches another, in printing.proto, whose methods each
+  // take and return one type: Tint's has a field of labels.Color, an enum
+  // of labels.proto; Paint's has that enum as a map's values; Mix's has two
+  // fields of it; Wind's has a repeated field of labels.Label; and File's
+  // has labels.Label as the first of two message fields. Each reaches a type
+  // of an editions file, an enum included, through its fields, which is a
+  // problem at the Stub's path (docs/grpc/messages.md, "What is not served";
+  // docs/definition-files/grpc.md, "reaches a type, an enum included, of
+  // one"), for each side on its own (#205: "checked for each side on its
+  // own"; #220: "per method"), so two at each path. The problem is the type
+  // that is not served ("Each is a problem"), so Mix's two fields of one
+  // enum make one problem a side. Copy's type reaches the file's own enum
+  // and messages in each of those ways: proto2 types are served
+  // (docs/grpc/messages.md, "proto2 types"), so it has none.
+  inspect(
+    problems_at_paths([
+      ("tint", "Tint"),
+      ("paint", "Paint"),
+      ("mix", "Mix"),
+      ("wind", "Wind"),
+      ("file", "File"),
+      ("copy", "Copy"),
+    ]),
+    content=(
+      #|tint: 2 problems at its path
+      #|paint: 2 problems at its path
+      #|mix: 2 problems at its path
+      #|wind: 2 problems at its path
+      #|file: 2 problems at its path
+      #|copy: 0 problems at its path
+    ),
+  )
+}
+
+///|
+/// Loads `a.yaml`, which declares the Mock `printing`, whose set is
+/// printing.proto, and a gRPC Stub of it for each of `stubs`, an id and the
+/// name of a method of `printing.Printer`, in order, each with an empty
+/// reply. Renders how many problems the load reports at each Stub's
+/// `request.path`, one Stub per line, then every other problem whole.
+fn problems_at_paths(stubs : Array[(String, String)]) -> String raise {
+  let yaml = StringBuilder()
+  yaml.write_string(
+    (
+      #|mocks:
+      #|  - { name: printing, grpc: { descriptorSet: printing.binpb } }
+      #|stubs:
+      #|
+    ),
+  )
+  for stub in stubs {
+    yaml.write_string(
+      "  - { id: \{stub.0}, mock: printing, request: { path: /printing.Printer/\{stub.1} }, response: { json: {} } }\n",
+    )
+  }
+  let problems = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml.to_string()))],
+      body_files: [("printing.binpb", set_bytes(printing_set))],
+    }) {
+    Ok(_) => []
+    Err(problems) => problems
+  }
+  let lines = []
+  let paths = []
+  for i, stub in stubs {
+    let path = "/stubs/\{i}/request/path"
+    paths.push(path)
+    let count = problems
+      .iter()
+      .filter(problem => problem.file == "a.yaml" && problem.pointer == path)
+      .count()
+    lines.push("\{stub.0}: \{count} problems at its path")
+  }
+  for problem in problems {
+    if !(problem.file == "a.yaml" && paths.contains(problem.pointer)) {
+      lines.push(problem.to_string())
+    }
+  }
+  lines.join("\n")
 }
