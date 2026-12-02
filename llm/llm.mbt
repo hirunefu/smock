@@ -627,6 +627,10 @@ fn reply_id(strings : Strings, prefix : String, ids : Ids) -> String {
 /// whole seconds. No Chat Completions or Anthropic Messages event depends
 /// on them, nor does `response.incomplete`, whose `completed_at` is null,
 /// so those streams are left as they are, and a JSON reply has no wait.
+/// It is called once for a reply. A second call would keep the
+/// `completed_at` that the first gave when its own waits end within the
+/// second the request was received in, and would otherwise set it from its
+/// own waits.
 pub fn Reply::complete(self : Reply, waits : FixedArray[Int32]) -> Unit {
   guard self.closing is Some(closing) && self.body is Events(events) else {
     return
