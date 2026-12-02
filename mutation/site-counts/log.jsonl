@@ -18,11 +18,12 @@
 {"file":"log/log.mbt","definition":"civil_from_days","text":"d0fcf507bddd35cd","pinned":{"ROR":2,"IFC":2,"AOR":29,"INT":26},"full":{"ROR":2,"IFC":4,"AOR":29,"INT":69}}
 {"file":"log/mockoon.mbt","definition":"mockoon_prefix","text":"d50687545c302f85","pinned":{"BODY":1,"IFC":1,"DEL":6,"INT":3,"STR":2},"full":{"BODY":1,"IFC":1,"DEL":6,"INT":7,"STR":4}}
 {"file":"log/mockoon.mbt","definition":"app_name","text":"35dcfa4cd944f7be","pinned":{"STR":1},"full":{"STR":2}}
-{"file":"log/mockoon.mbt","definition":"started_line","text":"45f65cd1e3747739","pinned":{"BODY":1,"DEL":3,"INT":1,"STR":2},"full":{"BODY":1,"DEL":3,"INT":3,"STR":4}}
-{"file":"log/mockoon.mbt","definition":"stopped_line","text":"751cf7d0e3c7ac1e","pinned":{"BODY":1,"DEL":1,"INT":1,"STR":1},"full":{"BODY":1,"DEL":1,"INT":3,"STR":2}}
-{"file":"log/mockoon.mbt","definition":"transaction_line","text":"e3c7c29c9170d439","pinned":{"BODY":1,"IFC":2,"DEL":7,"AOR":1,"INT":2,"STR":7},"full":{"BODY":1,"IFC":3,"DEL":7,"AOR":1,"INT":5,"STR":14}}
-{"file":"log/mockoon.mbt","definition":"serving_error_line","text":"2e57d4f0af88f7fc","pinned":{"BODY":1,"IFC":1,"DEL":9,"AOR":2,"INT":4,"STR":4},"full":{"BODY":1,"IFC":1,"DEL":9,"AOR":2,"INT":9,"STR":8}}
-{"file":"log/mockoon.mbt","definition":"line_start","text":"e865517324b81524","pinned":{"DEL":1,"AOR":1},"full":{"DEL":1,"AOR":1}}
+{"file":"log/mockoon.mbt","definition":"started_line","text":"00841e7458e263e0","pinned":{"BODY":1,"DEL":3,"INT":1,"STR":2},"full":{"BODY":1,"DEL":3,"INT":3,"STR":4}}
+{"file":"log/mockoon.mbt","definition":"stopped_line","text":"b4ee4fb06665f55c","pinned":{"BODY":1,"DEL":1,"INT":1,"STR":1},"full":{"BODY":1,"DEL":1,"INT":3,"STR":2}}
+{"file":"log/mockoon.mbt","definition":"transaction_line","text":"05fe8a0edadd405e","pinned":{"BODY":1,"IFC":2,"DEL":7,"AOR":1,"INT":2,"STR":7},"full":{"BODY":1,"IFC":3,"DEL":7,"AOR":1,"INT":5,"STR":14}}
+{"file":"log/mockoon.mbt","definition":"serving_error_line","text":"67a18d40782cf6a6","pinned":{"BODY":1,"IFC":1,"DEL":9,"AOR":2,"INT":4,"STR":4},"full":{"BODY":1,"IFC":1,"DEL":9,"AOR":2,"INT":9,"STR":8}}
+{"file":"log/mockoon.mbt","definition":"line_start","text":"bcc460618bf36863","pinned":{"DEL":1,"AOR":1},"full":{"DEL":1,"AOR":1}}
+{"file":"log/mockoon.mbt","definition":"line_hint","text":"e0235abab33e3a2c","pinned":{"BODY":1,"INT":1},"full":{"BODY":1,"INT":3}}
 {"file":"log/mockoon.mbt","definition":"line_end","text":"426f8d9a8a83e53c","pinned":{"BODY":1,"DEL":3,"STR":2},"full":{"BODY":1,"DEL":3,"STR":4}}
 {"file":"log/mockoon.mbt","definition":"write_json_string","text":"a4913dc8b67d2758","pinned":{"BODY":1,"DEL":3},"full":{"BODY":1,"DEL":3}}
 {"file":"log/mockoon.mbt","definition":"write_json_escaped","text":"53eab233b7d72d93","pinned":{"BODY":1,"ROR":3,"IFC":3,"LCR":2,"DEL":5,"AOR":1,"INT":5,"STR":8},"full":{"BODY":1,"ROR":3,"IFC":6,"LCR":2,"DEL":5,"AOR":1,"INT":11,"STR":16}}

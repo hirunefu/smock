@@ -3400,11 +3400,16 @@ reviewer = ""
 # bound to a value the code never reaches, or that the check after it
 # rejects anyway (EQUIVALENT). authority_start's search run past the
 # target's end had a UB-NATIVE entry, which the adversarial step took out
-# (below). Four are left without an entry: the capacity hints of
+# (below). Four were left without an entry: the capacity hints of
 # started_line, stopped_line, transaction_line and serving_error_line add a
-# constant to lengths, and each +1 differs only where that sum reaches the
-# largest Int32, at sizes no test may allocate (#465's point for the
-# maintainer). The line builders and write_json_escaped run for each request
+# constant to lengths, and while those sums were Int32, each +1 differed
+# only where its sum reached the largest Int32, at sizes no test may
+# allocate (#465's point for the maintainer). The maintainer's fiftieth
+# round (point 3) made line_start add them in Int64 and take its hint from
+# line_hint, which holds it at the largest Int32 and so cannot wrap,
+# tested white-box at the top of Int32 with numbers alone
+# (log/line_hint_wbtest.mbt). The four are now ARID entries below, with no
+# clause about a size (the last paragraph). The line builders and write_json_escaped run for each request
 # in the `mockoon` format (the Transaction recorded line); target_parts runs
 # for each request in either format (the engine reads a request's path and
 # Host with it). write_json_escaped and authority_start read code units with
@@ -3461,6 +3466,23 @@ reviewer = ""
 # EQUIVALENT entries, stale with the new text, were triaged again on it
 # (ticket/337-round-50): their arguments hold, and they are proposed again,
 # their attempts pending.
+#
+# The four capacity hints of line_start's callers (ARID, no `adversarial`
+# field), proposed on ticket/337-round-50 by the implementer of the
+# fiftieth round's changes: the attempt on them is pending, for a separate
+# agent context after that implementer. Each hint, the prefix's length and
+# the line's room added in Int64 and held at the largest Int32 by
+# line_hint, only sizes the builder's first buffer: core's StringBuilder
+# grows as it is written and to_string copies what was written, so a room
+# one code unit larger changes no line, and line_hint keeps the mutant's
+# hint from wrapping as it keeps the code's. The implementer's own check:
+# by key (run.py --list, one worker, arm64), each of the four survived
+# log's 26 tests and the importers' 1,468 on wasm-gc (they read nothing
+# unchecked, so wasm-gc decides), while the other mutants of the changed
+# lines were killed: the AORs of line_start, transaction_line and
+# serving_error_line (a hint below 0, on which StringBuilder aborts), and
+# line_hint's BODY and its INT 0x7fffffffL -> 0x80000000L by the white-box
+# test.
 
 [[exclusion]]
 mutant = "log/mockoon.mbt,mockoon_prefix,INT,40,41,0"
@@ -3468,6 +3490,34 @@ text = "d50687545c302f85"
 category = "ARID"
 reason = "A capacity hint: the StringBuilder that writes the start of every Mockoon-equivalent line, `{\"app\":\"smock\",` and the Mock's `environmentName`, is made with a size hint of 41 instead of 40. The builder grows as it is written, and its string is what was written, so the prefix is the same. The hint is a constant, so it can neither go below 0 nor wrap, whatever the Mock's name. It is no log text: the text is what the builder writes."
 reviewer = "the maintainer, 2026-12-02, in the sample drawn with seed 46771257665"
+
+[[exclusion]]
+mutant = "log/mockoon.mbt,started_line,INT,96L,97L,0"
+text = "00841e7458e263e0"
+category = "ARID"
+reason = "In started_line, the room that line_start adds to the prefix's length for the line builder's size hint is 97 code units instead of 96. A hint only sizes the builder's first buffer: core's StringBuilder grows as it is written, and to_string copies the code units written into a new string, so the line is the same for every input, and the hint is no log text. line_start adds the prefix's length and the room in Int64, and line_hint holds the sum at the largest Int32, so the hint never goes below 0, where StringBuilder would abort, with the mutant as without it. The mutant differs only in the size of the first buffer, by one code unit: a capacity hint, ARID. The line runs 91 to 95 code units past the prefix (ports of one to five digits), so neither builder grows. It is written once per Mock when smock starts, not for each request."
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/mockoon.mbt,stopped_line,INT,80L,81L,0"
+text = "b4ee4fb06665f55c"
+category = "ARID"
+reason = "In stopped_line, the room that line_start adds to the prefix's length for the line builder's size hint is 81 code units instead of 80. A hint only sizes the builder's first buffer: core's StringBuilder grows as it is written, and to_string copies the code units written into a new string, so the line is the same for every input, and the hint is no log text. line_start adds the prefix's length and the room in Int64, and line_hint holds the sum at the largest Int32, so the hint never goes below 0, where StringBuilder would abort, with the mutant as without it. The mutant differs only in the size of the first buffer, by one code unit: a capacity hint, ARID. The line runs 81 code units past the prefix, so the code's builder grows once, at its last two code units, and the mutant's does not: a cost only, once per Mock when smock stops, not for each request."
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/mockoon.mbt,transaction_line,INT,192L,193L,0"
+text = "05fe8a0edadd405e"
+category = "ARID"
+reason = "In transaction_line, the room that line_start adds to the prefix's length for the line builder's size hint is the target's length and 193 code units instead of 192. A hint only sizes the builder's first buffer: core's StringBuilder grows as it is written, and to_string copies the code units written into a new string, so the line is the same for every input, and the hint is no log text. line_start adds the prefix's length and the room in Int64, and line_hint holds the sum at the largest Int32, so the hint never goes below 0, where StringBuilder would abort, with the mutant as without it. The mutant differs only in the size of the first buffer, by one code unit: a capacity hint, ARID. Where the line is exactly one code unit longer than the code's hint, the code's builder grows once and the mutant's does not: a cost only. The Transaction recorded line is written for each request in the `mockoon` format."
+reviewer = ""
+
+[[exclusion]]
+mutant = "log/mockoon.mbt,serving_error_line,INT,160L,161L,0"
+text = "67a18d40782cf6a6"
+category = "ARID"
+reason = "In serving_error_line, the room that line_start adds to the prefix's length for the line builder's size hint is the message's and the Stub ID's lengths and 161 code units instead of 160. A hint only sizes the builder's first buffer: core's StringBuilder grows as it is written, and to_string copies the code units written into a new string, so the line is the same for every input, and the hint is no log text. line_start adds the prefix's length and the room in Int64, and line_hint holds the sum at the largest Int32, so the hint never goes below 0, where StringBuilder would abort, with the mutant as without it. The mutant differs only in the size of the first buffer, by one code unit: a capacity hint, ARID. Where the line is exactly one code unit longer than the code's hint, the code's builder grows once and the mutant's does not: a cost only. The error line is written for a request whose Stub's template or data write fails, in the `mockoon` format."
+reviewer = ""
 
 [[exclusion]]
 mutant = "log/mockoon.mbt,write_json_escaped,ROR,<,<=,0"

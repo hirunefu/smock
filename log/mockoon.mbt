@@ -36,7 +36,7 @@ let app_name = "smock"
 /// on, written at `at`, in milliseconds since the Unix epoch, such as
 /// `{"app":"smock","environmentName":"users","level":"info","message":"Server started on port 8080","timestamp":"2026-10-31T09:00:00.105Z"}`.
 pub fn started_line(prefix : String, port~ : Int32, at~ : Int64) -> String {
-  let out = line_start(prefix, 96)
+  let out = line_start(prefix, 96L)
   out.write_string("\"level\":\"info\",\"message\":\"Server started on port ")
   write_decimal(out, port.to_int64())
   out.write_string("\",")
@@ -49,7 +49,7 @@ pub fn started_line(prefix : String, port~ : Int32, at~ : Int64) -> String {
 /// epoch, such as
 /// `{"app":"smock","environmentName":"users","level":"info","message":"Server stopped","timestamp":"2026-10-31T09:10:00.004Z"}`.
 pub fn stopped_line(prefix : String, at~ : Int64) -> String {
-  let out = line_start(prefix, 80)
+  let out = line_start(prefix, 80L)
   out.write_string("\"level\":\"info\",\"message\":\"Server stopped\",")
   line_end(out, at)
 }
@@ -83,7 +83,7 @@ pub fn transaction_line(
   ended~ : TransactionEnd,
   at~ : Int64,
 ) -> String {
-  let out = line_start(prefix, target.length() + 192)
+  let out = line_start(prefix, target.length().to_int64() + 192L)
   match ended {
     Status(_) => ()
     Reset => out.write_string("\"fault\":\"reset\",")
@@ -126,7 +126,10 @@ pub fn serving_error_line(
   stub~ : String,
   at~ : Int64,
 ) -> String {
-  let out = line_start(prefix, message.length() + stub.length() + 160)
+  let out = line_start(
+    prefix,
+    message.length().to_int64() + stub.length().to_int64() + 160L,
+  )
   out.write_string(
     "\"level\":\"error\",\"message\":\"Error while serving the content: ",
   )
@@ -145,11 +148,24 @@ pub fn serving_error_line(
 
 ///|
 /// A builder for a Mockoon-equivalent line that starts with `prefix`
-/// (`mockoon_prefix`), with room for `room` more characters.
-fn line_start(prefix : String, room : Int32) -> StringBuilder {
-  let out = StringBuilder(size_hint=prefix.length() + room)
+/// (`mockoon_prefix`), with room for `room` more characters. Its size hint
+/// is `line_hint` of the two, added in Int64, so that no sum of lengths
+/// wraps.
+fn line_start(prefix : String, room : Int64) -> StringBuilder {
+  let out = StringBuilder(
+    size_hint=line_hint(prefix.length().to_int64() + room),
+  )
   out.write_string(prefix)
   out
+}
+
+///|
+/// The size hint of a builder for a line of `length` code units, which is
+/// not negative: `length` while an Int32 holds it, and the largest Int32,
+/// 0x7fffffff, past it. So the hint never wraps below 0, where
+/// StringBuilder aborts, however long the parts of the line are.
+fn line_hint(length : Int64) -> Int32 {
+  length.min(0x7fffffffL).to_int()
 }
 
 ///|
