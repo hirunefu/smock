@@ -499,6 +499,11 @@ wrote scripts/doc-examples/greeter-health.binpb
 descriptor_set shipping printing.binpb printing.proto
 hex_test shipping/printing.binpb printing_set "The Descriptor set of fixtures/protobuf/shipping/printing.proto and its imports, fixtures/protobuf/shipping/printing.binpb, in hex." definitions
 
+# A message with a field whose JSON name is `pattern`, which makes an object
+# of a json condition a pattern when it is the object's only member.
+descriptor_set users filter.binpb filter.proto
+hex_test users/filter.binpb filter_set "The Descriptor set of fixtures/protobuf/users/filter.proto, fixtures/protobuf/users/filter.binpb, in hex." definitions
+
 # The end of the list of fixtures. With --check: every file the script
 # wrote, compared with the committed one.
 if [ -n "$check" ]; then

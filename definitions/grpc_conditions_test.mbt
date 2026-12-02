@@ -1,8 +1,10 @@
 // gRPC Stubs' `json` body conditions at load: checked against the input
 // type of the Stub's method, and normalised to smock's decoded form, the
 // form in which a call's message reaches the Stubs. The set is
-// fixtures/protobuf/users/users.proto (users_set_test.mbt), which
-// scripts/gen-protobuf-fixtures.sh builds with protoc.
+// fixtures/protobuf/users/users.proto (users_set_test.mbt), and, for a
+// field whose JSON name is `pattern`, fixtures/protobuf/users/filter.proto
+// (filter_set_test.mbt), which scripts/gen-protobuf-fixtures.sh builds with
+// protoc.
 
 ///|
 /// Loads `a.yaml`, which declares the Mock `users`, whose set is
@@ -165,6 +167,46 @@ test "each key must name a field of the type at its place, by its proto name or 
       #|a.yaml: /stubs/1/request/body/json/profile/display_name: names the field display_name of users.Profile, as "displayName" does: give a field once, by its proto name or its JSON name
     ),
   )
+  // In filter.proto, the field text of filters.Filter has the JSON name
+  // `pattern`. An object of a json condition whose only member is
+  // `pattern`, with a string, is a pattern, and any other object needs each
+  // listed key (docs/definition-files/matching.md, "A json condition is a
+  // subset match"). So `pattern: "("` beside another key is the field
+  // text, given by its JSON name, with a string, a value of its type, and
+  // not a pattern; and each object below has the one problem of its other
+  // key (docs/definition-files/grpc.md, "gRPC Stub conditions"): a key that
+  // names no field, a key in brackets that names no extension of the set,
+  // the field given by both its names (at the key that gives it again, as
+  // in the Stub `twice` above), and a string for an int32. Only the places
+  // are shown.
+  inspect(
+    filter_problem_places(
+      (
+        #|  - id: not-a-field
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", nope: 1 } } }
+        #|    response: {}
+        #|  - id: no-extension
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", "[filters.nope]": 1 } } }
+        #|    response: {}
+        #|  - id: twice
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", text: "(" } } }
+        #|    response: {}
+        #|  - id: wrong-type
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", limit: x } } }
+        #|    response: {}
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/nope
+      #|a.yaml: /stubs/1/request/body/json/[filters.nope]
+      #|a.yaml: /stubs/2/request/body/json/text
+      #|a.yaml: /stubs/3/request/body/json/limit
+    ),
+  )
 }
 
 ///|
@@ -253,6 +295,27 @@ fn condition_problem_places(stubs : String) -> String raise {
     @definitions.load({
       files: [("a.yaml", @utf8.encode(yaml + stubs))],
       body_files: [("users.binpb", set_bytes(users_set))],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
+}
+
+///|
+/// Loads `a.yaml`, which declares the Mock `filters`, whose set is
+/// filter.proto, and then `stubs`, the lines of its `stubs` array, and
+/// renders where each problem is, as `condition_problem_places` does.
+fn filter_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: filters, grpc: { descriptorSet: filter.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [("filter.binpb", set_bytes(filter_set))],
     }) {
     Ok(_) => "loaded"
     Err(problems) =>

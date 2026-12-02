@@ -224,6 +224,34 @@ test "an Any's type that the set lacks, in a condition or a static reply, is a p
       #|a.yaml: /stubs/3/request/body/json/@type
     ),
   )
+  // A Struct's keys, and the keys of the map by_name, whose values are
+  // Values, are data (docs/grpc/messages.md, "JSON values"), and an object
+  // of a json condition is a pattern only when `pattern`, with a string, is
+  // its only member; any other object needs each listed key
+  // (docs/definition-files/matching.md, "A json condition is a subset
+  // match"). So `pattern: "("` beside the member `a` is a member whose value
+  // is a string, a JSON value, and not a pattern; and each of these objects
+  // has the one problem of `a`, 1e309, as the Stub `huge` above has (a
+  // number beyond the range of a double, which a Value never holds). Only
+  // the places are shown.
+  inspect(
+    document_problem_places(
+      (
+        #|  - id: struct
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Describe, body: { json: { pattern: "(", a: 1e309 } } }
+        #|    response: {}
+        #|  - id: map
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Put, body: { json: { by_name: { pattern: "(", a: 1e309 } } } }
+        #|    response: {}
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/a
+      #|a.yaml: /stubs/1/request/body/json/by_name/a
+    ),
+  )
 }
 
 ///|
