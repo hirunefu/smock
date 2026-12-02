@@ -423,6 +423,94 @@ test "a document that cannot be read is an error at every $ref that names it, an
 }
 
 ///|
+test "a document given again, or then said to be unreadable, keeps what it was first given, the root as the others" {
+  // Converter::give and Converter::give_unreadable: "A name given before
+  // keeps what it was first given."
+  let options = @importopenapi.Options(
+    root="openapi.yaml",
+    root_label="api/openapi.yaml",
+    ref_dir="api",
+    mock="petstore",
+    output="defs/petstore.json",
+  )
+  let converter = @importopenapi.Converter::new(options)
+  converter.give(
+    "openapi.yaml",
+    @utf8.encode(
+      (
+        #|openapi: 3.1.0
+        #|paths:
+        #|  /a:
+        #|    $ref: paths/a.yaml
+      ),
+    ),
+  )
+  converter.give(
+    "paths/a.yaml",
+    @utf8.encode(
+      (
+        #|get:
+        #|  responses:
+        #|    200: {}
+      ),
+    ),
+  )
+  converter.give(
+    "openapi.yaml",
+    @utf8.encode(
+      (
+        #|openapi: 3.1.0
+        #|paths:
+        #|  /b:
+        #|    get:
+        #|      responses:
+        #|        200: {}
+      ),
+    ),
+  )
+  converter.give(
+    "paths/a.yaml",
+    @utf8.encode(
+      (
+        #|put:
+        #|  responses:
+        #|    201: {}
+      ),
+    ),
+  )
+  converter.give_unreadable("openapi.yaml", Missing)
+  converter.give_unreadable("paths/a.yaml", NotRegularFile)
+  inspect(
+    rendered(converter.convert()),
+    content=(
+      #|1 Stubs from 1 operations
+      #|{
+      #|  "version": 1,
+      #|  "mocks": [
+      #|    {
+      #|      "name": "petstore"
+      #|    }
+      #|  ],
+      #|  "stubs": [
+      #|    {
+      #|      "id": "petstore.GET /a.200",
+      #|      "mock": "petstore",
+      #|      "request": {
+      #|        "method": "GET",
+      #|        "path": "/a"
+      #|      },
+      #|      "response": {
+      #|        "status": 200
+      #|      }
+      #|    }
+      #|  ]
+      #|}
+      #|
+    ),
+  )
+}
+
+///|
 test "the path of a reference is percent-decoded, must end in .json, .yaml or .yml, and must not climb above --ref-dir" {
   let documents = [
     (
