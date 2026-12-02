@@ -119,8 +119,25 @@ test "a [full.name] key that names no extension of the set, or one that extends 
         #|    mock: shop
         #|    request: { path: /shop.Orders/Place, body: { json: { priority: 3 } } }
         #|    response: { json: {} }
+        #|  - id: one-character
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[x]": 1 } } }
+        #|    response: { json: {} }
+        #|  - id: half-bracketed
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[shop.priority": 1, "shop.priority]": 1, "(shop.priority]": 1 } } }
+        #|    response: { json: {} }
       ),
     ),
+    // An extension's key is its full name in brackets
+    // (docs/definition-files/grpc.md, "gRPC Stub conditions"). `[x]` is a
+    // key in brackets, with a name of one character that no extension of
+    // the set has, so it gets the problem that docs/grpc/messages.md
+    // ("Extensions") words for such a key. A key that keeps only one
+    // bracket of shop.priority's, or whose opening bracket is another
+    // character, is not in brackets: it names no field, and gets the
+    // problem that the same documents word for a key that names no field
+    // (`usr_id: is not a field of users.Query`).
     content=(
       #|a.yaml: /stubs/0/request/body/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
       #|a.yaml: /stubs/0/response/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
@@ -130,6 +147,10 @@ test "a [full.name] key that names no extension of the set, or one that extends 
       #|a.yaml: /stubs/2/request/body/json/[shop.codes]/0: must be a string of Unicode text: the elements of the extension shop.codes of shop.Order have the type string
       #|a.yaml: /stubs/2/request/body/json/[shop.Gift.gift]/wrap: must be a string of Unicode text: the field wrap of shop.Gift has the type string
       #|a.yaml: /stubs/3/request/body/json/priority: is not a field of shop.Order
+      #|a.yaml: /stubs/4/request/body/json/[x]: is not an extension of shop.Order: the Descriptor set has no extension x
+      #|a.yaml: /stubs/5/request/body/json/[shop.priority: is not a field of shop.Order
+      #|a.yaml: /stubs/5/request/body/json/shop.priority]: is not a field of shop.Order
+      #|a.yaml: /stubs/5/request/body/json/(shop.priority]: is not a field of shop.Order
     ),
   )
 }
