@@ -185,7 +185,7 @@ fn ReflectionSource::with_imports(
 ) -> Bytes {
   let writer = @protobuf.Writer()
   let queue = [index]
-  let sent : Map[Int32, Bool] = Map::from_array([(index, true)])
+  let sent : Set[Int32] = Set([index])
   let mut next = 0
   while next < queue.length() {
     let at = queue[next]
@@ -195,7 +195,7 @@ fn ReflectionSource::with_imports(
     for name in self.set.files[at].dependencies {
       let imported = self.index_of(name)
       if !sent.contains(imported) {
-        sent[imported] = true
+        sent.add(imported)
         queue.push(imported)
       }
     }
