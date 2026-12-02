@@ -573,6 +573,22 @@ test "a branch's const, examples, example, default and enum are used only when t
       #|
     ),
   )
+  // A property is a schema too ("For each schema, nested ones included",
+  // Samples from schemas): its own example is used on an object. A
+  // property met again in an allOf branch is merged "with the one met first
+  // as its own schema" (Composed schemas, allOf), so the one met again is a
+  // branch, and its example is not used on an object.
+  inspect(
+    samples_of([
+      "{ \"type\": \"object\", \"properties\": { \"o\": { \"type\": \"object\", \"properties\": { \"x\": { \"type\": \"boolean\" } }, \"example\": { \"y\": 1 } } } }",
+      "{ \"allOf\": [{ \"properties\": { \"o\": { \"type\": \"object\", \"properties\": { \"x\": { \"type\": \"boolean\" } } } } }, { \"properties\": { \"o\": { \"example\": { \"y\": 1 } } } }] }",
+    ]),
+    content=(
+      #|{ "type": "object", "properties": { "o": { "type": "object", "properties": { "x": { "type": "boolean" } }, "example": { "y": 1 } } } } => {"o":{"y":1}}
+      #|{ "allOf": [{ "properties": { "o": { "type": "object", "properties": { "x": { "type": "boolean" } } } } }, { "properties": { "o": { "example": { "y": 1 } } } }] } => {"o":{"x":true}}
+      #|
+    ),
+  )
 }
 
 ///|
