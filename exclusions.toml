@@ -4337,3 +4337,131 @@ reason = "fraction_units' test for a negative remainder, `if rest < 0N`, becomes
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-02, which wrote none of #473's entries nor any of importopenapi's tests, on ticket/335-importopenapi after d7e27455", tests = ["read decimal.mbt and numbers.mbt: only a remainder of exactly -1 (units of -1 plus k times 10^19, k at most 0) is kept as it is instead of 10^19 - 1. The sampler's Decimals are multiples of 5 units, and so are their remainders by 10^19, so none is -1. Where it differs: a Decimal built white-box with such units. Cost: none", "a scratch white-box harness in a copy of the tree made with `git archive` of d7e27455 (not committed; kept outside the repository), with the 18 mutants of decimal.mbt and eight controls (places 18; the exponent capped at 10; trailing zeros dropped without moving `last`; a zero read as one unit; 18 digits before the point refused; Decimal::text's sign `< 5N` and its loop `end > point + 1`; fraction_units' `rest < 5N`) behind a switch in a copy of decimal.mbt, a read past a String's end emulated and counted as an abort, on wasm-gc. Decimal::parse alone on every text of up to six characters over `0 1 5 8 9 . - + e E x` (1,948,717) and on 80,931 more (21 mantissas, the empty text, `-`, `.`, `1.`, `.5` and 60 zeros before or after a 1 among them, with `e`, `E`, `e+`, `e-`, `E-` and `E+` and 321 exponents of 0 to 31 digits, 300 of them 10 to 17 random digits, each also followed by `x`; and runs of 1,000 and 100,000 zeros that an exponent moves back), its outcome None, an abort or the units (ten times them for 20 places); Decimal::parse on the 323,990 texts @template.number_text gives for what core's JSON parser reads from about 344,000 tokens (written ones with exponents of up to 22 digits, 150,000 random doubles over every exponent, 150,000 random decimals with exponents from -40 to 40, integers of 16 to 415 digits and numbers beyond a double's range), every one a fixed point (the parser reads it back to the same text, which is how a text reaches Decimal::parse from a document), and on the 37 texts of 37 YAML numbers (`.5`, `+1`, `1.`, `007`, `0x1F`, `0o17`, `.5e400`, `-0.0`, `0.0e999` and others); 1,320 documents converted, their files and problems digested: 1,280 JSON documents with 52,480 number schemas (each of 40 bounds, among them 0, -0, 0.0, 0.5, 1e-18, 1e-19, 0.000001, 1e-7, 999999999999999999, 1000000000000000000, 9007199254740993, 1e20, 1e21, 1e400, 1e1000000000000, 0e999999999999999999999, 100e-20 and 0.000000000000000005, against each of the 40 and alone, as minimum, maximum and their exclusive forms in six pairings for 3.1 and 3.2 and with the four flag settings of 3.0, for numbers and integers) and 40 YAML documents with 1,600 schemas of 20 YAML spellings in pairs; and 272,596 Decimals made as the sampler makes them (3,228 parsed bounds, each rounded both ways and moved by 1, and the middles of 250 by 250 of them, rounded down too) and 20,110 built white-box (units -30 to 30, k times 10^19 plus -3 to 3 for k from -3 to 3, and 20,000 random). Every control changed results a caller can reach (places 18: 94,337 of the parser's texts and 64 documents; the cap of 10: 21,666 and 1,280; trailing zeros: 13,390 and 1,304; a zero as one unit: `0` and 486 documents; 18 digits refused: 2,028 and 1,280; text's sign: 870 documents and 29,856 made Decimals; text's loop: 1,213 and 272,596; fraction_units: 237 and 178,128). the mutant: no document and none of the 272,596 made Decimals differed (no remainder -1); of the 20,110 built white-box, only units -1, -10^19 - 1, -2 x 10^19 - 1 and -3 x 10^19 - 1", "#473's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter writes for 7,246 number schemas (minimum, maximum, exclusiveMinimum and exclusiveMaximum, in 3.0 and 3.1, for numbers and integers, over 83 bound texts alone, among them 0, -0, 0.000001, 1e-7, 1e-18, 1e-19, 999999999999999999, 9007199254740993, 1e20, 1e21, 1e400, 1e999999999999, 1e1000000000000, 1e1000000000001, 0e999999999999999999999 and 10^155 written in digits with exponents, over 25 by 25 of them in pairs, and 16 YAML forms) was the code's, while 8 controls in decimal.mbt changed it"] }
 reviewer = ""
+
+# importopenapi/import.mbt, importopenapi/operations.mbt,
+# importopenapi/output.mbt, importopenapi/paths.mbt and
+# importopenapi/references.mbt (#474, part 2 of 6 of importopenapi's triage
+# for #335): survivors of the weekly run on main at 4beb02f5 (46647633119)
+# that no input through importopenapi's public interface tells from the
+# code. 22 of the ticket's 36 survivors are killed by tests of
+# references_test.mbt, references_wbtest.mbt, files_test.mbt, paths_test.mbt
+# and output_wbtest.mbt; four, path_key's values after the errors it
+# reports, wait for the maintainer (whether a Path Item under a malformed
+# path key is read); 10 are left, below, all EQUIVALENT. Four differ for no
+# input at all: matched_path's start of the first segment, twice (the text
+# before a path's first `/` holds no parameter), Conversion::operation's
+# `deprecated` after its error (nothing is written then), and
+# compare_specificity's shorter length of two equal ones. Two differ for no
+# text a String can hold (matched_path's count of parameters, which is only
+# compared with 0). Two differ only for a private function called alone:
+# compare_specificity from the second segment (the first is the same kind
+# for every operation of a conversion) and size_text for a size other than
+# the 64 MiB every caller passes. Two decide nothing for their one caller,
+# deletion candidates put to the maintainer with the package's deletions:
+# Conversion::followed's default for `path_item`, which its caller always
+# passes, and Documents::count's check that the root is given, which its
+# caller has made already; their mutants stand as EQUIVALENT until then. The
+# compiler's output differs for each but followed's default, which it does
+# not compare. None of these definitions uses an unchecked access, so
+# wasm-gc decides. The implementer folded into digests what the converter
+# gives for 2,341 conversions of paths (every ordered pair of 20 path keys
+# under five document-level servers, and all 20 in 21 orders, with servers
+# on Path Items and operations, and with the base paths /base, /,
+# /b%2F{c}.d/, v1 and {v}, the last two outside Options' contract, in JSON
+# and in YAML), 80 of `deprecated` beside other fields, 48 of references
+# with siblings beside them in 3.0, 3.1 and 3.2, and 32 of documents that
+# refer to 0 to 1,001 others: with each mutant applied by hand the digests
+# were the code's on wasm-gc, and eight controls in the same definitions
+# changed them (a scratch test, not committed). The adversarial step is
+# pending. The maintainer reads one in five of the entries, drawn after the
+# batch is frozen, since importopenapi is not a protocol package.
+
+[[exclusion]]
+mutant = "importopenapi/operations.mbt,Conversion::operation,BOOL,false,true,1"
+text = "173c1bc4a67cb1b2"
+category = "EQUIVALENT"
+reason = "An operation's `deprecated` that is neither true nor false is an error at its pointer, after which the operation is read as deprecated instead of not. The flag is read only by Imported::comment, for the comment above each Stub of a YAML file, and the error makes Conversion::file return Failed before any file is made. The error stays reported: it is reported before the operation's responses are read, and only the problems of a sample made again are ever dropped. Failed and Needs hold problems and names, not the flag. So no input gives another outcome: the value after the error is never read. It is not code that decides nothing in the sense of a deletion: the arm needs a value. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 80 documents (`deprecated` true, false, \"yes\", 1, null, [], {} and \"\" on an exact and a templated path, beside an operationId of the wrong type, a summary of the wrong type, an operationId and callbacks, in JSON and in YAML) was the code's, while the control `Some(True) => false` changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/output.mbt,size_text,LCR,&&,||,0"
+text = "699937f09ed66956"
+category = "EQUIVALENT"
+reason = "size_text writes a size in MiB when `bytes >= mib || bytes % mib == 0` instead of `&&`. The two differ for 0 (`0 MiB` instead of `0 bytes`) and for a size of 1 MiB or more that is not a whole number of MiB (such as `1 MiB` for 1,048,577 bytes). Every caller passes 64 MiB: Converter::convert passes max_read_bytes, and Conversion::checked passes its bound, which its one caller, Conversion::file, gives as max_file_bytes; both are 64 MiB, written `64 MiB` either way. So no input through the public interface differs. The mutant differs only for size_text called alone, or Conversion::checked called alone, with such a size (output_wbtest.mbt's checks give it 16 and 17, `16 bytes` and `17 bytes` either way). It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check: size_text's three calls read (Converter::convert with max_read_bytes, Conversion::checked with its bound, which Conversion::file gives as max_file_bytes, and output_wbtest.mbt's checks with 16 and 17), and with the mutant applied by hand on wasm-gc, the digests of the 2,489 conversions above were the code's"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/paths.mbt,matched_path,AOR,+=,-=,0"
+text = "0c41784d3d910d50"
+category = "EQUIVALENT"
+reason = "matched_path counts a path key's parameters down, `names -= 1`, instead of up. `names` is read only by `names == 0`, which makes the path exact rather than a pattern. After k parameters it is -k instead of k, and -k is 0 only for k = 0 or k = 2^32 (32-bit arithmetic wraps), and no String holds 2^32 parameters: each `{x}` takes at least three characters, and a String holds fewer than 2^31. So every path key gives the same condition. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 2,341 conversions (every ordered pair of the 20 path keys /, /a, /a/b, /{x}, /a/{x}, /{x}/a, /a{x}, /{x}{y}, /a/{x}.json, /a/b/{x}, /{x}/{y}, /a%2Fb/{x}, /x.y, /a/, //a, /a//{x}, /{x}/, /b, /b/{x}/c and /%7Bx%7D under no server and the servers /v1, https://h/v1/{x}, v1 and /; and all 20 in 21 orders, with servers on Path Items and operations, two methods each, and with the base paths /base, /, /b%2F{c}.d/, v1 and {v}, in JSON and in YAML) was the code's, while five controls in matched_path and compare_specificity changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/paths.mbt,matched_path,INT,1,2,0"
+text = "0c41784d3d910d50"
+category = "EQUIVALENT"
+reason = "matched_path counts each of a path key's parameters twice, `names += 2`. `names` is read only by `names == 0`, which makes the path exact rather than a pattern. After k parameters it is 2k instead of k, and 2k is 0 only for k = 0 or k = 2^31 (32-bit arithmetic wraps), and no String holds 2^31 parameters: each `{x}` takes at least three characters, and a String holds fewer than 2^31. So every path key gives the same condition. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 2,341 conversions (every ordered pair of the 20 path keys /, /a, /a/b, /{x}, /a/{x}, /{x}/a, /a{x}, /{x}{y}, /a/{x}.json, /a/b/{x}, /{x}/{y}, /a%2Fb/{x}, /x.y, /a/, //a, /a//{x}, /{x}/, /b, /b/{x}/c and /%7Bx%7D under no server and the servers /v1, https://h/v1/{x}, v1 and /; and all 20 in 21 orders, with servers on Path Items and operations, two methods each, and with the base paths /base, /, /b%2F{c}.d/, v1 and {v}, in JSON and in YAML) was the code's, while five controls in matched_path and compare_specificity changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/paths.mbt,matched_path,BOOL,false,true,0"
+text = "0c41784d3d910d50"
+category = "EQUIVALENT"
+reason = "matched_path starts the first segment, the text before the path's first `/`, as holding literal text (`let mut literal = true`). `literal` is read only when a segment holds exactly one parameter, to tell a parameter alone (Parameter) from one beside literal text (Mixed), and it is set back to false at each `/`. The first segment holds no parameter for any input: the path is the prefix, then the key, the prefix is literal text (a server's path or the base path, as given) and the key starts with `/` (path_key refuses any other key before matched_path is called). So the first segment is Literal either way, every path gets the same segments and the same condition, and the operations sort as before. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 2,341 conversions (every ordered pair of the 20 path keys /, /a, /a/b, /{x}, /a/{x}, /{x}/a, /a{x}, /{x}{y}, /a/{x}.json, /a/b/{x}, /{x}/{y}, /a%2Fb/{x}, /x.y, /a/, //a, /a//{x}, /{x}/, /b, /b/{x}/c and /%7Bx%7D under no server and the servers /v1, https://h/v1/{x}, v1 and /; and all 20 in 21 orders, with servers on Path Items and operations, two methods each, and with the base paths /base, /, /b%2F{c}.d/, v1 and {v}, in JSON and in YAML) was the code's, while five controls in matched_path and compare_specificity changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/paths.mbt,matched_path,INT,0,1,1"
+text = "0c41784d3d910d50"
+category = "EQUIVALENT"
+reason = "matched_path starts the first segment, the text before the path's first `/`, with one parameter counted (`let mut parameters = 1`). That segment holds no parameter for any input (the prefix is literal text and the key starts with `/`), so it becomes Parameter, or Mixed when it holds literal text, instead of Literal; the counts of the other segments start from 0 at each `/` as before. The first segment is the same text for every operation of a conversion: it is empty, since every prefix is empty or starts with `/` (a server's path is resolved against `/`, and the base path starts with `/`, which Options asks its caller to check) and every key starts with `/`; a base path that does not start with `/`, outside that contract, is the same for every operation too. So every operation's first segment has the same kind under the mutant, compare_specificity finds the first segments equal either way, and the operations sort as before; the segments decide nothing else. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 2,341 conversions (every ordered pair of the 20 path keys /, /a, /a/b, /{x}, /a/{x}, /{x}/a, /a{x}, /{x}{y}, /a/{x}.json, /a/b/{x}, /{x}/{y}, /a%2Fb/{x}, /x.y, /a/, //a, /a//{x}, /{x}/, /b, /b/{x}/c and /%7Bx%7D under no server and the servers /v1, https://h/v1/{x}, v1 and /; and all 20 in 21 orders, with servers on Path Items and operations, two methods each, and with the base paths /base, /, /b%2F{c}.d/, v1 and {v}, in JSON and in YAML) was the code's, while five controls in matched_path and compare_specificity changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/paths.mbt,compare_specificity,ROR,<,<=,0"
+text = "4cc663e980166ee7"
+category = "EQUIVALENT"
+reason = "compare_specificity takes `a`'s length as the shorter one also when the two lengths are equal (`<=` for `<`), when it is the same number as `b`'s. So the loop runs over the same segments for every pair of arrays, called alone or not, and the result is the same. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 2,341 conversions (every ordered pair of the 20 path keys /, /a, /a/b, /{x}, /a/{x}, /{x}/a, /a{x}, /{x}{y}, /a/{x}.json, /a/b/{x}, /{x}/{y}, /a%2Fb/{x}, /x.y, /a/, //a, /a//{x}, /{x}/, /b, /b/{x}/c and /%7Bx%7D under no server and the servers /v1, https://h/v1/{x}, v1 and /; and all 20 in 21 orders, with servers on Path Items and operations, two methods each, and with the base paths /base, /, /b%2F{c}.d/, v1 and {v}, in JSON and in YAML) was the code's, while five controls in matched_path and compare_specificity changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/paths.mbt,compare_specificity,INT,0,1,0"
+text = "4cc663e980166ee7"
+category = "EQUIVALENT"
+reason = "compare_specificity compares the segments from the second one, `1..<shorter`, instead of the first. The first segments of two paths of one conversion always have the same kind: each is the text before the path's first `/`, which holds no parameter (the prefix is literal text and the key starts with `/`), so it is Literal. So comparing them decides nothing, and every pair of operations sorts as before. The mutant differs only for compare_specificity called alone with two arrays whose first kinds differ, which matched_path never makes. The loop from the first segment is the guide's rule as it is written (What is generated, Paths with parameters: paths are compared segment by segment from the left), not code that decides nothing. It saves one comparison a pair."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 2,341 conversions (every ordered pair of the 20 path keys /, /a, /a/b, /{x}, /a/{x}, /{x}/a, /a{x}, /{x}{y}, /a/{x}.json, /a/b/{x}, /{x}/{y}, /a%2Fb/{x}, /x.y, /a/, //a, /a//{x}, /{x}/, /b, /b/{x}/c and /%7Bx%7D under no server and the servers /v1, https://h/v1/{x}, v1 and /; and all 20 in 21 orders, with servers on Path Items and operations, two methods each, and with the base paths /base, /, /b%2F{c}.d/, v1 and {v}, in JSON and in YAML) was the code's, while five controls in matched_path and compare_specificity changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/references.mbt,Conversion::followed,BOOL,false,true,0"
+text = "9ea78c92c4e1b15b"
+category = "EQUIVALENT"
+reason = "Conversion::followed's parameter `path_item` gets the default true instead of false. Its one caller, Conversion::followed_object, always passes it (`path_item~`, its own parameter), so the default is never used and every call reads the flag it is given. No input differs, a call within the package included. The default decides nothing: a deletion candidate (the parameter would be required), put to the maintainer with the package's deletions. It costs nothing."
+compiler_output = "not compared"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for 48 documents (a Path Item, a Response, a Header, a Media Type and an Example reached through $ref, with each of eight siblings beside each $ref, an x- extension, `get`, `description` and `content` among them, in 3.0.3, 3.1.0 and 3.2.0, in JSON and in YAML) was the code's, while the control `if path_item` made `if true` changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "importopenapi/references.mbt,Documents::count,INT,0,1,0"
+text = "1b8735c65e4bdbf5"
+category = "EQUIVALENT"
+reason = "Documents::count counts a root that is not given as one document instead of none. Its one caller, Converter::convert, calls it only after `guard self.documents.root is Some(root)`, which returns Failed when the root is not given, so the else arm is never taken and the count is the same. No input differs. The mutant differs only for count called alone on documents without a root. The check `if self.root is Some(_)` is always true where count is called: a deletion candidate (count would be `self.others.length() + 1`), put to the maintainer with the package's deletions. It costs nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #474's implementer on ticket/335-importopenapi", tests = ["none yet; the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives for roots that refer to 0, 1, 2, 3, 998, 999, 1,000 and 1,001 other documents, given alone and with every document, and for a root not given and one given as unreadable, was the code's, while the control `{ 1 }` made `{ 2 }` changed it"] }
+reviewer = ""
