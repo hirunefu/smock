@@ -773,6 +773,61 @@ test "the snapshot holds what a response sends as one kind, and its header value
 }
 
 ///|
+test "a response serves byte ranges when its status is 200, its body comes from a body file with template off, and its headers give neither Content-Range nor Accept-Ranges" {
+  // docs/definition-files/responses.md, "Range requests": a response serves
+  // ranges when its status is 200, its body is a body file and `template`
+  // is off, and its headers give neither `Content-Range` nor
+  // `Accept-Ranges`; a Stub that gives status 206, or either field itself,
+  // is left alone. The doc comment of Response's `serves_ranges` says the
+  // same. Each response below differs from the first in one of these, and
+  // a field name counts in any case (RFC 9110, section 5.1).
+  let file =
+    #|{ "mocks": [{ "name": "m" }],
+    #|  "stubs": [
+    #|    { "id": "s", "mock": "m",
+    #|      "responses": [
+    #|        { "status": 200, "bodyFile": "v.bin" },
+    #|        { "status": 200, "template": false, "bodyFile": "v.bin" },
+    #|        { "status": 200, "template": true, "bodyFile": "v.bin" },
+    #|        { "status": 201, "bodyFile": "v.bin" },
+    #|        { "status": 206, "bodyFile": "v.bin" },
+    #|        { "status": 200, "body": "0123456789" },
+    #|        { "status": 200, "json": [0, 1] },
+    #|        { "status": 200, "events": [{ "data": "0123456789" }] },
+    #|        { "status": 200, "headers": { "Content-Range": "bytes 0-9/10" },
+    #|          "bodyFile": "v.bin" },
+    #|        { "status": 200, "headers": { "accept-ranges": "none" },
+    #|          "bodyFile": "v.bin" } ] } ] }
+  let set : @definitions.DefinitionSet = {
+    files: [("a.json", @utf8.encode(file))],
+    body_files: [("v.bin", b"0123456789")],
+  }
+  guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
+  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    fail("not an ordinary Stub")
+  }
+  let out = []
+  for i, weighted in ordinary.responses {
+    out.push("\{i}: \{weighted.response.serves_ranges}")
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|0: true
+      #|1: true
+      #|2: false
+      #|3: false
+      #|4: false
+      #|5: false
+      #|6: false
+      #|7: false
+      #|8: false
+      #|9: false
+    ),
+  )
+}
+
+///|
 test "a Stub gives exactly one of response and responses, 1 to 100 responses, each weight an integer from 1 to 1,000,000" {
   let stub = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \{fields} }"
