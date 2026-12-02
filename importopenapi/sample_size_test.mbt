@@ -158,6 +158,31 @@ test "only the problems of the sample that is written are reported: those of a s
       #|{"a":{"b":{"kept":"string"}}}
     ),
   )
+  // An error that only the first sample reached is not reported either: a
+  // $ref to a part the document does not have, which is an error at the
+  // $ref (References and bundling), under a property that the cut sample
+  // leaves out, reached once, and reached twice through a schema that two
+  // such properties name, where it is written once. With no error, the
+  // file is written (the guide's Problems and exit codes: exit status 0).
+  let dropped = fn(properties : String) {
+    "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"object\", \"properties\": { \"b\": { \"type\": \"object\", \"required\": [\"kept\"], \"properties\": { \"kept\": { \"type\": \"string\" }, \{properties}, \"blob\": { \"type\": \"string\", \"minLength\": 70000 } } } } } } }"
+  }
+  inspect(
+    sized(dropped("\"gone\": { \"$ref\": \"#/components/schemas/Nowhere\" }")) +
+    "\n" +
+    sized(
+      dropped(
+        "\"first\": { \"$ref\": \"#/components/schemas/Twice\" }, \"second\": { \"$ref\": \"#/components/schemas/Twice\" }",
+      ),
+      schemas="{ \"Twice\": { \"type\": \"object\", \"properties\": { \"x\": { \"$ref\": \"#/components/schemas/Nowhere\" } } } }",
+    ),
+    content=(
+      #|GET /r, 200, sample cut
+      #|{"a":{"b":{"kept":"string"}}}
+      #|GET /r, 200, sample cut
+      #|{"a":{"b":{"kept":"string"}}}
+    ),
+  )
 }
 
 ///|
