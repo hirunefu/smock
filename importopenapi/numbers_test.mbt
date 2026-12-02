@@ -293,11 +293,18 @@ test "the arithmetic is exact decimal arithmetic on the shortest decimal text of
   // sample is 0 (the guide's Numbers: "Large bounds" and "The value"). The
   // guide states the warning, not its words.
   let ten_to_155 = "1" + "0".repeat(155)
+  let bounds = [
+    (
+      "minimum 10^155e155",
+      "{ \"type\": \"number\", \"minimum\": \{ten_to_155}e155 }",
+    ),
+    (
+      "maximum -10^155E+155",
+      "{ \"type\": \"number\", \"maximum\": -\{ten_to_155}E+155 }",
+    ),
+  ]
   let rows = StringBuilder()
-  for row in [
-    ("minimum 10^155e155", "{ \"type\": \"number\", \"minimum\": \{ten_to_155}e155 }"),
-    ("maximum -10^155E+155", "{ \"type\": \"number\", \"maximum\": -\{ten_to_155}E+155 }"),
-  ] {
+  for row in bounds {
     rows.write_string("\{row.0} => \{unworded(number_of(row.1))}\n")
   }
   inspect(

@@ -824,15 +824,16 @@ test "an example body above 1 MiB, its compact JSON or its text in UTF-8, is lef
   // of 1 MiB and one octet is left out, with a warning at the example,
   // whichever character of each length at the ends of those ranges it
   // ends in. The guide states the bound and the warning, not its words.
-  let edges = StringBuilder()
-  for edge in [
+  let lasts = [
     ("U+007F", '\u{7F}', 1),
     ("U+0080", '\u{80}', 2),
     ("U+07FF", '\u{7FF}', 2),
     ("U+0800", '\u{800}', 3),
     ("U+FFFF", '\u{FFFF}', 3),
     ("U+10000", '\u{10000}', 4),
-  ] {
+  ]
+  let edges = StringBuilder()
+  for edge in lasts {
     let (name, last, octets) = edge
     for size in [mib, mib + 1] {
       let text = x.repeat(size - octets) + last.to_string()
