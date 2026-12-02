@@ -368,6 +368,56 @@ test "a $ref that cannot be followed is an error at the $ref: one that is not a 
 }
 
 ///|
+test "a reference starts with a URI scheme when it starts with a letter, then letters, digits, +, - or ., then a colon, as RFC 3986 section 3.1 has it" {
+  // RFC 3986, section 3.1: "Scheme names consist of a sequence of
+  // characters beginning with a letter and followed by any combination of
+  // letters, digits, plus ("+"), period ("."), or hyphen ("-")", and
+  // section 3: `URI = scheme ":" hier-part ...`. A letter is ASCII (ALPHA,
+  // RFC 5234, appendix B.1). smock reads no URLs, of any scheme (the
+  // guide's References and bundling), and the CLI says so for a document
+  // it cannot read whose name starts with one.
+  let references = [
+    "https://example.com/api.json", "file:///api.json", "urn:example:pets", "a:",
+    "a:pets.json", "A:pets.json", "a1:pets.json", "a+:x", "a-:x", "a.:x", "svn+ssh://example.com",
+    "z39.50r:x", "", ":", ":pets.json", "1a:pets.json", "+a:x", "-a:x", ".a:x",
+    "a_b:x", "a/b:x", "é:x", "pets.json", "pets", "./a:b.json", "#/a:b",
+  ]
+  inspect(
+    references
+    .map(reference => "\{reference.escape()}: \{@importopenapi.has_scheme(reference)}")
+    .join("\n"),
+    content=(
+      #|"https://example.com/api.json": true
+      #|"file:///api.json": true
+      #|"urn:example:pets": true
+      #|"a:": true
+      #|"a:pets.json": true
+      #|"A:pets.json": true
+      #|"a1:pets.json": true
+      #|"a+:x": true
+      #|"a-:x": true
+      #|"a.:x": true
+      #|"svn+ssh://example.com": true
+      #|"z39.50r:x": true
+      #|"": false
+      #|":": false
+      #|":pets.json": false
+      #|"1a:pets.json": false
+      #|"+a:x": false
+      #|"-a:x": false
+      #|".a:x": false
+      #|"a_b:x": false
+      #|"a/b:x": false
+      #|"é:x": false
+      #|"pets.json": false
+      #|"pets": false
+      #|"./a:b.json": false
+      #|"#/a:b": false
+    ),
+  )
+}
+
+///|
 test "a cycle of Reference Objects is an error at the $ref that closes it, reported once however many references lead into it" {
   inspect(
     stubs_of(
