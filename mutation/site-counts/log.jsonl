@@ -10,7 +10,7 @@
 {"file":"log/log.mbt","definition":"write_time","text":"37e2ea142ae8d87b","pinned":{"BODY":1,"DEL":14,"AOR":5,"INT":14},"full":{"BODY":1,"DEL":14,"AOR":5,"INT":42}}
 {"file":"log/log.mbt","definition":"floor_div","text":"bd05f8fdbba10afd","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"AOR":2,"INT":7},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"AOR":2,"INT":8}}
 {"file":"log/log.mbt","definition":"write_padded","text":"1de9aba7f32ddb99","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":4,"INT":2},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":4,"INT":2}}
-{"file":"log/log.mbt","definition":"write_decimal","text":"0a8f211b1c305fbb","pinned":{"BODY":1,"ROR":3,"IFC":3,"DEL":4,"AOR":5,"INT":11},"full":{"BODY":1,"ROR":3,"IFC":6,"DEL":4,"AOR":5,"INT":21}}
+{"file":"log/log.mbt","definition":"write_decimal","text":"84d9693d808f294f","pinned":{"BODY":1,"ROR":2,"IFC":2,"DEL":3,"AOR":5,"INT":9},"full":{"BODY":1,"ROR":2,"IFC":4,"DEL":3,"AOR":5,"INT":19}}
 {"file":"log/log.mbt","definition":"decimal_length","text":"792008ca92bc5244","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":2,"AOR":2,"INT":5},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":2,"AOR":2,"INT":10}}
 {"file":"log/log.mbt","definition":"parse_time","text":"7cdd35f8491f03e4","pinned":{"BODY":1,"ROR":17,"IFC":9,"LCR":12,"DEL":4,"AOR":31,"INT":60,"STR":9},"full":{"BODY":1,"ROR":17,"IFC":18,"LCR":12,"DEL":4,"AOR":31,"INT":137,"STR":18}}
 {"file":"log/log.mbt","definition":"days_in_month","text":"2c91b088110b1273","pinned":{"BODY":1,"IFC":1,"LCR":2,"INT":16},"full":{"BODY":1,"IFC":2,"LCR":2,"INT":27}}

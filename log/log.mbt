@@ -185,13 +185,9 @@ fn write_padded(out : StringBuilder, n : Int64, width : Int32) -> Unit {
 }
 
 ///|
-/// Writes `n` in decimal to `out`, with no string for its digits unless it
-/// is negative.
+/// Writes `n`, which is not negative, in decimal to `out`, with no string
+/// for its digits.
 fn write_decimal(out : StringBuilder, n : Int64) -> Unit {
-  if n < 0L {
-    out.write_string(n.to_string())
-    return
-  }
   // The place value of the first digit.
   let mut unit = 1L
   while n / unit >= 10L {
