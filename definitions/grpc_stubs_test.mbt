@@ -512,6 +512,39 @@ test "a static reply is encoded when the files load, with every proto3 field typ
       #|item-http: none
     ),
   )
+  // The reply is encoded with the output type that the set the Mock serves
+  // gives the method of the Stub's path, that type itself, not an equal type
+  // of a set decoded again: a reply without template is read and encoded
+  // once, when the files load (docs/grpc/messages.md, "The reply"), and that
+  // message is one of the method it answers only while the set that
+  // defines its output type is served (the doc comment of EncodedMessage's
+  // `output`); the Mock serves the set its `descriptor_set` holds (that
+  // field's doc comment).
+  let yaml =
+    #|mocks:
+    #|  - { name: catalog, grpc: { descriptorSet: catalog.binpb } }
+    #|stubs:
+    #|  - id: item
+    #|    mock: catalog
+    #|    request: { path: /catalog.Catalog/GetItem }
+    #|    response: { json: { price: 12 } }
+  let snapshot = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("catalog.binpb", set_bytes(catalog_set))],
+    }) {
+    Ok(snapshot) => snapshot
+    Err(problems) =>
+      fail(problems.map(problem => problem.to_string()).join("\n"))
+  }
+  let mock = snapshot.mocks[0]
+  guard mock.descriptor_set is Some(set) &&
+    set.find_method("/catalog.Catalog/GetItem") is Some(rpc) &&
+    mock.stubs[0].serves is Ordinary(ordinary) &&
+    ordinary.responses[0].response.encoded is Some(encoded) else {
+    fail("no reply encoded at load")
+  }
+  inspect(physical_equal(encoded.output, set.output_of(rpc)), content="true")
 }
 
 ///|

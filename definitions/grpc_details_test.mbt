@@ -101,6 +101,40 @@ test "the ticket's example: an error's details as written go out in google.rpc.S
       #|hello-ann: 1 CAUSEm5vIHVzZXIgY2FsbGVkIEFubhpHCih0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvEhsKDFVTRVJfVU5LTk9XThILZ3JlZXRlci5zdmM | - | -
     ),
   )
+  // The status is encoded with the set that the Mock serves itself, not an
+  // equal set decoded again: details as written are encoded when the files
+  // load (docs/definition-files/grpc.md, "gRPC error details"), and the
+  // reply sends that encoding only while the set it was encoded with is
+  // served (the doc comment of EncodedStatus's `set`); the Mock serves the
+  // set its `descriptor_set` holds (that field's doc comment).
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|stubs:
+    #|  - id: hello-ann
+    #|    mock: greeter
+    #|    request: { path: /helloworld.Greeter/SayHello }
+    #|    response:
+    #|      grpc:
+    #|        status: NOT_FOUND
+    #|        details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: USER_UNKNOWN }]
+  let snapshot = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("details.binpb", set_bytes(details_set))],
+    }) {
+    Ok(snapshot) => snapshot
+    Err(problems) =>
+      fail(problems.map(problem => problem.to_string()).join("\n"))
+  }
+  let mock = snapshot.mocks[0]
+  guard mock.descriptor_set is Some(set) &&
+    mock.stubs[0].serves is Ordinary(ordinary) &&
+    ordinary.responses[0].response.grpc
+    is Some({ details: Written(_, Some(status)), .. }) else {
+    fail("no status encoded at load")
+  }
+  inspect(physical_equal(status.set, set), content="true")
 }
 
 ///|
