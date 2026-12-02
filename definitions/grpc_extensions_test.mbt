@@ -154,6 +154,65 @@ test "a method whose types are extended from an editions file is a load error, a
       #|a.yaml: /stubs/0/request/path: the output type shop.Order is not served yet: edition.proto, which declares shop.edition.counts, an extension of it, is an editions file, and editions come in a later spec
     ),
   )
+  // A type that is not served is one problem, at the Stub's path for each
+  // side of its method (docs/grpc/messages.md, "What is not served": "Each
+  // is a problem at the `path` of a Stub whose method's input or output type
+  // is one"; "The reply": a Stub whose output type reaches one "is a problem
+  // at its `path`"), and at its `@type` for a detail, which "goes through
+  // the checks of a method's types" (docs/definition-files/grpc.md, "gRPC
+  // error details"). A reply and a detail that give the very extension that
+  // edition.proto declares are messages of shop.Order, so they are not
+  // problems a second time for it. Only the places are shown: no document
+  // words these problems.
+  inspect(
+    shop_problem_places(
+      (
+        #|  - id: place
+        #|    mock: edition
+        #|    request: { path: /shop.Orders/Place }
+        #|    response: { json: { id: 7, "[shop.edition.counts]": [1] } }
+        #|  - id: plan
+        #|    mock: edition
+        #|    request: { path: /shop.Orders/Plan }
+        #|    response:
+        #|      grpc:
+        #|        status: NOT_FOUND
+        #|        details: [{ "@type": type.googleapis.com/shop.Order, "[shop.edition.counts]": [1] }]
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/path
+      #|a.yaml: /stubs/0/request/path
+      #|a.yaml: /stubs/1/response/grpc/details/0/@type
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `shop_conditions` does, and renders where each problem
+/// is: its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn shop_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }
+    #|  - { name: edition, grpc: { descriptorSet: edition.binpb } }
+    #|  - { name: reach, grpc: { descriptorSet: reach.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [
+        ("shop.binpb", set_bytes(extensions_set)),
+        ("edition.binpb", set_bytes(edition_extensions_set)),
+        ("reach.binpb", set_bytes(reach_extensions_set)),
+      ],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }
 
 ///|
