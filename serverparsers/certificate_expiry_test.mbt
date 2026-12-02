@@ -483,6 +483,23 @@ test "the walk to the notAfter reads a v1 certificate, which leaves out its vers
       #|v1, an issuer of 300: 253402300799000
     ),
   )
+  // X.690, section 8.1.3.4: the short form holds a length of 0 to 127 in
+  // one octet, and section 10.1: DER takes it for every length it holds,
+  // and the long form only from 128. An issuer whose commonName has 116
+  // characters is a Name of 127 octets, `30 7f`, the largest in the short
+  // form; one of 117 characters, 128 octets, `30 81 80`, the smallest in
+  // the long form. The issuer comes before the Validity, so the walk reads
+  // both lengths.
+  inspect(
+    [
+      "v3, an issuer of 127 octets: \{expiry(pem_of(certificate(validity, issuer="x".repeat(116))))}",
+      "v3, an issuer of 128 octets: \{expiry(pem_of(certificate(validity, issuer="x".repeat(117))))}",
+    ].join("\n"),
+    content=(
+      #|v3, an issuer of 127 octets: 253402300799000
+      #|v3, an issuer of 128 octets: 253402300799000
+    ),
+  )
 }
 
 ///|
@@ -552,6 +569,20 @@ test "no expiry when the PEM holds no certificate, or a certificate whose encodi
     ),
     // X.690, section 8.1.3.5: the long form's octets follow its first.
     ("the long form cut", pem_of(b"\x30\x82\x01")),
+    // X.690, section 8.1.3.5: a serial number whose four length octets,
+    // 80 00 00 00, count 2^31 octets, far more than the TBSCertificate
+    // holds after them. A count kept in 32 bits would wrap to a negative
+    // length; the contents are no shorter for that.
+    (
+      "a serial number of 2^31 octets",
+      pem_of_tbs(
+        der(0xa0, der(0x02, b"\x02")) +
+        b"\x02\x84\x80\x00\x00\x00\x01" +
+        ecdsa_with_sha256 +
+        name("smock") +
+        der(0x30, not_before + utc("491231235959Z")),
+      ),
+    ),
     // RFC 5280, section 4.1: a serial number, the signature's algorithm and
     // the issuer come first; the Validity follows them, and is a SEQUENCE
     // of notBefore and notAfter.
@@ -602,6 +633,7 @@ test "no expiry when the PEM holds no certificate, or a certificate whose encodi
       #|the length octet 0xff: None
       #|a serial number of indefinite length: None
       #|the long form cut: None
+      #|a serial number of 2^31 octets: None
       #|an empty TBSCertificate: None
       #|nothing after the serial number: None
       #|nothing after the issuer: None

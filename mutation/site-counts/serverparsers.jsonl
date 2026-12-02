@@ -21,7 +21,7 @@
 {"file":"serverparsers/reflection.mbt","definition":"reflection_text","text":"241169521c134bc7","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"serverparsers/reflection.mbt","definition":"reflection_sources","text":"5a5216ff69254d21","pinned":{"BODY":1,"IFC":3,"NOT":1,"DEL":3,"BOOL":2,"STR":1},"full":{"BODY":1,"IFC":4,"NOT":1,"DEL":3,"BOOL":2,"STR":2}}
 {"file":"serverparsers/reflection.mbt","definition":"ReflectionSource::index_of","text":"df37ac2850b9cbd8","pinned":{"BODY":1,"IFC":1,"INT":1},"full":{"BODY":1,"IFC":2,"INT":2}}
-{"file":"serverparsers/reflection.mbt","definition":"ReflectionSource::with_imports","text":"a6c0179d9eae92fd","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"NOT":1,"DEL":5,"BOOL":2,"AOR":1,"INT":5},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":1,"NOT":1,"DEL":5,"BOOL":2,"AOR":1,"INT":8}}
+{"file":"serverparsers/reflection.mbt","definition":"ReflectionSource::with_imports","text":"903539890f54caf9","pinned":{"BODY":1,"ROR":1,"IFC":2,"NOT":1,"DEL":5,"AOR":1,"INT":3},"full":{"BODY":1,"ROR":1,"IFC":4,"NOT":1,"DEL":5,"AOR":1,"INT":6}}
 {"file":"serverparsers/reflection.mbt","definition":"file_descriptor_response","text":"dd702bc566b0cf92","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"serverparsers/reflection.mbt","definition":"all_extension_numbers_response","text":"428891f9c54cf524","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"serverparsers/reflection.mbt","definition":"list_services_response","text":"35cfae9c25756d55","pinned":{"INT":1},"full":{"INT":3}}
