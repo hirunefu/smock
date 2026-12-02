@@ -228,3 +228,78 @@ test "static details count toward the trailers' size: google.rpc.Status in base6
     content="a.yaml: /stubs/0/response: the reply's Trailers-Only block would take 455 bytes, over --header-size-limit, 454: each block of a gRPC reply's metadata counts as RFC 7541 counts a header list, each field's name and value plus 32, smock's own fields included",
   )
 }
+
+///|
+test "encoded statuses are equal when they are encoded with the same set into the same value, and not with an equal set or into another value" {
+  // Source: the doc comment of `impl Eq for EncodedStatus`: encoded
+  // statuses are equal when they are encoded with the same set, not merely
+  // an equal one, into the same value. The Stub's three responses are
+  // encoded with its Mock's set, the first two from the same status,
+  // message and detail, the third with another reason; a second load of
+  // the same files decodes the set again, into an equal set.
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|stubs:
+    #|  - id: hello-ann
+    #|    mock: greeter
+    #|    request: { path: /helloworld.Greeter/SayHello }
+    #|    responses:
+    #|      - grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: A }]
+    #|      - grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: A }]
+    #|      - grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: B }]
+  fn statuses() -> Array[@definitions.EncodedStatus] raise {
+    let snapshot = match
+      @definitions.load({
+        files: [("a.yaml", @utf8.encode(yaml))],
+        body_files: [("details.binpb", set_bytes(details_set))],
+      }) {
+      Ok(snapshot) => snapshot
+      Err(problems) =>
+        fail(problems.map(problem => problem.to_string()).join("\n"))
+    }
+    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+      fail("not an ordinary Stub")
+    }
+    let out = []
+    for weighted in ordinary.responses {
+      guard weighted.response.grpc
+        is Some({ details: Written(_, Some(status)), .. }) else {
+        fail("no status encoded at load")
+      }
+      out.push(status)
+    }
+    out
+  }
+  let first = statuses()
+  let again = statuses()
+  // What each comparison stands on: the same set for one Mock's Stub, the
+  // same value from the same status, and a set decoded again by the second
+  // load.
+  guard physical_equal(first[0].set, first[1].set) &&
+    physical_equal(first[0].set, first[2].set) &&
+    first[0].value == again[0].value &&
+    !physical_equal(first[0].set, again[0].set) else {
+    fail("the comparisons do not stand on what they say")
+  }
+  inspect(
+    [
+      "the same status: \{first[0] == first[0]}",
+      "the same set and value: \{first[0] == first[1]}",
+      "the same set, another value: \{first[0] == first[2]}",
+      "an equal set, the same value: \{first[0] == again[0]}",
+    ].join("\n"),
+    content=(
+      #|the same status: true
+      #|the same set and value: true
+      #|the same set, another value: false
+      #|an equal set, the same value: false
+    ),
+  )
+}

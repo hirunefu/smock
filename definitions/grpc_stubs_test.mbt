@@ -708,3 +708,71 @@ test "an HTTP Stub of a Mock with a set whose exact path has the form /package.S
     ),
   )
 }
+
+///|
+test "encoded reply messages are equal when they are encoded with the same output type into the same octets, and not with an equal type or into other octets" {
+  // Source: the doc comment of `impl Eq for EncodedMessage`: encoded
+  // messages are equal when they are encoded with the same output type, not
+  // merely an equal one, into the same octets. The Stub's three responses
+  // are encoded with its method's output type, the first two from the same
+  // json, the third from another price; a second load of the same files
+  // decodes the set again, with an equal output type.
+  let yaml =
+    #|mocks:
+    #|  - { name: catalog, grpc: { descriptorSet: catalog.binpb } }
+    #|stubs:
+    #|  - id: item
+    #|    mock: catalog
+    #|    request: { path: /catalog.Catalog/GetItem }
+    #|    responses:
+    #|      - json: { price: 12 }
+    #|      - json: { price: 12 }
+    #|      - json: { price: 13 }
+  fn messages() -> Array[@definitions.EncodedMessage] raise {
+    let snapshot = match
+      @definitions.load({
+        files: [("a.yaml", @utf8.encode(yaml))],
+        body_files: [("catalog.binpb", set_bytes(catalog_set))],
+      }) {
+      Ok(snapshot) => snapshot
+      Err(problems) =>
+        fail(problems.map(problem => problem.to_string()).join("\n"))
+    }
+    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+      fail("not an ordinary Stub")
+    }
+    let out = []
+    for weighted in ordinary.responses {
+      guard weighted.response.encoded is Some(encoded) else {
+        fail("no message encoded at load")
+      }
+      out.push(encoded)
+    }
+    out
+  }
+  let first = messages()
+  let again = messages()
+  // What each comparison stands on: the same output type for one method,
+  // the same octets from the same json, and a set decoded again by the
+  // second load.
+  guard physical_equal(first[0].output, first[1].output) &&
+    physical_equal(first[0].output, first[2].output) &&
+    first[0].message == again[0].message &&
+    !physical_equal(first[0].output, again[0].output) else {
+    fail("the comparisons do not stand on what they say")
+  }
+  inspect(
+    [
+      "the same message: \{first[0] == first[0]}",
+      "the same type and octets: \{first[0] == first[1]}",
+      "the same type, other octets: \{first[0] == first[2]}",
+      "an equal type, the same octets: \{first[0] == again[0]}",
+    ].join("\n"),
+    content=(
+      #|the same message: true
+      #|the same type and octets: true
+      #|the same type, other octets: false
+      #|an equal type, the same octets: false
+    ),
+  )
+}
