@@ -2215,17 +2215,15 @@ fn pieces(text : String, size : Int32) -> Array[String] {
 
 ///|
 /// The pieces of `pieces` that a stream cut after `after` code points of
-/// its text sends: none when `after` is 0; otherwise those before the cut,
-/// an empty one included, and the piece that reaches the cut, ending there.
-/// The pieces after it are not sent, empty ones included. When the pieces
-/// hold fewer code points, all of them are sent.
+/// its text sends, for an `after` of 1 or more (`Strings::sent_pieces`
+/// sends none for 0): those before the cut, an empty one included, and the
+/// piece that reaches the cut, ending there. The pieces after it are not
+/// sent, empty ones included. When the pieces hold fewer code points, all
+/// of them are sent.
 fn pieces_before(
   pieces : ArrayView[String],
   after : Int32,
 ) -> ArrayView[String] {
-  if after == 0 {
-    return pieces[:0]
-  }
   let mut left = after
   for i in 0..<pieces.length() {
     let piece = pieces[i]

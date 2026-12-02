@@ -74,7 +74,7 @@
 {"file":"llm/llm.mbt","definition":"default_chunk_size","text":"f81bc79bcbc03954","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"llm/llm.mbt","definition":"max_pieces","text":"b372e93a379d9768","pinned":{"AOR":2,"INT":2},"full":{"AOR":2,"INT":5}}
 {"file":"llm/llm.mbt","definition":"pieces","text":"0a5631286b232dc4","pinned":{"BODY":1,"ROR":2,"IFC":4,"DEL":6,"AOR":1,"INT":5},"full":{"BODY":1,"ROR":2,"IFC":8,"DEL":6,"AOR":1,"INT":8}}
-{"file":"llm/llm.mbt","definition":"pieces_before","text":"05ec51cf5aa634c2","pinned":{"BODY":1,"ROR":1,"IFC":3,"DEL":3,"AOR":3,"INT":9},"full":{"BODY":1,"ROR":1,"IFC":6,"DEL":3,"AOR":3,"INT":12}}
+{"file":"llm/llm.mbt","definition":"pieces_before","text":"e0fb95b0c95120b3","pinned":{"BODY":1,"ROR":1,"IFC":2,"DEL":3,"AOR":3,"INT":5},"full":{"BODY":1,"ROR":1,"IFC":4,"DEL":3,"AOR":3,"INT":8}}
 {"file":"llm/llm.mbt","definition":"first_code_points","text":"d328e90f6de8fd63","pinned":{"BODY":1,"IFC":1,"DEL":2,"AOR":1,"INT":2},"full":{"BODY":1,"IFC":2,"DEL":2,"AOR":1,"INT":4}}
 {"file":"llm/llm.mbt","definition":"Pace::new","text":"e83c37e2eaa23a6e","pinned":{"BOOL":1},"full":{"BOOL":1}}
 {"file":"llm/llm.mbt","definition":"Pace::piece","text":"638675172cb061b9","pinned":{"IFC":1,"DEL":1,"BOOL":1},"full":{"IFC":2,"DEL":1,"BOOL":1}}
