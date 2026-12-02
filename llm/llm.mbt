@@ -627,6 +627,10 @@ fn reply_id(strings : Strings, prefix : String, ids : Ids) -> String {
 /// whole seconds. No Chat Completions or Anthropic Messages event depends
 /// on them, nor does `response.incomplete`, whose `completed_at` is null,
 /// so those streams are left as they are, and a JSON reply has no wait.
+/// It is called once for a reply. A second call would keep the
+/// `completed_at` that the first gave when its own waits end within the
+/// second the request was received in, and would otherwise set it from its
+/// own waits.
 pub fn Reply::complete(self : Reply, waits : FixedArray[Int32]) -> Unit {
   guard self.closing is Some(closing) && self.body is Events(events) else {
     return
@@ -765,6 +769,24 @@ priv struct Stream {
 /// The events of a new stream, with room for `capacity` of them.
 fn Stream::new(capacity : Int32) -> Stream {
   { events: Array(capacity~), bytes: 0, }
+}
+
+///|
+/// The room that a capacity or a size hint asks for: `count`, `each` for
+/// each of `more`, and `fixed`, all 0 or more, with `more` 0 and `each` 1
+/// unless given. They are added in Int64, so that the sum never wraps below
+/// 0, where core's Array and StringBuilder abort, and a sum that passes the
+/// largest Int32 is held at it. An array or a builder grows past its room,
+/// so the room only saves growing.
+fn room(
+  count : Int32,
+  more~ : Int32 = 0,
+  each~ : Int32 = 1,
+  fixed~ : Int32,
+) -> Int32 {
+  (count.to_int64() + more.to_int64() * each.to_int64() + fixed.to_int64())
+  .min(0x7FFFFFFFL)
+  .to_int()
 }
 
 ///|
@@ -1119,7 +1141,9 @@ fn chat_stream(
   } else {
     "{\"role\":\"assistant\",\"content\":null}"
   }
-  let out = Stream::new(text_pieces.length() + tool_calls.length() + 4)
+  let out = Stream::new(
+    room(text_pieces.length(), more=tool_calls.length(), fixed=4),
+  )
   out.push(NoWait, None, chunks.chunk(opening, "null"))
   for piece in text_pieces {
     // A stream over the bound is not sent, so it stops here.
@@ -1226,14 +1250,18 @@ fn ChatChunks::chunk(
 ) -> String {
   let choice = "{\"index\":0,\"delta\":"
   let middle = ",\"logprobs\":null,\"finish_reason\":"
+  // The head and the delta can be long; the rest takes at most 84 code
+  // units.
   let out = StringBuilder(
-    size_hint=self.head.length() +
-      choice.length() +
-      delta.length() +
-      middle.length() +
-      finish_reason.length() +
-      1 +
-      self.tail.length(),
+    size_hint=room(
+      self.head.length(),
+      more=delta.length(),
+      fixed=choice.length() +
+        middle.length() +
+        finish_reason.length() +
+        1 +
+        self.tail.length(),
+    ),
   )
   out.write_string(self.head)
   out.write_string(choice)
@@ -1278,7 +1306,7 @@ fn responses_reply(
 ) -> Reply {
   let status = responses_status(declaration)
   let tool_calls = strings.tool_calls
-  let output : Array[Json] = Array(capacity=tool_calls.length() + 1)
+  let output : Array[Json] = Array(capacity=room(tool_calls.length(), fixed=1))
   if strings.has_content() {
     output.push(message_item(message_id, status, strings.text))
   }
@@ -1496,7 +1524,7 @@ fn responses_stream(
   let text_pieces = strings.sent_pieces(declaration)
   let pace = Pace::new()
   let out = ResponsesEvents::new(
-    text_pieces.length() + 4 * tool_calls.length() + 8,
+    room(text_pieces.length(), more=tool_calls.length(), each=4, fixed=8),
   )
   // The Response in progress, the same in both opening events.
   let opening = response_object(
@@ -1525,7 +1553,7 @@ fn responses_stream(
   out.push(NoWait, "response.in_progress", opening)
   let status = responses_status(declaration)
   // The items the closing event's Response holds, in output_index order.
-  let output : Array[Json] = Array(capacity=tool_calls.length() + 1)
+  let output : Array[Json] = Array(capacity=room(tool_calls.length(), fixed=1))
   // What each event of the message item's text part gives first, its item
   // id and indexes, once the item is opened at output_index 0.
   let part_of = if has_message {
@@ -1658,11 +1686,7 @@ fn responses_stream(
       status="completed",
     )
     out.push(
-      if last {
-        pace.closing()
-      } else {
-        NoWait
-      },
+      NoWait,
       "response.output_item.done",
       "\"output_index\":\{output_index},\"item\":\{@template.compact_json(item)}",
     )
@@ -1885,7 +1909,7 @@ fn messages_reply(
   request_id~ : (String, String),
 ) -> Reply {
   let tool_calls = strings.tool_calls
-  let content : Array[Json] = Array(capacity=tool_calls.length() + 1)
+  let content : Array[Json] = Array(capacity=room(tool_calls.length(), fixed=1))
   if strings.text != "" {
     content.push({ "type": "text", "text": Json::string(strings.text) })
   }
@@ -2001,7 +2025,9 @@ fn messages_stream(
   }
   let tool_calls = strings.tool_calls
   let pace = Pace::new()
-  let out = Stream::new(text_pieces.length() + 4 * tool_calls.length() + 5)
+  let out = Stream::new(
+    room(text_pieces.length(), more=tool_calls.length(), each=4, fixed=5),
+  )
   let message : Json = {
     "id": Json::string(id),
     "type": "message",
@@ -2215,17 +2241,15 @@ fn pieces(text : String, size : Int32) -> Array[String] {
 
 ///|
 /// The pieces of `pieces` that a stream cut after `after` code points of
-/// its text sends: none when `after` is 0; otherwise those before the cut,
-/// an empty one included, and the piece that reaches the cut, ending there.
-/// The pieces after it are not sent, empty ones included. When the pieces
-/// hold fewer code points, all of them are sent.
+/// its text sends, for an `after` of 1 or more (`Strings::sent_pieces`
+/// sends none for 0): those before the cut, an empty one included, and the
+/// piece that reaches the cut, ending there. The pieces after it are not
+/// sent, empty ones included. When the pieces hold fewer code points, all
+/// of them are sent.
 fn pieces_before(
   pieces : ArrayView[String],
   after : Int32,
 ) -> ArrayView[String] {
-  if after == 0 {
-    return pieces[:0]
-  }
   let mut left = after
   for i in 0..<pieces.length() {
     let piece = pieces[i]

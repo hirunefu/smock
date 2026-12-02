@@ -396,9 +396,12 @@ fn stopped(reply : @llm.Reply, kind : (String) -> String) -> String {
 
 ///|
 test "a Chat stream stops at the first event past the bound: text that ends exactly at 1 MiB goes on to its tool call's opening chunk, and one byte more stops at the text" {
-  // smock stops encoding a reply as soon as it passes the bound, and the
-  // client gets the size bound's message (docs/definition-files/
-  // llm-responses.md, The size bound); the stream's events come in the
+  // A stream checks the bound before each piece and before each tool call,
+  // and stops at the first of these checks after the event that passed the
+  // bound, and the client gets the size bound's message
+  // (docs/definition-files/llm-responses.md, The size bound, as the
+  // fiftieth round of #275's answers had it reworded, point 9): here no
+  // event comes between the two; the stream's events come in the
   // order of its Streams: the opening chunk, a chunk per piece of the text,
   // then each tool call's opening chunk and the pieces of its arguments.
   // The text is one piece, whose last byte reaches the bound exactly, or
@@ -494,9 +497,13 @@ fn stopped_at(reply : @llm.Reply, kind : (String) -> String) -> String {
 
 ///|
 test "a Responses stream stops at the first event past the bound, at each event after which it checks: one that ends exactly at 1 MiB goes on, and one byte more stops there" {
-  // smock stops encoding a reply as soon as it passes the bound, and the
-  // client gets the size bound's message (docs/definition-files/
-  // llm-responses.md, The size bound). The events come in the order of
+  // A stream checks the bound before each piece, before each tool call and
+  // before each `.done` event, and counts the closing event before it
+  // writes it; it stops at the first of these checks after the event that
+  // passed the bound, and the client gets the size bound's message
+  // (docs/definition-files/llm-responses.md, The size bound, as the
+  // fiftieth round of #275's answers had it reworded, point 9): here no
+  // event comes between the two. The events come in the order of
   // docs/definition-files/llm-apis.md, The Responses stream: the two
   // opening events, the message item added and its part, a delta per
   // piece, the text done, the part done and the item done; then each
@@ -641,9 +648,13 @@ fn messages_event_kind(data : String) -> String {
 
 ///|
 test "a Messages stream stops at the first event past the bound before a tool call's block: a text block that ends exactly at 1 MiB goes on to the call, and one byte more stops at its content_block_stop" {
-  // smock stops encoding a reply as soon as it passes the bound, and the
-  // client gets the size bound's message (docs/definition-files/
-  // llm-responses.md, The size bound). The events come in the order of
+  // A stream checks the bound before each piece and before each tool call,
+  // and stops at the first of these checks after the event that passed the
+  // bound; the few events in between are written too, such as those that
+  // open a tool call; the client gets the size bound's message
+  // (docs/definition-files/llm-responses.md, The size bound, as the
+  // maintainer's fiftieth round of #275's answers had it reworded, point
+  // 9). The events come in the order of
   // docs/definition-files/llm-apis.md, Messages streams: `message_start`,
   // the text block (`content_block_start`, a `text_delta` per piece,
   // `content_block_stop`), then each tool call's `tool_use` block
@@ -654,8 +665,9 @@ test "a Messages stream stops at the first event past the bound before a tool ca
   // on 2026-12-02). The text is one piece; the events up to the text
   // block's `content_block_stop` take exactly 1 MiB, then one byte more
   // (#336, cut-off streams). At the bound the stream goes on to the tool
-  // call's block; where it stops after that block's start is the next
-  // place's, not this one's.
+  // call's block, whose `content_block_start` passes the bound, and stops
+  // at its next check, before the first piece of the call's arguments: the
+  // empty `partial_json` between them is written too, the sixth event.
   let streamed : Json? = Some({ "stream": true })
   let call = @llm.ToolCall(name="get_weather", arguments={
     "location": "San Francisco, CA",
@@ -690,10 +702,12 @@ test "a Messages stream stops at the first event past the bound before a tool ca
   inspect(
     [
       "the text block up to exactly 1 MiB: \{verdict(at_bound)}; it goes on to the tool call's block: \{goes_on}",
+      "where it stops: \{stopped(at_bound, messages_event_kind)}",
       "one byte more: \{stopped_at(reply_of(a, b), messages_event_kind)}",
     ].join("\n"),
     content=(
       #|the text block up to exactly 1 MiB: the reply takes more than 1 MiB as a stream; it goes on to the tool call's block: true
+      #|where it stops: the reply takes more than 1 MiB as a stream; 6 events, the last the empty partial_json, the first past 1 MiB: false
       #|one byte more: the reply takes more than 1 MiB as a stream; the last content_block_stop, the first past 1 MiB: true
     ),
   )

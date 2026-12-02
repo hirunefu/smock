@@ -167,11 +167,22 @@ test "handing a Responses stream its waits sets the closing event's completed_at
       completed_at(text, reply => fixed_waits(reply, 1, 0), now=999),
       completed_at(text, reply => fixed_waits(reply, 999_999, 0), now=1),
       completed_at(text, reply => fixed_waits(reply, 1000, 0), now=-5000),
+      // A time before 1970 that is not a whole second rounds toward zero,
+      // to the second after it (docs/definition-files/llm-responses.md,
+      // Ids, seeds and time, as the maintainer's fiftieth round of #275's
+      // answers had it written, point 10): received at
+      // 1969-12-31T23:59:58.500Z, -1.5 s, with no wait, the closing event
+      // keeps the time received, -1 s; with a wait of 1 s, -0.5 s
+      // completes at 0 s.
+      completed_at(text, reply => fixed_waits(reply, 0, 0), now=-1500),
+      completed_at(text, reply => fixed_waits(reply, 1000, 0), now=-1500),
     ].join("\n"),
     content=(
       #|response.completed completed_at 1, the others unchanged true
       #|response.completed completed_at 1000, the others unchanged true
       #|response.completed completed_at -4, the others unchanged true
+      #|response.completed completed_at -1, the others unchanged true
+      #|response.completed completed_at 0, the others unchanged true
     ),
   )
 }
