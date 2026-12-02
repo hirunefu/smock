@@ -312,6 +312,33 @@ test "a schema reached again through a $ref it is already being generated from i
       #|{"a":{"name":"string"},"b":{"name":"string"}}
     ),
   )
+  // A schema that an allOf branch's $ref names is being sampled too, even
+  // one that adds nothing: true, or in 3.0 a cycle of $refs, whose keywords
+  // beside each $ref are ignored. A property that names it again is left
+  // out, as an optional property reached again through a $ref it is being
+  // sampled from (Recursion).
+  let by_version = [
+    ("3.1.0", "Any", "{ \"Any\": true }"),
+    (
+      "3.0.3", "X", "{ \"X\": { \"$ref\": \"#/components/schemas/Y\" }, \"Y\": { \"$ref\": \"#/components/schemas/X\" } }",
+    ),
+  ]
+  let out = StringBuilder()
+  for row in by_version {
+    let (openapi, name, components) = row
+    let schema = "{ \"type\": \"object\", \"allOf\": [{ \"$ref\": \"#/components/schemas/\{name}\" }], \"properties\": { \"p\": { \"$ref\": \"#/components/schemas/\{name}\" }, \"q\": { \"type\": \"boolean\" } } }"
+    out.write_string(
+      "\{openapi}: \{referenced_sample(schema, components, openapi~)}\n",
+    )
+  }
+  inspect(
+    out.to_string(),
+    content=(
+      #|3.1.0: {"q":true}
+      #|3.0.3: {"q":true}
+      #|
+    ),
+  )
 }
 
 ///|
