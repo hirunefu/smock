@@ -8,13 +8,15 @@
 # figures beside them (scripts/coverage-report.py). A coverage build and a
 # plain build in one target directory would rebuild each other.
 #
-# - Every package that builds on wasm-gc runs there, except yaml: its test
-#   of 1,024 levels of nesting overflows wasm-gc's stack when instrumented.
-# - yaml and the native-only packages run natively, server's white-box
-#   tests and the testees of protobuf's conformance suite and of the YAML
-#   test suite (protobuf-conformance, yaml-test-suite) included, with at
-#   most two build jobs: an instrumented native build of the engine needs
-#   more than 2 GB at the default number of jobs.
+# - Every package that builds on wasm-gc runs there, except yaml and
+#   importopenapi: yaml's test of 1,024 levels of nesting, and
+#   importopenapi's of a sample nested 1,019 levels that it reads back
+#   through smock/yaml, overflow wasm-gc's stack when instrumented.
+# - yaml, importopenapi and the native-only packages run natively, server's
+#   white-box tests and the testees of protobuf's conformance suite and of
+#   the YAML test suite (protobuf-conformance, yaml-test-suite) included,
+#   with at most two build jobs: an instrumented native build of the engine
+#   needs more than 2 GB at the default number of jobs.
 # - e2e does not run: its tests run the binary, which writes no coverage.
 # - The mutation runner's fixture module (scripts/mutation/fixture) does
 #   not run: it is not a member of the workspace, and moon builds none of
@@ -72,10 +74,10 @@ on_wasm_gc() {
 }
 
 wasm_gc=""
-native=yaml
+native="yaml importopenapi"
 for package in $(git ls-files '*moon.pkg' | sed 's|/\{0,1\}moon\.pkg$||' | sort); do
   case $package in
-  yaml | e2e | cmd/smock | scripts/mutation/fixture/*) ;;
+  yaml | importopenapi | e2e | cmd/smock | scripts/mutation/fixture/*) ;;
   *)
     if on_wasm_gc "$package"; then
       wasm_gc="$wasm_gc $package"
