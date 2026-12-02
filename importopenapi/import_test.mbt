@@ -787,6 +787,32 @@ test "an operation with only 1xx responses is left out, with a warning, and take
       #|
     ),
   )
+  // 199, the last explicit 1xx code, and 1XX, each alone (an x- key beside
+  // it is ignored): the operation still has only 1xx responses (What is
+  // generated, The main response; RFC 9110, section 15.2: 1xx is the
+  // Informational class), so it is left out and gets no Stub. The guide
+  // does not state the warning's words.
+  inspect(
+    unworded(
+      stubs_of(
+        with_paths(
+          (
+            #|{
+            #|  "/a": { "get": { "responses": { "199": {} } } },
+            #|  "/b": { "get": { "responses": { "1XX": {}, "x-note": {} } } },
+            #|  "/c": { "get": { "responses": { "200": {} } } }
+            #|}
+          ),
+        ),
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a/get/responses: warning
+      #|petstore.json: /paths/~1b/get/responses: warning
+      #|petstore.GET /c.200: GET /c -> 200
+      #|
+    ),
+  )
 }
 
 ///|
