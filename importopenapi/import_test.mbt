@@ -39,6 +39,36 @@ fn rendered(conversion : @importopenapi.Outcome) -> String {
 }
 
 ///|
+/// What `conversion` gave, without the words of its problems: each problem
+/// on a line, as its file, its pointer when it has one, and `error` or
+/// `warning`; then `written` or `nothing written`, or the names of the
+/// documents it needs, each on a line `needs <name>`. For a test whose
+/// source states where a problem is and of what kind, but not its words.
+fn problem_kinds(conversion : @importopenapi.Outcome) -> String {
+  let out = StringBuilder()
+  for problem in conversion.problems() {
+    let (file, pointer, kind) = match problem {
+      Error(error) => (error.file, error.pointer, "error")
+      Warning(warning) => (warning.file, warning.pointer, "warning")
+    }
+    out.write_string(file)
+    if pointer != "" {
+      out.write_string(": \{pointer}")
+    }
+    out.write_string(": \{kind}\n")
+  }
+  match conversion {
+    Converted(..) => out.write_string("written\n")
+    Failed(_) => out.write_string("nothing written\n")
+    Needs(names) =>
+      for name in names {
+        out.write_string("needs \{name}\n")
+      }
+  }
+  out.to_string()
+}
+
+///|
 test "an operation at a path without parameters becomes one Stub that matches its method and exact path and answers its main status" {
   inspect(
     import_json(
@@ -152,6 +182,39 @@ test "any other version is an error: a number says to quote it and give the patc
       #|petstore.json: /swagger: a document has "openapi" or "swagger", not both
       #|nothing written
       #|petstore.json: needs "openapi", the OpenAPI version, such as "3.1.0"
+      #|nothing written
+      #|
+    ),
+  )
+  // A version with an empty part is not 3.<minor>.<patch> (the guide's
+  // Problems and exit codes), since OpenAPI versions its specification as
+  // major.minor.patch (OpenAPI 3.2.0, section 2.1; 3.1.0, section 4.1):
+  // each is an error at /openapi, and nothing is written. The guide does
+  // not state the words.
+  let versions = ["3.1.", "3.0.", "3..0", ".1.0", "3.1.0."].map(version => {
+    let document = with_version("\"openapi\": \"\{version}\"")
+    let conversion = @importopenapi.convert(
+      [("petstore.json", @utf8.encode(document))],
+      @importopenapi.Options(
+        root="petstore.json",
+        mock="petstore",
+        output="defs/petstore.json",
+      ),
+    )
+    "\{version} => \{problem_kinds(conversion)}"
+  })
+  inspect(
+    versions.join(""),
+    content=(
+      #|3.1. => petstore.json: /openapi: error
+      #|nothing written
+      #|3.0. => petstore.json: /openapi: error
+      #|nothing written
+      #|3..0 => petstore.json: /openapi: error
+      #|nothing written
+      #|.1.0 => petstore.json: /openapi: error
+      #|nothing written
+      #|3.1.0. => petstore.json: /openapi: error
       #|nothing written
       #|
     ),
