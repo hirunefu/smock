@@ -169,17 +169,9 @@ pub fn floor_div(a : Int64, b : Int64) -> Int64 {
 }
 
 ///|
-/// Writes `n` in decimal to `out`, with zeros before it up to `width`
-/// characters, and no string for its digits unless it is negative.
+/// Writes `n`, which is not negative, in decimal to `out`, with zeros
+/// before it up to `width` characters, and no string for its digits.
 fn write_padded(out : StringBuilder, n : Int64, width : Int32) -> Unit {
-  if n < 0L {
-    let digits = n.to_string()
-    for _ in digits.length()..<width {
-      out.write_char('0')
-    }
-    out.write_string(digits)
-    return
-  }
   for _ in decimal_length(n)..<width {
     out.write_char('0')
   }

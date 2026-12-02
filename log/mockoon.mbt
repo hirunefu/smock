@@ -35,6 +35,8 @@ let app_name = "smock"
 /// `prefix` (`mockoon_prefix`), with `port` the plain port smock listens
 /// on, written at `at`, in milliseconds since the Unix epoch, such as
 /// `{"app":"smock","environmentName":"users","level":"info","message":"Server started on port 8080","timestamp":"2026-10-31T09:00:00.105Z"}`.
+/// `at` is a time in the years 0 to 9999, and `timestamp` gives it as
+/// `format_time` does.
 pub fn started_line(prefix : String, port~ : Int32, at~ : Int64) -> String {
   let out = line_start(prefix, 96L)
   out.write_string("\"level\":\"info\",\"message\":\"Server started on port ")
@@ -48,6 +50,8 @@ pub fn started_line(prefix : String, port~ : Int32, at~ : Int64) -> String {
 /// (`mockoon_prefix`), written at `at`, in milliseconds since the Unix
 /// epoch, such as
 /// `{"app":"smock","environmentName":"users","level":"info","message":"Server stopped","timestamp":"2026-10-31T09:10:00.004Z"}`.
+/// `at` is a time in the years 0 to 9999, and `timestamp` gives it as
+/// `format_time` does.
 pub fn stopped_line(prefix : String, at~ : Int64) -> String {
   let out = line_start(prefix, 80L)
   out.write_string("\"level\":\"info\",\"message\":\"Server stopped\",")
@@ -74,8 +78,10 @@ pub(all) enum TransactionEnd {
 /// request target `target` as sent, which ended as `ended` says, written
 /// at `at`, in milliseconds since the Unix epoch, such as
 /// `{"app":"smock","environmentName":"users","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/users/1","requestProxied":false,"responseStatus":200,"timestamp":"2026-10-31T09:00:01.250Z"}`.
-/// A reset or a close Fault puts `fault`, with the Journal's name for it,
-/// between the prefix and `level`, and leaves out `responseStatus`.
+/// `at` is a time in the years 0 to 9999, and `timestamp` gives it as
+/// `format_time` does. A reset or a close Fault puts `fault`, with the
+/// Journal's name for it, between the prefix and `level`, and leaves out
+/// `responseStatus`.
 pub fn transaction_line(
   prefix : String,
   meth~ : String,
@@ -117,8 +123,10 @@ pub fn transaction_line(
 /// as written `path`, and the Stub ID `stub`, written at `at`, in
 /// milliseconds since the Unix epoch, such as
 /// `{"app":"smock","environmentName":"shop","level":"error","message":"Error while serving the content: body.customer.name is missing","routePath":"/orders","routeUUID":"create-order","timestamp":"2026-10-31T09:00:04.000Z"}`.
-/// A Stub with no path condition, `None`, gets no `routePath`. The Stub ID
-/// is not a UUID, but the key keeps Mockoon's name.
+/// `at` is a time in the years 0 to 9999, and `timestamp` gives it as
+/// `format_time` does. A Stub with no path condition, `None`, gets no
+/// `routePath`. The Stub ID is not a UUID, but the key keeps Mockoon's
+/// name.
 pub fn serving_error_line(
   prefix : String,
   message~ : String,
