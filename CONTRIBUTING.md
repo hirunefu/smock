@@ -628,7 +628,7 @@ form core's coverage runtime prints them: the line
 `----- BEGIN MOONBIT COVERAGE -----`, a JSON object of counts, and the
 line `----- END MOONBIT COVERAGE -----`. A build without coverage writes
 an empty object. Nothing else in what smock does changes, and the
-variable is for these runs only, so the user documents leave it out. Build the instrumented binary in a target
+variable is for these runs only, so the user documents leave it out, but for a line in the CHANGELOG. Build the instrumented binary in a target
 directory of its own (`scripts/coverage.sh` builds the same one), then
 run the e2e tests with `SMOCK_E2E_BINARY` naming it and
 `SMOCK_COVERAGE_DUMP` naming an empty directory, each absolute or

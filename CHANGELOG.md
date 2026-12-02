@@ -513,6 +513,12 @@ of each GitHub release include its section
   call's gRPC status instead. On GKE, variants with the new `grpc` option
   serve it (`scripts/gke-bench.sh --variant LABEL=FILE,grpc`). See
   [gRPC calls in the benchmark](bench/README.md#grpc-calls-in-the-benchmark).
+- `SMOCK_COVERAGE_DUMP`, an environment variable for smock's own tests.
+  When it is set and not empty, smock writes its coverage counters to
+  stdout as it exits, after all else it writes there. A release build
+  counts nothing, and writes three lines that hold an empty object. Unset
+  or empty, nothing changes. See
+  [Build and test](CONTRIBUTING.md#build-and-test).
 
 ### Changed
 
