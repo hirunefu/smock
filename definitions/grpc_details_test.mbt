@@ -101,10 +101,49 @@ test "the ticket's example: an error's details as written go out in google.rpc.S
       #|hello-ann: 1 CAUSEm5vIHVzZXIgY2FsbGVkIEFubhpHCih0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvEhsKDFVTRVJfVU5LTk9XThILZ3JlZXRlci5zdmM | - | -
     ),
   )
+  // The status is encoded with the set that the Mock serves itself, not an
+  // equal set decoded again: details as written are encoded when the files
+  // load (docs/definition-files/grpc.md, "gRPC error details"), and the
+  // reply sends that encoding only while the set it was encoded with is
+  // served (the doc comment of EncodedStatus's `set`); the Mock serves the
+  // set its `descriptor_set` holds (that field's doc comment).
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|stubs:
+    #|  - id: hello-ann
+    #|    mock: greeter
+    #|    request: { path: /helloworld.Greeter/SayHello }
+    #|    response:
+    #|      grpc:
+    #|        status: NOT_FOUND
+    #|        details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: USER_UNKNOWN }]
+  let snapshot = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("details.binpb", set_bytes(details_set))],
+    }) {
+    Ok(snapshot) => snapshot
+    Err(problems) =>
+      fail(problems.map(problem => problem.to_string()).join("\n"))
+  }
+  let mock = snapshot.mocks[0]
+  guard mock.descriptor_set is Some(set) &&
+    mock.stubs[0].serves is Ordinary(ordinary) &&
+    ordinary.responses[0].response.grpc
+    is Some({ details: Written(_, Some(status)), .. }) else {
+    fail("no status encoded at load")
+  }
+  inspect(physical_equal(status.set, set), content="true")
 }
 
 ///|
 test "details with OK are a load error, since gRPC sends them only with an error, and so are details that are not Anys of the set's types" {
+  // The last two responses give an empty array with OK, left out and given,
+  // and are no problem: with OK the JSON Schema lets `details` hold no
+  // element (schema/v1/definitions.json, `grpc`'s `if` and `then`:
+  // `maxItems: 0`), and "An empty array sends no details"
+  // (docs/definition-files/grpc.md, "gRPC error details").
   inspect(
     grpc_details(
       (
@@ -121,6 +160,8 @@ test "details with OK are a load error, since gRPC sends them only with an error
         #|      - grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/google.rpc.Status }] }
         #|      - grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reasons: USER_UNKNOWN }] }
         #|      - grpc: { status: UNAVAILABLE, details: [{ "@type": type.googleapis.com/google.rpc.RetryInfo }, { "@type": type.googleapis.com/google.rpc.RetryInfo, retryDelay: 1.5 }] }
+        #|      - grpc: { details: [] }
+        #|      - grpc: { status: OK, details: [] }
       ),
     ),
     content=(
@@ -172,6 +213,63 @@ test "a templated detail is a structured template, whose @type is looked up at l
       #|a.yaml: /stubs/0/responses/3/grpc/details/0: must give "@type", the type URL of the detail's message, such as "type.googleapis.com/google.rpc.ErrorInfo"
     ),
   )
+  // Each detail is an Any in ProtoJSON, an object whose "@type" is a type
+  // URL, and the type is the one the URL names after its last `/`; with
+  // `template: true`, a "@type" written without `${` must still name a type
+  // of the set when the files load (docs/definition-files/grpc.md, "gRPC
+  // error details"). So a templated detail that is a string is a problem at
+  // the detail, and one whose "@type" is a number, a name without `/` or a
+  // URL with nothing after its last `/` is a problem at "@type", the value
+  // at fault. Only the places are shown: no document words these problems.
+  inspect(
+    detail_problem_places(
+      (
+        #|  - id: hello
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    responses:
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [ErrorInfo] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": 5, reason: "${body.name}" }] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": google.rpc.ErrorInfo }] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": "type.googleapis.com/" }] }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/responses/0/grpc/details/0
+      #|a.yaml: /stubs/0/responses/1/grpc/details/0/@type
+      #|a.yaml: /stubs/0/responses/2/grpc/details/0/@type
+      #|a.yaml: /stubs/0/responses/3/grpc/details/0/@type
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `grpc_details` does, and renders where each problem
+/// is: its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn detail_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|  - { name: shipping, grpc: { descriptorSet: shipping.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [
+        ("details.binpb", set_bytes(details_set)),
+        ("shipping.binpb", set_bytes(shipping_set)),
+      ],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }
 
 ///|
@@ -226,5 +324,80 @@ test "static details count toward the trailers' size: google.rpc.Status in base6
   inspect(
     grpc_details(stubs, header_size_limit=454),
     content="a.yaml: /stubs/0/response: the reply's Trailers-Only block would take 455 bytes, over --header-size-limit, 454: each block of a gRPC reply's metadata counts as RFC 7541 counts a header list, each field's name and value plus 32, smock's own fields included",
+  )
+}
+
+///|
+test "encoded statuses are equal when they are encoded with the same set into the same value, and not with an equal set or into another value" {
+  // Source: the doc comment of `impl Eq for EncodedStatus`: encoded
+  // statuses are equal when they are encoded with the same set, not merely
+  // an equal one, into the same value. The Stub's three responses are
+  // encoded with its Mock's set, the first two from the same status and
+  // detail, the third with another reason; a second load of the same files
+  // decodes the set again, into an equal set.
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|stubs:
+    #|  - id: hello-ann
+    #|    mock: greeter
+    #|    request: { path: /helloworld.Greeter/SayHello }
+    #|    responses:
+    #|      - grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: A }]
+    #|      - grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: A }]
+    #|      - grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: B }]
+  fn statuses() -> Array[@definitions.EncodedStatus] raise {
+    let snapshot = match
+      @definitions.load({
+        files: [("a.yaml", @utf8.encode(yaml))],
+        body_files: [("details.binpb", set_bytes(details_set))],
+      }) {
+      Ok(snapshot) => snapshot
+      Err(problems) =>
+        fail(problems.map(problem => problem.to_string()).join("\n"))
+    }
+    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+      fail("not an ordinary Stub")
+    }
+    let out = []
+    for weighted in ordinary.responses {
+      guard weighted.response.grpc
+        is Some({ details: Written(_, Some(status)), .. }) else {
+        fail("no status encoded at load")
+      }
+      out.push(status)
+    }
+    out
+  }
+  let first = statuses()
+  let again = statuses()
+  // What each comparison stands on: the same set for one Mock's Stub, the
+  // same value from the same status, and a set decoded again by the second
+  // load.
+  guard physical_equal(first[0].set, first[1].set) &&
+    physical_equal(first[0].set, first[2].set) &&
+    first[0].value == again[0].value &&
+    !physical_equal(first[0].set, again[0].set) else {
+    fail("the comparisons do not stand on what they say")
+  }
+  inspect(
+    [
+      "the same status: \{first[0] == first[0]}",
+      "the same set and value: \{first[0] == first[1]}",
+      "the same set, another value: \{first[0] == first[2]}",
+      "an equal set, the same value: \{first[0] == again[0]}",
+    ].join("\n"),
+    content=(
+      #|the same status: true
+      #|the same set and value: true
+      #|the same set, another value: false
+      #|an equal set, the same value: false
+    ),
   )
 }

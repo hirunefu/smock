@@ -72,6 +72,30 @@ test "the digest is the same whether it is computed at once or in steps of any s
       #|1000000: ef54f5875c20 in 1 steps
     ),
   )
+  // A step hashes at most its budget, at least one byte (Digester::step's
+  // doc comment), so a budget of 0 or below still gives the digest, after
+  // at most one step a byte: 1,390 steps for this set. The loop stops there,
+  // so a digester that hashed nothing would show `none`, not run on.
+  inspect(
+    [0, -1, @int.MIN_VALUE]
+    .map(budget => {
+      let digester = digest_fixture.digester()
+      let mut digest = None
+      for _ in 0..<1390 {
+        digest = digester.step(budget~)
+        if digest is Some(_) {
+          break
+        }
+      }
+      "\{budget}: \{digest.unwrap_or("none")} within 1390 steps"
+    })
+    .join("\n"),
+    content=(
+      #|0: ef54f5875c20 within 1390 steps
+      #|-1: ef54f5875c20 within 1390 steps
+      #|-2147483648: ef54f5875c20 within 1390 steps
+    ),
+  )
 }
 
 ///|

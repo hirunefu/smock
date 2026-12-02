@@ -92,6 +92,14 @@ test "every problem is reported, each with its file and JSON Pointer" {
       #|d.json: /stubs/5: must be an object
     ),
   )
+  // A Stub in a Definition file needs both its id and its mock
+  // (schema/v1/definitions.json, fileStub's "required"): one that leaves
+  // out mock alone is one problem at the Stub, as /stubs/1 above is for
+  // its id. Only the place is shown: no document words it.
+  inspect(
+    stub_problem_places(["{ \"id\": \"s\", \"response\": { \"status\": 200 } }"]),
+    content="a.json: /stubs/0",
+  )
 }
 
 ///|
@@ -487,6 +495,35 @@ test "hosts are host names or IP addresses, optionally with a port, and default 
       #|a.json: /mocks/2/default: must be true or false
       #|a.json: /mocks/3/default: must be true or false
       #|a.json: /mocks/4/default: must be true or false
+    ),
+  )
+  // The JSON Schema's host pattern, `^[A-Za-z0-9._:\[\]-]+$`
+  // (schema/v1/definitions.json, host), takes the letters up to `z` and
+  // `Z`, and not the characters just past or before the letters' ranges:
+  // `{` after `z`, `` ` `` before `a` and `@` before `A`. So Hosts with `z`
+  // and `Z` load, and host_problem, which read_hosts and `smock
+  // import-openapi --hosts` check with, gives a problem for each of the
+  // others (only whether it gives one is shown).
+  inspect(
+    problems([
+      (
+        "a.json",
+        (
+          #|{ "mocks": [
+          #|  { "name": "a", "hosts": ["zoo.example.com", "ZOO.EXAMPLE.NET", "z", "Z:8080"] } ] }
+        ),
+      ),
+    ]),
+    content="valid",
+  )
+  inspect(
+    ["a{b", "a`b", "a@b"]
+    .map(host => "\{host}: \{@definitions.host_problem(host) is Some(_)}")
+    .join("\n"),
+    content=(
+      #|a{b: true
+      #|a`b: true
+      #|a@b: true
     ),
   )
 }

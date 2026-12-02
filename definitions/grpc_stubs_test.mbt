@@ -512,6 +512,39 @@ test "a static reply is encoded when the files load, with every proto3 field typ
       #|item-http: none
     ),
   )
+  // The reply is encoded with the output type that the set the Mock serves
+  // gives the method of the Stub's path, that type itself, not an equal type
+  // of a set decoded again: a reply without template is read and encoded
+  // once, when the files load (docs/grpc/messages.md, "The reply"), and that
+  // message is one of the method it answers only while the set that
+  // defines its output type is served (the doc comment of EncodedMessage's
+  // `output`); the Mock serves the set its `descriptor_set` holds (that
+  // field's doc comment).
+  let yaml =
+    #|mocks:
+    #|  - { name: catalog, grpc: { descriptorSet: catalog.binpb } }
+    #|stubs:
+    #|  - id: item
+    #|    mock: catalog
+    #|    request: { path: /catalog.Catalog/GetItem }
+    #|    response: { json: { price: 12 } }
+  let snapshot = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("catalog.binpb", set_bytes(catalog_set))],
+    }) {
+    Ok(snapshot) => snapshot
+    Err(problems) =>
+      fail(problems.map(problem => problem.to_string()).join("\n"))
+  }
+  let mock = snapshot.mocks[0]
+  guard mock.descriptor_set is Some(set) &&
+    set.find_method("/catalog.Catalog/GetItem") is Some(rpc) &&
+    mock.stubs[0].serves is Ordinary(ordinary) &&
+    ordinary.responses[0].response.encoded is Some(encoded) else {
+    fail("no reply encoded at load")
+  }
+  inspect(physical_equal(encoded.output, set.output_of(rpc)), content="true")
 }
 
 ///|
@@ -646,6 +679,15 @@ test "a gRPC Stub gives the path of its method, and an HTTP Stub none, whatever 
 
 ///|
 test "an HTTP Stub of a Mock with a set whose exact path has the form /package.Service/Method, but names no method of the set, gets a warning at its path" {
+  // Source: definition-files.md, "A path that looks like a gRPC method": the
+  // form is `/`, two or more names joined by `.`, `/` and one name, each name
+  // a letter or `_` followed by letters, digits and `_`; the warning's line
+  // is the one its example shows. A name may be one letter, as in the
+  // Protocol Buffers Version 3 Language Specification's `ident = letter {
+  // letter | decimalDigit | "_" }`: `/a.B/C` has the form, and so do names
+  // with digits after their first character, `v1` and `SayHello2`. Near
+  // misses get no warning: a name that starts with a digit, `1helloworld`,
+  // and an empty name after the first `/`, `//helloworld.Greeter/SayHello`.
   inspect(
     check_stubs(
       (
@@ -688,6 +730,22 @@ test "an HTTP Stub of a Mock with a set whose exact path has the form /package.S
         #|  - id: crud
         #|    mock: greeter
         #|    crud: { bucket: greetings, path: /helloworld.Greeter/List }
+        #|  - id: one-letter-names
+        #|    mock: greeter
+        #|    request: { path: /a.B/C }
+        #|    response: { status: 200 }
+        #|  - id: digits-after-the-first
+        #|    mock: greeter
+        #|    request: { path: /helloworld.v1.Greeter/SayHello2 }
+        #|    response: { status: 200 }
+        #|  - id: digit-first
+        #|    mock: greeter
+        #|    request: { path: /1helloworld.Greeter/SayHello }
+        #|    response: { status: 200 }
+        #|  - id: empty-first-name
+        #|    mock: greeter
+        #|    request: { path: //helloworld.Greeter/SayHello }
+        #|    response: { status: 200 }
         #|data:
         #|  - { mock: greeter, name: greetings, key: id, json: [] }
       ),
@@ -702,9 +760,83 @@ test "an HTTP Stub of a Mock with a set whose exact path has the form /package.S
       #|greeter: three-names: HTTP Stub
       #|greeter: pattern: HTTP Stub
       #|greeter: crud: HTTP Stub
+      #|greeter: one-letter-names: HTTP Stub
+      #|greeter: digits-after-the-first: HTTP Stub
+      #|greeter: digit-first: HTTP Stub
+      #|greeter: empty-first-name: HTTP Stub
       #|plain: plain-typo: HTTP Stub
       #|a.yaml: /stubs/1/request/path: warning: the Stub "typo" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method helloworld.Greeter/SayHelo
       #|a.yaml: /stubs/2/request/path: warning: the Stub "no-such-service" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method helloworld.Greeters/SayHello
+      #|a.yaml: /stubs/10/request/path: warning: the Stub "one-letter-names" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method a.B/C
+      #|a.yaml: /stubs/11/request/path: warning: the Stub "digits-after-the-first" is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method helloworld.v1.Greeter/SayHello2
+    ),
+  )
+}
+
+///|
+test "encoded reply messages are equal when they are encoded with the same output type into the same octets, and not with an equal type or into other octets" {
+  // Source: the doc comment of `impl Eq for EncodedMessage`: encoded
+  // messages are equal when they are encoded with the same output type, not
+  // merely an equal one, into the same octets. The Stub's three responses
+  // are encoded with its method's output type, the first two from the same
+  // json, the third from another price; a second load of the same files
+  // decodes the set again, with an equal output type.
+  let yaml =
+    #|mocks:
+    #|  - { name: catalog, grpc: { descriptorSet: catalog.binpb } }
+    #|stubs:
+    #|  - id: item
+    #|    mock: catalog
+    #|    request: { path: /catalog.Catalog/GetItem }
+    #|    responses:
+    #|      - json: { price: 12 }
+    #|      - json: { price: 12 }
+    #|      - json: { price: 13 }
+  fn messages() -> Array[@definitions.EncodedMessage] raise {
+    let snapshot = match
+      @definitions.load({
+        files: [("a.yaml", @utf8.encode(yaml))],
+        body_files: [("catalog.binpb", set_bytes(catalog_set))],
+      }) {
+      Ok(snapshot) => snapshot
+      Err(problems) =>
+        fail(problems.map(problem => problem.to_string()).join("\n"))
+    }
+    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+      fail("not an ordinary Stub")
+    }
+    let out = []
+    for weighted in ordinary.responses {
+      guard weighted.response.encoded is Some(encoded) else {
+        fail("no message encoded at load")
+      }
+      out.push(encoded)
+    }
+    out
+  }
+  let first = messages()
+  let again = messages()
+  // What each comparison stands on: the same output type for one method,
+  // the same octets from the same json, and a set decoded again by the
+  // second load.
+  guard physical_equal(first[0].output, first[1].output) &&
+    physical_equal(first[0].output, first[2].output) &&
+    first[0].message == again[0].message &&
+    !physical_equal(first[0].output, again[0].output) else {
+    fail("the comparisons do not stand on what they say")
+  }
+  inspect(
+    [
+      "the same message: \{first[0] == first[0]}",
+      "the same type and octets: \{first[0] == first[1]}",
+      "the same type, other octets: \{first[0] == first[2]}",
+      "an equal type, the same octets: \{first[0] == again[0]}",
+    ].join("\n"),
+    content=(
+      #|the same message: true
+      #|the same type and octets: true
+      #|the same type, other octets: false
+      #|an equal type, the same octets: false
     ),
   )
 }
