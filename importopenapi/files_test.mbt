@@ -137,6 +137,28 @@ test "a problem in another document is reported where it is written, in that doc
       #|"/srv/api": /srv/api/paths/pets.yaml: /get/deprecated: must be true or false
     ),
   )
+  // The guide's example (References to other files): with `--ref-dir .`,
+  // the document `api/openapi.yaml` is named as given on the command line
+  // (Problems and exit codes), and the file it names is
+  // `./api/responses/ok.yaml`, --ref-dir as given joined with its path
+  // under it. Options::path names both so.
+  let ref_dir_dot = @importopenapi.Options(
+    root="api/openapi.yaml",
+    root_label="api/openapi.yaml",
+    ref_dir=".",
+    mock="petstore",
+    output="defs/petstore.yaml",
+  )
+  inspect(
+    [
+      ref_dir_dot.path("api/openapi.yaml"),
+      ref_dir_dot.path("api/responses/ok.yaml"),
+    ].join("\n"),
+    content=(
+      #|api/openapi.yaml
+      #|./api/responses/ok.yaml
+    ),
+  )
 }
 
 ///|
