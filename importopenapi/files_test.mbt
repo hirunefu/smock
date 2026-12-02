@@ -1017,4 +1017,70 @@ test "a file that cannot be read, which only the discarded first sample of a sch
       #|
     ),
   )
+  // Without another error, the file is written: the file that cannot be
+  // read, an error at a $ref (References and bundling), is not reported,
+  // since only the first sample reached it (What is generated, Sample
+  // size), and exit status 0 is "The file was written, with or without
+  // warnings" (the guide's Problems and exit codes). A file that cannot be
+  // read that a later operation names outside a sample still comes among
+  // the document-level problems, before the operations' (Problems and exit
+  // codes), here before GET /b's callbacks. The words are not stated.
+  let options = @importopenapi.Options(
+    root="openapi.yaml",
+    root_label="api/openapi.yaml",
+    ref_dir="api",
+    mock="petstore",
+    output="defs/petstore.json",
+  )
+  let converted = fn(document : String, unreadable : Array[String]) {
+    let converter = @importopenapi.Converter::new(options)
+    converter.give("openapi.yaml", @utf8.encode(document))
+    for name in unreadable {
+      converter.give_unreadable(name, Missing)
+    }
+    problem_kinds(converter.convert())
+  }
+  let b =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /b:
+    #|    get:
+    #|      callbacks:
+    #|        onEvent: {}
+    #|      responses:
+    #|        200:
+    #|          content:
+    #|            application/json:
+    #|              schema:
+    #|                type: object
+    #|                properties:
+    #|                  pet:
+    #|                    type: object
+    #|                    properties:
+    #|                      details:
+    #|                        type: object
+    #|                        properties:
+    #|                          extra:
+    #|                            $ref: missing.yaml#/B
+    #|                          blob:
+    #|                            type: string
+    #|                            minLength: 70000
+  let c =
+    #|  /c:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: gone.yaml#/Ok
+  inspect(
+    converted(b, ["missing.yaml"]) +
+    converted(b + "\n" + c, ["missing.yaml", "gone.yaml"]),
+    content=(
+      #|api/openapi.yaml: /paths/~1b/get/callbacks: warning
+      #|written
+      #|api/openapi.yaml: /paths/~1c/get/responses/200/$ref: error
+      #|api/openapi.yaml: /paths/~1b/get/callbacks: warning
+      #|nothing written
+      #|
+    ),
+  )
 }
