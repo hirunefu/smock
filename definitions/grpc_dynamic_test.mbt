@@ -189,4 +189,60 @@ test "an Any's type that the set lacks, in a condition or a static reply, is a p
       #|a.yaml: /stubs/8/request/body/json/a: must be a JSON value: null, a number within the range of a double, a string, true or false, an object or an array: it is a value of a google.protobuf.Value
     ),
   )
+  // A condition on an Any is written as an Any prints, with the type's URL
+  // as "@type", which may be a pattern or an operator only when it is the
+  // Any's only member (docs/grpc/messages.md, "Any"), and must name a type
+  // of the Mock's set (docs/definition-files/grpc.md, "gRPC Stub
+  // conditions"). So a lone "@type" that is a number, true, null or an
+  // array is a problem at "@type", the value at fault. Only the places are
+  // shown: no document words the problem.
+  inspect(
+    document_problem_places(
+      (
+        #|  - id: a-number
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": 5 } } }
+        #|    response: {}
+        #|  - id: a-bool
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": true } } }
+        #|    response: {}
+        #|  - id: a-null
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": null } } }
+        #|    response: {}
+        #|  - id: an-array
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": [type.googleapis.com/helloworld.HelloRequest] } } }
+        #|    response: {}
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/@type
+      #|a.yaml: /stubs/1/request/body/json/@type
+      #|a.yaml: /stubs/2/request/body/json/@type
+      #|a.yaml: /stubs/3/request/body/json/@type
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `documents` does, and renders where each problem is:
+/// its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn document_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: documents, grpc: { descriptorSet: dynamic.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [("dynamic.binpb", set_bytes(dynamic_set))],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }
