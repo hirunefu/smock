@@ -627,6 +627,38 @@ test "the main response is the lowest explicit 2xx code, then 2XX; else default,
       #|petstore.r.599: GET /r -> 599
     ),
   )
+  // The ends of the groups (What is generated, The main response): 299 is
+  // an explicit code from 200 to 299, so it is the main response before
+  // 404; 300 is not, so default comes before it; and 300 is the lowest
+  // explicit code from 300 to 599, before 404. The main Stub is the one a
+  // request gets without Smock-Status (the guide's Selecting responses):
+  // it alone has no Smock-Status, when a range is the main response too,
+  // and every other response's Stub has its key (The other responses).
+  inspect(
+    [
+      "{ \"404\": {}, \"299\": {} }", "{ \"300\": {}, \"default\": {} }", "{ \"404\": {}, \"300\": {} }",
+      "{ \"404\": {}, \"2XX\": {} }", "{ \"5XX\": {}, \"4XX\": {} }",
+    ]
+    .map(selected)
+    .join("\n"),
+    content=(
+      #|petstore.r.404: Smock-Status: 404 -> 404
+      #|petstore.r.299: -> 299
+      #|
+      #|petstore.r.300: Smock-Status: 300 -> 300
+      #|petstore.r.default: -> 200
+      #|
+      #|petstore.r.404: Smock-Status: 404 -> 404
+      #|petstore.r.300: -> 300
+      #|
+      #|petstore.r.404: Smock-Status: 404 -> 404
+      #|petstore.r.2XX: -> 200
+      #|
+      #|petstore.r.5XX: Smock-Status: 5XX -> 500
+      #|petstore.r.4XX: -> 400
+      #|
+    ),
+  )
 }
 
 ///|
