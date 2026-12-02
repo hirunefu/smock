@@ -362,6 +362,21 @@ test "an object has every property in properties, required or not, in the order 
       #|
     ),
   )
+  // `writeOnly: false` is not writeOnly, written on the property or on an
+  // allOf branch of it: JSON Schema Validation 2020-12, section 9.4, "the
+  // resulting behavior SHOULD be as for a true value if any occurrence
+  // specifies a true value, and SHOULD be as for a false value otherwise",
+  // and "Omitting these keywords has the same behavior as values of false".
+  // So both properties are in the sample.
+  inspect(
+    samples_of([
+      "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"string\", \"writeOnly\": false }, \"b\": { \"type\": \"string\", \"allOf\": [{ \"writeOnly\": false }] } } }",
+    ]),
+    content=(
+      #|{ "type": "object", "properties": { "a": { "type": "string", "writeOnly": false }, "b": { "type": "string", "allOf": [{ "writeOnly": false }] } } } => {"a":"string","b":"string"}
+      #|
+    ),
+  )
 }
 
 ///|
