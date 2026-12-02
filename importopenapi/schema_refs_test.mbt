@@ -169,6 +169,47 @@ fn referenced_samples(
 }
 
 ///|
+/// What converting the document of `referenced_sample` gives for each of
+/// `schemas`, after the schema: each problem as `problem_kinds` writes it,
+/// its file, its pointer and whether it is an error or a warning, without
+/// the words the guide does not state, then `written` and the body as
+/// compact JSON, or `nothing written`.
+fn referenced_kinds(
+  schemas : Array[String],
+  components : String,
+  openapi~ : String = "3.1.0",
+) -> String raise {
+  let out = StringBuilder()
+  for schema in schemas {
+    let document = "{ \"openapi\": \"\{openapi}\", \"paths\": { \"/r\": { \"get\": { \"responses\": { \"200\": { \"content\": { \"application/json\": { \"schema\": \{schema} } } } } } } }, \"components\": { \"schemas\": \{components} } }"
+    let conversion = @importopenapi.convert(
+      [("petstore.json", @utf8.encode(document))],
+      @importopenapi.Options(root="petstore.json", mock="m", output="m.json"),
+    )
+    let kinds = problem_kinds(conversion).replace_all(
+      old="/paths/~1r/get/responses/200/content/application~1json",
+      new="",
+    )
+    out.write_string("\{schema} => \{kinds}")
+    guard conversion is Converted(file~, ..) else { continue }
+    let json = @json.parse(@utf8.decode_lossy(file)) catch {
+      _ => fail("the file is not JSON")
+    }
+    match json {
+      Object(
+        { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+      ) =>
+        match response.get("json") {
+          Some(json) => out.write_string("\{json.stringify()}\n")
+          None => out.write_string("no body\n")
+        }
+      _ => fail("unexpected file: \{json.stringify()}")
+    }
+  }
+  out.to_string()
+}
+
+///|
 test "a schema $ref that cannot be followed is an error at the $ref, as for other references: one that is not a string, that names nothing, whose fragment is not a JSON Pointer, that is a URL or an absolute path, or that leads outside --ref-dir" {
   inspect(
     referenced_samples(
@@ -450,6 +491,44 @@ test "$id inside the document is an error when a $ref lies under it, since it wo
     ),
     content=(
       #|{ "$id": "r", "$ref": "#/components/schemas/Tag" } => "string"
+      #|
+    ),
+  )
+  // In a oneOf or anyOf branch too, even one whose $ref names a schema that
+  // is only null, which the branch would be skipped for: a $id beside the
+  // branch's $ref, beside a $ref the branch's $ref leads to, or above the
+  // branch is an error (the guide's Identifiers), and an error means
+  // nothing is written (Problems and exit codes). In 3.0, a $id beside a
+  // $ref is ignored with the other fields there, and the branch is skipped.
+  let nulls =
+    #|{
+    #|  "Null": { "type": "null" },
+    #|  "M": { "$id": "m", "$ref": "#/components/schemas/Null" }
+    #|}
+  let branches = [
+    "{ \"oneOf\": [{ \"$id\": \"b\", \"$ref\": \"#/components/schemas/Null\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/M\" }, { \"type\": \"boolean\" }] }",
+    "{ \"$id\": \"s\", \"oneOf\": [{ \"$ref\": \"#/components/schemas/Null\" }, { \"type\": \"boolean\" }] }",
+  ]
+  inspect(
+    referenced_kinds(branches, nulls),
+    content=(
+      #|{ "oneOf": [{ "$id": "b", "$ref": "#/components/schemas/Null" }, { "type": "boolean" }] } => petstore.json: /schema/oneOf/0/$id: error
+      #|nothing written
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/M" }, { "type": "boolean" }] } => petstore.json: /components/schemas/M/$id: error
+      #|nothing written
+      #|{ "$id": "s", "oneOf": [{ "$ref": "#/components/schemas/Null" }, { "type": "boolean" }] } => petstore.json: /schema/$id: error
+      #|nothing written
+      #|
+    ),
+  )
+  inspect(
+    referenced_kinds([branches[0], branches[1]], nulls, openapi="3.0.3"),
+    content=(
+      #|{ "oneOf": [{ "$id": "b", "$ref": "#/components/schemas/Null" }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/M" }, { "type": "boolean" }] } => written
+      #|true
       #|
     ),
   )
