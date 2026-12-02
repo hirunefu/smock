@@ -98,6 +98,53 @@ test "a name that is empty, too long or has other characters, variables that are
 }
 
 ///|
+test "a Stub writes Variables when its variables name one, and none without variables or with an empty object" {
+  // Sources: Ordinary::writes_variables' doc comment (whether the Stub
+  // writes any Variable), Ordinary's `variables` (none when the Stub has no
+  // `variables`), and docs/definition-files/variables.md (a Stub's
+  // `variables` maps the name of each Variable to its value, and writes
+  // those Variables when the Stub matches): an empty object names none.
+  let file =
+    #|mocks:
+    #|  - name: m
+    #|stubs:
+    #|  - id: one
+    #|    mock: m
+    #|    variables: { count: 1 }
+    #|    response: { status: 200 }
+    #|  - id: empty
+    #|    mock: m
+    #|    variables: {}
+    #|    response: { status: 200 }
+    #|  - id: none
+    #|    mock: m
+    #|    response: { status: 200 }
+  let set : @definitions.DefinitionSet = {
+    files: [("a.yaml", @utf8.encode(file))],
+    body_files: [],
+  }
+  let snapshot = match @definitions.load(set) {
+    Ok(snapshot) => snapshot
+    Err(diagnostics) => fail(diagnostics.map(d => d.to_string()).join("\n"))
+  }
+  let out = []
+  for stub in snapshot.mocks[0].stubs {
+    guard stub.serves is Ordinary(ordinary) else {
+      fail("\{stub.id} is not an ordinary Stub")
+    }
+    out.push("\{stub.id}: writes Variables \{ordinary.writes_variables()}")
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|one: writes Variables true
+      #|empty: writes Variables false
+      #|none: writes Variables false
+    ),
+  )
+}
+
+///|
 test "a response reads Variables when one of its templates reads vars: a header, the body, its json or an event" {
   let file =
     #|mocks:
