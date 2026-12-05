@@ -130,6 +130,11 @@ async test "with SMOCK_COVERAGE_DUMP set, smock import-openapi writes its covera
   // else smock writes to stdout (CONTRIBUTING, "Build and test"), so the
   // last such line begins them. The first run is as every test sees smock,
   // as above.
+  // #482 (the maintainer's decision of 2026-12-02, #275, round 53): the
+  // summary line names the file as a problem's line does, with each newline
+  // written `\n`, so the name's line that reads as the counters' first stays
+  // inside the summary line, and the counters' own first line is the only
+  // such line on stdout.
   with_definitions(
     [
       (
@@ -184,9 +189,7 @@ async test "with SMOCK_COVERAGE_DUMP set, smock import-openapi writes its covera
         content=(
           #|exit status 0, and 0 with the counters
           #|stdout as tests see it:
-          #|wrote <dir>/a
-          #|----- BEGIN MOONBIT COVERAGE -----
-          #|b.json: 1 Stubs from 1 operations, 0 warnings
+          #|wrote <dir>/a\n----- BEGIN MOONBIT COVERAGE -----\nb.json: 1 Stubs from 1 operations, 0 warnings
           #|stdout with the counters, before the last line that begins them, the same: true
           #|then: the coverage counters
           #|then the end of stdout: true

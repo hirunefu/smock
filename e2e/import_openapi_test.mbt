@@ -80,6 +80,42 @@ async test "smock import-openapi writes the Definition file, prints its summary 
 }
 
 ///|
+async test "smock import-openapi names --output in its summary line as a problem's line names it, so a newline in the name leaves the summary one line" {
+  // #482, as the maintainer decided on 2026-12-02 (#275, round 53): the
+  // summary line `wrote <file>: ...` writes the output's name as a
+  // problem's line writes a file's name, here with its newline written
+  // `\n`. The second run finds the file the first one wrote, so its
+  // problem's line names the same output, in the form the ticket's
+  // transcript shows: `a\nb.yaml: already exists, ...`.
+  with_petstore(petstore_document, dir => {
+    let args = [
+      "\{dir}/api/petstore.json",
+      "--mock",
+      "petstore",
+      "--output",
+      "\{dir}/defs/a\nb.json",
+    ]
+    let written = import_openapi(args, dir~)
+    let refused = import_openapi(args, dir~)
+    inspect(
+      (
+        $|written: \{written}
+        $|again: \{refused}
+      ),
+      content=(
+        #|written: status 0
+        #|wrote <dir>/defs/a\nb.json: 1 Stubs from 1 operations, 0 warnings
+        #|
+        #|again: status 1
+        #|<dir>/defs/a\nb.json: already exists, and smock import-openapi replaces a file only with --overwrite on
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+  })
+}
+
+///|
 async test "smock import-openapi prints each warning as smock check does, naming the document as given, before the summary, and still exits 0" {
   with_petstore(
     (

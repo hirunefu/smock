@@ -871,6 +871,14 @@ of each GitHub release include its section
   that `--time` refused, such as `00-1-12-31T23:00:00.000Z`, so a time
   that renders today may be refused. The template helpers already refused
   such a time ([smock#466](https://github.com/hirunefu/smock/issues/466)).
+- The summary line of `smock import-openapi`, `wrote <file>: ...`, now
+  names `--output` as a problem's line names a file: a line break in the
+  name is written as an escape, such as `\n`, `\r` or `\u{2028}`, and so
+  is an ASCII control character other than a tab, such as `\u{1b}`. It
+  printed the name as given, so a name that held a line break spread the
+  summary over several lines, and a tool that reads the output line by
+  line could take a part of the name for a line of its own
+  ([smock#482](https://github.com/hirunefu/smock/issues/482)).
 
 ## [0.4.0] - 2026-11-01
 
