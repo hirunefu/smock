@@ -37,7 +37,7 @@ pub(all) struct ReflectionSource {
 /// has one, then, when `health` is given (the Mock turns health on) and
 /// the set does not define the package `grpc.health.v1`, from the source
 /// `health` gives: the embedded descriptor of health.proto, which it asks
-/// for only then. Raises when `message` does not read as a
+/// for once, and only then. Raises when `message` does not read as a
 /// ServerReflectionRequest (`read_reflection_request`), before it asks for
 /// anything.
 pub fn reflection_reply(

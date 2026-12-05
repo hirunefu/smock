@@ -726,6 +726,9 @@ test "a reading of a whole ClientHello reads it where it lies when one record ho
         "grown to end at the 65,535th octet, in four records",
         grown(tls13, extensions=135, received=65535),
       ),
+      // No name, no record walked and nothing copied: read_client_hello's
+      // doc comment, "Once `data` holds 65,536 octets (MAX_CLIENT_HELLO) or
+      // more, the reading reads no name, walks no record and copies nothing."
       shown(
         "grown to end at the 65,536th octet",
         grown(tls13, extensions=135, received=65536),

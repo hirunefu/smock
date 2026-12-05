@@ -242,6 +242,9 @@ test "with health on, the health service is listed and described from the embedd
     true,
     octets(reflection_health_filename_missing_reply),
   )
+  // The embedded descriptor answers, asked for once: reflection_reply's doc
+  // comment, "the embedded descriptor of health.proto, which it asks for
+  // once, and only then".
   exchange(
     "no set, list",
     reflection_list,
@@ -249,6 +252,7 @@ test "with health on, the health service is listed and described from the embedd
     true,
     octets(reflection_list_health_reply),
   )
+  // The same: asked for once (reflection_reply's doc comment).
   exchange(
     "no set, health-symbol",
     reflection_health_symbol,

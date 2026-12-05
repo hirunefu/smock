@@ -44,7 +44,9 @@ const HANDSHAKE_HEADER = 4
 /// once to find where the ClientHello ends, and copies none of it until it
 /// is whole. A ClientHello in one record is then read where it lies; one
 /// that spans several records is copied once, its records walked a second
-/// time. `client_hello_cost` counts both.
+/// time. `client_hello_cost` counts both. Once `data` holds 65,536 octets
+/// (MAX_CLIENT_HELLO) or more, the reading reads no name, walks no record
+/// and copies nothing.
 pub fn read_client_hello(data : BytesView) -> ClientHello {
   read(data, ClientHelloCost::new())
 }
