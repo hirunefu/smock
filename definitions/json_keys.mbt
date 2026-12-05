@@ -57,9 +57,14 @@ pub fn first_duplicate_key(text : String) -> String? {
       if open.last()
         is Some({ names: Some(names), expects_name: true, .. } as object) {
         let name = if escaped {
-          match (@json.parse(text[i:end + 1]) catch { _ => Json::null() }) {
+          // `text` parses as JSON, so the JSON parser reads each of its
+          // names as a string.
+          match
+            (@json.parse(text[i:end + 1]) catch {
+              _ => abort("a name in a JSON text parses as a string")
+            }) {
             String(name) => name
-            _ => text[i + 1:end].to_owned()
+            _ => abort("a name in a JSON text parses as a string")
           }
         } else {
           text[i + 1:end].to_owned()
