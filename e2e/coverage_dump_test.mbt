@@ -217,13 +217,16 @@ test "the harness takes smock's coverage counters from the last line that reads 
   // it, and the line after the counters. keep_counters, which smock_output
   // gives the counters to, takes "the lines of one smock's coverage
   // counters from the first to the last, each with its newline". The lines
-  // after the first such line read as counts, in the form core's coverage
-  // runtime prints them (`@coverage.end`).
+  // after the first such line read as counters of their own, counts and a
+  // last line, in the form core's coverage runtime prints them
+  // (`@coverage.end`): so the counters' last line is the one after their
+  // first line, not the first such line in stdout.
   let stdout =
     #|a line of smock's own
     #|----- BEGIN MOONBIT COVERAGE -----
     #|{ "smock/smock/first": [2]
     #|}
+    #|----- END MOONBIT COVERAGE -----
     #|----- BEGIN MOONBIT COVERAGE -----
     #|{ "smock/smock/last": [1, 0]
     #|}
@@ -243,6 +246,7 @@ test "the harness takes smock's coverage counters from the last line that reads 
       #|----- BEGIN MOONBIT COVERAGE -----
       #|{ "smock/smock/first": [2]
       #|}
+      #|----- END MOONBIT COVERAGE -----
       #|a line after them
       #|the counters:
       #|----- BEGIN MOONBIT COVERAGE -----
