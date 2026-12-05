@@ -84,7 +84,7 @@
 {"file":"definitions/grpc.mbt","definition":"File::refuse_fields","text":"479cb5730ed21911","pinned":{"BODY":1,"IFC":3,"LCR":1,"DEL":2},"full":{"BODY":1,"IFC":5,"LCR":1,"DEL":2}}
 {"file":"definitions/grpc.mbt","definition":"File::refuse_reply","text":"14a29fcdc55d7a60","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"definitions/grpc.mbt","definition":"File::no_sense","text":"4a90eeb4d93da9db","pinned":{"BODY":1},"full":{"BODY":1}}
-{"file":"definitions/grpc.mbt","definition":"grpc_stubs_by_path","text":"f3f82188b764ad0c","pinned":{"BODY":1,"IFC":2,"DEL":1},"full":{"BODY":1,"IFC":3,"DEL":1}}
+{"file":"definitions/grpc.mbt","definition":"grpc_stubs_by_path","text":"dcf44be7b2514aee","pinned":{"BODY":1,"IFC":1,"DEL":1},"full":{"BODY":1,"IFC":1,"DEL":1}}
 {"file":"definitions/grpc_conditions.mbt","definition":"unpadded_conditions","text":"31f78d50297a727d","pinned":{"IFC":1,"DEL":1,"BOOL":2},"full":{"IFC":2,"DEL":1,"BOOL":2}}
 {"file":"definitions/grpc_conditions.mbt","definition":"unpadded_condition","text":"0f3fd6bd2d15d090","pinned":{"BODY":1,"IFC":2,"NOT":1},"full":{"BODY":1,"IFC":4,"NOT":1}}
 {"file":"definitions/grpc_conditions.mbt","definition":"File::grpc_conditions","text":"62e8be0c5201e588","pinned":{},"full":{"IFC":2}}
