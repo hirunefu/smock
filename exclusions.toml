@@ -4888,7 +4888,10 @@ reviewer = ""
 # sentence on keywords of the wrong type, and two rows of sample_size_test.mbt's
 # test of the problems of a cut sample, the triage's schema and the same with
 # `minItems: 1`, kill Sampler::array's two survivors (IFC `length == 0` and
-# INT 0,-1 1).
+# INT 0,-1 1). And it confirmed the words of the warning past 100 items as
+# the code has them (point 27), with 2147483647 for a minItems of 2147483647
+# or more: samples_test.mbt's test of arrays cites it, with a row for that
+# minItems.
 
 [[exclusion]]
 mutant = "importopenapi/samples.mbt,Sampler::string,ROR,>,>=,0"
