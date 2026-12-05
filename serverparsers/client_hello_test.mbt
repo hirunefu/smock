@@ -314,13 +314,13 @@ test "a record of the handshake type with an empty fragment, which a client must
 }
 
 ///|
-test "a ClientHello followed by more octets in its last record reads as its name, as OpenSSL 4.1.0 reads a TLS 1.2 ClientHello so followed (RFC 8446, section 5.1: handshake messages may be coalesced into one record)" {
+test "a ClientHello followed by more octets in its last record reads as its name, as OpenSSL 4.1.0 reads a TLS 1.2 ClientHello so followed (RFC 5246, section 6.2.1: a client's messages of one content type may be coalesced into one record)" {
   // OpenSSL 4.1.0's `s_server -servername orders.example.test
   // -servername_fatal` went on with the handshake for both. The octets
   // after the ClientHello are a handshake header of certificate_verify
   // (15) with an empty body. A TLS 1.3 ClientHello so followed OpenSSL
-  // refuses (unexpected_message: section 5.1 has a ClientHello end at a
-  // record's end), whatever certificate the name chose.
+  // refuses (unexpected_message: RFC 8446, section 5.1, has a ClientHello
+  // end at a record's end), whatever certificate the name chose.
   let message = message(tls12_sni) + b"\x0f\x00\x00\x00"
   inspect(
     [

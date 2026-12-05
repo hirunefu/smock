@@ -177,8 +177,10 @@ fn ReflectionSource::index_of(self : ReflectionSource, name : String) -> Int32 {
 ///|
 /// The FileDescriptorResponse of the file at `index` in `source`, as
 /// reflection sends it, and of the files it imports, at any depth, each
-/// once, the file first, then its imports breadth first, as gRPC's
-/// reflection servers order them.
+/// once, the file first, then its imports breadth first, as grpc-go's
+/// reflection server (FileDescWithDependencies) and grpc-java's
+/// (ProtoReflectionServiceV1) order them. grpc's C++ server
+/// (FillFileDescriptorResponse) sends them depth first.
 fn ReflectionSource::with_imports(
   self : ReflectionSource,
   index : Int32,

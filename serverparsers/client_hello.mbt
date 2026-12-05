@@ -18,8 +18,10 @@ pub enum ClientHello {
 }
 
 ///|
-/// The most bytes read while looking for the end of the ClientHello. More
-/// read as no name: OpenSSL then decides what they are.
+/// Once `data`, the octets a client has sent so far, holds this many octets
+/// or more, `read_client_hello` reads them as no name, whatever they hold:
+/// OpenSSL then decides what they are. So a reading looks through at most
+/// 65,535 octets for the end of the ClientHello.
 const MAX_CLIENT_HELLO = 65536
 
 ///|
