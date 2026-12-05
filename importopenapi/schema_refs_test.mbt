@@ -760,4 +760,72 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // The same holds for the branch itself (#480): in 3.0, no keyword beside
+  // a $ref is read when deciding whether a branch is only null, so only the
+  // schema at the end of its chain counts. A branch with `enum: [null]`, or
+  // `type: "null"`, beside a $ref to Pet is Pet, and is taken; one beside a
+  // $ref to a part the document does not have is taken too, and that $ref
+  // is an error ("a reference to a part the document does not have",
+  // References and bundling), so nothing is written.
+  let pets =
+    #|{
+    #|  "Pet": { "type": "object", "properties": { "name": { "type": "string" } } }
+    #|}
+  inspect(
+    referenced_kinds(
+      [
+        "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/Pet\", \"enum\": [null] }, { \"type\": \"boolean\" }] }",
+        "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/Pet\", \"type\": \"null\" }, { \"type\": \"boolean\" }] }",
+        "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/Missing\", \"enum\": [null] }, { \"type\": \"boolean\" }] }",
+      ],
+      pets,
+      openapi="3.0.3",
+    ),
+    content=(
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/Pet", "enum": [null] }, { "type": "boolean" }] } => written
+      #|{"name":"string"}
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/Pet", "type": "null" }, { "type": "boolean" }] } => written
+      #|{"name":"string"}
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/Missing", "enum": [null] }, { "type": "boolean" }] } => petstore.json: /schema/oneOf/0/$ref: error
+      #|nothing written
+      #|
+    ),
+  )
+  // In 3.1 and 3.2, the keywords beside a $ref count: the schema it names
+  // counts as part of the schema that holds the $ref (Keywords beside a
+  // $ref). So each schema along a branch's chain of $refs is decided as it
+  // would be written in place (#480). A branch that is only null by its own
+  // keywords is skipped, whatever its $ref names, and so is a branch whose
+  // $ref names such a schema, X: "a branch that is a $ref to such a schema
+  // ... counts as only null too" (Composed schemas). X's `type: "null"`
+  // comes before Str's `type: string`, and the first `type` wins. A branch
+  // that is only null by its own keywords is skipped as only null before
+  // its $ref is followed (the maintainer's fifty-fifth round of #275's
+  // answers, point 9), so the `false` that its $ref names is not read, and
+  // when every branch is only null, the sample is null (Composed schemas).
+  let along =
+    #|{
+    #|  "Str": { "type": "string" },
+    #|  "X": { "type": "null", "$ref": "#/components/schemas/Str" },
+    #|  "Never": false
+    #|}
+  let chains = [
+    "{ \"oneOf\": [{ \"type\": \"null\", \"$ref\": \"#/components/schemas/Str\" }, { \"type\": \"boolean\" }] }",
+    "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/X\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"type\": \"null\", \"$ref\": \"#/components/schemas/Never\" }] }",
+  ]
+  for openapi in ["3.1.0", "3.2.0"] {
+    inspect(
+      referenced_kinds(chains, along, openapi~),
+      content=(
+        #|{ "oneOf": [{ "type": "null", "$ref": "#/components/schemas/Str" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "oneOf": [{ "$ref": "#/components/schemas/X" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "anyOf": [{ "type": "null", "$ref": "#/components/schemas/Never" }] } => written
+        #|null
+        #|
+      ),
+    )
+  }
 }

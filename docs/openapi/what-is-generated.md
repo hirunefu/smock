@@ -562,9 +562,16 @@ json:
 - **`oneOf` and `anyOf`** take their first branch that is not only null,
   such as `{ type: "null" }`, `{ const: null }` or `{ enum: [null] }`. A
   branch that is a `$ref` to such a schema, such as a `Null` schema under
-  `components`, counts as only null too. The branch is merged with the
-  schema's own keywords, after the branches of `allOf`. When every branch
-  is only null, the sample is null.
+  `components`, counts as only null too. Each schema along a chain of
+  `$ref`s is read as it would be written in place, by the rules for
+  keywords beside a `$ref`
+  ([Schema references and recursion](#schema-references-and-recursion)).
+  In 3.1 and 3.2, `{ type: "null", $ref: "#/components/schemas/Name" }` is
+  only null, since its own `type` comes before Name's and the first one
+  wins, and so is a `$ref` to it. In 3.0, it is Name, so only the schema at
+  the end of the chain counts. The branch is merged with the schema's own
+  keywords, after the branches of `allOf`. When every branch is only null,
+  the sample is null.
 - **`true` and `false`.** The branch `true` adds nothing. The branch
   `false` allows no value: in `allOf`, the schema then gives no value, and
   `oneOf` and `anyOf` skip it, as written or named by a `$ref`.

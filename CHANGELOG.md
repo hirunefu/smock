@@ -879,6 +879,17 @@ of each GitHub release include its section
   the import fail: nothing was written, and the message called it a smock
   bug. The guide's Limits now state the bound
   ([smock#479](https://github.com/hirunefu/smock/issues/479)).
+- `smock import-openapi` now decides whether a `oneOf` or `anyOf` branch
+  is only null by each version's rule for the keywords beside a `$ref`. In
+  3.0, which ignores them, it read them: a branch such as
+  `{ $ref: "#/components/schemas/Pet", enum: [null] }` was skipped as only
+  null, and is now Pet, and a broken `$ref` in such a branch is now an
+  error. In 3.1 and 3.2, a branch whose `$ref` names a schema that is only
+  null by its own keywords beside a `$ref` of its own, such as
+  `{ type: "null", $ref: "#/components/schemas/Name" }`, was taken, so a
+  `oneOf` with such a branch first could sample as null, and now counts as
+  only null, as a `$ref` to a `Null` schema does
+  ([smock#480](https://github.com/hirunefu/smock/issues/480)).
 
 ## [0.4.0] - 2026-11-01
 

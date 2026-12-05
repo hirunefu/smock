@@ -293,10 +293,11 @@ fn Sampler::sample(
 /// schema itself, then its branches: each of `allOf`, in order, then the
 /// branch that `oneOf` takes, then the one that `anyOf` takes. `oneOf` and
 /// `anyOf` take their first branch that is neither only null nor `false`,
-/// which allows no value, as written or at the end of its `$ref`s; when
-/// each branch is only null or `false`, the sample is null if one is only
-/// null, and else there is no value. `true` adds nothing, and `false`, as
-/// the schema or in `allOf`, leaves no value.
+/// which allows no value, as written or along its chain of `$ref`s, as
+/// `Sampler::branch_target` decides; when each branch is only null or
+/// `false`, the sample is null if one is only null, and else there is no
+/// value. `true` adds nothing, and `false`, as the schema or in `allOf`,
+/// leaves no value.
 fn Sampler::merge(
   self : Sampler,
   merged : Merged,
@@ -357,14 +358,16 @@ fn Sampler::merge(
           if !self.is_schema(at, json) {
             continue
           }
-          let target = self.branch_target(at, json)
-          if target is False {
-            nevers = true
-            continue
-          }
-          if is_only_null(json) || is_only_null(target) {
-            nulls = true
-            continue
+          match self.branch_target(at, json) {
+            Some(False) => {
+              nevers = true
+              continue
+            }
+            Some(target) if is_only_null(target) => {
+              nulls = true
+              continue
+            }
+            _ => ()
           }
           self.merge(merged, at, json, branch=true)
           taken = true
@@ -386,34 +389,52 @@ fn Sampler::merge(
 
 ///|
 /// The schema that the `oneOf` or `anyOf` branch `json` at `pointer`
-/// stands for, to tell whether it is only null or `false`: the schema at
-/// the end of its chain of `$ref`s, or `json` itself when it has no `$ref`,
-/// or when a `$ref` in the chain cannot be followed, lies under a `$id`,
-/// or leads back into the chain. Nothing is reported here, and nothing is
-/// marked as being generated: a branch that is merged reports its own
-/// problems then.
-fn Sampler::branch_target(self : Sampler, pointer : Place, json : Json) -> Json {
+/// stands for, to tell whether it is only null or `false`, or `None` when
+/// it is taken whatever it is. Each schema along the branch's chain of
+/// `$ref`s, the branch first, is decided as it would be written in place.
+/// From 3.1, where the keywords beside a `$ref` count, it is the first of
+/// them that is only null by its own keywords, which come before those of
+/// the schemas after it; else the schema at the end of the chain. In 3.0,
+/// where they are ignored, a schema with a `$ref` is the schema it names,
+/// so it is the schema at the end of the chain. `None` when, before that,
+/// a `$ref` in the chain is not a string, cannot be followed, lies under a
+/// `$id`, or leads back into the chain. Nothing is reported here, and
+/// nothing is marked as being generated: a branch that is merged reports
+/// its own problems then.
+fn Sampler::branch_target(
+  self : Sampler,
+  pointer : Place,
+  json : Json,
+) -> Json? {
   let mark = self.conversion.report.mark()
   let chain = []
   let mut pointer = pointer
   let mut target = json
-  while target is Object(schema) &&
-        schema.get("$ref") is Some(String(reference)) {
-    if chain.contains(pointer) || self.under_id(pointer) {
-      target = json
+  let mut only_null = None
+  let mut followed = true
+  while target is Object(schema) && schema.get("$ref") is Some(reference) {
+    if only_null is None && !self.v30 && is_only_null(target) {
+      only_null = Some(target)
+    }
+    guard reference is String(reference) &&
+      !chain.contains(pointer) &&
+      !self.under_id(pointer) &&
+      self.conversion.target(pointer.child("$ref"), reference) is Some(part) else {
+      followed = false
       break
     }
     chain.push(pointer)
-    let at = pointer.child("$ref")
-    guard self.conversion.target(at, reference) is Some(part) else {
-      target = json
-      break
-    }
     pointer = part.pointer
     target = part.json
   }
   self.conversion.report.rollback(mark)
-  target
+  if only_null is Some(_) {
+    only_null
+  } else if followed {
+    Some(target)
+  } else {
+    None
+  }
 }
 
 ///|
