@@ -12,6 +12,6 @@ _coverage/
 bench/results/
 __pycache__/
 
-# Agent skills installed from skills-lock.json; restore them with `npx skills experimental_install`
+# Agent skills, when someone installs them locally, are not committed
 /.agents/skills/
 /.claude/skills/
