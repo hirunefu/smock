@@ -193,16 +193,18 @@ test "handing a Responses stream its waits sets the closing event's completed_at
 
 ///|
 test "a second call of complete keeps the completed_at the first gave when its own waits end within the second received, and otherwise sets it from its own waits" {
-  // Reply::complete's doc comment (llm/llm.mbt), as the maintainer's
-  // fiftieth round of #275's answers had it written, point 11: "It is
-  // called once for a reply. A second call would keep the `completed_at`
-  // that the first gave when its own waits end within the second the
-  // request was received in, and would otherwise set it from its own
-  // waits." The request is received at 1791815405.123 s, and the first
-  // call's wait of 2,000 ms before the first piece completes the stream at
-  // 1791815407. A second call with no wait, with waits of 0 or with 876 ms
-  // ends within 1791815405, so 1791815407 stays; one with 877 ms ends at
-  // 1791815406.000 s, so it sets 1791815406.
+  // Reply::complete's doc comment (llm/llm.mbt): "It is called once for a
+  // reply. A second call would keep the `completed_at` that the first gave
+  // when its own waits end within the second the request was received in,
+  // and would otherwise set it from its own waits." The maintainer's
+  // fiftieth round of #275's answers, point 11, had it say the first
+  // sentence; the round's implementation added the second, and its
+  // separate context checked it against the code. The request is received
+  // at 1791815405.123 s, and the first call's wait of 2,000 ms before the
+  // first piece completes the stream at 1791815407. A second call with no
+  // wait, with waits of 0 or with 876 ms ends within 1791815405, so
+  // 1791815407 stays; one with 877 ms ends at 1791815406.000 s, so it sets
+  // 1791815406.
   let text = "Hi there!"
   let first = (reply : @llm.Reply) => fixed_waits(reply, 2000, 0)
   inspect(

@@ -3656,11 +3656,14 @@ reviewer = ""
 # chunk's renumbered (the next block's header says how).
 #
 # Its point 11 has Reply::complete's doc comment say that complete is
-# called once for a reply, and what a second call would keep: the
-# `completed_at` the first gave, when its own waits end within the second
-# received. The early return's mutant writes the time received there
-# instead, so it is no longer what the doc comment gives: waits_test.mbt's
-# test of a second call, which cites that sentence, kills it, and its entry
+# called once for a reply. The round's implementation also had it say
+# what a second call would keep, which the round's separate context
+# checked against the code: the `completed_at` the first gave, when its
+# own waits end within the second received. The early return's mutant
+# writes the time received there instead. When the round was asked, its
+# entry's reason said that this was what the doc comment gave for the
+# second call's waits; now it is not, and waits_test.mbt's test of a
+# second call, which cites that sentence, kills the mutant, so its entry
 # went. This was found after the eighth merge, when the 33 entries of log
 # and llm that the round accepted with its draw and that kept their text
 # were argued again against the code that calls them.
