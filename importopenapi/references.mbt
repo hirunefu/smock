@@ -413,9 +413,9 @@ fn step(json : Json, key : String) -> Json? {
 }
 
 ///|
-/// The array index that the JSON Pointer token `token` gives: `0`, or
-/// digits without a leading zero. `None` for any other token, `-` among
-/// them, which names no item.
+/// The array index that the JSON Pointer token `token` gives: `0`, or a
+/// token of at most nine digits without a leading zero. `None` for any
+/// other token, `-` among them, which names no item.
 fn array_index(token : String) -> Int32? {
   guard token != "" && token.length() <= 9 && is_digits(token) else {
     return None
