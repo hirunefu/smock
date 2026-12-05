@@ -5119,6 +5119,11 @@ reviewer = "the maintainer, 2026-12-05, in the sample drawn with seed 4688086742
 # a Mock without a gRPC Stub a new empty Map, not the shared one, so
 # ValidSet::snapshot's mutant differs in that allocation alone, as its
 # reason says. The check and its entry stay, as decided.
+#
+# The same round (point 36) decided that a budget below 1 is taken as 1,
+# and Digester::step's doc comment now says so: digest_test's row for
+# such budgets gives the exact count of steps, which kills step's `{ 2 }`,
+# the survivor that waited on it.
 
 [[exclusion]]
 mutant = "definitions/definitions.mbt,ValidSet::snapshot,IFC,http_stubs.length() == stubs.length(),false,0"

@@ -1695,8 +1695,8 @@ pub fn DefinitionSet::digester(self : DefinitionSet) -> Digester {
 
 ///|
 /// Hashes at most `budget` more bytes, at least one, and gives the digest
-/// once every byte is hashed, `None` until then. Once it has given the
-/// digest, it gives it again.
+/// once every byte is hashed, `None` until then. A budget below 1 is taken
+/// as 1. Once it has given the digest, it gives it again.
 pub fn Digester::step(self : Digester, budget~ : Int32) -> String? {
   if self.digest is Some(_) {
     return self.digest
