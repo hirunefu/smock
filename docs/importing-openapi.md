@@ -842,6 +842,13 @@ Where the two differ, as checked against Prism 5.16.0:
   warning.
 - An example body is at most 1 MiB, its compact JSON or its text. A
   larger one is left empty, with a warning.
+- A path pattern compiles to at most 100,000 RE2 instructions: one for
+  each character of its literal text, decoded, the server's path or
+  `--base-path` included, two for each parameter, and one that ends it. So
+  a templated path holds at most about 100,000 characters, or 50,000
+  parameters. An operation whose pattern would compile to more is left
+  out, with a warning at its path key ([Paths with
+  parameters](openapi/what-is-generated.md#paths-with-parameters)).
 - Each operation at a templated path adds pattern Stubs, one per response
   and named example. The match index does not find them ([Which Stub
   answers](definition-files/matching.md#which-stub-answers)), so each

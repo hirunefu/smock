@@ -194,6 +194,21 @@ fn matched_path(key : String, prefix~ : String) -> Path {
 }
 
 ///|
+/// Why smock's RE2 refuses the pattern of `condition`, in RE2's words, such
+/// as that it compiles to more than 100000 instructions; or `None` for an
+/// exact path, and for a pattern that RE2 compiles. The loader refuses a
+/// Stub whose pattern RE2 refuses. A pattern of matched_path's is literal
+/// text, escaped, and `[^/]+`, so only its size can make RE2 refuse it.
+fn refusal(condition : PathCondition) -> String? {
+  guard condition is Pattern(pattern) else { return None }
+  try @re2.compile(pattern) catch {
+    CompileError(message~, ..) => Some(message)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
 /// The kind of a segment that holds literal text or not, and `parameters`
 /// parameters.
 fn segment(literal : Bool, parameters : Int32) -> Segment {
