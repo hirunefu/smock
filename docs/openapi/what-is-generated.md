@@ -568,10 +568,14 @@ json:
   ([Schema references and recursion](#schema-references-and-recursion)).
   In 3.1 and 3.2, `{ type: "null", $ref: "#/components/schemas/Name" }` is
   only null, since its own `type` comes before Name's and the first one
-  wins, and so is a `$ref` to it. In 3.0, it is Name, so only the schema at
-  the end of the chain counts. The branch is merged with the schema's own
-  keywords, after the branches of `allOf`. When every branch is only null,
-  the sample is null.
+  wins, and so is a `$ref` to it. A schema that is only null by its own
+  keywords ends the chain, whether it is the branch or a schema that the
+  branch's `$ref`s lead to: its `$ref` is not followed, so nothing that
+  `$ref` names is read, a file included
+  ([References and bundling](references-and-yaml.md#references-and-bundling)).
+  In 3.0, that schema is Name, so only the schema at the end of the chain
+  counts. The branch is merged with the schema's own keywords, after the
+  branches of `allOf`. When every branch is only null, the sample is null.
 - **`true` and `false`.** The branch `true` adds nothing. The branch
   `false` allows no value: in `allOf`, the schema then gives no value, and
   `oneOf` and `anyOf` skip it, as written or named by a `$ref`.

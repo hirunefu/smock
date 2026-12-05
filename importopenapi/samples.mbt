@@ -394,32 +394,27 @@ fn Sampler::merge(
 /// `$ref`s, the branch first, is decided as it would be written in place.
 /// From 3.1, where the keywords beside a `$ref` count, it is the first of
 /// them that is only null by its own keywords, which come before those of
-/// the schemas after it; else the schema at the end of the chain. In 3.0,
+/// the schemas after it, and whose `$ref` is not followed, so nothing that
+/// `$ref` names is read; else the schema at the end of the chain. In 3.0,
 /// where they are ignored, a schema with a `$ref` is the schema it names,
 /// so it is the schema at the end of the chain. `None` when, before that,
 /// a `$ref` in the chain is not a string, cannot be followed, lies under a
-/// `$id`, or leads back into the chain. A branch that is only null by its
-/// own keywords, from 3.1, is so before its `$ref` is followed, so nothing
-/// that `$ref` names is read. Nothing is reported here, and nothing is
-/// marked as being generated: a branch that is merged reports its own
-/// problems then.
+/// `$id`, or leads back into the chain. Nothing is reported here, and
+/// nothing is marked as being generated: a branch that is merged reports
+/// its own problems then.
 fn Sampler::branch_target(
   self : Sampler,
   pointer : Place,
   json : Json,
 ) -> Json? {
-  if !self.v30 && is_only_null(json) {
-    return Some(json)
-  }
   let mark = self.conversion.report.mark()
   let chain = []
   let mut pointer = pointer
   let mut target = json
-  let mut only_null = None
   let mut followed = true
   while target is Object(schema) && schema.get("$ref") is Some(reference) {
-    if only_null is None && !self.v30 && is_only_null(target) {
-      only_null = Some(target)
+    if !self.v30 && is_only_null(target) {
+      break
     }
     guard reference is String(reference) &&
       !chain.contains(pointer) &&
@@ -433,9 +428,7 @@ fn Sampler::branch_target(
     target = part.json
   }
   self.conversion.report.rollback(mark)
-  if only_null is Some(_) {
-    only_null
-  } else if followed {
+  if followed {
     Some(target)
   } else {
     None

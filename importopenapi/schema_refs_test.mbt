@@ -828,4 +828,27 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       ),
     )
   }
+  // A schema along the chain that is only null by its own keywords is
+  // decided as that schema would be written in place as the branch, which
+  // is skipped before its $ref is followed (point 9). So the chain ends
+  // there: its $ref is not followed, and other.json, a file under
+  // --ref-dir that it names and that is not given, is not asked for
+  // (Composed schemas).
+  let file =
+    #|{
+    #|  "Y": { "type": "null", "$ref": "other.json#/S" }
+    #|}
+  inspect(
+    referenced_kinds(
+      [
+        "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/Y\" }, { \"type\": \"boolean\" }] }",
+      ],
+      file,
+    ),
+    content=(
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/Y" }, { "type": "boolean" }] } => written
+      #|true
+      #|
+    ),
+  )
 }

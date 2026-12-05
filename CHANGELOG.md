@@ -889,8 +889,9 @@ of each GitHub release include its section
   `{ type: "null", $ref: "#/components/schemas/Name" }`, was taken, so a
   `oneOf` with such a branch first could sample as null, and now counts as
   only null, as a `$ref` to a `Null` schema does. A branch that is only
-  null by its own keywords is now skipped before its `$ref` is followed: a
-  file that `$ref` names was read, and counted toward the limit of 1,000
+  null by its own keywords is now skipped before its `$ref` is followed,
+  and a branch's chain of `$ref`s stops at a schema that is: a file that
+  such a `$ref` named was read, and counted toward the limit of 1,000
   documents ([smock#480](https://github.com/hirunefu/smock/issues/480)).
 
 ## [0.4.0] - 2026-11-01
