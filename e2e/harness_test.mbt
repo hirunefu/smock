@@ -111,9 +111,15 @@ async fn keep_counters(counters : String) -> Unit {
 /// besides its coverage counters, and the counters, from their first line
 /// to their last, or `None` when it wrote none. The counters come after all
 /// else smock writes there, so they begin at the last line that reads as
-/// their first: smock's own output can hold such a line too, as the file
-/// that `smock import-openapi`'s summary line names can. Counters cut
-/// short, with no last line, are left out, and not returned.
+/// their first. No line of smock's own reads so: its problems, warnings and
+/// summaries are one line each, with a line break written as an escape,
+/// and its other lines are JSON or fixed text, such as its help. Taking the
+/// last such line is a guard against one that would, such as a name written
+/// with its line breaks, as `smock import-openapi`'s summary line once
+/// wrote its output's. Taken from the first such line, the counters would
+/// hold smock's own text, so the coverage reader would refuse them. What
+/// the test reads would end at that line. Counters cut short, with no last
+/// line, are left out, and not returned.
 fn split_counters(stdout : String) -> (String, String?) {
   let begin = match stdout.rev_find("\n\{counters_begin}\n") {
     Some(at) => Some(at + 1)
