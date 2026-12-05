@@ -871,6 +871,17 @@ of each GitHub release include its section
   that `--time` refused, such as `00-1-12-31T23:00:00.000Z`, so a time
   that renders today may be refused. The template helpers already refused
   such a time ([smock#466](https://github.com/hirunefu/smock/issues/466)).
+- A templated gRPC reply whose templates have a problem no longer also
+  gets a problem for the size of its metadata. Under a
+  `--header-size-limit` below 167, smock counted such a reply's header
+  block as if the reply were static and had no metadata: 167 octets,
+  what `:status`, `content-type` and `date` take on their own. So
+  `smock check`, startup and a reload printed one problem more for such
+  a set, such as `the reply's header block would take 167 bytes, over
+  --header-size-limit, 100`. The set is still refused for its template
+  problems. As the documents say, a templated reply's blocks are counted
+  once it is rendered, not when the files load
+  ([smock#481](https://github.com/hirunefu/smock/issues/481)).
 
 ## [0.4.0] - 2026-11-01
 
