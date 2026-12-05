@@ -695,6 +695,14 @@ api/petstore.json: /paths/~1pets/get/responses/200/content/application~1xml: war
   so its references are not followed and its own problems are not
   reported. A warning names a part of the document that was left out or
   changed; the file still serves the rest.
+- An operation that is left out, because smock's RE2 refuses its path
+  pattern ([Limits](#limits)) or because an earlier operation already
+  answers its method and path ([IDs and conditions that
+  repeat](openapi/what-is-generated.md#ids-and-conditions-that-repeat)),
+  is not read further: its own problems are not reported and its
+  references are not followed. Its `servers` are read first, since they
+  make its path, so a problem in them is reported, unless `--base-path`
+  replaces them.
 - Problems with `--output` come first, named by `--output` as given, with
   no pointer. Then the document-level ones, among them the files that
   cannot be read. Then each operation's, in the order the document writes

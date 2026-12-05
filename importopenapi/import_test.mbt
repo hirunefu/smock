@@ -607,6 +607,86 @@ test "when two operations' method and path conditions come out the same, as for 
       #|
     ),
   )
+  // The guide's Problems and exit codes: "An operation that is left out,
+  // because smock's RE2 refuses its path pattern [...] or because an
+  // earlier operation already answers its method and path [...], is not
+  // read further: its own problems are not reported and its references are
+  // not followed. Its `servers` are read first, since they make its path,
+  // so a problem in them is reported". The maintainer decided it on
+  // 2026-12-05 (the fifty-fifth round of #275's answers, point 15, #479).
+  // So under `/a%2Fb`, which decodes as `/a/b`, after `/a/b`: a `get` whose
+  // `deprecated` is "yes" and a `put` whose `responses` is 7, fields of the
+  // wrong type, which are errors where they are read, give a warning each,
+  // and the file is written; a `get` whose response is a `$ref` to
+  // other.json, which is not given, asks for no file; and a `get` whose own
+  // `servers` is 5 gives that error beside its warning, and nothing is
+  // written.
+  let left_out = fn(operations : String) {
+    problem_kinds(
+      @importopenapi.convert(
+        [
+          (
+            "petstore.json",
+            @utf8.encode(
+              with_paths(
+                "{ \"/a/b\": { \"get\": { \"responses\": { \"200\": {} } }, \"put\": { \"responses\": { \"200\": {} } } }, \"/a%2Fb\": \{operations} }",
+              ),
+            ),
+          ),
+        ],
+        @importopenapi.Options(
+          root="petstore.json",
+          mock="petstore",
+          output="defs/petstore.json",
+        ),
+      ),
+    )
+  }
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": { "deprecated": "yes", "responses": { "200": {} } },
+        #|  "put": { "responses": 7 }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|petstore.json: /paths/~1a%2Fb/put: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": {
+        #|    "responses": { "200": { "$ref": "other.json#/components/responses/Ok" } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "servers": 5, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get/servers: error
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|nothing written
+      #|
+    ),
+  )
 }
 
 ///|

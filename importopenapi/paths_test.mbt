@@ -375,4 +375,88 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
       #|
     ),
   )
+  // The guide's Problems and exit codes: "An operation that is left out,
+  // because smock's RE2 refuses its path pattern [...] or because an
+  // earlier operation already answers its method and path [...], is not
+  // read further: its own problems are not reported and its references are
+  // not followed. Its `servers` are read first, since they make its path,
+  // so a problem in them is reported". The maintainer decided it on
+  // 2026-12-05 (the fifty-fifth round of #275's answers, point 15, #479).
+  // So at the key with one `a` more than the longest, beside `/ok`: a `get`
+  // whose `deprecated` is "yes" and a `put` whose `responses` is 7, fields
+  // of the wrong type, which are errors where they are read, give a warning
+  // each, and the file is written; a `get` whose response is a `$ref` to
+  // other.json, which is not given, asks for no file; and a `get` whose own
+  // `servers` is 5 gives that error beside its warning, and nothing is
+  // written.
+  let longer = "/" + "a".repeat(99996) + "/{id}"
+  let left_out = fn(operations : String) {
+    problem_kinds(
+      @importopenapi.convert(
+        [
+          (
+            "petstore.json",
+            @utf8.encode(
+              with_paths(
+                "{ \"\{longer}\": \{operations}, \"/ok\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+              ),
+            ),
+          ),
+        ],
+        @importopenapi.Options(
+          root="petstore.json",
+          mock="petstore",
+          output="defs/petstore.json",
+        ),
+      ),
+    ).replace_all(
+      old="/paths/\{longer.replace_all(old="/", new="~1")}",
+      new="/paths/<longer>",
+    )
+  }
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": { "deprecated": "yes", "responses": { "200": {} } },
+        #|  "put": { "responses": 7 }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": {
+        #|    "responses": { "200": { "$ref": "other.json#/components/responses/Ok" } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "servers": 5, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>/get/servers: error
+      #|petstore.json: /paths/<longer>: warning
+      #|nothing written
+      #|
+    ),
+  )
 }
