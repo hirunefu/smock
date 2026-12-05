@@ -5,16 +5,17 @@
 type_url (	RtypeUrl
 value (RvalueBv
 com.google.protobufBAnyProtoPZ,google.golang.org/protobuf/types/known/anypb¢GPBªGoogle.Protobuf.WellKnownTypesbproto3
-Â
+î
 filter.protofiltersgoogle/protobuf/any.proto"5
 Filter
 text (	Rpattern
-limit (Rlimit"q
+limit (Rlimit"œ
 Tagged
 tag (	R$tag
 count (Rcount(
 held (2.google.protobuf.AnyRheld
-note (	R$$note2\
+note (	R$$note)
+filters (2.filters.FilterRfilters2\
 Filters(
 Find.filters.Filter.filters.Filter'
 Tag.filters.Tagged.filters.Taggedbproto3

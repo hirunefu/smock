@@ -163,7 +163,7 @@
 {"file":"definitions/read.mbt","definition":"File::read_seed","text":"a4ff07cad8be7b13","pinned":{"BODY":1,"INT":1},"full":{"BODY":1,"INT":2}}
 {"file":"definitions/read.mbt","definition":"File::read_priority","text":"c5636f05536eb670","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"definitions/read.mbt","definition":"File::read_conditions","text":"88488a2f0fa5d3cb","pinned":{"IFC":2,"DEL":1,"BOOL":2},"full":{"IFC":5,"DEL":1,"BOOL":2}}
-{"file":"definitions/read.mbt","definition":"File::read_body_condition","text":"53bd0d10c5486573","pinned":{"BODY":1,"IFC":2,"NOT":1,"DEL":3,"BOOL":1},"full":{"BODY":1,"IFC":3,"NOT":1,"DEL":3,"BOOL":1}}
+{"file":"definitions/read.mbt","definition":"File::read_body_condition","text":"09a51aea2e07856f","pinned":{"BODY":1,"IFC":2,"NOT":1,"DEL":3},"full":{"BODY":1,"IFC":3,"NOT":1,"DEL":3}}
 {"file":"definitions/read.mbt","definition":"File::read_xml_conditions","text":"d9768bf091825e65","pinned":{"BODY":1,"IFC":2,"DEL":3},"full":{"BODY":1,"IFC":4,"DEL":3}}
 {"file":"definitions/read.mbt","definition":"File::read_json_condition","text":"68130ae9339257fd","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"definitions/read.mbt","definition":"File::read_json_condition_value","text":"0b89c69ce008f8dc","pinned":{"BODY":1,"IFC":7,"DEL":3,"INT":4},"full":{"BODY":1,"IFC":11,"DEL":3,"INT":4}}

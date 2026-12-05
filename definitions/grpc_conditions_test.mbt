@@ -385,6 +385,34 @@ test "an enum number or alias becomes the enum's first name and a float literal 
       #|a.yaml: /stubs/0/request/body/json/labels/$$7
     ),
   )
+  // The condition shows a key `$$cash` of scores as written, and matches it
+  // as the key `$cash` (matching.md: `{ "$$ref": "#/a" }` matches a body
+  // with the key `$ref`; messages.md, "Conditions on the message": a map
+  // key that starts with `$` is written `$$`, as in any `json` condition).
+  // The messages are printed as smock prints a call's message, its fields
+  // in field-number order, a field without presence at its default, `[]`
+  // for a repeated field and `{}` for a map, and the message field profile
+  // only when it is set (messages.md): scores with the key `$cash`, then
+  // with the key `$$cash`.
+  inspect(
+    grpc_verdicts(
+      "users",
+      users_set,
+      (
+        #|  - id: dollar-key
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { profile: { scores: { $$cash: 1 } } } } }
+        #|    response: { json: { id: found } }
+      ),
+      [
+        "{\"userId\":0,\"status\":\"STATUS_UNSPECIFIED\",\"ratio\":0,\"token\":\"\",\"labels\":{},\"history\":[],\"profile\":{\"displayName\":\"\",\"scores\":{\"$cash\":1}},\"friends\":[]}",
+        "{\"userId\":0,\"status\":\"STATUS_UNSPECIFIED\",\"ratio\":0,\"token\":\"\",\"labels\":{},\"history\":[],\"profile\":{\"displayName\":\"\",\"scores\":{\"$$cash\":1}},\"friends\":[]}",
+      ],
+    ),
+    content=(
+      #|dollar-key: {"profile":{"scores":{"$$cash":1}}} true false
+    ),
+  )
 }
 
 ///|
@@ -432,21 +460,30 @@ fn filter_problem_places(stubs : String) -> String raise {
 
 ///|
 /// Loads `stubs` as `filter_problem_places` does, and renders what the
-/// loader makes of them: every problem, one per line, as `smock check`
-/// prints it; or, for a valid set, each Stub's `json` body condition as
-/// matching sees it, then whether it holds for each of `messages`, JSON
-/// texts, in order, then each warning.
+/// loader makes of them, as `grpc_verdicts` says.
 fn filter_verdicts(stubs : String, messages : Array[String]) -> String raise {
-  let yaml =
-    #|mocks:
-    #|  - { name: filters, grpc: { descriptorSet: filter.binpb } }
-    #|stubs:
-    #|
+  grpc_verdicts("filters", filter_set, stubs, messages)
+}
+
+///|
+/// Loads `a.yaml`, which declares the Mock `mock`, whose set is `set`, in
+/// hex as a `_set_test.mbt` file holds it, and then `stubs`, the lines of
+/// its `stubs` array. Renders what the loader makes of them: every
+/// problem, one per line, as `smock check` prints it; or, for a valid set,
+/// each Stub's `json` body condition as matching sees it, then whether it
+/// holds for each of `messages`, JSON texts, in order, then each warning.
+fn grpc_verdicts(
+  mock : String,
+  set : String,
+  stubs : String,
+  messages : Array[String],
+) -> String raise {
+  let yaml = "mocks:\n  - { name: \{mock}, grpc: { descriptorSet: \{mock}.binpb } }\nstubs:\n"
   let messages = messages.map(message => @json.parse(message))
   match
     @definitions.load({
       files: [("a.yaml", @utf8.encode(yaml + stubs))],
-      body_files: [("filter.binpb", set_bytes(filter_set))],
+      body_files: [("\{mock}.binpb", set_bytes(set))],
     }) {
     Ok(snapshot) => {
       let lines = []
@@ -550,10 +587,17 @@ test "a key that names a field is a condition on that field, never a pattern or 
   // still an operator, and its condition a condition on the message. The
   // field note has the JSON name `$$note`, which a `json` condition reads as
   // the literal key `$note` (matching.md, "Operators in json conditions");
-  // as a key that names a field, it is that field, as written. The
-  // messages: tag x, then tag x, count 1 and note memo, then a message whose
-  // held Any holds a Tagged whose tag is inner, printed as `"@type"` and then
-  // the fields of the message it holds (messages.md, "Any").
+  // as a key that names a field, it is that field, as written. A key names a
+  // field only where the value is a message: in the repeated field filters,
+  // whose value is an array, `{ pattern: abc }` is a pattern, which an array
+  // never meets (matching.md: "objects and arrays never meet a pattern"),
+  // while the condition of `$includes` is one of its elements, a
+  // filters.Filter, whose key `pattern` is the field text. The messages:
+  // tag x, then tag x, count 1, note memo and one filter whose text is abc,
+  // then a message whose held Any holds a Tagged whose tag is inner,
+  // printed as `"@type"` and then the fields of the message it holds
+  // (messages.md, "Any"); filters, a repeated field, prints `[]` when it is
+  // empty.
   inspect(
     filter_verdicts(
       (
@@ -579,10 +623,18 @@ test "a key that names a field is a condition on that field, never a pattern or 
         #|    mock: filters
         #|    request: { path: /filters.Filters/Tag, body: { json: { $$note: memo } } }
         #|    response: {}
+        #|  - id: element-of-a-repeated-field
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Tag, body: { json: { filters: { $includes: { pattern: abc } } } } }
+        #|    response: {}
+        #|  - id: pattern-on-a-repeated-field
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Tag, body: { json: { filters: { pattern: abc } } } }
+        #|    response: {}
       ),
       [
-        "{\"$tag\":\"x\",\"count\":0,\"$$note\":\"\"}", "{\"$tag\":\"x\",\"count\":1,\"$$note\":\"memo\"}",
-        "{\"$tag\":\"\",\"count\":0,\"held\":{\"@type\":\"type.googleapis.com/filters.Tagged\",\"$tag\":\"inner\",\"count\":0,\"$$note\":\"\"},\"$$note\":\"\"}",
+        "{\"$tag\":\"x\",\"count\":0,\"$$note\":\"\",\"filters\":[]}", "{\"$tag\":\"x\",\"count\":1,\"$$note\":\"memo\",\"filters\":[{\"pattern\":\"abc\",\"limit\":0}]}",
+        "{\"$tag\":\"\",\"count\":0,\"held\":{\"@type\":\"type.googleapis.com/filters.Tagged\",\"$tag\":\"inner\",\"count\":0,\"$$note\":\"\",\"filters\":[]},\"$$note\":\"\",\"filters\":[]}",
       ],
     ),
     content=(
@@ -591,6 +643,8 @@ test "a key that names a field is a condition on that field, never a pattern or 
       #|in-an-any: {"held":{"@type":"type.googleapis.com/filters.Tagged","$tag":"inner"}} false false true
       #|under-not: {"$not":{"$tag":"x"}} false false true
       #|note-by-json-name: {"$$note":"memo"} false true false
+      #|element-of-a-repeated-field: {"filters":{"$includes":{"pattern":"abc"}}} false true false
+      #|pattern-on-a-repeated-field: {"filters":{"pattern":"abc"}} false false false
     ),
   )
 }
@@ -739,7 +793,10 @@ test "a sample request's message is normalised as a condition is: a key that nam
   // filters.Tagged's field tag the JSON name `$tag`. `$eq` is no operator
   // of a condition, and its operand is checked as the value in its place,
   // an int32, as an operator's is (docs/definition-files/grpc.md, "gRPC
-  // Stub conditions").
+  // Stub conditions"). A pattern or an operator is kept, not read (the doc
+  // comment again): so a pattern that does not compile, an `$exists` whose
+  // operand is no boolean, and a pattern as an Any's `"@type"` are kept as
+  // written, for the encoder to refuse, with no problem of their own.
   let set = @protobuf.read_descriptor_set(set_bytes(filter_set))
   let sample = (path : String, json : Json) => {
     guard set.find_method(path) is Some(rpc) else { "no method \{path}" }
@@ -761,6 +818,9 @@ test "a sample request's message is normalised as a condition is: a key that nam
         "count": { "$exists": true },
         "held": { "@type": { "pattern": "x" } },
       }),
+      sample("/filters.Filters/Find", { "text": { "pattern": "(" } }),
+      sample("/filters.Filters/Find", { "limit": { "$exists": 1 } }),
+      sample("/filters.Filters/Tag", { "held": { "@type": { "pattern": "(" } } }),
     ].join("\n"),
     content=(
       #|{"pattern":"abc"}
@@ -768,6 +828,9 @@ test "a sample request's message is normalised as a condition is: a key that nam
       #|{"$tag":"x","count":1}
       #|{"pattern":{"pattern":"a.*"},"limit":{"$eq":1}}
       #|{"count":{"$exists":true},"held":{"@type":{"pattern":"x"}}}
+      #|{"pattern":{"pattern":"("}}
+      #|{"limit":{"$exists":1}}
+      #|{"held":{"@type":{"pattern":"("}}}
     ),
   )
 }

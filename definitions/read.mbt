@@ -1257,7 +1257,7 @@ fn File::read_body_condition(
   self : File,
   pointer : String,
   json : Json,
-  grpc~ : Bool = false,
+  grpc~ : Bool,
 ) -> BodyCondition? {
   let condition = match json {
     String(text) => return Some(Exact(@utf8.encode(text)))
