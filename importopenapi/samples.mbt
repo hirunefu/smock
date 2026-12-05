@@ -363,7 +363,7 @@ fn Sampler::merge(
               nevers = true
               continue
             }
-            target if is_only_null(target) => {
+            Object(read) if is_only_null(read) => {
               nulls = true
               continue
             }
@@ -413,7 +413,7 @@ fn Sampler::branch_target(self : Sampler, pointer : Place, json : Json) -> Json 
   while target is Object(schema) {
     if !(self.v30 && schema.contains("$ref")) {
       add_null_keywords(read, schema)
-      if is_only_null(Json::object(read)) {
+      if is_only_null(read) {
         break
       }
     }
@@ -531,26 +531,17 @@ fn Sampler::under_id(self : Sampler, pointer : Place) -> Bool {
 }
 
 ///|
-/// Whether the schema `json` allows only null: its `type` is `"null"`, or
-/// a type array of only `"null"`, or its `const` is null, or its `enum`
-/// holds only null.
-fn is_only_null(json : Json) -> Bool {
-  guard json is Object(schema) else { return false }
-  match schema.get("type") {
-    Some(String("null")) => return true
-    Some(Array(names)) if names.length() > 0 &&
-      names.iter().all(name => name is String("null")) => return true
-    _ => ()
-  }
-  match schema.get("const") {
-    Some(Null) => return true
-    _ => ()
-  }
-  match schema.get("enum") {
-    Some(Array(values)) if values.length() > 0 &&
-      values.iter().all(value => value is Null) => true
-    _ => false
-  }
+/// Whether the keywords `read`, as `add_null_keywords` gives them, allow
+/// only null: the type that `type` names is null, as for `"null"` or a
+/// type array of only `"null"`, or `const` is null, or `enum` holds only
+/// null.
+fn is_only_null(read : Map[String, Json]) -> Bool {
+  (read.get("type") is Some(written) && type_named(written) is Some(Null)) ||
+  read.get("const") is Some(Null) ||
+  (
+    read.get("enum") is Some(Array(values)) &&
+    values.iter().all(value => value is Null)
+  )
 }
 
 ///|
