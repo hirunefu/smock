@@ -615,8 +615,10 @@ json:
   as its own example, and
   `{ $ref: "#/components/schemas/Pet", description: A pet }` as Pet's
   `example`, on an object too, where an `allOf` branch's would not be
-  used. In 3.0, the keywords beside a `$ref` are ignored, as 3.0
-  asks.
+  used. The schema it names is merged whole at the `$ref`'s place, its
+  own `allOf` included, so its branches come before those of an `allOf`
+  beside the `$ref`. In 3.0, the keywords beside a `$ref` are ignored, as
+  3.0 asks.
 - **Recursion.** A schema reached again through a `$ref` it is already
   being sampled from ends the sample there. As an optional property, it is
   left out. As the items of an array, it gives no item, so the array is
