@@ -898,7 +898,16 @@ of each GitHub release include its section
   keywords read so far are only null: that schema's `$ref` is not
   followed. With `Y: { type: "null", $ref: "other.json#/S" }`, the branch
   `{ $ref: "#/components/schemas/Y" }` asked for other.json, which counted
-  toward the limit of 1,000 documents, and now asks for no file
+  toward the limit of 1,000 documents, and now asks for no file. In 3.1
+  and 3.2, with `YB: { type: "null", $ref: "#/nowhere" }`, the branch
+  `{ $ref: "#/components/schemas/YB" }` was an error at YB's `$ref`, and
+  nothing was written; it is now skipped with no problem. So a `$ref`
+  string that cannot be followed, such as one to a URL or to a file that
+  cannot be read, and a `$ref` under or beside a `$id`, are no error any
+  more in the schema at which a branch's chain now stops, when the
+  branch's `$ref`s lead to it, or in a schema after it. A branch that is
+  only null by its own keywords was skipped with no problem before too,
+  as `{ type: "null", $ref: "#/nowhere" }` was
   ([smock#480](https://github.com/hirunefu/smock/issues/480)).
 
 ## [0.4.0] - 2026-11-01
