@@ -359,11 +359,11 @@ fn Sampler::merge(
             continue
           }
           match self.branch_target(at, json) {
-            Some(False) => {
+            False => {
               nevers = true
               continue
             }
-            Some(target) if is_only_null(target) => {
+            target if is_only_null(target) => {
               nulls = true
               continue
             }
@@ -389,31 +389,27 @@ fn Sampler::merge(
 
 ///|
 /// The schema that the `oneOf` or `anyOf` branch `json` at `pointer`
-/// stands for, to tell whether it is only null or `false`, or `None` when
-/// it is taken whatever it is. The branch is decided as it would be merged
-/// with the schemas along its chain of `$ref`s, the branch first: it is
-/// `false` when the chain ends at `false`, and else a schema of the `type`,
-/// `const` and `enum` that merging takes, the first of each along the
-/// chain (`add_null_keywords`). In 3.0, where the keywords beside a `$ref`
-/// are ignored, a schema with a `$ref` is the schema it names, so only the
-/// schema at the end of the chain gives them. From 3.1, where they count,
-/// each schema along the chain does, and the chain ends at the first schema
-/// at which they are only null: its `$ref` is not followed, so nothing that
-/// `$ref` names is read. `None` when, before that, a `$ref` in the chain is
-/// not a string, cannot be followed, lies under a `$id`, or leads back into
-/// the chain. Nothing is reported here, and nothing is marked as being
-/// generated: a branch that is merged reports its own problems then.
-fn Sampler::branch_target(
-  self : Sampler,
-  pointer : Place,
-  json : Json,
-) -> Json? {
+/// stands for, to tell whether it is only null or `false`. The branch is
+/// decided as it would be merged with the schemas along its chain of
+/// `$ref`s, the branch first: it is `false` when the chain ends at `false`,
+/// and else a schema of the `type`, `const` and `enum` that merging takes,
+/// the first of each along the chain (`add_null_keywords`). In 3.0, where
+/// the keywords beside a `$ref` are ignored, a schema with a `$ref` is the
+/// schema it names, so only the schema at the end of the chain gives them.
+/// From 3.1, where they count, each schema along the chain does, and the
+/// chain ends at the first schema at which they are only null: its `$ref`
+/// is not followed, so nothing that `$ref` names is read. The chain ends
+/// too at a `$ref` that is not a string, cannot be followed, lies under a
+/// `$id`, or leads back into the chain: what has been read then is not only
+/// null, so the branch is taken whatever it is. Nothing is reported here,
+/// and nothing is marked as being generated: a branch that is merged
+/// reports its own problems then.
+fn Sampler::branch_target(self : Sampler, pointer : Place, json : Json) -> Json {
   let mark = self.conversion.report.mark()
   let chain = []
   let read : Map[String, Json] = Map([])
   let mut pointer = pointer
   let mut target = json
-  let mut followed = true
   while target is Object(schema) {
     if !(self.v30 && schema.contains("$ref")) {
       add_null_keywords(read, schema)
@@ -421,12 +417,10 @@ fn Sampler::branch_target(
         break
       }
     }
-    guard schema.get("$ref") is Some(reference) else { break }
-    guard reference is String(reference) &&
+    guard schema.get("$ref") is Some(String(reference)) &&
       !chain.contains(pointer) &&
       !self.under_id(pointer) &&
       self.conversion.target(pointer.child("$ref"), reference) is Some(part) else {
-      followed = false
       break
     }
     chain.push(pointer)
@@ -434,12 +428,10 @@ fn Sampler::branch_target(
     target = part.json
   }
   self.conversion.report.rollback(mark)
-  if !followed {
-    None
-  } else if target is False {
-    Some(target)
+  if target is False {
+    target
   } else {
-    Some(Json::object(read))
+    Json::object(read)
   }
 }
 
