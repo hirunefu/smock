@@ -92,7 +92,10 @@ This imports `listPets` as if both parts were written in place.
   pattern or because an earlier operation already answers its method and
   path, is not read either, apart from its `servers`, which make its path
   ([Problems and exit
-  codes](../importing-openapi.md#problems-and-exit-codes)).
+  codes](../importing-openapi.md#problems-and-exit-codes)). By the second
+  rule, it is left out once the document that holds the earlier operation
+  is read. Until then, it is read in full: the files that its references
+  name are asked for and read, and count toward the limits.
 
 Each of these is an error at the `$ref`:
 

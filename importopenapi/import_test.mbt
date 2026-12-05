@@ -618,9 +618,11 @@ test "when two operations' method and path conditions come out the same, as for 
   // `deprecated` is "yes" and a `put` whose `responses` is 7, fields of the
   // wrong type, which are errors where they are read, give a warning each,
   // and the file is written; a `get` whose response is a `$ref` to
-  // other.json, which is not given, asks for no file; and a `get` whose own
-  // `servers` is 5 gives that error beside its warning, and nothing is
-  // written.
+  // other.json, which is not given, asks for no file, since `/a/b`, the
+  // earlier operation, is written in place, in the document itself (in
+  // another document it would wait for it: see the rounds below); and a
+  // `get` whose own `servers` is 5 gives that error beside its warning, and
+  // nothing is written.
   let kinds_of = fn(paths : String) {
     problem_kinds(
       @importopenapi.convert(
@@ -727,6 +729,67 @@ test "when two operations' method and path conditions come out the same, as for 
     content=(
       #|petstore.json: /paths/~1a%2Fb/get: warning
       #|petstore.json: /paths/~1a%2Fb/put: warning
+      #|written
+      #|
+    ),
+  )
+  // The same bullet goes on: "By the second rule, it is left out once the
+  // document that holds the earlier operation is read. Until then, it is
+  // read in full: the files that its references name are asked for, read
+  // and counted toward the limits of 1,000 documents and 64 MiB, though
+  // none of its problems is reported" (the maintainer's fifty-fifth round
+  // of #275's answers, point 37, #479). So in rounds, as the CLI converts,
+  // with `/a/b`'s Path Item in other.json: round 1 has the root alone, so
+  // it reads `/a%2Fb`'s `get` in full and asks for other.json, then
+  // third.json, which the `get`'s response names, in the order the
+  // document writes them; round 2, with third.json missing, leaves the
+  // `get` out with the warning alone, and the file is written. With
+  // other.json given before round 1, or with `/a/b` written in place,
+  // third.json is not asked for.
+  let in_other =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x-item"
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+  let in_place =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    get:
+    #|      responses:
+    #|        200: {}
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+  let other = (
+    "other.json", "{ \"x-item\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+  )
+  inspect(
+    [
+      in_rounds([("openapi.yaml", in_other), other], render=problem_kinds),
+      in_rounds(
+        [("openapi.yaml", in_other), other],
+        first=["other.json"],
+        render=problem_kinds,
+      ),
+      in_rounds([("openapi.yaml", in_place)], render=problem_kinds),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for other.json, third.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
       #|written
       #|
     ),

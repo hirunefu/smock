@@ -498,6 +498,23 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
       #|
     ),
   )
+  // In rounds too: the guide's condition on an operation that is left out,
+  // "By the second rule, it is left out once the document that holds the
+  // earlier operation is read" (point 37 of the same round, #479), is not
+  // one of this rule, whose pattern is made from the path key and the
+  // `servers` that "make its path". So in round 1, with the root alone, as
+  // the CLI starts, and `/z`'s Path Item in other.json, the conversion asks
+  // for other.json alone, and not for third.json, which the refused `get`'s
+  // response names.
+  inspect(
+    kinds_of(
+      "{ \"/z\": { \"$ref\": \"other.json#/x-item\" }, \"\{longer}\": { \"get\": { \"responses\": { \"200\": { \"$ref\": \"third.json#/components/responses/Ok\" } } } } }",
+    ),
+    content=(
+      #|needs other.json
+      #|
+    ),
+  )
   // The words of the warning, as the maintainer confirmed them on
   // 2026-12-05 (the fifty-fifth round of #275's answers, point 16, #479):
   // `left out: the <METHOD> operation, since smock's RE2 refuses its path
