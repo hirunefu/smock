@@ -302,9 +302,9 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
   // instructions, and 49,999 are 100,001. Under the server `/v1`, three
   // characters go to the server's path, so `/` + 99,992 `a` + `/{id}` is
   // written and one `a` more is not.
-  // No document states the words of the warning. The maintainer confirms
-  // them (#479), so only the place and the kind of each problem are
-  // checked. The Stubs that are written come in the order of Paths with
+  // Here only the place and the kind of each problem are checked; the last
+  // row checks the words of the warning, as the maintainer confirmed them
+  // (#479). The Stubs that are written come in the order of Paths with
   // parameters: segment by segment, a literal one first, then a mixed one,
   // then one parameter, so `/v1/a.../{id}` comes before `/a.../{id}`, and
   // that before `/x{p}...`.
@@ -456,6 +456,49 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
       #|petstore.json: /paths/<longer>/get/servers: error
       #|petstore.json: /paths/<longer>: warning
       #|nothing written
+      #|
+    ),
+  )
+  // The words of the warning, as the maintainer confirmed them on
+  // 2026-12-05 (the fifty-fifth round of #275's answers, point 16, #479):
+  // `left out: the <METHOD> operation, since smock's RE2 refuses its path
+  // pattern: <RE2's message>`, for example `left out: the GET operation,
+  // since smock's RE2 refuses its path pattern: pattern too large: it
+  // compiles to more than 100000 instructions`. So a `get` and a `put` at
+  // the key with one `a` more than the longest give one warning each, with
+  // its method.
+  let worded = @importopenapi.convert(
+    [
+      (
+        "petstore.json",
+        @utf8.encode(
+          with_paths(
+            "{ \"\{longer}\": { \"get\": { \"responses\": { \"200\": {} } }, \"put\": { \"responses\": { \"200\": {} } } }, \"/ok\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+          ),
+        ),
+      ),
+    ],
+    @importopenapi.Options(
+      root="petstore.json",
+      mock="petstore",
+      output="defs/petstore.json",
+    ),
+  )
+  let words = StringBuilder()
+  for problem in worded.problems() {
+    words.write_string(problem.to_string())
+    words.write_char('\n')
+  }
+  inspect(
+    words
+    .to_string()
+    .replace_all(
+      old="/paths/\{longer.replace_all(old="/", new="~1")}",
+      new="/paths/<longer>",
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning: left out: the GET operation, since smock's RE2 refuses its path pattern: pattern too large: it compiles to more than 100000 instructions
+      #|petstore.json: /paths/<longer>: warning: left out: the PUT operation, since smock's RE2 refuses its path pattern: pattern too large: it compiles to more than 100000 instructions
       #|
     ),
   )
