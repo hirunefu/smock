@@ -3805,7 +3805,7 @@ mutant = "llm/llm.mbt,ChatChunks::chunk,AOR,+,-,3"
 text = "d3d19e2e5ceb39c8"
 category = "ARID"
 reason = "A capacity hint: the builder of one Chat chunk is made with a size hint whose fixed part, the length of everything but the head and the delta, subtracts the tail's length (`]}`, 2 code units, or `],\"usage\":null}`, 15) instead of adding it. room adds the head's and the delta's lengths and the fixed part in Int64 and holds the sum at the largest Int32, so no sum wraps: the hint stays above 0 for every chunk, at least 120, since a chunk takes at least 137 code units, and at least 150 with the longer tail (core's StringBuilder aborts only on a negative hint). The builder grows as it is written and holds what was written, so every chunk is the same."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-05, in the sample drawn with seed 46880867427"
 
 # llm/llm.mbt (#461, part 2 of 2 of llm's triage for #336): survivors of
 # the weekly run on main at 4beb02f5 (46647633119) that no input through
@@ -3979,7 +3979,7 @@ mutant = "llm/llm.mbt,messages_stream,INT,5,6,0"
 text = "77a2567a14f1e70a"
 category = "ARID"
 reason = "A capacity hint: a Messages stream's array of events is made with room for the text's pieces, 4 events per tool call and 6 instead of 5, room's `fixed`. room adds the counts in Int64 and holds the sum at the largest Int32, so the code's capacity and the mutant's are both from 0 to the largest Int32, whatever the counts. The array grows as it is pushed to and holds what was pushed, so every stream is the same. It differs only in the room the array has, which a caller of reply can read: the events array is the reply's body, `Events(events)`, and core's public Array::capacity gives 6 events in a room of 7 in place of 6 for a Messages stream of one piece and no tool call. No document gives that room, and core's doc comment says it may differ between backends and versions, so no test may pin it."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-05, in the sample drawn with seed 46880867427"
 
 [[exclusion]]
 mutant = "llm/llm.mbt,pieces,IFC,size < text.length(),false,0"
