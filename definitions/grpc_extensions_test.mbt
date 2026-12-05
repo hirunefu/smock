@@ -158,6 +158,25 @@ test "a [full.name] key that names no extension of the set, or one that extends 
       #|a.yaml: /stubs/5/request/body/json/(shop.priority]: is not a field of shop.Order
     ),
   )
+  // `[]` holds no name between its brackets, so it is no extension's full
+  // name in brackets: like a key with one bracket, it names no field, and
+  // gets the problem for a key that names no field, in a condition and in a
+  // reply. The maintainer confirmed this as the code has it on 2026-12-05
+  // (the fifty-fourth round of #275's answers, point 38, #469).
+  inspect(
+    shop_conditions(
+      (
+        #|  - id: empty-brackets
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[]": 1 } } }
+        #|    response: { json: { "[]": 1 } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/[]: is not a field of shop.Order
+      #|a.yaml: /stubs/0/response/json/[]: is not a field of shop.Order
+    ),
+  )
 }
 
 ///|

@@ -5310,7 +5310,10 @@ reviewer = ""
 # detail whose shape or `@type` is a problem is not read as a template,
 # and docs/definition-files/grpc.md now says so: a test of
 # grpc_details_test kills the 4 survivors of File::check_templated_detail
-# that waited on it.
+# that waited on it. The same round (point 38) confirmed, as the code has
+# it, that the key `[]` names no field and is no key in brackets: a test of
+# grpc_extensions_test kills is_extension_key's 2 survivors that waited on
+# it.
 
 [[exclusion]]
 mutant = "definitions/grpc_conditions.mbt,unpadded_conditions,BOOL,false,true,0"
