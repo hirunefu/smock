@@ -335,6 +335,44 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a name in a JSON text parses as a string\"."
 reviewer = ""
 
+# The three abort arms that #275's fifty-fifth round (2026-12-05, point
+# 20) put in place of metadata_blocks' `return None` for a templated
+# message, templated details and templated trailers. Since #481's fix
+# (the same round, point 6), File::read_response gives a reply with
+# `template` on templated headers, also when its templates have a
+# problem, so the guard before the arms returns None for it; a reply
+# without `template` has every part written. So no Definition file and no
+# Ephemeral Stub reaches them (UNREACHABLE), as no text that parses as
+# JSON reaches first_duplicate_key's arms above. definitions is outside
+# the scope of STR, so the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "definitions/metadata_size.mbt"
+definition = "metadata_blocks"
+position = "14:11"
+text = "afef3e0216303028"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a reply with templated headers is not counted, and one with written headers has every part written\"."
+reviewer = ""
+
+[[exclusion]]
+file = "definitions/metadata_size.mbt"
+definition = "metadata_blocks"
+position = "23:11"
+text = "afef3e0216303028"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a reply with templated headers is not counted, and one with written headers has every part written\"."
+reviewer = ""
+
+[[exclusion]]
+file = "definitions/metadata_size.mbt"
+definition = "metadata_blocks"
+position = "30:7"
+text = "afef3e0216303028"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a reply with templated headers is not counted, and one with written headers has every part written\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
@@ -5781,6 +5819,14 @@ reviewer = ""
 # is the Content-Type's `ok = false`, not `report`'s, and the order of the
 # header values decides where BOOL 0 and 1 give the templates in place of
 # None. Each attempt is in its entry.
+#
+# With the fix, no reply reaches metadata_blocks' arms for a templated
+# message, templated details and templated trailers: a reply with
+# `template` on has templated headers, so the guard before them returns
+# first. The fifty-fifth round (2026-12-05, point 20) made the three arms
+# aborts, with point entries among the other abort arms at the head of
+# this list (UNREACHABLE). metadata_blocks had no entry, so none went
+# stale.
 
 [[exclusion]]
 mutant = "definitions/response.mbt,File::read_responses,INT,1,2,2"
