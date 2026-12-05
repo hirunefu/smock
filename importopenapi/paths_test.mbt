@@ -459,6 +459,21 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
       #|
     ),
   )
+  // So too a `get` whose `operationId` is 5 and whose `summary` is 3,
+  // fields of the wrong type, which are errors where they are read: it
+  // gives the warning alone, and the file is written.
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "operationId": 5, "summary": 3, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
   // The words of the warning, as the maintainer confirmed them on
   // 2026-12-05 (the fifty-fifth round of #275's answers, point 16, #479):
   // `left out: the <METHOD> operation, since smock's RE2 refuses its path
