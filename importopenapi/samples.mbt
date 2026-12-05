@@ -773,9 +773,7 @@ fn Sampler::count(
     match layer.schema.get(keyword) {
       None => ()
       Some(Number(n, ..)) if n >= 0.0 && n == n.floor() =>
-        return Some(
-          (at, if n >= 2147483647.0 { 2147483647 } else { n.to_int() }),
-        )
+        return Some((at, n.to_int()))
       Some(_) =>
         self.conversion.warning_at(
           at, "ignored: must be a non-negative integer",
