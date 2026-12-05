@@ -510,6 +510,12 @@ hex_test users/filter.binpb filter_set "The Descriptor set of fixtures/protobuf/
 descriptor_set extensions box.binpb box.proto edition.proto
 hex_test extensions/box.binpb box_extensions_set "The Descriptor set of fixtures/protobuf/extensions/box.proto and edition.proto, with shop.proto, which both import, fixtures/protobuf/extensions/box.binpb, in hex." definitions
 
+# A message whose fields reach the enum and the message of labels.proto, an
+# editions file, through a map's values and a message field, and the map's
+# values' type again after them, for the order of the problems at one path.
+descriptor_set shipping sorting.binpb sorting.proto
+hex_test shipping/sorting.binpb sorting_set "The Descriptor set of fixtures/protobuf/shipping/sorting.proto and its imports, fixtures/protobuf/shipping/sorting.binpb, in hex." definitions
+
 # The end of the list of fixtures. With --check: every file the script
 # wrote, compared with the committed one.
 if [ -n "$check" ]; then

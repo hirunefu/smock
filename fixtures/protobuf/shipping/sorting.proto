@@ -1,0 +1,33 @@
+// Written for smock's tests of the order of the problems at one gRPC
+// Stub's path: a message whose fields reach the enum of labels.proto, an
+// editions file, through a map's values, then its message through a
+// message field, then the map's values' type again through a field of its
+// own.
+syntax = "proto2";
+
+package sorting;
+
+import "labels.proto";
+
+service Sorter {
+  // One type on both sides, so that both sides reach the same types.
+  rpc Sort (Batch) returns (Batch);
+}
+
+// A map whose values reach labels.Color, a field that reaches
+// labels.Label, and a field of the map's values' type.
+message Batch {
+  map<string, Tinted> tinted = 1;
+  optional Labelled labelled = 2;
+  optional Tinted again = 3;
+}
+
+// A field of the enum of labels.proto.
+message Tinted {
+  optional labels.Color color = 1;
+}
+
+// A field of the message of labels.proto.
+message Labelled {
+  optional labels.Label label = 1;
+}
