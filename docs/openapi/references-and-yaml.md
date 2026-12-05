@@ -76,9 +76,11 @@ This imports `listPets` as if both parts were written in place.
   a broken one there is no error. These parts are request bodies,
   parameters, `security`, `callbacks`, `webhooks`, `links`, 1xx
   responses, a `oneOf` or `anyOf` branch that is only null by its own
-  keywords, in 3.1 and 3.2
-  ([Composed schemas](what-is-generated.md#composed-schemas)), and
-  components that no imported operation reaches.
+  keywords (in 3.0, those beside its `$ref` do not count), and components
+  that no imported operation reaches. Of a branch that a schema along its
+  chain of `$ref`s makes only null, only the `$ref`s that lead to that
+  schema are followed
+  ([Composed schemas](what-is-generated.md#composed-schemas)).
 
 Each of these is an error at the `$ref`:
 
