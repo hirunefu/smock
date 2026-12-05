@@ -398,14 +398,19 @@ fn Sampler::merge(
 /// where they are ignored, a schema with a `$ref` is the schema it names,
 /// so it is the schema at the end of the chain. `None` when, before that,
 /// a `$ref` in the chain is not a string, cannot be followed, lies under a
-/// `$id`, or leads back into the chain. Nothing is reported here, and
-/// nothing is marked as being generated: a branch that is merged reports
-/// its own problems then.
+/// `$id`, or leads back into the chain. A branch that is only null by its
+/// own keywords, from 3.1, is so before its `$ref` is followed, so nothing
+/// that `$ref` names is read. Nothing is reported here, and nothing is
+/// marked as being generated: a branch that is merged reports its own
+/// problems then.
 fn Sampler::branch_target(
   self : Sampler,
   pointer : Place,
   json : Json,
 ) -> Json? {
+  if !self.v30 && is_only_null(json) {
+    return Some(json)
+  }
   let mark = self.conversion.report.mark()
   let chain = []
   let mut pointer = pointer

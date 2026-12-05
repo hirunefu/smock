@@ -75,7 +75,10 @@ This imports `listPets` as if both parts were written in place.
 - References in the parts the command does not read are not followed, so
   a broken one there is no error. These parts are request bodies,
   parameters, `security`, `callbacks`, `webhooks`, `links`, 1xx
-  responses, and components that no imported operation reaches.
+  responses, a `oneOf` or `anyOf` branch that is only null by its own
+  keywords, in 3.1 and 3.2
+  ([Composed schemas](what-is-generated.md#composed-schemas)), and
+  components that no imported operation reaches.
 
 Each of these is an error at the `$ref`:
 

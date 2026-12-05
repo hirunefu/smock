@@ -551,6 +551,13 @@ test "$id at the root of the document and 3.2's $self are ignored: a reference n
 
 ///|
 test "references in parts the converter does not read are not followed, and a broken one there is no error: request bodies, parameters, security, callbacks, webhooks, links, 1xx responses, unreached components, and $ref where OpenAPI allows no Reference Object" {
+  // `/c`: in 3.1 and 3.2, a oneOf or anyOf branch that is only null by its
+  // own keywords is among these parts (References and bundling): the
+  // maintainer's fifty-fourth round of #275's answers, point 18, and the
+  // fifty-fifth, point 9, which has the converter skip such a branch before
+  // its $ref is followed (#480). So a broken $ref there is no error, and
+  // other.json, a file under --ref-dir that is not given, is not asked for:
+  // the conversion needs no document.
   inspect(
     stubs_of(
       (
@@ -571,7 +578,16 @@ test "references in parts the converter does not read are not followed, and a br
         #|        }
         #|      }
         #|    },
-        #|    "/b": { "get": { "responses": { "$ref": "#/nowhere" } } }
+        #|    "/b": { "get": { "responses": { "$ref": "#/nowhere" } } },
+        #|    "/c": { "get": { "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": {
+        #|      "type": "object",
+        #|      "properties": {
+        #|        "a": { "oneOf": [{ "type": "null", "$ref": "#/nowhere" }, { "type": "boolean" }] },
+        #|        "b": { "anyOf": [{ "const": null, "$ref": "https://example.com/s.json" }, { "type": "boolean" }] },
+        #|        "c": { "oneOf": [{ "enum": [null], "$ref": "#Anchor" }, { "type": "boolean" }] },
+        #|        "d": { "anyOf": [{ "type": ["null"], "$ref": "other.json#/S" }, { "type": "boolean" }] }
+        #|      }
+        #|    } } } } } } }
         #|  },
         #|  "webhooks": { "w": { "$ref": "#/nowhere" } },
         #|  "components": {
@@ -590,6 +606,7 @@ test "references in parts the converter does not read are not followed, and a br
       #|petstore.json: /paths/~1b/get/responses: warning: has no responses: the operation answers 200 with an empty body
       #|petstore.GET /a.200: GET /a -> 200
       #|petstore.GET /b.200: GET /b -> 200
+      #|petstore.GET /c.200: GET /c -> 200
       #|
     ),
   )
