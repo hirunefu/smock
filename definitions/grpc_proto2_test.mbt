@@ -186,6 +186,80 @@ test "a method whose types are, or reach, types of an editions file or a Message
       #|copy: 0 problems at its path
     ),
   )
+  // A type that is not served is checked no further: smock checks neither
+  // the Stub's `json` condition, nor its replies, nor its details against
+  // that type, and their own problems show once the type is served
+  // (docs/grpc/messages.md, "What is not served";
+  // docs/definition-files/grpc.md, the list of the types gRPC Stubs never
+  // serve). The maintainer confirmed this as the code has it on 2026-12-05
+  // (the fifty-fourth round of #275's answers, point 35, #468). Each Stub
+  // names a field, `nope`, that its type lacks: Tint's condition and reply,
+  // on printing.Tinted, which reaches labels.Color; Scan's condition, on
+  // labels.Label, a type of labels.proto itself; and a detail of
+  // printing.Tinted on Copy. Only the types are problems. The last two
+  // Stubs, on Copy, whose type printing.Plain is served, show the problems
+  // that `nope` gives in a condition, a reply and a detail of a type that
+  // is served.
+  inspect(
+    check_printing(
+      (
+        #|  - id: tint
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Tint, body: { json: { nope: 1 } } }
+        #|    response: { json: { nope: 1 } }
+        #|  - id: scan
+        #|    mock: shipping
+        #|    request: { path: /shipping.Orders/Scan, body: { json: { nope: 1 } } }
+        #|    response: { json: { id: 1 } }
+        #|  - id: tinted-detail
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Copy }
+        #|    response: { grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/printing.Tinted, nope: 1 }] } }
+        #|  - id: copy
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Copy, body: { json: { nope: 1 } } }
+        #|    response: { json: { nope: 1 } }
+        #|  - id: plain-detail
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Copy }
+        #|    response: { grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/printing.Plain, nope: 1 }] } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/path: the input type printing.Tinted is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type printing.Tinted is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/1/request/path: the input type labels.Label is not served yet: labels.proto, which defines it, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/2/response/grpc/details/0/@type: the detail type printing.Tinted is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/3/request/body/json/nope: is not a field of printing.Plain
+      #|a.yaml: /stubs/3/response/json/nope: is not a field of printing.Plain
+      #|a.yaml: /stubs/4/response/grpc/details/0/nope: is not a field of printing.Plain
+    ),
+  )
+}
+
+///|
+/// Loads `a.yaml`, which declares the Mock `printing`, whose set is
+/// printing.proto, and the Mock `shipping`, whose set is shipping.proto,
+/// and then `stubs`, the lines of its `stubs` array. Renders every problem,
+/// one per line, or `loaded` for a valid set.
+fn check_printing(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: printing, grpc: { descriptorSet: printing.binpb } }
+    #|  - { name: shipping, grpc: { descriptorSet: shipping.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [
+        ("printing.binpb", set_bytes(printing_set)),
+        ("shipping.binpb", set_bytes(shipping_set)),
+      ],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+  }
 }
 
 ///|

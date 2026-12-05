@@ -245,6 +245,44 @@ test "a templated detail is a structured template, whose @type is looked up at l
       #|a.yaml: /stubs/0/responses/3/grpc/details/0/@type
     ),
   )
+  // A templated detail whose shape or "@type" is a problem is not read as a
+  // template until that problem is fixed (docs/definition-files/grpc.md,
+  // "gRPC error details"), so a template in it that does not parse, here
+  // an unclosed `${`, is no problem of its own yet. The maintainer
+  // confirmed this as the code has it on 2026-12-05 (the fifty-fourth round
+  // of #275's answers, point 35, #469). Each detail below has one such
+  // problem: it is a string, it has no "@type", its "@type" names a type
+  // the set lacks, or it is no type URL. So each gives one problem, at the
+  // detail or at its "@type", and none at the template. The last response
+  // is the same detail with a "@type" that names a type of the set, whose
+  // template is read and is the problem.
+  inspect(
+    detail_problem_places(
+      (
+        #|  - id: hello
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    responses:
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: ["${body.name"] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ reason: "${body.name" }] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/google.rpc.Status, reason: "${body.name" }] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": google.rpc.ErrorInfo, reason: "${body.name" }] }
+        #|      - template: true
+        #|        grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: "${body.name" }] }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/responses/0/grpc/details/0
+      #|a.yaml: /stubs/0/responses/1/grpc/details/0
+      #|a.yaml: /stubs/0/responses/2/grpc/details/0/@type
+      #|a.yaml: /stubs/0/responses/3/grpc/details/0/@type
+      #|a.yaml: /stubs/0/responses/4/grpc/details/0/reason
+    ),
+  )
 }
 
 ///|

@@ -5200,6 +5200,12 @@ reviewer = ""
 # The fifty-fourth round of #275's answers (2026-12-05, point 29) deleted
 # grpc_stubs_by_path's `if by_path.is_empty() { return no_grpc_stubs }`,
 # which never held, and its entry went with it; 4 are left.
+#
+# The same round (point 35) confirmed, as the code has it, that a Stub's
+# condition, replies and details are not checked against a type that is
+# not served, and docs/grpc/messages.md and docs/definition-files/grpc.md
+# now say so: a test of grpc_proto2_test kills the 7 survivors that waited
+# on it.
 
 [[exclusion]]
 mutant = "definitions/grpc.mbt,File::check_reaching,IFC,entry.map_entry,false,0"
@@ -5291,6 +5297,12 @@ reviewer = ""
 # false to true of ordinals 0 and 1, INT 0 to 1 of ordinal 1), its reason
 # argued on the new text and its attempt pending. None of the three was a
 # drawn entry.
+#
+# The same round (point 35) confirmed, as the code has it, that a templated
+# detail whose shape or `@type` is a problem is not read as a template,
+# and docs/definition-files/grpc.md now says so: a test of
+# grpc_details_test kills the 4 survivors of File::check_templated_detail
+# that waited on it.
 
 [[exclusion]]
 mutant = "definitions/grpc_conditions.mbt,unpadded_conditions,BOOL,false,true,0"
@@ -5462,6 +5474,12 @@ reviewer = ""
 # and 6 (they were 3, 5 and 7), read_stub's four under their old keys.
 # Their attempts are pending, and their reviewer is empty again: three of
 # them were drawn entries, and the draw is made again (round 50, point 12).
+#
+# The same round (point 35) confirmed, as the code has it, that a gRPC
+# reply's metadata name with a problem of its own is not compared with the
+# others for case, and docs/definition-files/grpc.md now says so: a test of
+# grpc_metadata_test kills File::check_metadata_name's survivor that waited
+# on it.
 
 [[exclusion]]
 mutant = "definitions/match_index.mbt,Mock::first_candidate,ROR,<,<=,2"
@@ -5663,6 +5681,13 @@ reviewer = ""
 # argument of finish's three (core documents `>>` on UInt64 as using the
 # count's low 6 bits; "undefined" is the deprecated UInt64::lsr's): each
 # attempt is in its entry.
+#
+# The fifty-fourth round of #275's answers (2026-12-05, point 35)
+# confirmed, as the code has it, that an llm `error` or `usage` count with
+# a problem of its own counts as left out in the other checks, and
+# docs/definition-files/llm-responses.md now says so: tests of
+# llm_templates_test and llm_size_test kill the 5 survivors that waited on
+# it.
 
 [[exclusion]]
 mutant = "definitions/response.mbt,File::read_responses,INT,1,2,2"
