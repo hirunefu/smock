@@ -1,8 +1,10 @@
 // gRPC Stubs' `json` body conditions at load: checked against the input
 // type of the Stub's method, and normalised to smock's decoded form, the
 // form in which a call's message reaches the Stubs. The set is
-// fixtures/protobuf/users/users.proto (users_set_test.mbt), which
-// scripts/gen-protobuf-fixtures.sh builds with protoc.
+// fixtures/protobuf/users/users.proto (users_set_test.mbt), and, for a
+// field whose JSON name is `pattern`, fixtures/protobuf/users/filter.proto
+// (filter_set_test.mbt), which scripts/gen-protobuf-fixtures.sh builds with
+// protoc.
 
 ///|
 /// Loads `a.yaml`, which declares the Mock `users`, whose set is
@@ -106,12 +108,30 @@ test "each key must name a field of the type at its place, by its proto name or 
         #|    mock: users
         #|    request: { path: /users.Users/Find, body: { json: { pattern: "\\{.*" } } }
         #|    response: { json: { id: found } }
+        #|  - id: not-empty
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { history: { $not: [] } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: not-these
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { history: { $not: [ENABLED, 2] } } } }
+        #|    response: { json: { id: found } }
       ),
     ),
+    // `$not` on the repeated field history is checked as the value in its
+    // place, an array, and only `$includes` and `$last` take one of its
+    // elements (docs/definition-files/grpc.md, "gRPC Stub conditions";
+    // docs/grpc/messages.md, "Conditions on the message"). So "not empty",
+    // `{ "$not": [] }` (docs/definition-files/matching.md, "Operators in
+    // json conditions"), stays as written, and the elements of an array
+    // under `$not` become the enum's first names, as the field's own
+    // elements do (ENABLED is an alias of ACTIVE, 2 is SUSPENDED).
     content=(
       #|keys: {"userId":{"$not":7},"profile":{"displayName":{"pattern":"T.*"},"scores":{"$exists":true}},"history":{"$includes":"SUSPENDED"},"labels":{"$not":{"7":{"$exists":false}}},"token":{"pattern":".*"}}
       #|patterns-anywhere: {"profile":{"pattern":"x"},"history":{"$last":"ACTIVE"},"status":{"$not":{"$not":"SUSPENDED"}}}
       #|a-pattern: {"pattern":"\\{.*"}
+      #|not-empty: {"history":{"$not":[]}}
+      #|not-these: {"history":{"$not":["ACTIVE","SUSPENDED"]}}
     ),
   )
   inspect(
@@ -145,6 +165,91 @@ test "each key must name a field of the type at its place, by its proto name or 
       #|a.yaml: /stubs/0/request/body/json/history/$includes: must be the name of a value of users.Status, or an integer from -2147483648 to 2147483647: the elements of the field history of users.Query have the type users.Status
       #|a.yaml: /stubs/1/request/body/json/userId: names the field user_id of users.Query, as "user_id" does: give a field once, by its proto name or its JSON name
       #|a.yaml: /stubs/1/request/body/json/profile/display_name: names the field display_name of users.Profile, as "displayName" does: give a field once, by its proto name or its JSON name
+    ),
+  )
+  // In filter.proto, the field text of filters.Filter has the JSON name
+  // `pattern`. An object of a json condition whose only member is
+  // `pattern`, with a string, is a pattern, and any other object needs each
+  // listed key (docs/definition-files/matching.md, "A json condition is a
+  // subset match"). So `pattern: "("` beside another key is the field
+  // text, given by its JSON name, with a string, a value of its type, and
+  // not a pattern; and each object below has the one problem of its other
+  // key (docs/definition-files/grpc.md, "gRPC Stub conditions"): a key that
+  // names no field, a key in brackets that names no extension of the set,
+  // the field given by both its names (at the key that gives it again, as
+  // in the Stub `twice` above), and a string for an int32. Only the places
+  // are shown.
+  inspect(
+    filter_problem_places(
+      (
+        #|  - id: not-a-field
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", nope: 1 } } }
+        #|    response: {}
+        #|  - id: no-extension
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", "[filters.nope]": 1 } } }
+        #|    response: {}
+        #|  - id: twice
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", text: "(" } } }
+        #|    response: {}
+        #|  - id: wrong-type
+        #|    mock: filters
+        #|    request: { path: /filters.Filters/Find, body: { json: { pattern: "(", limit: x } } }
+        #|    response: {}
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/nope
+      #|a.yaml: /stubs/1/request/body/json/[filters.nope]
+      #|a.yaml: /stubs/2/request/body/json/text
+      #|a.yaml: /stubs/3/request/body/json/limit
+    ),
+  )
+  // A pattern that does not compile is one problem, at the JSON Pointer of
+  // its `pattern` field in the file (docs/definition-files/matching.md,
+  // "Pattern conditions": "with the JSON Pointer of the `pattern` field"), wherever
+  // it is in a gRPC Stub's condition: as a field's value, as an element of
+  // a repeated field, and inside a message that is one
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions": "Patterns and
+  // operators are allowed in any place"; "Each problem is reported at the
+  // JSON Pointer of the value at fault"). So is an operator beside another
+  // key, at that key, whatever the order of the keys (matching.md,
+  // "Negation and presence"; "Operators in json conditions", whose example
+  // reports `tags/length` beside `$includes`). Each condition has no other
+  // fault. Only the places are shown.
+  inspect(
+    condition_problem_places(
+      (
+        #|  - id: field
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { user_id: { pattern: "(" } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: element
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { history: [ACTIVE, { pattern: "(" }] } } }
+        #|    response: { json: { id: found } }
+        #|  - id: inside-an-element
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { friends: [{ display_name: { pattern: "(" } }] } } }
+        #|    response: { json: { id: found } }
+        #|  - id: beside-an-operator
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { user_id: { $exists: true, x: 1 } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: before-an-operator
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { status: { x: 1, $exists: false } } } }
+        #|    response: { json: { id: found } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/user_id/pattern
+      #|a.yaml: /stubs/1/request/body/json/history/1/pattern
+      #|a.yaml: /stubs/2/request/body/json/friends/0/display_name/pattern
+      #|a.yaml: /stubs/3/request/body/json/user_id/x
+      #|a.yaml: /stubs/4/request/body/json/status/x
     ),
   )
 }
@@ -196,6 +301,71 @@ test "an enum number or alias becomes the enum's first name and a float literal 
       #|map-keys: {"labels":{"-7":"seven","10":"ten"},"profile":{"displayName":"Tom","scores":{"math_score":90,"mathScore":80,"$$cash":1}}}
     ),
   )
+  // `$$7` is the key `$7` (a key that starts with `$` is written `$$` and
+  // the rest: docs/definition-files/matching.md, docs/grpc/messages.md,
+  // "Conditions on the message"), which is no int32, the type of labels'
+  // keys, so it can never match: a problem at its JSON Pointer
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions"), while `$$7`
+  // among scores' string keys is data, kept as written. Only the places
+  // are shown: no document words the problem.
+  inspect(
+    condition_problem_places(
+      (
+        #|  - id: dollar-keys
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { labels: { $$7: seven }, profile: { scores: { $$7: 7 } } } }
+        #|    response: { json: { id: found } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/labels/$$7
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `conditions` does, and renders where each problem is:
+/// its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn condition_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: users, grpc: { descriptorSet: users.binpb } }
+    #|  - { name: plain }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [("users.binpb", set_bytes(users_set))],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
+}
+
+///|
+/// Loads `a.yaml`, which declares the Mock `filters`, whose set is
+/// filter.proto, and then `stubs`, the lines of its `stubs` array, and
+/// renders where each problem is, as `condition_problem_places` does.
+fn filter_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: filters, grpc: { descriptorSet: filter.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [("filter.binpb", set_bytes(filter_set))],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }
 
 ///|

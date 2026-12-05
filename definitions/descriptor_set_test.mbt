@@ -148,6 +148,21 @@ test "grpc.health turns the Mock's health service on, false by default, and desc
       #|e: no set, health false
     ),
   )
+  // With no Mock declared, smock serves one empty Default Mock named
+  // `default` (docs/definition-files.md, "Hosts and the Default Mock"): it
+  // has no `grpc`, so no set, and its health service is off, as `e`'s is.
+  let empty = load_mocks("[]").unwrap()
+  inspect(
+    empty.mocks
+    .iter()
+    .map(mock => {
+      let set = if mock.descriptor_set is Some(_) { "a set" } else { "no set" }
+      "\{mock.name}: \{set}, health \{mock.health}"
+    })
+    .collect()
+    .join("\n"),
+    content="default: no set, health false",
+  )
 }
 
 ///|

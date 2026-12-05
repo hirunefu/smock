@@ -513,6 +513,12 @@ of each GitHub release include its section
   call's gRPC status instead. On GKE, variants with the new `grpc` option
   serve it (`scripts/gke-bench.sh --variant LABEL=FILE,grpc`). See
   [gRPC calls in the benchmark](bench/README.md#grpc-calls-in-the-benchmark).
+- `SMOCK_COVERAGE_DUMP`, an environment variable for smock's own tests.
+  When it is set and not empty, smock writes its coverage counters to
+  stdout as it exits, after all else it writes there. A release build
+  counts nothing, and writes three lines that hold an empty object. Unset
+  or empty, nothing changes. See
+  [Build and test](CONTRIBUTING.md#build-and-test).
 
 ### Changed
 
@@ -857,6 +863,14 @@ of each GitHub release include its section
   key", and `smock import-openapi` now quotes such a string. OpenAPI
   documents are read as before
   ([smock#438](https://github.com/hirunefu/smock/issues/438)).
+- `smock render --time` and the Admin render operation's `time` now
+  refuse a date-time that falls outside the years 0 to 9999 once its
+  offset is taken off, such as `0000-01-01T00:00:00+01:00`, with the words
+  they give a text that is no RFC 3339 date-time. Such a time rendered,
+  and the rendering showed a `time` that is no RFC 3339 date-time and
+  that `--time` refused, such as `00-1-12-31T23:00:00.000Z`, so a time
+  that renders today may be refused. The template helpers already refused
+  such a time ([smock#466](https://github.com/hirunefu/smock/issues/466)).
 
 ## [0.4.0] - 2026-11-01
 

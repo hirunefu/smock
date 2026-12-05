@@ -846,6 +846,22 @@ pub fn response_index_reason() -> String {
 }
 
 ///|
+/// The time that `text` gives a rendering, as `--time` and the render
+/// operation's `time` query parameter take it, in milliseconds since the
+/// Unix epoch: an RFC 3339 date-time, as `@log.parse_time` reads one, whose
+/// instant falls in the years 0 to 9999 once its offset is taken off, from
+/// 0000-01-01T00:00:00.000Z to 9999-12-31T23:59:59.999Z, so that the
+/// rendering can show it as `@log.format_time` writes it. `None` when it is
+/// not one.
+pub fn parse_render_time(text : String) -> Int64? {
+  match @log.parse_time(text) {
+    Some(time) if time >= -62_167_219_200_000L && time <= 253_402_300_799_999L =>
+      Some(time)
+    _ => None
+  }
+}
+
+///|
 /// A fresh seed from the platform's entropy, from 0 to 2^53 - 1, like the
 /// seeds `--seed` takes: what `smock serve`, `smock render` and the Admin
 /// render operation use when no seed is given.
@@ -930,7 +946,7 @@ pub fn RenderSettings::from_matches(
   let time = match value(matches, "time") {
     None => None
     Some(text) =>
-      match @log.parse_time(text) {
+      match parse_render_time(text) {
         Some(time) => Some(time)
         None =>
           raise InvalidOption(

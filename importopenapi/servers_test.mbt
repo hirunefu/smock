@@ -115,6 +115,34 @@ test "the path of an absolute URL is taken, whatever its host, and a relative UR
       #|
     ),
   )
+  // An empty segment is a segment (RFC 3986, section 3.3: `segment =
+  // *pchar`), so a `//` in a path stays, as in `/v1//` above. The authority
+  // ends at the next `/` (section 3.2), so the path of
+  // `https://api.example.com//v1`, and of the network-path reference
+  // `//cdn.example.com//v1` (section 4.2), is `//v1`. A dot segment after an
+  // empty one is removed as section 5.2.4 removes it: `/v1//.` becomes
+  // `/v1//` (step 2B makes `/.` a `/`, which step 2E then moves), and so does
+  // `/v1//b/..` (step 2C takes `/b` back out); one trailing `/` is then
+  // dropped (What is generated, Servers and base paths), which leaves `/v1/`,
+  // as `/v1//` gives above.
+  let empty_segments = []
+  for
+    url in [
+      "https://api.example.com//v1", "//cdn.example.com//v1", "https://api.example.com/v1//.",
+      "/v1//b/..",
+    ] {
+    empty_segments.push("\{url.escape()} -> \{under_server(url.escape())}")
+  }
+  inspect(
+    empty_segments.join(""),
+    content=(
+      #|"https://api.example.com//v1" -> petstore.listPets.200: GET //v1/pets -> 200
+      #|"//cdn.example.com//v1" -> petstore.listPets.200: GET //v1/pets -> 200
+      #|"https://api.example.com/v1//." -> petstore.listPets.200: GET /v1//pets -> 200
+      #|"/v1//b/.." -> petstore.listPets.200: GET /v1//pets -> 200
+      #|
+    ),
+  )
 }
 
 ///|

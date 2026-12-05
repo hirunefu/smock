@@ -20,13 +20,13 @@ buildinfo 5
 cmd/smock 288
 cookies 0
 defdir 23
-definitions 41
+definitions 28
 engine 78
 grpc 0
 http1 0
-importopenapi 39
-llm 21
-log 12
+importopenapi 22
+llm 0
+log 0
 metrics 0
 openssl 24
 prng 0

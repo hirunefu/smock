@@ -608,9 +608,11 @@ of all, its uncovered points with their file, line and definition, and
 line figures beside them; a line counts as covered only when every point
 on it is. A summary gives the totals inside and outside `server` and
 `cmd/smock`, which only the binary runs. The packages that build on
-wasm-gc run there, except `yaml`, whose deepest nesting test overflows
-wasm-gc's stack when instrumented; `yaml` and the native-only packages
-run natively, with at most two build jobs (`--jobs`). `e2e` does not run,
+wasm-gc run there, except `yaml` and `importopenapi`, whose deepest
+nesting tests overflow wasm-gc's stack when instrumented (importopenapi's
+reads a sample nested 1,019 levels back through `yaml`); they and the
+native-only packages run natively, with at most two build jobs
+(`--jobs`). `e2e` does not run,
 nor does the mutation runner's fixture module, which is not a member of
 the workspace.
 `cmd/smock` has no tests, so its points come from an instrumented build
@@ -626,7 +628,7 @@ form core's coverage runtime prints them: the line
 `----- BEGIN MOONBIT COVERAGE -----`, a JSON object of counts, and the
 line `----- END MOONBIT COVERAGE -----`. A build without coverage writes
 an empty object. Nothing else in what smock does changes, and the
-variable is for these runs only, so the user documents leave it out. Build the instrumented binary in a target
+variable is for these runs only, so the user documents leave it out, but for a line in the CHANGELOG. Build the instrumented binary in a target
 directory of its own (`scripts/coverage.sh` builds the same one), then
 run the e2e tests with `SMOCK_E2E_BINARY` naming it and
 `SMOCK_COVERAGE_DUMP` naming an empty directory, each absolute or

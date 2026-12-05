@@ -118,7 +118,12 @@ test "the declaration holds the usage, 0 for a count left out, and the stop reas
     #|        { "status": 200, "llm": { "api": "openai-chat",
     #|          "usage": { "input": 31, "output": 18 }, "stopReason": "length" } },
     #|        { "status": 200, "llm": { "api": "openai-chat", "usage": { "output": 9 } } },
-    #|        { "status": 200, "llm": { "api": "openai-chat" } } ] } ] }
+    #|        { "status": 200, "llm": { "api": "openai-chat" } },
+    #|        { "status": 200, "llm": { "api": "openai-chat", "usage": { "input": 7 } } },
+    #|        { "status": 200, "llm": { "api": "openai-chat", "usage": {} } } ] } ] }
+  // Each count of `usage` left out is 0: "Default 0" for `input` and for
+  // `output` (schema/v1/definitions.json), "both 0" for `usage` left out
+  // (docs/definition-files/llm-responses.md, the table of `llm`'s fields).
   let set : @definitions.DefinitionSet = {
     files: [("a.json", @utf8.encode(file))],
     body_files: [],
@@ -144,6 +149,8 @@ test "the declaration holds the usage, 0 for a count left out, and the stop reas
     content=(
       #|input 31, output 18, stop reason length
       #|input 0, output 9, stop reason derived
+      #|input 0, output 0, stop reason derived
+      #|input 7, output 0, stop reason derived
       #|input 0, output 0, stop reason derived
     ),
   )

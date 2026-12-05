@@ -111,6 +111,87 @@ test "the bound is on the compact JSON of the sample: 64 KiB exactly is not cut,
       #|{"a":{"b":{}}}
     ),
   )
+  // A value that would nest deeper than the file's 1024 levels is left out
+  // of its body, with a warning (the guide's Limits), so it is not in the
+  // sample's compact JSON and takes none of the 64 KiB. Deep's const is
+  // 1019 arrays, which would sit from the file's seventh level, in the
+  // object `a` of the body, to its 1025th. {"a":{},"s":"…"} is 15 bytes
+  // and the string's length.
+  let deep = "[".repeat(1019) + "]".repeat(1019)
+  let left_out = fn(length : Int32) raise {
+    unworded(
+      sized(
+        "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"object\", \"properties\": { \"deep\": { \"$ref\": \"#/components/schemas/Deep\" } } }, \"s\": { \"type\": \"string\", \"minLength\": \{length} } } }",
+        schemas="{ \"Deep\": { \"const\": \{deep} } }",
+      ),
+    )
+  }
+  inspect(
+    left_out(65521) + "\n" + left_out(65522),
+    content=(
+      #|petstore.json: /components/schemas/Deep/const: warning
+      #|GET /r, 200
+      #|a body of 65536 bytes
+      #|petstore.json: /components/schemas/Deep/const: warning
+      #|GET /r, 200, sample cut
+      #|a body of 65537 bytes
+    ),
+  )
+  // So it takes none of them in any item of an array either: every item
+  // that items gives is the same sample. Each Item names Deep's const first,
+  // which would sit at the file's levels 8 to 1026 and is left out, then the
+  // required string t.
+  // {"s":"…","list":[{"t":"…"},{"t":"…"}]} is 2,083 bytes and the length
+  // of s, with t of 1,024 characters in each item. The cut sample keeps the
+  // required t, and leaves deep out, so it reaches no part that gives the
+  // warning (Sample size, Problems).
+  let in_items = fn(length : Int32) raise {
+    unworded(
+      sized(
+        "{ \"type\": \"object\", \"properties\": { \"s\": { \"type\": \"string\", \"minLength\": \{length} }, \"list\": { \"type\": \"array\", \"minItems\": 2, \"items\": { \"$ref\": \"#/components/schemas/Item\" } } } }",
+        schemas="{ \"Deep\": { \"const\": \{deep} }, \"Item\": { \"type\": \"object\", \"required\": [\"t\"], \"properties\": { \"deep\": { \"$ref\": \"#/components/schemas/Deep\" }, \"t\": { \"type\": \"string\", \"minLength\": 1024 } } } }",
+      ),
+    )
+  }
+  inspect(
+    in_items(63453) + "\n" + in_items(63454),
+    content=(
+      #|petstore.json: /components/schemas/Deep/const: warning
+      #|GET /r, 200
+      #|a body of 65536 bytes
+      #|GET /r, 200, sample cut
+      #|a body of 65537 bytes
+    ),
+  )
+  // A value copied as data counts with its compact JSON too, as written: it
+  // is not cut (Depth: "Values copied from const, examples, example, default
+  // and enum are not cut"), so the second sample holds it whole. A const
+  // array ["x…",0] is 6 bytes and the length of the string, an object
+  // {"a":"x…","b":0} 14; the last row is the object whose members before its
+  // last one make 64 KiB exactly.
+  let copied = fn(value : String) raise { sized("{ \"const\": \{value} }") }
+  let x = fn(length : Int32) { "\"" + "x".repeat(length) + "\"" }
+  inspect(
+    [
+      copied("[\{x(65530)}, 0]"),
+      copied("[\{x(65531)}, 0]"),
+      copied("{ \"a\": \{x(65522)}, \"b\": 0 }"),
+      copied("{ \"a\": \{x(65523)}, \"b\": 0 }"),
+      copied("{ \"a\": \{x(65527)}, \"b\": 0 }"),
+    ].join("\n"),
+    content=(
+      #|GET /r, 200
+      #|a body of 65536 bytes
+      #|GET /r, 200, sample cut
+      #|a body of 65537 bytes
+      #|GET /r, 200
+      #|a body of 65536 bytes
+      #|GET /r, 200, sample cut
+      #|a body of 65537 bytes
+      #|GET /r, 200, sample cut
+      #|a body of 65541 bytes
+    ),
+  )
 }
 
 ///|
@@ -154,6 +235,31 @@ test "only the problems of the sample that is written are reported: those of a s
     sized(schema),
     content=(
       #|petstore.json: /schema/properties/a/properties/b/properties/kept/maxLength: warning: ignored: must be a non-negative integer
+      #|GET /r, 200, sample cut
+      #|{"a":{"b":{"kept":"string"}}}
+    ),
+  )
+  // An error that only the first sample reached is not reported either: a
+  // $ref to a part the document does not have, which is an error at the
+  // $ref (References and bundling), under a property that the cut sample
+  // leaves out, reached once, and reached twice through a schema that two
+  // such properties name, where it is written once. With no error, the
+  // file is written (the guide's Problems and exit codes: exit status 0).
+  let dropped = fn(properties : String) {
+    "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"object\", \"properties\": { \"b\": { \"type\": \"object\", \"required\": [\"kept\"], \"properties\": { \"kept\": { \"type\": \"string\" }, \{properties}, \"blob\": { \"type\": \"string\", \"minLength\": 70000 } } } } } } }"
+  }
+  inspect(
+    sized(dropped("\"gone\": { \"$ref\": \"#/components/schemas/Nowhere\" }")) +
+    "\n" +
+    sized(
+      dropped(
+        "\"first\": { \"$ref\": \"#/components/schemas/Twice\" }, \"second\": { \"$ref\": \"#/components/schemas/Twice\" }",
+      ),
+      schemas="{ \"Twice\": { \"type\": \"object\", \"properties\": { \"x\": { \"$ref\": \"#/components/schemas/Nowhere\" } } } }",
+    ),
+    content=(
+      #|GET /r, 200, sample cut
+      #|{"a":{"b":{"kept":"string"}}}
       #|GET /r, 200, sample cut
       #|{"a":{"b":{"kept":"string"}}}
     ),

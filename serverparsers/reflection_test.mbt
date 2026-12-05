@@ -476,6 +476,33 @@ test "the request is read as protobuf's parsers read a proto3 message: unknown f
   out.push(
     "file_containing_extension in two records with file_containing_symbol between them, answered as the last record alone: \{same}",
   )
+  // The proto3 guide, Default Values: a string field that a message leaves
+  // out reads as the empty string, and a number as zero. So a record of
+  // file_containing_extension that leaves out its containing_type, its
+  // extension_number or both asks what the record with them at "" and 0
+  // asks, and gets that record's answer. `protoc --decode` (libprotoc
+  // 36.1) reads each pair below as one message.
+  let zero = tag(2, 0) + varint(0)
+  let pairs = [
+    ("without its type or number", len(5, b""), len(5, len(1, b"") + zero)),
+    (
+      "without its type",
+      len(5, number_50000),
+      len(5, len(1, b"") + number_50000),
+    ),
+    ("without its number", len(5, field_options), len(5, field_options + zero)),
+  ]
+  for pair in pairs {
+    let (what, left_out, given) = pair
+    let same = match (reply(left_out), reply(given)) {
+      (Some(got), Some(at_defaults)) if got == echoing(at_defaults, left_out) =>
+        "yes"
+      (got, _) => compared(got, b"")
+    }
+    out.push(
+      "file_containing_extension \{what}, answered as with the fields left out at proto3's defaults: \{same}",
+    )
+  }
   inspect(
     out.join("\n"),
     content=(
@@ -495,6 +522,9 @@ test "the request is read as protobuf's parsers read a proto3 message: unknown f
       #|file_by_filename, then file_containing_symbol: as protoc encodes it
       #|a call without a Host: as protoc encodes it
       #|file_containing_extension in two records with file_containing_symbol between them, answered as the last record alone: yes
+      #|file_containing_extension without its type or number, answered as with the fields left out at proto3's defaults: yes
+      #|file_containing_extension without its type, answered as with the fields left out at proto3's defaults: yes
+      #|file_containing_extension without its number, answered as with the fields left out at proto3's defaults: yes
     ),
   )
 }

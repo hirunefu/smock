@@ -1,7 +1,8 @@
 // Tests of an openai-chat reply's tool calls through the package's public
 // interface: the JSON reply's `tool_calls`, the stream's tool-call deltas,
 // their ids and the stop reason they derive. They run on native and on
-// wasm-gc with the same output.
+// wasm-gc with the same output. One test reads every API, for arguments
+// that only a direct call of ToolCall gives.
 
 ///|
 /// The tool call `get_weather` with the arguments `{"city":"Paris"}`.
@@ -97,6 +98,142 @@ test "text comes first, then each tool call in the order written; object argumen
       #|{"id":"call_NCf4tMSwK04LkjFxZfMyVls1","type":"function","function":{"name":"broken","arguments":"{\"city\": \"Par"}}
       #|{"id":"call_a0lxsrqPBmPj21seI0h9c0KO","type":"function","function":{"name":"empty","arguments":""}}
       #|{"id":"call_H5mcAqiERyhvYhfaZeN3ojuN","type":"function","function":{"name":"no_arguments","arguments":"{}"}}
+    ),
+  )
+}
+
+///|
+/// What each API sends as the arguments of the tool call `call`, a line
+/// each, as compact JSON: the `arguments` of the Chat and Responses calls
+/// and the `input` of the Messages `tool_use` block in the JSON replies,
+/// then the pieces of the arguments in each API's stream, with the default
+/// chunk size.
+fn arguments_sent(call : @llm.ToolCall) -> String raise {
+  let apis : Array[@llm.Api] = [OpenaiChat, OpenaiResponses, AnthropicMessages]
+  let lines = []
+  for api in apis {
+    let reply = @llm.reply(
+      @llm.Declaration(api~),
+      @llm.Strings(tool_calls=[call]),
+      request=Some({ "model": "test-model" }),
+      now=received,
+      ids=@llm.ids_generator(7),
+    )
+    let sent = match @json.parse(json_text(reply)) {
+      {
+        "choices": [
+          {
+            "message": {
+              "tool_calls": [{ "function": { "arguments": sent, .. }, .. }],
+              ..
+            },
+            ..
+          },
+        ],
+        ..
+      } => Some(sent)
+      { "output": [{ "arguments": sent, .. }], .. } => Some(sent)
+      { "content": [{ "input": sent, .. }], .. } => Some(sent)
+      _ => None
+    }
+    guard sent is Some(sent) else { fail("no tool call in \{api.name()}") }
+    lines.push("\{api.name()}: \{sent.stringify()}")
+  }
+  for api in apis {
+    let reply = @llm.reply(
+      @llm.Declaration(api~),
+      @llm.Strings(tool_calls=[call]),
+      request=Some({ "model": "test-model", "stream": true }),
+      now=received,
+      ids=@llm.ids_generator(7),
+    )
+    let pieces = []
+    for event in stream_of(reply) {
+      let data = @json.parse(event.data) catch { _ => Json::null() }
+      let piece = match data {
+        {
+          "choices": [
+            {
+              "delta": {
+                "tool_calls": [{ "function": { "arguments": piece, .. }, .. }],
+                ..
+              },
+              ..
+            },
+          ],
+          ..
+        } => piece
+        { "type": "response.function_call_arguments.delta", "delta": piece, .. } =>
+          piece
+        {
+          "delta": { "type": "input_json_delta", "partial_json": piece, .. },
+          ..
+        } => piece
+        _ => Json::string("")
+      }
+      if piece != Json::string("") {
+        pieces.push(piece.stringify())
+      }
+    }
+    lines.push("\{api.name()} stream: \{pieces.join(", ")}")
+  }
+  lines.join("\n")
+}
+
+///|
+test "arguments that are neither a string nor an object are sent as their compact JSON: the arguments of a Chat or Responses call, a Messages tool_use's input as a JSON string, and a stream's pieces of that text" {
+  // ToolCall::ToolCall's doc comment: any other value than a string or an
+  // object "is sent as its compact JSON too: `[1, 2]` as `[1,2]`, the
+  // arguments of a Chat or Responses call, and as the JSON string
+  // `"[1,2]"`, the `input` of a Messages `tool_use` block. A stream cuts
+  // that text into pieces as it cuts any arguments": into pieces of
+  // `chunkSize` code points, 4 by default (llm-tool-calls.md,
+  // llm-responses.md). The definitions refuse such arguments, so only a
+  // direct call of ToolCall gives them. The maintainer's fifty-second
+  // round (point 2) confirmed this as the code has it.
+  let lines = []
+  for arguments in ([[1, 2], 1.5, true, false, null] : Array[Json]) {
+    lines.push(arguments.stringify())
+    lines.push(arguments_sent(@llm.ToolCall(name="f", arguments~)))
+  }
+  inspect(
+    lines.join("\n"),
+    content=(
+      #|[1,2]
+      #|openai-chat: "[1,2]"
+      #|openai-responses: "[1,2]"
+      #|anthropic-messages: "[1,2]"
+      #|openai-chat stream: "[1,2", "]"
+      #|openai-responses stream: "[1,2", "]"
+      #|anthropic-messages stream: "[1,2", "]"
+      #|1.5
+      #|openai-chat: "1.5"
+      #|openai-responses: "1.5"
+      #|anthropic-messages: "1.5"
+      #|openai-chat stream: "1.5"
+      #|openai-responses stream: "1.5"
+      #|anthropic-messages stream: "1.5"
+      #|true
+      #|openai-chat: "true"
+      #|openai-responses: "true"
+      #|anthropic-messages: "true"
+      #|openai-chat stream: "true"
+      #|openai-responses stream: "true"
+      #|anthropic-messages stream: "true"
+      #|false
+      #|openai-chat: "false"
+      #|openai-responses: "false"
+      #|anthropic-messages: "false"
+      #|openai-chat stream: "fals", "e"
+      #|openai-responses stream: "fals", "e"
+      #|anthropic-messages stream: "fals", "e"
+      #|null
+      #|openai-chat: "null"
+      #|openai-responses: "null"
+      #|anthropic-messages: "null"
+      #|openai-chat stream: "null"
+      #|openai-responses stream: "null"
+      #|anthropic-messages stream: "null"
     ),
   )
 }

@@ -149,6 +149,25 @@ test "a malformed fault, delay or connection Fault is a diagnostic at its JSON P
       #|a.json: /stubs/9/fault/delay/lognormal/mu: is not a known field
     ),
   )
+  // A uniform distribution needs both min and max, and a log-normal one
+  // both median and sigma (schema/v1/definitions.json, the "required" of
+  // uniform and of lognormal; docs/definition-files/faults.md, the table of
+  // delays): min alone left out, and sigma alone, are each one problem at
+  // their distribution. Only the places are shown: no document words them.
+  inspect(
+    stub_problem_places([
+      stub_with(
+        "a", "\"fault\": { \"delay\": { \"uniform\": { \"max\": 10 } } }",
+      ),
+      stub_with(
+        "b", "\"fault\": { \"delay\": { \"lognormal\": { \"median\": 10 } } }",
+      ),
+    ]),
+    content=(
+      #|a.json: /stubs/0/fault/delay/uniform
+      #|a.json: /stubs/1/fault/delay/lognormal
+    ),
+  )
 }
 
 ///|

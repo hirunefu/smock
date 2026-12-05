@@ -56,6 +56,12 @@ test "set, merge and append write to buckets without key, with literal and templ
 ///|
 test "dataWrites holds 1 to 100 writes, each an object with a known op, a bucket and the members its op takes" {
   let many = "      - { op: set, bucket: visits, value: 1 }\n".repeat(101)
+  // The limit and just past it. Sources: data-buckets.md, "Writing buckets:
+  // `dataWrites`" ("a list of 1 to 100 writes") and its list of problems
+  // ("`dataWrites` with no write, or with more than 100"); the Schema's
+  // `minItems: 1` and `maxItems: 100`. The Stub `exactly-100`, at the
+  // limit, gets no problem; `too-many`, with 101, gets one.
+  let hundred = "      - { op: set, bucket: visits, value: 1 }\n".repeat(100)
   inspect(
     write_problems(
       (
@@ -86,6 +92,10 @@ test "dataWrites holds 1 to 100 writes, each an object with a known op, a bucket
         $|      - { op: append, bucket: cart, key: "1", value: 1 }
         $|      - { op: merge, bucket: profile, key: 1, value: {} }
         $|    response: { status: 200 }
+        $|  - id: exactly-100
+        $|    mock: m
+        $|    dataWrites:
+        $|\{hundred}    response: { status: 200 }
       ),
     ),
     content=(

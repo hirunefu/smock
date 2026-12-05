@@ -188,7 +188,11 @@ request in the body, against the definitions the replica serves now, as
 `seed` query parameters give the time (RFC 3339) and the seed of the random
 source, and `response` the index of one of a Stub's `responses` to render;
 the rendering shows those it used, the values the Stub's `variables` would
-write, and the writes its `dataWrites` would make. It writes nothing.
+write, and the writes its `dataWrites` would make. A `time` that falls
+outside the years 0 to 9999 once its offset is taken off, such as
+`0000-01-01T00:00:00+01:00`, gets 400 `invalid_request`, as one that is
+no RFC 3339 date-time does, and as `smock render` refuses it. It writes
+nothing.
 
 ## Operations on Ephemeral Stubs, state and the Journal
 

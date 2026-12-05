@@ -112,6 +112,26 @@ test "with template on, trailer values are text templates, as header values are,
       #|templated: headers [x-name: template "${body.name}"] trailers [x-trace: template "trace ${body.name}", x-tag: template "a", x-tag: template "${body.name}", trace-bin: template "${body.name}", x-note: template "café"]
     ),
   )
+  // With template on too, smock sends the names in lower case, "so
+  // `X-Trace` goes out as `x-trace`" (docs/grpc/metadata-and-status.md,
+  // "Reply metadata"; docs/definition-files/grpc.md, "gRPC reply
+  // metadata"): only the values are templates.
+  inspect(
+    reply_metadata(
+      (
+        #|  - id: upper
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    response:
+        #|      template: true
+        #|      headers: { X-Name: "${body.name}" }
+        #|      grpc: { status: NOT_FOUND, trailers: { X-Trace: "trace ${body.name}", Trace-Bin: "${body.name}" } }
+      ),
+    ),
+    content=(
+      #|upper: headers [x-name: template "${body.name}"] trailers [x-trace: template "trace ${body.name}", trace-bin: template "${body.name}"]
+    ),
+  )
   // A trailer whose template does not parse is reported at its pointer.
   inspect(
     check_stubs(

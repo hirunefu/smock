@@ -39,6 +39,36 @@ fn rendered(conversion : @importopenapi.Outcome) -> String {
 }
 
 ///|
+/// What `conversion` gave, without the words of its problems: each problem
+/// on a line, as its file, its pointer when it has one, and `error` or
+/// `warning`; then `written` or `nothing written`, or the names of the
+/// documents it needs, each on a line `needs <name>`. For a test whose
+/// source states where a problem is and of what kind, but not its words.
+fn problem_kinds(conversion : @importopenapi.Outcome) -> String {
+  let out = StringBuilder()
+  for problem in conversion.problems() {
+    let (file, pointer, kind) = match problem {
+      Error(error) => (error.file, error.pointer, "error")
+      Warning(warning) => (warning.file, warning.pointer, "warning")
+    }
+    out.write_string(file)
+    if pointer != "" {
+      out.write_string(": \{pointer}")
+    }
+    out.write_string(": \{kind}\n")
+  }
+  match conversion {
+    Converted(..) => out.write_string("written\n")
+    Failed(_) => out.write_string("nothing written\n")
+    Needs(names) =>
+      for name in names {
+        out.write_string("needs \{name}\n")
+      }
+  }
+  out.to_string()
+}
+
+///|
 test "an operation at a path without parameters becomes one Stub that matches its method and exact path and answers its main status" {
   inspect(
     import_json(
@@ -152,6 +182,39 @@ test "any other version is an error: a number says to quote it and give the patc
       #|petstore.json: /swagger: a document has "openapi" or "swagger", not both
       #|nothing written
       #|petstore.json: needs "openapi", the OpenAPI version, such as "3.1.0"
+      #|nothing written
+      #|
+    ),
+  )
+  // A version with an empty part is not 3.<minor>.<patch> (the guide's
+  // Problems and exit codes), since OpenAPI versions its specification as
+  // major.minor.patch (OpenAPI 3.2.0, section 2.1; 3.1.0, section 4.1):
+  // each is an error at /openapi, and nothing is written. The guide does
+  // not state the words.
+  let versions = ["3.1.", "3.0.", "3..0", ".1.0", "3.1.0."].map(version => {
+    let document = with_version("\"openapi\": \"\{version}\"")
+    let conversion = @importopenapi.convert(
+      [("petstore.json", @utf8.encode(document))],
+      @importopenapi.Options(
+        root="petstore.json",
+        mock="petstore",
+        output="defs/petstore.json",
+      ),
+    )
+    "\{version} => \{problem_kinds(conversion)}"
+  })
+  inspect(
+    versions.join(""),
+    content=(
+      #|3.1. => petstore.json: /openapi: error
+      #|nothing written
+      #|3.0. => petstore.json: /openapi: error
+      #|nothing written
+      #|3..0 => petstore.json: /openapi: error
+      #|nothing written
+      #|.1.0 => petstore.json: /openapi: error
+      #|nothing written
+      #|3.1.0. => petstore.json: /openapi: error
       #|nothing written
       #|
     ),
@@ -564,6 +627,38 @@ test "the main response is the lowest explicit 2xx code, then 2XX; else default,
       #|petstore.r.599: GET /r -> 599
     ),
   )
+  // The ends of the groups (What is generated, The main response): 299 is
+  // an explicit code from 200 to 299, so it is the main response before
+  // 404; 300 is not, so default comes before it; and 300 is the lowest
+  // explicit code from 300 to 599, before 404. The main Stub is the one a
+  // request gets without Smock-Status (the guide's Selecting responses):
+  // it alone has no Smock-Status, when a range is the main response too,
+  // and every other response's Stub has its key (The other responses).
+  inspect(
+    [
+      "{ \"404\": {}, \"299\": {} }", "{ \"300\": {}, \"default\": {} }", "{ \"404\": {}, \"300\": {} }",
+      "{ \"404\": {}, \"2XX\": {} }", "{ \"5XX\": {}, \"4XX\": {} }",
+    ]
+    .map(selected)
+    .join("\n"),
+    content=(
+      #|petstore.r.404: Smock-Status: 404 -> 404
+      #|petstore.r.299: -> 299
+      #|
+      #|petstore.r.300: Smock-Status: 300 -> 300
+      #|petstore.r.default: -> 200
+      #|
+      #|petstore.r.404: Smock-Status: 404 -> 404
+      #|petstore.r.300: -> 300
+      #|
+      #|petstore.r.404: Smock-Status: 404 -> 404
+      #|petstore.r.2XX: -> 200
+      #|
+      #|petstore.r.5XX: Smock-Status: 5XX -> 500
+      #|petstore.r.4XX: -> 400
+      #|
+    ),
+  )
 }
 
 ///|
@@ -651,6 +746,22 @@ test "an operation without responses, or with an empty one, answers 200 with an 
       #|
     ),
   )
+  // That 200 is the operation's main response, which a request gets
+  // without Smock-Status (the guide's Selecting responses), so its Stub
+  // has none. The guide does not state the warning's words.
+  inspect(
+    unworded(selected("{}")) +
+    "\n" +
+    unworded(selected("{ \"x-note\": \"none\" }")),
+    content=(
+      #|petstore.json: /paths/~1r/get/responses: warning
+      #|petstore.r.200: -> 200
+      #|
+      #|petstore.json: /paths/~1r/get/responses: warning
+      #|petstore.r.200: -> 200
+      #|
+    ),
+  )
 }
 
 ///|
@@ -675,6 +786,32 @@ test "an operation with only 1xx responses is left out, with a warning, and take
       #|petstore.json: /paths/~1b/get/responses: warning: left out: the operation has only 1xx responses, and smock answers with a status from 200 to 599
       #|petstore.upgrade.200: PUT /a -> 200
       #|petstore.GET /%62.200: GET /b -> 200
+      #|
+    ),
+  )
+  // 199, the last explicit 1xx code, and 1XX, each alone (an x- key beside
+  // it is ignored): the operation still has only 1xx responses (What is
+  // generated, The main response; RFC 9110, section 15.2: 1xx is the
+  // Informational class), so it is left out and gets no Stub. The guide
+  // does not state the warning's words.
+  inspect(
+    unworded(
+      stubs_of(
+        with_paths(
+          (
+            #|{
+            #|  "/a": { "get": { "responses": { "199": {} } } },
+            #|  "/b": { "get": { "responses": { "1XX": {}, "x-note": {} } } },
+            #|  "/c": { "get": { "responses": { "200": {} } } }
+            #|}
+          ),
+        ),
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a/get/responses: warning
+      #|petstore.json: /paths/~1b/get/responses: warning
+      #|petstore.GET /c.200: GET /c -> 200
       #|
     ),
   )
