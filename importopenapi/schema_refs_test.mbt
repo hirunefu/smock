@@ -703,6 +703,62 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // "Of a `oneOf` or `anyOf` branch that is `false`, as written or at the
+  // end of its chain of `$ref`s, only the `$ref`s that lead to `false` are
+  // followed, on the same terms, and no problem of it is reported, a
+  // `$dynamicRef` beside one of them included" (References and bundling;
+  // the maintainer's fifty-fifth round of #275's answers, point 33, #480):
+  // `oneOf` and `anyOf` skip `false`, "as written or named by a `$ref`"
+  // (Composed schemas). So in 3.1 and 3.2, a branch whose $ref names Never,
+  // beside a `$dynamicRef` of its own or through DN, which has one beside
+  // its $ref, gives no problem, and the next branch is taken. In `allOf`
+  // the same schemas are merged, and there each `$dynamicRef` "is an error"
+  // at its place (Identifiers; the test of $dynamicRef above pins it), so
+  // nothing is written. In 3.0, the keywords beside a $ref are ignored
+  // (Keywords beside a $ref): no branch gives a problem, and in `allOf`
+  // Never leaves no value, which "as the whole body [...] gives an empty
+  // body" (Samples from schemas).
+  let dynamic =
+    #|{
+    #|  "Never": false,
+    #|  "DN": { "$dynamicRef": "#n", "$ref": "#/components/schemas/Never" }
+    #|}
+  let falses = [
+    "{ \"oneOf\": [{ \"$dynamicRef\": \"#n\", \"$ref\": \"#/components/schemas/Never\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/DN\" }, { \"type\": \"boolean\" }] }",
+    "{ \"allOf\": [{ \"$dynamicRef\": \"#n\", \"$ref\": \"#/components/schemas/Never\" }] }",
+    "{ \"allOf\": [{ \"$ref\": \"#/components/schemas/DN\" }] }",
+  ]
+  for openapi in ["3.1.0", "3.2.0"] {
+    inspect(
+      referenced_kinds(falses, dynamic, openapi~),
+      content=(
+        #|{ "oneOf": [{ "$dynamicRef": "#n", "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/DN" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "allOf": [{ "$dynamicRef": "#n", "$ref": "#/components/schemas/Never" }] } => petstore.json: /schema/allOf/0/$dynamicRef: error
+        #|nothing written
+        #|{ "allOf": [{ "$ref": "#/components/schemas/DN" }] } => petstore.json: /components/schemas/DN/$dynamicRef: error
+        #|nothing written
+        #|
+      ),
+    )
+  }
+  inspect(
+    referenced_kinds(falses, dynamic, openapi="3.0.3"),
+    content=(
+      #|{ "oneOf": [{ "$dynamicRef": "#n", "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/DN" }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "allOf": [{ "$dynamicRef": "#n", "$ref": "#/components/schemas/Never" }] } => written
+      #|no body
+      #|{ "allOf": [{ "$ref": "#/components/schemas/DN" }] } => written
+      #|no body
+      #|
+    ),
+  )
   // A branch whose $ref names true, which adds nothing, is taken, as true
   // is (the guide's `true` and `false`). So is a branch whose chain of
   // $refs is a cycle of schemas, which is allowed (Cycles in allOf): in
