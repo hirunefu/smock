@@ -580,8 +580,11 @@ json:
 
 A `$ref` in a schema is followed, by the rules of other references
 ([References and bundling](references-and-yaml.md#references-and-bundling)),
-and the schema it names is sampled in its place. A schema may name itself,
-directly or through others. The schema
+and the schema it names is sampled in its place. A `$ref` that names a
+value that is no schema, such as a number, is ignored, with a warning where
+that value is written, and the schema that holds the `$ref` is sampled
+without it. A schema may name itself, directly or through others. The
+schema
 
 ```yaml
 components:
