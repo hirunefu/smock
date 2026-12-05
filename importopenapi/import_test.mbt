@@ -621,25 +621,21 @@ test "when two operations' method and path conditions come out the same, as for 
   // other.json, which is not given, asks for no file; and a `get` whose own
   // `servers` is 5 gives that error beside its warning, and nothing is
   // written.
-  let left_out = fn(operations : String) {
+  let kinds_of = fn(paths : String) {
     problem_kinds(
       @importopenapi.convert(
-        [
-          (
-            "petstore.json",
-            @utf8.encode(
-              with_paths(
-                "{ \"/a/b\": { \"get\": { \"responses\": { \"200\": {} } }, \"put\": { \"responses\": { \"200\": {} } } }, \"/a%2Fb\": \{operations} }",
-              ),
-            ),
-          ),
-        ],
+        [("petstore.json", @utf8.encode(with_paths(paths)))],
         @importopenapi.Options(
           root="petstore.json",
           mock="petstore",
           output="defs/petstore.json",
         ),
       ),
+    )
+  }
+  let left_out = fn(operations : String) {
+    kinds_of(
+      "{ \"/a/b\": { \"get\": { \"responses\": { \"200\": {} } }, \"put\": { \"responses\": { \"200\": {} } } }, \"/a%2Fb\": \{operations} }",
     )
   }
   inspect(
@@ -698,6 +694,39 @@ test "when two operations' method and path conditions come out the same, as for 
     ),
     content=(
       #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // A duplicate operationId is one of those problems: "So a document with
+  // an error inside such an operation ([...] a duplicate operationId) is
+  // written with the warning alone" (point 15, as above). And
+  // what-is-generated.md's IDs and conditions that repeat says "Operations
+  // that are left out take part in neither check". So under `/a%2Fb`, after
+  // `/a/b`, a `get` and a `put` give a warning each, and the file is
+  // written: the `get`'s `operationId` "y" is already used by `/ok`'s
+  // `get`, before it, and the `put`'s "z" is used again by `/z`'s `get`,
+  // after it.
+  inspect(
+    kinds_of(
+      (
+        #|{
+        #|  "/ok": { "get": { "operationId": "y", "responses": { "200": {} } } },
+        #|  "/a/b": {
+        #|    "get": { "responses": { "200": {} } },
+        #|    "put": { "responses": { "200": {} } }
+        #|  },
+        #|  "/a%2Fb": {
+        #|    "get": { "operationId": "y", "responses": { "200": {} } },
+        #|    "put": { "operationId": "z", "responses": { "200": {} } }
+        #|  },
+        #|  "/z": { "get": { "operationId": "z", "responses": { "200": {} } } }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|petstore.json: /paths/~1a%2Fb/put: warning
       #|written
       #|
     ),

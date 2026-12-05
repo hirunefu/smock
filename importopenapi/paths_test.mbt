@@ -390,19 +390,10 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
   // `servers` is 5 gives that error beside its warning, and nothing is
   // written.
   let longer = "/" + "a".repeat(99996) + "/{id}"
-  let left_out = fn(operations : String) {
+  let kinds_of = fn(paths : String) {
     problem_kinds(
       @importopenapi.convert(
-        [
-          (
-            "petstore.json",
-            @utf8.encode(
-              with_paths(
-                "{ \"\{longer}\": \{operations}, \"/ok\": { \"get\": { \"responses\": { \"200\": {} } } } }",
-              ),
-            ),
-          ),
-        ],
+        [("petstore.json", @utf8.encode(with_paths(paths)))],
         @importopenapi.Options(
           root="petstore.json",
           mock="petstore",
@@ -412,6 +403,11 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
     ).replace_all(
       old="/paths/\{longer.replace_all(old="/", new="~1")}",
       new="/paths/<longer>",
+    )
+  }
+  let left_out = fn(operations : String) {
+    kinds_of(
+      "{ \"\{longer}\": \{operations}, \"/ok\": { \"get\": { \"responses\": { \"200\": {} } } } }",
     )
   }
   inspect(
@@ -469,6 +465,34 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
       ),
     ),
     content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
+  // A duplicate operationId is one of those problems: "So a document with
+  // an error inside such an operation ([...] a duplicate operationId) is
+  // written with the warning alone" (point 15, as above). And
+  // what-is-generated.md's IDs and conditions that repeat says "Operations
+  // that are left out take part in neither check". So at the key, a `get`
+  // and a `put` give a warning each, and the file is written: the `get`'s
+  // `operationId` "y" is already used by `/ok`'s `get`, before it, and the
+  // `put`'s "z" is used again by `/z`'s `get`, after it.
+  inspect(
+    kinds_of(
+      (
+        $|{
+        $|  "/ok": { "get": { "operationId": "y", "responses": { "200": {} } } },
+        $|  "\{longer}": {
+        $|    "get": { "operationId": "y", "responses": { "200": {} } },
+        $|    "put": { "operationId": "z", "responses": { "200": {} } }
+        $|  },
+        $|  "/z": { "get": { "operationId": "z", "responses": { "200": {} } } }
+        $|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
       #|petstore.json: /paths/<longer>: warning
       #|written
       #|
