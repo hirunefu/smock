@@ -705,7 +705,8 @@ fn File::read_stub(self : File, pointer : String, json : Json) -> Stub? {
     match key {
       "id" => id = self.name(field, value).unwrap_or("")
       "mock" => mock = self.name(field, value).unwrap_or("")
-      "request" => request = self.read_conditions(field, value)
+      "request" =>
+        request = self.read_conditions(field, value, grpc=grpc is Some(_))
       "response" =>
         response = self.read_response(
           pointer,
@@ -751,15 +752,16 @@ fn File::read_stub(self : File, pointer : String, json : Json) -> Stub? {
     // values reach the Stubs, without their padding.
     request = unpadded_conditions(request)
   }
-  if grpc is Some(named) && served.input is Some(input) {
-    // Its `json` condition is checked against its input type, and matched
-    // as smock prints a call's message.
+  if grpc is Some(named) {
+    // Its `json` condition is read once its input type is known: checked
+    // against it, and matched as smock prints a call's message, when it is
+    // served.
     request = self.grpc_conditions(
       child_pointer(pointer, "request"),
       stub,
       request,
       named.set,
-      input,
+      served.input,
     )
   }
   if grpc is Some(named) && served.output is Some(output) {
@@ -1186,10 +1188,15 @@ fn File::read_priority(self : File, pointer : String, json : Json) -> Int32? {
 }
 
 ///|
+/// Reads the request conditions of a Stub, the object at `pointer`. With
+/// `grpc`, they are a gRPC Stub's, whose `json` body condition
+/// `File::grpc_conditions` reads once the input type of the Stub's method
+/// is known, and which is not read here.
 fn File::read_conditions(
   self : File,
   pointer : String,
   json : Json,
+  grpc~ : Bool = false,
 ) -> Conditions {
   guard json is Object(request) else {
     self.error(pointer, "must be an object")
@@ -1226,7 +1233,7 @@ fn File::read_conditions(
           .read_value_conditions(field, value, header_names=true)
           .map(header => (header.0.to_lower(), header.1))
       "cookies" => cookies = self.read_value_conditions(field, value)
-      "body" => body = self.read_body_condition(field, value)
+      "body" => body = self.read_body_condition(field, value, grpc~)
       _ => self.unknown_field(field)
     }
   }
@@ -1243,11 +1250,14 @@ fn File::read_conditions(
 ///|
 /// Reads a condition on the request body: an exact text, or an object
 /// holding one of the kinds `body_kinds` lists: a `json` condition, a
-/// pattern, a `form` condition or an `xml` condition.
+/// pattern, a `form` condition or an `xml` condition. With `grpc`, it is a
+/// gRPC Stub's, whose `json` condition is read later, as
+/// `File::read_conditions` says.
 fn File::read_body_condition(
   self : File,
   pointer : String,
   json : Json,
+  grpc~ : Bool = false,
 ) -> BodyCondition? {
   let condition = match json {
     String(text) => return Some(Exact(@utf8.encode(text)))
@@ -1262,9 +1272,11 @@ fn File::read_body_condition(
     let field = child_pointer(pointer, key)
     match key {
       "json" =>
-        out = self
-          .read_json_condition(field, value)
-          .map(condition => BodyCondition::Json(condition))
+        if !grpc {
+          out = self
+            .read_json_condition(field, value)
+            .map(condition => BodyCondition::Json(condition))
+        }
       "pattern" =>
         if self.string(field, value) is Some(source) &&
           self.compile(field, source) is Some(pattern) {
@@ -1531,14 +1543,14 @@ let value_operators : Array[String] = ["$not", "$exists"]
 let json_operators : Array[String] = ["$not", "$exists", "$includes", "$last"]
 
 ///|
-/// The key of `members`, an object in a value position, that makes it an
-/// operator object, if any: the first key that starts with `$` but not with
-/// `$$`, which writes a literal key that starts with `$` in a `json`
-/// condition.
-fn operator_key(members : Map[String, Json]) -> String? {
-  for key, _ in members {
+/// The member of `members`, an object in a value position, whose key makes
+/// it an operator object, if any, as (key, value): the first whose key
+/// starts with `$` but not with `$$`, which writes a literal key that
+/// starts with `$` in a `json` condition.
+fn operator_key(members : Map[String, Json]) -> (String, Json)? {
+  for key, value in members {
     if is_operator_like(key) {
-      return Some(key)
+      return Some((key, value))
     }
   }
   None
