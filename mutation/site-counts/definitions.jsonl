@@ -186,7 +186,7 @@
 {"file":"definitions/read.mbt","definition":"is_reachable_host","text":"b117aa9077cd35bd","pinned":{"BODY":1,"IFC":1,"LCR":2,"NOT":1},"full":{"BODY":1,"IFC":2,"LCR":2,"NOT":1}}
 {"file":"definitions/read.mbt","definition":"is_host","text":"eeefd910e5bbf5f9","pinned":{"BODY":1,"ROR":6,"IFC":2,"LCR":6,"NOT":1,"BOOL":3},"full":{"BODY":1,"ROR":6,"IFC":4,"LCR":6,"NOT":1,"BOOL":3}}
 {"file":"definitions/response.mbt","definition":"File::read_responses","text":"6912415243865ccd","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":2,"DEL":6,"AOR":1,"INT":6},"full":{"BODY":1,"ROR":2,"IFC":3,"LCR":2,"DEL":6,"AOR":1,"INT":10}}
-{"file":"definitions/response.mbt","definition":"File::read_response","text":"5eae9e2e6adbf9cf","pinned":{"ROR":3,"IFC":11,"LCR":14,"NOT":5,"DEL":7,"BOOL":16,"INT":10},"full":{"ROR":3,"IFC":21,"LCR":14,"NOT":5,"DEL":7,"BOOL":16,"INT":14}}
+{"file":"definitions/response.mbt","definition":"File::read_response","text":"0bbd44cf4bbb44fe","pinned":{"ROR":3,"IFC":11,"LCR":14,"NOT":5,"DEL":7,"BOOL":16,"INT":10},"full":{"ROR":3,"IFC":21,"LCR":14,"NOT":5,"DEL":7,"BOOL":16,"INT":14}}
 {"file":"definitions/response.mbt","definition":"File::read_reply_grpc","text":"2873ed2ddde821a1","pinned":{"BODY":1,"IFC":3,"DEL":2,"BOOL":1},"full":{"BODY":1,"IFC":4,"DEL":2,"BOOL":1}}
 {"file":"definitions/response.mbt","definition":"File::parse_templates","text":"36e19db608593e50","pinned":{"BODY":1,"IFC":9,"DEL":14,"BOOL":3},"full":{"BODY":1,"IFC":13,"DEL":14,"BOOL":3}}
 {"file":"definitions/response.mbt","definition":"template_pointer","text":"86c8367675fa2e27","pinned":{"BODY":1},"full":{"BODY":1}}
