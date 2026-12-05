@@ -872,16 +872,19 @@ of each GitHub release include its section
   that renders today may be refused. The template helpers already refused
   such a time ([smock#466](https://github.com/hirunefu/smock/issues/466)).
 - A templated gRPC reply whose templates have a problem no longer also
-  gets a problem for the size of its metadata. Under a
-  `--header-size-limit` below 167, smock counted such a reply's header
-  block as if the reply were static and had no metadata: 167 octets,
-  what `:status`, `content-type` and `date` take on their own. So
-  `smock check`, startup and a reload printed one problem more for such
-  a set, such as `the reply's header block would take 167 bytes, over
-  --header-size-limit, 100`. The set is still refused for its template
-  problems. As the documents say, a templated reply's blocks are counted
-  once it is rendered, not when the files load
-  ([smock#481](https://github.com/hirunefu/smock/issues/481)).
+  gets a problem for the size of its metadata. Unless its `grpc` was an
+  object, smock counted such a reply's blocks as if the reply were
+  static and had no metadata: its header block at 167 octets, what
+  `:status`, `content-type` and `date` take on their own, and its
+  trailers at 44, what `grpc-status: 0` takes. So under a
+  `--header-size-limit` below 167, `smock check`, startup, a reload and
+  the Admin API's 400 `invalid_stub` for an Ephemeral Stub gave one
+  problem more for each such reply, or two under a limit below 44, such
+  as `the reply's header block would take 167 bytes, over
+  --header-size-limit, 100`. The set, or the Ephemeral Stub, is still
+  refused for its template problems. As the documents say, a templated
+  reply's blocks are counted once it is rendered, not when the files
+  load ([smock#481](https://github.com/hirunefu/smock/issues/481)).
 
 ## [0.4.0] - 2026-11-01
 
