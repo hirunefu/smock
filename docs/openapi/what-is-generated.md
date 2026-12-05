@@ -185,7 +185,8 @@ So `GET /v1/pets/7` gets the Stub, and `GET /pets/7` does not.
   any, there is no prefix, since OpenAPI's default server is `/`.
 - Variables, such as `{version}` in `https://api.example.com/{version}`,
   are replaced by their `default`. A variable that the URL uses but that
-  has no string `default` is an error.
+  has no string `default` is an error. A URL without a variable reads no
+  `variables`, so a mistake there gives no problem.
 - The path of an absolute URL is taken: its scheme and its host never
   matter, and get no warning. A relative URL is resolved against `/`, so
   `/v1`, `v1` and `./v1` all give `/v1`, and `//cdn.example.com/v1` gives

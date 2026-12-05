@@ -4970,7 +4970,8 @@ reviewer = "the maintainer, 2026-12-05, in the sample drawn with seed 4688086742
 # mutants of without_dot_segments' empty segment after a final dot
 # segment); Conversion::expanded's shortcut for a URL without a brace made
 # false, which then reads `variables` for such a URL too and reports one of
-# the wrong type, waits on the maintainer; 1 is left, below, EQUIVALENT:
+# the wrong type, waited on the maintainer (see the last paragraph); 1 is
+# left, below, EQUIVALENT:
 # without_dot_segments' shortcut for a path without a `.`, which only saves
 # cost. The compiler's output differs for it. The definition uses no
 # unchecked access, so wasm-gc decides. With the mutant applied by hand on
@@ -4985,6 +4986,12 @@ reviewer = "the maintainer, 2026-12-05, in the sample drawn with seed 4688086742
 # changed nothing, every control changed lines, and the entry stands. The
 # maintainer reads one in five of the entries, drawn after the batch is
 # frozen, since importopenapi is not a protocol package.
+#
+# The maintainer's fifty-fourth round (2026-12-05, point 20) confirmed that a
+# server URL without a variable reads no `variables`: the guide's Variables
+# item says so, and two rows of servers_test.mbt's test of variables (`/v1`
+# beside `variables` 5 and `[]`, each GET /v1/pets with no problem) kill
+# Conversion::expanded's shortcut made false.
 
 [[exclusion]]
 mutant = "importopenapi/servers.mbt,without_dot_segments,IFC,!path.contains_char('.'),false,0"

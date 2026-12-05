@@ -192,6 +192,11 @@ test "the prefix is percent-decoded once, then the path key is appended as it is
 
 ///|
 test "variables are replaced by their default; a variable that the URL uses but that has no string default is an error, at the URL or at the variable" {
+  // A URL without a variable reads no `variables`, so a mistake there gives
+  // no problem (the guide's Variables item): the maintainer confirmed this
+  // as the code has it on 2026-12-05 (the fifty-fourth round of #275's
+  // answers, point 20, #478). So `/v1` beside `variables` 5 or [], neither
+  // an object, gives GET /v1/pets, with no problem, in the last two rows.
   let servers = [
     (
       #|[{
@@ -214,6 +219,8 @@ test "variables are replaced by their default; a variable that the URL uses but 
     "[{ \"url\": \"/{version\" }]",
     "[{ \"url\": \"/version}\" }]",
     "[{ \"url\": \"/{}\" }]",
+    "[{ \"url\": \"/v1\", \"variables\": 5 }]",
+    "[{ \"url\": \"/v1\", \"variables\": [] }]",
   ]
   inspect(
     servers.map(under_servers).join(""),
@@ -240,6 +247,8 @@ test "variables are replaced by their default; a variable that the URL uses but 
       #|nothing written
       #|petstore.json: /servers/0/url: a server URL has an empty {}: a variable needs a name
       #|nothing written
+      #|petstore.listPets.200: GET /v1/pets -> 200
+      #|petstore.listPets.200: GET /v1/pets -> 200
       #|
     ),
   )
