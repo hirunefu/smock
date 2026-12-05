@@ -504,6 +504,12 @@ hex_test shipping/printing.binpb printing_set "The Descriptor set of fixtures/pr
 descriptor_set users filter.binpb filter.proto
 hex_test users/filter.binpb filter_set "The Descriptor set of fixtures/protobuf/users/filter.proto, fixtures/protobuf/users/filter.binpb, in hex." definitions
 
+# A proto2 message with a field of shop.Order, in a set with edition.proto,
+# which extends shop.Order from an editions file: a method whose types
+# reach shop.Order through a field reaches that extension.
+descriptor_set extensions box.binpb box.proto edition.proto
+hex_test extensions/box.binpb box_extensions_set "The Descriptor set of fixtures/protobuf/extensions/box.proto and edition.proto, with shop.proto, which both import, fixtures/protobuf/extensions/box.binpb, in hex." definitions
+
 # The end of the list of fixtures. With --check: every file the script
 # wrote, compared with the committed one.
 if [ -n "$check" ]; then

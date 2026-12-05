@@ -4,22 +4,26 @@
 // its place; groups are checked as messages. The sets are
 // fixtures/protobuf/extensions/shop.proto (extensions_set_test.mbt) and
 // edition.proto, which extends shop.Order from an editions file
-// (edition_extensions_set_test.mbt), and reach.proto, whose extension of
-// shop.Order has a type of an editions file (reach_extensions_set_test.mbt).
+// (edition_extensions_set_test.mbt), reach.proto, whose extension of
+// shop.Order has a type of an editions file (reach_extensions_set_test.mbt),
+// and box.proto, whose message has a field of shop.Order, in a set with
+// edition.proto (box_extensions_set_test.mbt).
 
 ///|
 /// Loads `a.yaml`, which declares the Mock `shop`, whose set is shop.proto,
-/// the Mock `edition`, whose set is edition.proto's, and the Mock `reach`,
-/// whose set is reach.proto's, and then `stubs`,
-/// the lines of its `stubs` array. Renders what the loader makes of them:
-/// every problem, one per line, as `smock check` prints it; or, for a valid
-/// set, each Stub's `json` body condition as matching sees it.
+/// the Mock `edition`, whose set is edition.proto's, the Mock `reach`,
+/// whose set is reach.proto's, and the Mock `box`, whose set is box.proto's
+/// with edition.proto, and then `stubs`, the lines of its `stubs` array.
+/// Renders what the loader makes of them: every problem, one per line, as
+/// `smock check` prints it; or, for a valid set, each Stub's `json` body
+/// condition as matching sees it.
 fn shop_conditions(stubs : String) -> String raise {
   let yaml =
     #|mocks:
     #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }
     #|  - { name: edition, grpc: { descriptorSet: edition.binpb } }
     #|  - { name: reach, grpc: { descriptorSet: reach.binpb } }
+    #|  - { name: box, grpc: { descriptorSet: box.binpb } }
     #|stubs:
     #|
   match
@@ -29,6 +33,7 @@ fn shop_conditions(stubs : String) -> String raise {
         ("shop.binpb", set_bytes(extensions_set)),
         ("edition.binpb", set_bytes(edition_extensions_set)),
         ("reach.binpb", set_bytes(reach_extensions_set)),
+        ("box.binpb", set_bytes(box_extensions_set)),
       ],
     }) {
     Ok(snapshot) => {
@@ -207,6 +212,29 @@ test "a method whose types are extended from an editions file is a load error, a
       #|a.yaml: /stubs/1/response/grpc/details/0/@type
     ),
   )
+  // A method whose type reaches such a type through its fields is a problem
+  // at the Stub's path too (docs/grpc/messages.md, "What is not served":
+  // "Each is a problem at the `path` of a Stub whose method's input or
+  // output type is one, or reaches one through its fields or its
+  // extensions"). box.Box's field order is a shop.Order, which
+  // edition.proto extends in box.proto's set. The words name the type
+  // reached, as the problem for a type of an editions file that a method
+  // reaches does. The maintainer confirmed this text as the code has it on
+  // 2026-12-05 (the fifty-fourth round of #275's answers, point 37, #468).
+  inspect(
+    shop_conditions(
+      (
+        #|  - id: pack
+        #|    mock: box
+        #|    request: { path: /box.Boxes/Pack }
+        #|    response: { json: {} }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/path: the input type box.Box is not served yet: edition.proto, which declares shop.edition.counts, an extension of shop.Order, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type box.Box is not served yet: edition.proto, which declares shop.edition.counts, an extension of shop.Order, a type it reaches, is an editions file, and editions come in a later spec
+    ),
+  )
 }
 
 ///|
@@ -219,6 +247,7 @@ fn shop_problem_places(stubs : String) -> String raise {
     #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }
     #|  - { name: edition, grpc: { descriptorSet: edition.binpb } }
     #|  - { name: reach, grpc: { descriptorSet: reach.binpb } }
+    #|  - { name: box, grpc: { descriptorSet: box.binpb } }
     #|stubs:
     #|
   match
@@ -228,6 +257,7 @@ fn shop_problem_places(stubs : String) -> String raise {
         ("shop.binpb", set_bytes(extensions_set)),
         ("edition.binpb", set_bytes(edition_extensions_set)),
         ("reach.binpb", set_bytes(reach_extensions_set)),
+        ("box.binpb", set_bytes(box_extensions_set)),
       ],
     }) {
     Ok(_) => "loaded"

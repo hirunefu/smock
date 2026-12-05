@@ -5210,7 +5210,10 @@ reviewer = ""
 # condition, replies and details are not checked against a type that is
 # not served, and docs/grpc/messages.md and docs/definition-files/grpc.md
 # now say so: a test of grpc_proto2_test kills the 7 survivors that waited
-# on it.
+# on it. The same round (point 37) confirmed the words of the problem for a
+# type reached through a field that an editions file extends: a test of
+# grpc_extensions_test, on a new fixture, box.proto, kills
+# File::check_reached's survivor that waited on them.
 
 [[exclusion]]
 mutant = "definitions/grpc.mbt,File::check_reaching,IFC,entry.map_entry,false,0"
