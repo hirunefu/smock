@@ -4527,9 +4527,10 @@ reviewer = ""
 # that no input through importopenapi's public interface tells from the code.
 # 22 of the ticket's 36 survivors are killed by tests of references_test.mbt,
 # references_wbtest.mbt, files_test.mbt, paths_test.mbt and output_wbtest.mbt;
-# four, path_key's values after the errors it reports, wait for the maintainer
-# (whether a Path Item under a malformed path key is read); 10 are left,
-# below, all EQUIVALENT. Two differ for no input at all:
+# four, path_key's values after the errors it reports, waited for the
+# maintainer (whether a Path Item under a malformed path key is read) and are
+# killed by tests of import_test.mbt since (see the last paragraph); 10 are
+# left, below, all EQUIVALENT. Two differ for no input at all:
 # Conversion::operation's `deprecated` after its error (nothing is written
 # then), and compare_specificity's shorter length of two equal ones. Two
 # differ only in matched_path's own result: its start of the first segment,
@@ -4589,6 +4590,11 @@ reviewer = ""
 # Documents::count's check that the root is given is deleted (point 13):
 # count is `self.others.length() + 1`, its doc comment says that the root
 # has been given, and its entry and the uncovered point of its `0` went.
+# It also confirmed that the Path Item under a malformed path key is not read
+# (point 17): the guide's Problems and exit codes says so, and rows of
+# import_test.mbt's test of malformed path keys, a Path Item with a problem
+# of its own and one that is a `$ref` to another file under each kind of
+# key, kill path_key's four survivors.
 
 [[exclusion]]
 mutant = "importopenapi/operations.mbt,Conversion::operation,BOOL,false,true,1"

@@ -525,6 +525,14 @@ test "a path without parameters becomes an exact path, percent-decoded as smock 
 
 ///|
 test "a path key that does not start with /, has unbalanced braces or an empty {}, or holds ? or #, is an error" {
+  // The Path Item under a malformed path key is not read, so its references
+  // are not followed and its own problems are not reported (the guide's
+  // Problems and exit codes): the maintainer confirmed this as the code has
+  // it on 2026-12-05 (the fifty-fourth round of #275's answers, point 17,
+  // #474). So under each kind of key, a Path Item whose `get` is 5, a field
+  // of the wrong type, which is an error where it is read, and a Path Item
+  // that is a `$ref` to other.json, which the converter would ask for, give
+  // the key's error alone.
   inspect(
     stubs_of(
       with_paths(
@@ -537,6 +545,14 @@ test "a path key that does not start with /, has unbalanced braces or an empty {
           #|  "/pets/{}": { "get": { "responses": { "200": {} } } },
           #|  "/pets?all": { "get": { "responses": { "200": {} } } },
           #|  "/pets#all": { "get": { "responses": { "200": {} } } },
+          #|  "pets/own": { "get": 5 },
+          #|  "pets/ref": { "$ref": "other.json" },
+          #|  "/own?x": { "get": 5 },
+          #|  "/ref#x": { "$ref": "other.json" },
+          #|  "/own/{id": { "get": 5 },
+          #|  "/ref/id}": { "$ref": "other.json" },
+          #|  "/own/{}": { "get": 5 },
+          #|  "/ref/{}": { "$ref": "other.json" },
           #|  "/ok": { "get": { "responses": { "200": {} } } }
           #|}
         ),
@@ -550,6 +566,14 @@ test "a path key that does not start with /, has unbalanced braces or an empty {
       #|petstore.json: /paths/~1pets~1{}: a path has an empty {}: a parameter needs a name
       #|petstore.json: /paths/~1pets?all: a path must not hold ? or #: a query or a fragment is not part of it
       #|petstore.json: /paths/~1pets#all: a path must not hold ? or #: a query or a fragment is not part of it
+      #|petstore.json: /paths/pets~1own: a path must start with /
+      #|petstore.json: /paths/pets~1ref: a path must start with /
+      #|petstore.json: /paths/~1own?x: a path must not hold ? or #: a query or a fragment is not part of it
+      #|petstore.json: /paths/~1ref#x: a path must not hold ? or #: a query or a fragment is not part of it
+      #|petstore.json: /paths/~1own~1{id: a path has an unbalanced { or }
+      #|petstore.json: /paths/~1ref~1id}: a path has an unbalanced { or }
+      #|petstore.json: /paths/~1own~1{}: a path has an empty {}: a parameter needs a name
+      #|petstore.json: /paths/~1ref~1{}: a path has an empty {}: a parameter needs a name
       #|nothing written
       #|
     ),
