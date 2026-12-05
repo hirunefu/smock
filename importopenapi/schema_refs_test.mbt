@@ -927,4 +927,52 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // A branch whose chain stops at a problem is merged, and merging reports
+  // its problems then: "an error where the chain stops, at its last $ref
+  // or at a $id above that $ref or beside it, is reported after the errors
+  // of the `$dynamicRef`s beside the chain's $refs, the branch's included,
+  // unless it was reported already" (Sampler::branch_target's doc comment,
+  // as the maintainer's fifty-fifth round of #275's answers had it say,
+  // 2026-12-06, point 24, #480: the `$dynamicRef` error first, then the
+  // error where the chain stops). Each is an error at its own place:
+  // `$dynamicRef` (Identifiers; its place is pinned by the test of
+  // $dynamicRef above), "a reference to a part the document does not
+  // have", at the $ref, and a $id "when a $ref lies under it or beside it",
+  // at the $id (References and bundling); so nothing is written (Problems
+  // and exit codes). Here the chain stops at a $ref that names nothing,
+  // the branch's own or D's, each beside a `$dynamicRef`; and at a $ref
+  // under a $id, beside it in the branch or above it in U, after the
+  // branch's `$dynamicRef`. No user document promises this order.
+  let stops =
+    #|{
+    #|  "Tag": { "type": "string" },
+    #|  "D": { "$dynamicRef": "#node", "$ref": "#/components/schemas/Missing" },
+    #|  "U": { "$id": "u", "properties": { "p": { "$ref": "#/components/schemas/Tag" } } }
+    #|}
+  let ordered = [
+    "{ \"oneOf\": [{ \"$dynamicRef\": \"#node\", \"$ref\": \"#/components/schemas/Missing\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/D\" }, { \"type\": \"boolean\" }] }",
+    "{ \"oneOf\": [{ \"$dynamicRef\": \"#node\", \"$id\": \"b\", \"$ref\": \"#/components/schemas/Tag\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$dynamicRef\": \"#node\", \"$ref\": \"#/components/schemas/U/properties/p\" }, { \"type\": \"boolean\" }] }",
+  ]
+  for openapi in ["3.1.0", "3.2.0"] {
+    inspect(
+      referenced_kinds(ordered, stops, openapi~),
+      content=(
+        #|{ "oneOf": [{ "$dynamicRef": "#node", "$ref": "#/components/schemas/Missing" }, { "type": "boolean" }] } => petstore.json: /schema/oneOf/0/$dynamicRef: error
+        #|petstore.json: /schema/oneOf/0/$ref: error
+        #|nothing written
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/D" }, { "type": "boolean" }] } => petstore.json: /components/schemas/D/$dynamicRef: error
+        #|petstore.json: /components/schemas/D/$ref: error
+        #|nothing written
+        #|{ "oneOf": [{ "$dynamicRef": "#node", "$id": "b", "$ref": "#/components/schemas/Tag" }, { "type": "boolean" }] } => petstore.json: /schema/oneOf/0/$dynamicRef: error
+        #|petstore.json: /schema/oneOf/0/$id: error
+        #|nothing written
+        #|{ "anyOf": [{ "$dynamicRef": "#node", "$ref": "#/components/schemas/U/properties/p" }, { "type": "boolean" }] } => petstore.json: /schema/anyOf/0/$dynamicRef: error
+        #|petstore.json: /components/schemas/U/$id: error
+        #|nothing written
+        #|
+      ),
+    )
+  }
 }
