@@ -390,18 +390,19 @@ fn Sampler::merge(
 ///|
 /// The schema that the `oneOf` or `anyOf` branch `json` at `pointer`
 /// stands for, to tell whether it is only null or `false`, or `None` when
-/// it is taken whatever it is. Each schema along the branch's chain of
-/// `$ref`s, the branch first, is decided as it would be written in place.
-/// From 3.1, where the keywords beside a `$ref` count, it is the first of
-/// them that is only null by its own keywords, which come before those of
-/// the schemas after it, and whose `$ref` is not followed, so nothing that
-/// `$ref` names is read; else the schema at the end of the chain. In 3.0,
-/// where they are ignored, a schema with a `$ref` is the schema it names,
-/// so it is the schema at the end of the chain. `None` when, before that,
-/// a `$ref` in the chain is not a string, cannot be followed, lies under a
-/// `$id`, or leads back into the chain. Nothing is reported here, and
-/// nothing is marked as being generated: a branch that is merged reports
-/// its own problems then.
+/// it is taken whatever it is. The branch is decided as it would be merged
+/// with the schemas along its chain of `$ref`s, the branch first: it is
+/// `false` when the chain ends at `false`, and else a schema of the `type`,
+/// `const` and `enum` that merging takes, the first of each along the
+/// chain (`add_null_keywords`). In 3.0, where the keywords beside a `$ref`
+/// are ignored, a schema with a `$ref` is the schema it names, so only the
+/// schema at the end of the chain gives them. From 3.1, where they count,
+/// each schema along the chain does, and the chain ends at the first schema
+/// at which they are only null: its `$ref` is not followed, so nothing that
+/// `$ref` names is read. `None` when, before that, a `$ref` in the chain is
+/// not a string, cannot be followed, lies under a `$id`, or leads back into
+/// the chain. Nothing is reported here, and nothing is marked as being
+/// generated: a branch that is merged reports its own problems then.
 fn Sampler::branch_target(
   self : Sampler,
   pointer : Place,
@@ -409,13 +410,18 @@ fn Sampler::branch_target(
 ) -> Json? {
   let mark = self.conversion.report.mark()
   let chain = []
+  let read : Map[String, Json] = Map([])
   let mut pointer = pointer
   let mut target = json
   let mut followed = true
-  while target is Object(schema) && schema.get("$ref") is Some(reference) {
-    if !self.v30 && is_only_null(target) {
-      break
+  while target is Object(schema) {
+    if !(self.v30 && schema.contains("$ref")) {
+      add_null_keywords(read, schema)
+      if is_only_null(Json::object(read)) {
+        break
+      }
     }
+    guard schema.get("$ref") is Some(reference) else { break }
     guard reference is String(reference) &&
       !chain.contains(pointer) &&
       !self.under_id(pointer) &&
@@ -428,10 +434,36 @@ fn Sampler::branch_target(
     target = part.json
   }
   self.conversion.report.rollback(mark)
-  if followed {
+  if !followed {
+    None
+  } else if target is False {
     Some(target)
   } else {
-    None
+    Some(Json::object(read))
+  }
+}
+
+///|
+/// Adds to `read` each of the keywords that tell whether a schema is only
+/// null, `type`, `const` and `enum`, that `schema` has and `read` does not
+/// have yet, as merging takes them: a `type` that names a type, any
+/// `const`, and an `enum` that is an array with a value. Merging ignores
+/// any other `type` or `enum`, so that a later schema's gives it.
+fn add_null_keywords(
+  read : Map[String, Json],
+  schema : Map[String, Json],
+) -> Unit {
+  if !read.contains("type") &&
+    schema.get("type") is Some(written) &&
+    type_named(written) is Some(_) {
+    read["type"] = written
+  }
+  if !read.contains("const") && schema.get("const") is Some(value) {
+    read["const"] = value
+  }
+  if !read.contains("enum") &&
+    schema.get("enum") is Some(Array([_, ..]) as values) {
+    read["enum"] = values
   }
 }
 
