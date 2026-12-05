@@ -803,10 +803,10 @@ of each GitHub release include its section
   about 5 s of CPU on an Apple M1, and a dozen such clients stalled every
   port until the idle timeout cut them. A reading now walks each record
   once to find where the ClientHello ends, and copies none of it until it
-  is whole. A whole ClientHello is then read where it lies when one record
-  holds it, and is otherwise copied once, its records walked a second
-  time: such a client costs about 0.2 s, and a ClientHello in one record
-  costs less than before
+  is whole. A whole ClientHello is then read where it lies when the first
+  record holds it, and is otherwise copied once, its records walked a
+  second time: such a client costs about 0.2 s, and a ClientHello in one
+  record costs less than before
   ([smock#388](https://github.com/hirunefu/smock/issues/388)).
 - The certificate expiry metric, and the `expiry` of a reload's log entry,
   now give the notAfter of the leaf that the TLS port presents when the
