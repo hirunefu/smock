@@ -25,3 +25,4 @@ http1
 yaml
 re2
 serverparsers
+log
