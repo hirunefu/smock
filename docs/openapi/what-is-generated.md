@@ -466,9 +466,10 @@ keywords, the `unevaluated` keywords and the `content` keywords. They are
 ignored without a warning.
 
 A keyword the sampler reads that has the wrong type, such as
-`minItems: "3"`, is ignored, with a warning at its pointer. A Media Type
-Object that is not an object, or a `schema` that is neither an object nor
-a boolean, is an error.
+`minItems: "3"`, is ignored, with a warning at its pointer. An array with
+no items reads neither `prefixItems` nor `items`. A Media Type Object that
+is not an object, or a `schema` that is neither an object nor a boolean, is
+an error.
 
 The file has no template, so `${` in a value and keys that start with `$`
 are written as they are, with no escaping.

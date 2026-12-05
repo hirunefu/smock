@@ -264,6 +264,32 @@ test "only the problems of the sample that is written are reported: those of a s
       #|{"a":{"b":{"kept":"string"}}}
     ),
   )
+  // An array with no items reads neither `prefixItems` nor `items` (the
+  // guide's sentence on keywords of the wrong type): the maintainer
+  // confirmed this as the code has it on 2026-12-05 (the fifty-fourth round
+  // of #275's answers, point 19, #477). In the cut sample, `b`, an array two
+  // levels below the body without `minItems`, has no items (Sample size,
+  // Cut), so its `prefixItems` of the wrong type gives no warning; the first
+  // sample's, where `b` has an item, is not reported either. With `minItems:
+  // 1`, `b` has one item, from `items`, and `prefixItems` gets a warning at
+  // its pointer. The body is {"a":{"b":[]},"blob":"…"}, 24 bytes and the
+  // string's 70,000, and one more with b's item, 0. The words of the warning
+  // are left out.
+  let array_b = fn(min_items : String) {
+    "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"object\", \"properties\": { \"b\": { \"type\": \"array\", \"prefixItems\": 5, \"items\": { \"type\": \"integer\" }\{min_items} } } }, \"blob\": { \"type\": \"string\", \"minLength\": 70000 } } }"
+  }
+  inspect(
+    unworded(sized(array_b(""))) +
+    "\n" +
+    unworded(sized(array_b(", \"minItems\": 1"))),
+    content=(
+      #|GET /r, 200, sample cut
+      #|a body of 70024 bytes
+      #|petstore.json: /schema/properties/a/properties/b/prefixItems: warning
+      #|GET /r, 200, sample cut
+      #|a body of 70025 bytes
+    ),
+  )
 }
 
 ///|
