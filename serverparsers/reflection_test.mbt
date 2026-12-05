@@ -140,6 +140,9 @@ test "each request kind gets its reply from the Mock's set: the services, then h
     "health-filename", reflection_health_filename, reflection_health_filename_reply,
     health,
   )
+  // `file not found: missing.proto`, the name as the request gives it
+  // (docs/grpc/services-and-connections.md, Reflection: `file not found:
+  // <name>` for `file_by_filename`).
   exchange(
     "missing-file", reflection_missing_file, reflection_missing_file_reply, b"",
   )
@@ -147,14 +150,24 @@ test "each request kind gets its reply from the Mock's set: the services, then h
     "missing-symbol", reflection_missing_symbol, reflection_missing_symbol_reply,
     b"",
   )
+  // The set's google.protobuf.FieldOptions, which no extension numbered
+  // 50009 extends: `extension not found: google.protobuf.FieldOptions,
+  // number 50009`, the type as the request gives it and the number in
+  // decimal (docs/grpc/services-and-connections.md, Reflection: `extension
+  // not found: <type>, number <n>` for `file_containing_extension`).
   exchange(
     "missing-extension", reflection_missing_extension, reflection_missing_extension_reply,
     b"",
   )
+  // `type not found: annotated.Missing`, the name as the request gives it
+  // (docs/grpc/services-and-connections.md, Reflection: `type not found:
+  // <name>` for `all_extension_numbers_of_type`).
   exchange(
     "missing-type", reflection_missing_type, reflection_missing_type_reply, b"",
   )
   // A message of zero octets asks for nothing.
+  // INVALID_ARGUMENT (3) with the message `the request asks for nothing`
+  // (docs/grpc/services-and-connections.md, Reflection).
   exchange("nothing", "", reflection_nothing_reply, b"")
   inspect(
     out.join("\n"),
@@ -218,6 +231,10 @@ test "with health on, the health service is listed and described from the embedd
     true,
     with_files(octets(reflection_health_symbol_reply), octets(health_proto_set)),
   )
+  // The set names its file health.proto, and the embedded descriptor is not
+  // used: `file not found: grpc/health/v1/health.proto`
+  // (docs/grpc/services-and-connections.md, Reflection: `file not found:
+  // <name>` for `file_by_filename`, the name as the request gives it).
   exchange(
     "a set that defines health, health-filename",
     reflection_health_filename,
@@ -247,6 +264,10 @@ test "with health on, the health service is listed and described from the embedd
     false,
     octets(reflection_list_without_health_reply),
   )
+  // No embedded descriptor, and the set has no file of that name:
+  // `file not found: grpc/health/v1/health.proto`
+  // (docs/grpc/services-and-connections.md, Reflection: `file not found:
+  // <name>` for `file_by_filename`, the name as the request gives it).
   exchange(
     "health off, health-filename",
     reflection_health_filename,

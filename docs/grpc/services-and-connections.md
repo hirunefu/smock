@@ -96,8 +96,13 @@ answers from the Mock's set:
   their source info, the comments and positions. So `describe` prints no
   comments.
 - A name the set lacks gets reflection's `error_response` with
-  NOT_FOUND (5), such as `symbol not found: helloworld.Missing`. A request
-  that asks for nothing gets INVALID_ARGUMENT (3).
+  NOT_FOUND (5), such as `symbol not found: helloworld.Missing`. Its
+  message says what was not found, each name as the request gives it and
+  the number in decimal: `file not found: <name>` for `file_by_filename`,
+  `extension not found: <type>, number <n>` for
+  `file_containing_extension`, and `type not found: <name>` for
+  `all_extension_numbers_of_type`. A request that asks for nothing gets
+  INVALID_ARGUMENT (3), with the message `the request asks for nothing`.
 - Each response echoes the request in `original_request`, and gives the
   call's Host, its `:authority`, in `valid_host`.
 - With `health` on, the health service is listed, and described from the
