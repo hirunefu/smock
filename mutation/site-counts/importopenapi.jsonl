@@ -97,7 +97,7 @@
 {"file":"importopenapi/paths.mbt","definition":"is_ascii_punctuation","text":"9f03d2020990433c","pinned":{"BODY":1,"BOOL":2},"full":{"BODY":1,"BOOL":2}}
 {"file":"importopenapi/paths.mbt","definition":"compare_specificity","text":"4cc663e980166ee7","pinned":{"BODY":1,"ROR":1,"IFC":2,"INT":3},"full":{"BODY":1,"ROR":1,"IFC":4,"INT":4}}
 {"file":"importopenapi/paths.mbt","definition":"decoded_path","text":"23fcd7637721e0bc","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
-{"file":"importopenapi/references.mbt","definition":"Conversion::followed","text":"9ea78c92c4e1b15b","pinned":{"BODY":1,"IFC":4,"LCR":1,"NOT":1,"DEL":6,"BOOL":1},"full":{"BODY":1,"IFC":9,"LCR":1,"NOT":1,"DEL":6,"BOOL":1}}
+{"file":"importopenapi/references.mbt","definition":"Conversion::followed","text":"0843ce58f43a3d91","pinned":{"BODY":1,"IFC":4,"LCR":1,"NOT":1,"DEL":6},"full":{"BODY":1,"IFC":9,"LCR":1,"NOT":1,"DEL":6}}
 {"file":"importopenapi/references.mbt","definition":"Conversion::followed_object","text":"197927c8f6b67e43","pinned":{"BODY":1,"DEL":1,"BOOL":1},"full":{"BODY":1,"IFC":2,"DEL":1,"BOOL":1}}
 {"file":"importopenapi/references.mbt","definition":"Conversion::target","text":"327e47740d09ddeb","pinned":{"BODY":1,"IFC":4,"LCR":1,"DEL":3,"AOR":1,"INT":2},"full":{"BODY":1,"IFC":11,"LCR":1,"DEL":3,"AOR":1,"INT":2}}
 {"file":"importopenapi/references.mbt","definition":"Conversion::tree","text":"abd3f0447a043ea3","pinned":{"BODY":1},"full":{"BODY":1}}

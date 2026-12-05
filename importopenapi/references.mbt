@@ -21,7 +21,7 @@ fn Conversion::followed(
   self : Conversion,
   pointer : Place,
   json : Json,
-  path_item~ : Bool = false,
+  path_item~ : Bool,
 ) -> Part? {
   let mut pointer = pointer
   let mut json = json
