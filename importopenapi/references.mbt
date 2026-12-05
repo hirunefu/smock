@@ -297,9 +297,10 @@ fn Documents::new(options : Options) -> Documents {
 }
 
 ///|
-/// How many documents were given, the root included.
+/// How many documents were given, the root included. The root has been
+/// given.
 fn Documents::count(self : Documents) -> Int32 {
-  self.others.length() + (if self.root is Some(_) { 1 } else { 0 })
+  self.others.length() + 1
 }
 
 ///|

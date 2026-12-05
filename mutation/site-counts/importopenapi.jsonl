@@ -104,7 +104,7 @@
 {"file":"importopenapi/references.mbt","definition":"Conversion::referenced_document","text":"bb4fe0b7b48fa5b3","pinned":{"BODY":1,"IFC":4,"NOT":1,"DEL":7},"full":{"BODY":1,"IFC":10,"NOT":1,"DEL":7}}
 {"file":"importopenapi/references.mbt","definition":"resolved","text":"821a02a1470da0dd","pinned":{"BODY":1,"IFC":1,"DEL":1},"full":{"BODY":1,"IFC":2,"DEL":1}}
 {"file":"importopenapi/references.mbt","definition":"Documents::new","text":"ce9c7cbe63f136b9","pinned":{"INT":1},"full":{"INT":2}}
-{"file":"importopenapi/references.mbt","definition":"Documents::count","text":"1b8735c65e4bdbf5","pinned":{"BODY":1,"IFC":1,"AOR":1,"INT":2},"full":{"BODY":1,"IFC":2,"AOR":1,"INT":4}}
+{"file":"importopenapi/references.mbt","definition":"Documents::count","text":"4e154c84ebb8034c","pinned":{"BODY":1,"AOR":1,"INT":1},"full":{"BODY":1,"AOR":1,"INT":2}}
 {"file":"importopenapi/references.mbt","definition":"Documents::give","text":"6fd5635a99e9bd58","pinned":{"BODY":1,"ROR":1,"IFC":2,"LCR":1,"DEL":3,"AOR":2},"full":{"BODY":1,"ROR":1,"IFC":4,"LCR":1,"DEL":3,"AOR":2}}
 {"file":"importopenapi/references.mbt","definition":"Documents::has","text":"6693277509513fd7","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
 {"file":"importopenapi/references.mbt","definition":"Documents::add","text":"6848244b07f3a030","pinned":{"BODY":1,"IFC":2,"DEL":1},"full":{"BODY":1,"IFC":4,"DEL":1}}
