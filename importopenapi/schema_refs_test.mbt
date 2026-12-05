@@ -929,10 +929,11 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   )
   // A branch whose chain stops at a problem is merged, and merging reports
   // its problems then: "an error where the chain stops, at its last $ref
-  // or at a $id above that $ref or beside it, is reported after the errors
-  // of the `$dynamicRef`s beside the chain's $refs, the branch's included,
-  // unless it was reported already" (Sampler::branch_target's doc comment,
-  // as the maintainer's fifty-fifth round of #275's answers had it say,
+  // or at a $id above that $ref or beside it, comes after the errors of the
+  // `$dynamicRef`s beside the chain's $refs, the branch's included, unless
+  // it was reported already or is a document-level problem, as a file that
+  // cannot be read is" (Sampler::branch_target's doc comment, as the
+  // maintainer's fifty-fifth round of #275's answers had it say,
   // 2026-12-06, point 24, #480: the `$dynamicRef` error first, then the
   // error where the chain stops). Each is an error at its own place:
   // `$dynamicRef` (Identifiers; its place is pinned by the test of
@@ -942,7 +943,8 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // and exit codes). Here the chain stops at a $ref that names nothing,
   // the branch's own or D's, each beside a `$dynamicRef`; and at a $ref
   // under a $id, beside it in the branch or above it in U, after the
-  // branch's `$dynamicRef`. No user document promises this order.
+  // branch's `$dynamicRef`. None of these errors was reported before, and
+  // none is document-level. No user document promises this order.
   let stops =
     #|{
     #|  "Tag": { "type": "string" },

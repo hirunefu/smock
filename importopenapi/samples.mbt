@@ -404,9 +404,10 @@ fn Sampler::merge(
 /// null, so the branch is taken whatever it is. Nothing is reported here,
 /// and nothing is marked as being generated: a branch that is merged
 /// reports its own problems then. So an error where the chain stops, at
-/// its last `$ref` or at a `$id` above that `$ref` or beside it, is
-/// reported after the errors of the `$dynamicRef`s beside the chain's
-/// `$ref`s, the branch's included, unless it was reported already.
+/// its last `$ref` or at a `$id` above that `$ref` or beside it, comes
+/// after the errors of the `$dynamicRef`s beside the chain's `$ref`s, the
+/// branch's included, unless it was reported already or is a
+/// document-level problem, as a file that cannot be read is.
 fn Sampler::branch_target(self : Sampler, pointer : Place, json : Json) -> Json {
   let mark = self.conversion.report.mark()
   let chain = []

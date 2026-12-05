@@ -4863,15 +4863,16 @@ reviewer = ""
 # a $id (the separate attempt on 14526393 and the proposer's check on
 # e9a49479 found no other difference). The maintainer fixed that order,
 # not promised to users (round 55, point 24, 2026-12-06): branch_target's
-# doc comment says that an error where the chain stops is reported after
-# the errors of the `$dynamicRef`s beside the chain's $refs, and
-# schema_refs_test.mbt's test of oneOf and anyOf pins it in 3.1.0 and
-# 3.2.0, where the chain stops at a $ref that names nothing and at a $ref
-# under a $id. Run by key (run.py --mutant), that test kills the mutant,
-# and its EQUIVALENT entry is gone: none of #480's is left. Of the 64 other
-# mutants of the pinned set of Sampler::merge, Sampler::branch_target,
-# add_null_keywords and is_only_null, run by key on e9a49479, 57 are
-# killed, 1 times out and 6 do not build.
+# doc comment says that an error where the chain stops comes after the
+# errors of the `$dynamicRef`s beside the chain's $refs, unless it was
+# reported already or is a document-level problem (which the mutant moves
+# neither), and schema_refs_test.mbt's test of oneOf and anyOf pins it in
+# 3.1.0 and 3.2.0, where the chain stops at a $ref that names nothing and
+# at a $ref under a $id. Run by key (run.py --mutant), that test kills the
+# mutant, and its EQUIVALENT entry is gone: none of #480's is left. Of the
+# 64 other mutants of the pinned set of Sampler::merge,
+# Sampler::branch_target, add_null_keywords and is_only_null, run by key on
+# e9a49479, 57 are killed, 1 times out and 6 do not build.
 
 [[exclusion]]
 mutant = "importopenapi/samples.mbt,Sampler::under_id,BOOL,false,true,0"
