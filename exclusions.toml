@@ -5628,12 +5628,17 @@ reviewer = ""
 # validate's, ephemeral_stub's and request_conditions' refusals turned off
 # by hand, each mutant changed what its scratch test printed, so those
 # refusals are what hide the reader's result. read_operator's DEL is not
-# proposed: with it, the condition of an operator that has another key
-# beside it is read, so its own problems are reported too (an `$exists`
-# that is not true or false, a pattern that does not compile, a literal
-# that is no value of its gRPC field), where the code reports the other
-# key alone. It is left for the maintainer, as the documents say that
-# each such key and every problem is reported.
+# proposed: with it, an operator allowed in its place whose other keys are
+# each a plain key (one that does not start with `$`, or starts with `$$`)
+# or another operator allowed there has its condition read, so its own
+# problems are reported too (an `$exists` that is not true or false, a
+# pattern that does not compile, a literal that is no value of its gRPC
+# field), where the code reports the other keys alone; with two operators,
+# the one read is the first of `$not`, `$exists`, `$includes` and `$last`
+# among the keys. When a key of the object starts with `$` but not with
+# `$$` and is no operator, or, outside a `json` condition, is `$includes`
+# or `$last`, it changes nothing. It is left for the maintainer, as the
+# documents say that each such key and every problem is reported.
 
 [[exclusion]]
 mutant = "definitions/match_index.mbt,Mock::first_candidate,ROR,<,<=,2"
