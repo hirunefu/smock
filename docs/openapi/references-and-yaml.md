@@ -88,9 +88,10 @@ This imports `listPets` as if both parts were written in place.
   that is `false`, as written or at the end of its chain of `$ref`s, only
   the `$ref`s that lead to `false` are followed, on the same terms, and no
   problem of it is reported, a `$dynamicRef` beside one of them included.
-  But when one of them lies under a `$id`, or in 3.1 and 3.2 beside one,
-  the branch is taken, and its problems are reported, the `$id` among
-  them, as below. An operation that is left out, because smock's RE2
+  But when one of the `$ref`s that lead to that schema or to `false` lies
+  under a `$id` inside a document, or in 3.1 and 3.2 beside one, the
+  branch is taken, and its problems are reported, the `$id` among them,
+  as below. An operation that is left out, because smock's RE2
   refuses its path pattern or because an earlier operation already
   answers its method and path, is not read either, apart from its
   `servers`, which make its path ([Problems and exit
