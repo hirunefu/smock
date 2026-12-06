@@ -208,6 +208,34 @@ fn in_rounds(
 }
 
 ///|
+/// `rounds`, as `in_rounds` renders a conversion, with each round that asks
+/// for more than three documents written as their count, the first two and
+/// the last, such as `round 1 asks for 999 documents: a.json, f0.json ...
+/// f997.json`, so that it fits on a line.
+fn counted_rounds(rounds : String) -> String {
+  let out = StringBuilder()
+  for i, line in rounds.split("\n").to_array() {
+    let line = line.to_owned()
+    if i > 0 {
+      out.write_char('\n')
+    }
+    guard line.has_prefix("round ") && line.find(" asks for ") is Some(at) else {
+      out.write_string(line)
+      continue
+    }
+    let names = line[at + " asks for ".length():].split(", ").to_array()
+    if names.length() <= 3 {
+      out.write_string(line)
+      continue
+    }
+    out.write_string(
+      "\{line[:at]} asks for \{names.length()} documents: \{names[0]}, \{names[1]} ... \{names[names.length() - 1]}",
+    )
+  }
+  out.to_string()
+}
+
+///|
 test "the converter asks for the documents it needs, in rounds, each once however many references name it, until it has them all" {
   inspect(
     in_rounds([

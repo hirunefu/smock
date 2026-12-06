@@ -769,6 +769,63 @@ test "references in parts the converter does not read are not followed, and a br
       #|
     ),
   )
+  // The files that such a branch's other $refs name "count toward the
+  // limits of 1,000 documents and 64 MiB" (as above; the maintainer's
+  // fifty-fifth round of #275's answers, point 50, #480), and "At most
+  // 1,000 documents are read, the document given included [...]. Passing
+  // either is an error" (Limits). So in 3.1, a branch whose $ref names
+  // a.json's Y, beside an allOf whose $refs name f0.json, f1.json and so
+  // on, is read as taken in round 1: with 998 of them, round 1 asks for
+  // 999 documents, 1,000 with the root, and the file is then written as
+  // true; with 999, they would pass 1,000, which is the error that the
+  // test of that bound pins (files_test.mbt), and nothing is written. With
+  // a.json given before round 1, the branch is only null at once, so no f
+  // file is asked for, and both are written as true.
+  let wide = fn(count : Int32) {
+    let refs = Array::makei(count, i => "{ $ref: \"f\{i}.json#/P\" }")
+    let root =
+      $|openapi: 3.1.0
+      $|paths:
+      $|  /r:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                oneOf:
+      $|                  - $ref: "a.json#/Y"
+      $|                    allOf: [\{refs.join(", ")}]
+      $|                  - type: boolean
+    let files = [("openapi.yaml", root), a]
+    for i in 0..<count {
+      files.push(("f\{i}.json", "{ \"P\": { \"type\": \"string\" } }"))
+    }
+    files
+  }
+  inspect(
+    [
+      counted_rounds(in_rounds(wide(998), render=sampled)),
+      in_rounds(wide(999), render=rendered),
+      in_rounds(wide(998), first=["a.json"], render=sampled),
+      in_rounds(wide(999), first=["a.json"], render=sampled),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for 999 documents: a.json, f0.json ... f997.json
+      #|written
+      #|true
+      #|--
+      #|api/openapi.yaml: the documents it refers to pass 1,000, the most smock import-openapi reads, the root included: bundle the document into one file first, with another tool
+      #|nothing written
+      #|--
+      #|written
+      #|true
+      #|--
+      #|written
+      #|true
+      #|
+    ),
+  )
 }
 
 ///|
