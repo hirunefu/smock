@@ -65,9 +65,18 @@ test "a JSON reply of exactly 1 MiB of UTF-8 is within the bound, and one byte m
   // The model takes one byte more in the second reply.
   let empty = sized_reply(@llm.Strings(model="m"))
   guard empty.body is Json(overhead) else { abort("not JSON") }
+  // Each `é` of the text takes two bytes in the body, sent as itself in
+  // UTF-8 (the size bound of docs/definition-files/llm-responses.md: "In
+  // the JSON body and in each event's data, a string escapes `"` and `\`
+  // ... Every other character, ..., is sent as itself in UTF-8, so `é`
+  // takes 2 bytes ...").
   let text = text_of_bytes(1_048_576 - overhead.length())
   let at_bound = sized_reply(@llm.Strings(text~, model="m"))
   let over = sized_reply(@llm.Strings(text~, model="mm"))
+  // The message of a JSON reply over the bound (the size bound of
+  // docs/definition-files/llm-responses.md: "The message names the form
+  // that passes the bound, at load and for a request alike: `the reply
+  // takes more than 1 MiB as a JSON body`, or ...").
   inspect(
     "\{json_bytes(at_bound)}: \{verdict(at_bound)}\n\{json_bytes(over)}: \{verdict(over)}",
     content=(
@@ -140,6 +149,10 @@ fn strings_of_bytes(
 test "a stream of exactly 1 MiB is within the bound, and one byte more is over it, counted in UTF-8 as the events are sent, event: lines included" {
   let out = []
   let streamed : Json? = Some({ "stream": true })
+  // Each `é` of the text takes two bytes in the events' data, sent as
+  // itself in UTF-8 (the size bound of
+  // docs/definition-files/llm-responses.md: "Every other character, ...,
+  // is sent as itself in UTF-8, so `é` takes 2 bytes ...").
   for api in [@llm.Api::OpenaiChat, OpenaiResponses, AnthropicMessages] {
     let at_bound = sized_reply(
       strings_of_bytes(api, 1_048_576),
@@ -171,6 +184,10 @@ test "a stream of exactly 1 MiB is within the bound, and one byte more is over i
   // counted as the client reads it, in UTF-8 (the size bound of
   // docs/definition-files/llm-responses.md): exactly 1 MiB is within the
   // bound, and one byte more is over it.
+  // Each of them, U+007F included, takes in the data the bytes RFC 3629
+  // gives it, since none is escaped (the size bound: "Every other
+  // character, U+007F, U+2028, U+2029 and `/` included, is sent as itself
+  // in UTF-8").
   let edges = [
     '\u{7F}', '\u{80}', '\u{7FF}', '\u{800}', '\u{D7FF}', '\u{E000}', '\u{FFFF}',
     '\u{10000}', '\u{10FFFF}',
@@ -826,6 +843,13 @@ test "a Responses stream counts the request's settings it copies before it write
   // event, and the two take an even number of bytes without them.
   guard copying("").body is Events(events) else { abort("not a stream") }
   let at_bound = repeated("a", (1_048_576 - first_two_bytes(events)) / 2)
+  // One character more takes the two opening events, counted together,
+  // past the bound, and the stream then writes no event: `0 events, the
+  // last none` (the size bound of docs/definition-files/llm-responses.md:
+  // "It counts a Responses stream's opening and closing events before it
+  // writes them, the two opening events, `response.created` and
+  // `response.in_progress`, together, ... A Responses stream whose
+  // opening events would pass the bound writes no event.").
   inspect(
     [
       "opening events of exactly 1 MiB: \{copied_outline(copying(at_bound))}",
