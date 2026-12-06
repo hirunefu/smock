@@ -93,9 +93,10 @@ This imports `listPets` as if both parts were written in place.
   path, is not read either, apart from its `servers`, which make its path
   ([Problems and exit
   codes](../importing-openapi.md#problems-and-exit-codes)). By the second
-  rule, it is left out once the document that holds the earlier operation
-  is read. Until then, it is read in full: the files that its references
-  name are asked for and read, and count toward the limits.
+  rule, it is left out once every document along the chain of `$ref`s to
+  the earlier operation's Path Item is read. Until then, it is read in
+  full: the files that its references name are asked for and read, and
+  count toward the limits.
 
 Each of these is an error at the `$ref`:
 

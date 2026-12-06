@@ -619,10 +619,10 @@ test "when two operations' method and path conditions come out the same, as for 
   // wrong type, which are errors where they are read, give a warning each,
   // and the file is written; a `get` whose response is a `$ref` to
   // other.json, which is not given, asks for no file, since `/a/b`, the
-  // earlier operation, is written in place, in the document itself (in
-  // another document it would wait for it: see the rounds below); and a
-  // `get` whose own `servers` is 5 gives that error beside its warning, and
-  // nothing is written.
+  // earlier operation, is written in place, so that no `$ref` leads to it
+  // (through another document it would wait for that document: see the
+  // rounds below); and a `get` whose own `servers` is 5 gives that error
+  // beside its warning, and nothing is written.
   let kinds_of = fn(paths : String) {
     problem_kinds(
       @importopenapi.convert(
@@ -733,19 +733,19 @@ test "when two operations' method and path conditions come out the same, as for 
       #|
     ),
   )
-  // The same bullet goes on: "By the second rule, it is left out once the
-  // document that holds the earlier operation is read. Until then, it is
-  // read in full: the files that its references name are asked for, read
-  // and counted toward the limits of 1,000 documents and 64 MiB, though
-  // none of its problems is reported" (the maintainer's fifty-fifth round
-  // of #275's answers, point 37, #479). So in rounds, as the CLI converts,
-  // with `/a/b`'s Path Item in other.json: round 1 has the root alone, so
-  // it reads `/a%2Fb`'s `get` in full and asks for other.json, then
-  // third.json, which the `get`'s response names, in the order the
-  // document writes them; round 2, with third.json missing, leaves the
-  // `get` out with the warning alone, and the file is written. With
-  // other.json given before round 1, or with `/a/b` written in place,
-  // third.json is not asked for.
+  // The same bullet goes on: "By the second rule, it is left out once
+  // every document along the chain of `$ref`s to the earlier operation's
+  // Path Item is read. Until then, it is read in full: the files that its
+  // references name are asked for, read and counted toward the limits of
+  // 1,000 documents and 64 MiB, though none of its problems is reported"
+  // (the maintainer's fifty-fifth round of #275's answers, point 37, #479).
+  // So in rounds, as the CLI converts, with `/a/b`'s Path Item in
+  // other.json: round 1 has the root alone, so it reads `/a%2Fb`'s `get` in
+  // full and asks for other.json, then third.json, which the `get`'s
+  // response names, in the order the document writes them; round 2, with
+  // third.json missing, leaves the `get` out with the warning alone, and
+  // the file is written. With other.json given before round 1, or with
+  // `/a/b` written in place, third.json is not asked for.
   let in_other =
     #|openapi: 3.1.0
     #|paths:
@@ -786,6 +786,51 @@ test "when two operations' method and path conditions come out the same, as for 
       #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
       #|written
       #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // The chain counts, not only the document that holds the Path Item: here
+  // the root holds it, under `components`, and `/a/b` names it through
+  // other.json. The root is read before round 1, but other.json is not, so
+  // round 1 still reads the `get` in full and asks for third.json; round 2
+  // leaves it out with the warning alone. With other.json given before
+  // round 1, every document along the chain is read, and third.json is not
+  // asked for.
+  let through_other =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x-item"
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+    #|components:
+    #|  pathItems:
+    #|    P:
+    #|      get:
+    #|        responses:
+    #|          200: {}
+  let back = (
+    "other.json", "{ \"x-item\": { \"$ref\": \"openapi.yaml#/components/pathItems/P\" } }",
+  )
+  inspect(
+    [
+      in_rounds([("openapi.yaml", through_other), back], render=problem_kinds),
+      in_rounds(
+        [("openapi.yaml", through_other), back],
+        first=["other.json"],
+        render=problem_kinds,
+      ),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for other.json, third.json
       #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
       #|written
       #|--
