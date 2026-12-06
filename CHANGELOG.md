@@ -907,7 +907,24 @@ of each GitHub release include its section
   more in the schema at which a branch's chain now stops, when the
   branch's `$ref`s lead to it, or in a schema after it. A branch that is
   only null by its own keywords was skipped with no problem before too,
-  as `{ type: "null", $ref: "#/nowhere" }` was
+  as `{ type: "null", $ref: "#/nowhere" }` was. In 3.1 and 3.2, with
+  `DD: { $dynamicRef: "#n", type: string }` and
+  `YD: { type: "null", $ref: "#/components/schemas/DD" }`, the branch
+  `{ $ref: "#/components/schemas/YD" }` was an error at DD's
+  `$dynamicRef`, and nothing was written; it is now skipped with no
+  problem. In 3.1 and 3.2, with `Five: 5` and
+  `YV: { type: "null", $ref: "#/components/schemas/Five" }`, the branch
+  `{ $ref: "#/components/schemas/YV" }` was taken, with a warning at Five,
+  which is no schema, so a `oneOf` with it first sampled as null; it is
+  now skipped with no warning. In 3.0, with
+  `YS: { type: "null", $ref: 5 }`, the branch
+  `{ $ref: "#/components/schemas/YS" }` was skipped as only null, and the
+  file was written. 3.0 ignores the keywords beside a `$ref`, so the
+  branch is now taken, and YS's `$ref` is an error, "must be a string",
+  as the guide says of a `$ref` that is not a string, and nothing is
+  written. So a 3.0 document is hit only where a branch's `$ref`s lead to
+  a schema like YS: `type: "null"`, `const: null` or `enum: [null]`
+  beside a `$ref` that is not a string
   ([smock#480](https://github.com/hirunefu/smock/issues/480)).
 
 ## [0.4.0] - 2026-11-01
