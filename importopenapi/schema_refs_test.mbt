@@ -857,6 +857,11 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // with no problem. In 3.0, M's and FI's `$id`s, beside their $refs, are
   // ignored, and so is the allOf beside the branch's $ref (Keywords beside
   // a $ref): those branches are skipped, and the next one is taken.
+  // Composed schemas points to the sentence for both kinds (point 53): "A
+  // `$id` above or beside a `$ref` that leads to that schema can make the
+  // branch taken all the same", and `oneOf` and `anyOf` skip `false`
+  // "unless a `$id` above or beside a `$ref` that leads to it makes them
+  // take it".
   let along_ids =
     #|{
     #|  "Null": { "type": "null" },
