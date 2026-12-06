@@ -68,6 +68,10 @@ test "a JSON reply of exactly 1 MiB of UTF-8 is within the bound, and one byte m
   let text = text_of_bytes(1_048_576 - overhead.length())
   let at_bound = sized_reply(@llm.Strings(text~, model="m"))
   let over = sized_reply(@llm.Strings(text~, model="mm"))
+  // The message of a JSON reply over the bound (the size bound of
+  // docs/definition-files/llm-responses.md: "The message names the form
+  // that passes the bound, at load and for a request alike: `the reply
+  // takes more than 1 MiB as a JSON body`, or ...").
   inspect(
     "\{json_bytes(at_bound)}: \{verdict(at_bound)}\n\{json_bytes(over)}: \{verdict(over)}",
     content=(

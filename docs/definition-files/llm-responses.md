@@ -665,6 +665,11 @@ The JSON reply carries the text once, so it holds almost 1 MiB of it.
   `llm` field, and no stream: `"at":"/response/llm","message":"the reply
   takes more than 1 MiB as a stream"`. The SDKs
   [retry](llm-errors.md#retries) it, as any 500.
+- The message names the form that passes the bound, at load and for a
+  request alike: `the reply takes more than 1 MiB as a JSON body`, or `the
+  reply takes more than 1 MiB as a stream`. When both forms of a reply as
+  written pass it, the load error is `the reply takes more than 1 MiB as a
+  JSON body and as a stream`.
 - smock counts a JSON reply's bytes before it writes the body, and writes
   no body over the bound. A stream checks the bound before each piece of
   the text or of a tool call's arguments, before each tool call, and

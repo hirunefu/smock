@@ -84,7 +84,12 @@ The fields of `error`:
   `response.in_progress` or `message_start`. An empty element of
   [`chunks`](llm-responses.md#chunks) counts 0 code points: one before the
   cut is sent, and the text stops at the piece that reaches `after`. An
-  `after` past the end of a text as written is a load error.
+  `after` past the end of a text as written is a load error. Its message,
+  at `after`, gives the text's length in code points, the chunks joined,
+  or 0 for a reply with no text, such as one of tool calls alone: with
+  `after: 40`, the Stub above gets `/stubs/0/response/llm/error/after: is
+  past the end of the text, which has 34 code points`. A text of one code
+  point gives `which has 1 code point`.
 - **With templates.** With [`template:
   true`](llm-responses.md#templates-in-llm-replies), `message` is a text
   template, such as `Overloaded: ${body.model}`, rendered for each request.
