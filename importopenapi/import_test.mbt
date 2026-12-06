@@ -930,6 +930,62 @@ test "when two operations' method and path conditions come out the same, as for 
       #|
     ),
   )
+  // The files that the later operation's references name meanwhile are
+  // "counted toward the limits of 1,000 documents and 64 MiB" (as above;
+  // point 50 of the same round), and "At most 1,000 documents are read,
+  // the document given included [...]. Passing either is an error"
+  // (Limits). So with `/a/b`'s Path Item in other.json, and a `get` under
+  // `/a%2Fb` whose response's schema is an allOf whose $refs name f0.json,
+  // f1.json and so on: with 998 of them, round 1 asks for 999 documents,
+  // 1,000 with the root, and round 2 leaves the `get` out with the warning
+  // alone, and the file is written; with 999, they would pass 1,000, which
+  // is the error that the test of that bound pins (files_test.mbt), and
+  // nothing is written. With other.json given before round 1, the `get` is
+  // left out at once, no f file is asked for, and both are written.
+  let waiting = fn(count : Int32) {
+    let refs = Array::makei(count, i => "{ $ref: \"f\{i}.json#/P\" }")
+    let root =
+      $|openapi: 3.1.0
+      $|paths:
+      $|  /a/b:
+      $|    $ref: "other.json#/x-item"
+      $|  /a%2Fb:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                allOf: [\{refs.join(", ")}]
+    let files = [("openapi.yaml", root), other]
+    for i in 0..<count {
+      files.push(("f\{i}.json", "{ \"P\": { \"type\": \"string\" } }"))
+    }
+    files
+  }
+  inspect(
+    [
+      counted_rounds(in_rounds(waiting(998), render=problem_kinds)),
+      in_rounds(waiting(999), render=rendered),
+      in_rounds(waiting(998), first=["other.json"], render=problem_kinds),
+      in_rounds(waiting(999), first=["other.json"], render=problem_kinds),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for 999 documents: other.json, f0.json ... f997.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: the documents it refers to pass 1,000, the most smock import-openapi reads, the root included: bundle the document into one file first, with another tool
+      #|nothing written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
 }
 
 ///|
