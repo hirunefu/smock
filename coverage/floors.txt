@@ -24,7 +24,7 @@ definitions 20
 engine 78
 grpc 0
 http1 0
-importopenapi 19
+importopenapi 18
 llm 0
 log 0
 metrics 0

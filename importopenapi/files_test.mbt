@@ -165,9 +165,14 @@ test "a problem in another document is reported where it is written, in that doc
 /// Converts the root document `openapi.yaml` of `files`, given as (name,
 /// text) pairs, in rounds, as the CLI does: each round gives the documents
 /// the conversion asked for, from `files`, or says that one is missing.
-/// Renders the names asked for in each round, then what the conversion
-/// gave, as `import_json` does.
-fn in_rounds(files : Array[(String, String)]) -> String {
+/// The documents named in `first` are given with the root, before the
+/// first round. Renders the names asked for in each round, then what the
+/// conversion gave, with `render`: by default as `import_json` does.
+fn in_rounds(
+  files : Array[(String, String)],
+  first~ : Array[String] = [],
+  render~ : (@importopenapi.Outcome) -> String = rendered,
+) -> String {
   let options = @importopenapi.Options(
     root="openapi.yaml",
     root_label="api/openapi.yaml",
@@ -181,11 +186,14 @@ fn in_rounds(files : Array[(String, String)]) -> String {
     "openapi.yaml",
     @utf8.encode(files.get("openapi.yaml").unwrap()),
   )
+  for name in first {
+    converter.give(name, @utf8.encode(files.get(name).unwrap()))
+  }
   let out = StringBuilder()
   for round = 1; ; round = round + 1 {
     let conversion = converter.convert()
     guard conversion is Needs(names) else {
-      out.write_string(rendered(conversion))
+      out.write_string(render(conversion))
       break
     }
     out.write_string("round \{round} asks for \{names.join(", ")}\n")

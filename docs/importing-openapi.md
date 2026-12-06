@@ -702,7 +702,11 @@ api/petstore.json: /paths/~1pets/get/responses/200/content/application~1xml: war
   is not read further: its own problems are not reported and its
   references are not followed. Its `servers` are read first, since they
   make its path, so a problem in them is reported, unless `--base-path`
-  replaces them.
+  replaces them. By the second rule, it is left out once every document
+  along the chain of `$ref`s to the earlier operation's Path Item is
+  read. Until then, it is read in full: the files that its references
+  name are asked for, read and counted toward the [limits](#limits) of
+  1,000 documents and 64 MiB, though none of its problems is reported.
 - Problems with `--output` come first, named by `--output` as given, with
   no pointer. Then the document-level ones, among them the files that
   cannot be read. Then each operation's, in the order the document writes

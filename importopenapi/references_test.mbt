@@ -652,6 +652,94 @@ test "references in parts the converter does not read are not followed, and a br
       #|
     ),
   )
+  // In rounds, as the CLI converts: "Of a branch that a schema along its
+  // chain of `$ref`s makes only null, only the `$ref`s that lead to that
+  // schema are followed, once the files along the chain are read [...].
+  // Until then, the branch is read as if it were taken: in 3.1 and 3.2, the
+  // files that its other `$ref`s name are asked for and read, and count
+  // toward the limits of 1,000 documents and 64 MiB, but none of their
+  // problems is reported" (References and bundling; the maintainer's
+  // fifty-fifth round of #275's answers, point 30, #480). So a branch whose
+  // $ref names Y in a.json, which is only null, beside an allOf whose $ref
+  // names b.json, is read as taken in round 1, which asks for a.json, then
+  // b.json: "the schema it names is merged whole at the `$ref`'s place [...],
+  // so its branches come before those of an `allOf` beside the `$ref`"
+  // (Keywords beside a $ref). In round 2 the branch is only null, so the
+  // sample is the next branch's, true (Composed schemas), and b.json, given
+  // or missing, gives no problem. With a.json given before round 1, b.json
+  // is not asked for. In 3.0, the keywords beside a $ref are ignored
+  // (Keywords beside a $ref), so b.json is not asked for either.
+  let null_in_a = fn(openapi : String) {
+    (
+      $|openapi: \{openapi}
+      $|paths:
+      $|  /r:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                oneOf:
+      $|                  - $ref: "a.json#/Y"
+      $|                    allOf:
+      $|                      - $ref: "b.json#/P"
+      $|                  - type: boolean
+    )
+  }
+  let a = ("a.json", "{ \"Y\": { \"type\": \"null\" } }")
+  let b = ("b.json", "{ \"P\": { \"type\": \"string\" } }")
+  // What a round that writes the file gives: the problems, as
+  // `problem_kinds` writes them, then the body of the one Stub.
+  let sampled = fn(conversion : @importopenapi.Outcome) -> String {
+    let kinds = problem_kinds(conversion)
+    guard conversion is Converted(file~, ..) else { return kinds }
+    let json = @json.parse(@utf8.decode_lossy(file)) catch {
+      _ => return "\{kinds}the file is not JSON\n"
+    }
+    guard json
+      is Object(
+        { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+      ) else {
+      return "\{kinds}unexpected file: \{json.stringify()}\n"
+    }
+    match response.get("json") {
+      Some(body) => "\{kinds}\{body.stringify()}\n"
+      None => "\{kinds}no body\n"
+    }
+  }
+  for openapi in ["3.1.0", "3.2.0"] {
+    let root = ("openapi.yaml", null_in_a(openapi))
+    inspect(
+      [
+        in_rounds([root, a, b], render=sampled),
+        in_rounds([root, a], render=sampled),
+        in_rounds([root, a, b], first=["a.json"], render=sampled),
+      ].join("--\n"),
+      content=(
+        #|round 1 asks for a.json, b.json
+        #|written
+        #|true
+        #|--
+        #|round 1 asks for a.json, b.json
+        #|written
+        #|true
+        #|--
+        #|written
+        #|true
+        #|
+      ),
+    )
+  }
+  inspect(
+    in_rounds([("openapi.yaml", null_in_a("3.0.3")), a, b], render=sampled),
+    content=(
+      #|round 1 asks for a.json
+      #|written
+      #|true
+      #|
+    ),
+  )
 }
 
 ///|
