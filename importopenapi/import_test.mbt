@@ -734,12 +734,12 @@ test "when two operations' method and path conditions come out the same, as for 
     ),
   )
   // The same bullet goes on: "By the second rule, it is left out once
-  // every document along the chain of `$ref`s to the earlier operation's
+  // every document along the chain of `$ref`s to an earlier operation's
   // Path Item is read. Until then, it is read in full: the files that its
   // references name are asked for, read and counted toward the limits of
   // 1,000 documents and 64 MiB, though none of its problems is reported
   // once it is left out" (the maintainer's fifty-fifth round of #275's
-  // answers, points 37 and 47, #479).
+  // answers, points 37, 47 and 52, #479).
   // So in rounds, as the CLI converts, with `/a/b`'s Path Item in
   // other.json: round 1 has the root alone, so it reads `/a%2Fb`'s `get` in
   // full and asks for other.json, then third.json, which the `get`'s
@@ -866,6 +866,66 @@ test "when two operations' method and path conditions come out the same, as for 
       #|written
       #|--
       #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // "An earlier operation's" (point 52): with two earlier operations, the
+  // one that leaves the later one out need not be the one that its warning
+  // names. `/a/b` names its Path Item in other.json, and `/a%2Fb` and
+  // `/a%2fb`, which decode alike, each have a `get` whose response is in
+  // second.json and in third.json. Round 1 has the root alone: `/a%2Fb`'s
+  // `get` waits for other.json, so it is read in full and asks for
+  // second.json, but `/a%2fb`'s is left out by `/a%2Fb`'s, written in
+  // place, so third.json is never asked for. Round 2 keeps the first in
+  // document order, `/a/b`'s (IDs and conditions that repeat), and each
+  // warning names it, in other.json (References to other files), in the
+  // words of the first rows of this test.
+  let two_earlier =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x"
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "second.json#/R"
+    #|  /a%2fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/R"
+  let worded = fn(conversion : @importopenapi.Outcome) -> String {
+    let out = StringBuilder()
+    for problem in conversion.problems() {
+      out.write_string("\{problem.to_string()}\n")
+    }
+    out.write_string(
+      if conversion is Converted(..) {
+        "written\n"
+      } else {
+        "nothing written\n"
+      },
+    )
+    out.to_string()
+  }
+  inspect(
+    in_rounds(
+      [
+        ("openapi.yaml", two_earlier),
+        (
+          "other.json", "{ \"x\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+        ),
+        ("second.json", "{ \"R\": { \"description\": \"OK\" } }"),
+        ("third.json", "{ \"R\": { \"description\": \"OK\" } }"),
+      ],
+      render=worded,
+    ),
+    content=(
+      #|round 1 asks for other.json, second.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning: left out: GET "/a/b" is already answered by the operation at api/other.json: /x/get, which comes first
+      #|api/openapi.yaml: /paths/~1a%2fb/get: warning: left out: GET "/a/b" is already answered by the operation at api/other.json: /x/get, which comes first
       #|written
       #|
     ),

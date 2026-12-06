@@ -500,13 +500,13 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
   )
   // In rounds too: the guide's condition on an operation that is left out,
   // "By the second rule, it is left out once every document along the
-  // chain of `$ref`s to the earlier operation's Path Item is read" (point
-  // 37 of the same round, #479), is not one of this rule, whose pattern is
-  // made from the path key and the `servers` that "make its path". So in
-  // round 1, with the root alone, as
-  // the CLI starts, and `/z`'s Path Item in other.json, the conversion asks
-  // for other.json alone, and not for third.json, which the refused `get`'s
-  // response names.
+  // chain of `$ref`s to an earlier operation's Path Item is read" (points
+  // 37 and 52 of the same round, #479), is not one of this rule, whose
+  // pattern is made from the path key and the `servers` that "make its
+  // path". So in round 1, with the root alone, as the CLI starts, and
+  // `/z`'s Path Item in other.json, the conversion asks for other.json
+  // alone, and not for third.json, which the refused `get`'s response
+  // names.
   inspect(
     kinds_of(
       "{ \"/z\": { \"$ref\": \"other.json#/x-item\" }, \"\{longer}\": { \"get\": { \"responses\": { \"200\": { \"$ref\": \"third.json#/components/responses/Ok\" } } } } }",
