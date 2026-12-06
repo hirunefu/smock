@@ -83,6 +83,48 @@ test "a malformed operator in a json condition is a diagnostic at its JSON Point
       #|a.json: /stubs/4/request/body/json/$schema: is not an operator: the operators here are "$not", "$exists", "$includes" and "$last"; write "$$schema" for the literal key "$schema"
     ),
   )
+  // An operator beside another key, or beside a key that is no operator
+  // here, is read no further: a problem in its condition, such as an
+  // `$exists` that is not `true` or `false` or a pattern that does not
+  // compile, is reported only once that key is removed
+  // (docs/definition-files/matching.md, "Negation and presence", which
+  // "Operators in json conditions" points to; round 55 of #275's answers,
+  // point 70). So each value of the first Stub has the one problem of its
+  // other key: `x` and `length`, plain keys; `$$x`, a literal key; `$ref`, a
+  // key that starts with `$` and is no operator. The second Stub has the
+  // same values without that key, and each has the problem of its
+  // operator's condition, at its JSON Pointer. Only the places are shown,
+  // in the order the file gives them.
+  inspect(
+    stub_problem_places([
+      stub_with(
+        "beside",
+        (
+          #|"request": { "body": { "json": { "a": { "$not": { "pattern": "(" }, "x": 1 },
+          #|  "b": { "$exists": 1, "$$x": 2 }, "c": { "$exists": 1, "$ref": 2 },
+          #|  "d": { "$includes": { "pattern": "(" }, "length": 1 } } } }
+        ),
+      ),
+      stub_with(
+        "removed",
+        (
+          #|"request": { "body": { "json": { "a": { "$not": { "pattern": "(" } },
+          #|  "b": { "$exists": 1 }, "c": { "$exists": 1 },
+          #|  "d": { "$includes": { "pattern": "(" } } } } }
+        ),
+      ),
+    ]),
+    content=(
+      #|a.json: /stubs/0/request/body/json/a/x
+      #|a.json: /stubs/0/request/body/json/b/$$x
+      #|a.json: /stubs/0/request/body/json/c/$ref
+      #|a.json: /stubs/0/request/body/json/d/length
+      #|a.json: /stubs/1/request/body/json/a/$not/pattern
+      #|a.json: /stubs/1/request/body/json/b/$exists
+      #|a.json: /stubs/1/request/body/json/c/$exists
+      #|a.json: /stubs/1/request/body/json/d/$includes/pattern
+    ),
+  )
 }
 
 ///|

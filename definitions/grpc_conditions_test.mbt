@@ -314,6 +314,32 @@ test "each key must name a field of the type at its place, by its proto name or 
       #|a.yaml: /stubs/4/request/body/json/status/x
     ),
   )
+  // An operator beside another key is read no further: a problem in its
+  // condition is reported only once that key is removed (matching.md,
+  // "Negation and presence"; round 55 of #275's answers, point 70). `abc`
+  // is no value of the int64 user_id, a string for a number (grpc.md, "gRPC
+  // Stub conditions"), and an operator's condition is checked as the value
+  // in its place (the same section). So `$not: abc` beside `x` has the one
+  // problem of `x`, and without `x` the problem of `abc`, at `$not`, the
+  // JSON Pointer of the value at fault. Only the places are shown.
+  inspect(
+    condition_problem_places(
+      (
+        #|  - id: beside
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { user_id: { $not: abc, x: 1 } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: removed
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { user_id: { $not: abc } } } }
+        #|    response: { json: { id: found } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/user_id/x
+      #|a.yaml: /stubs/1/request/body/json/user_id/$not
+    ),
+  )
 }
 
 ///|

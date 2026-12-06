@@ -5637,8 +5637,21 @@ reviewer = ""
 # the one read is the first of `$not`, `$exists`, `$includes` and `$last`
 # among the keys. When a key of the object starts with `$` but not with
 # `$$` and is no operator, or, outside a `json` condition, is `$includes`
-# or `$last`, it changes nothing. It is left for the maintainer, as the
-# documents say that each such key and every problem is reported.
+# or `$last`, it changes nothing. So it is not equivalent, and it has no
+# entry.
+#
+# The fifty-fifth round of #275's answers (2026-12-06, point 70) confirmed
+# the code as it is, and docs/definition-files/matching.md, "Negation and
+# presence", now says so: an operator beside another key, or beside a key
+# that is no operator here, is read no further, and a problem in its
+# condition is reported only once that key is removed. The tests of
+# malformed operators in operators_test, json_operators_test and
+# grpc_conditions_test cite the sentence: an operator whose condition has
+# a problem reports the other key alone, beside a plain key in a query
+# value, in a `json` condition and in a gRPC Stub's, and beside a `$$` key
+# in a `json` condition; without that key, it reports its own problem. By
+# key, on 0351a28a, the three tests kill the DEL, and definitions's own
+# tests kill read_operator's other 17 mutants.
 
 [[exclusion]]
 mutant = "definitions/match_index.mbt,Mock::first_candidate,ROR,<,<=,2"
