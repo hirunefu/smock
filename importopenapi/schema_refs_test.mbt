@@ -210,6 +210,29 @@ fn referenced_kinds(
 }
 
 ///|
+/// What `conversion`, the last of a conversion in rounds, gives, as
+/// `referenced_kinds` renders it: each problem as `problem_kinds` writes
+/// it, then `written` and the body of the one Stub as compact JSON, or
+/// `nothing written`.
+fn kinds_and_body(conversion : @importopenapi.Outcome) -> String {
+  let kinds = problem_kinds(conversion)
+  guard conversion is Converted(file~, ..) else { return kinds }
+  let json = @json.parse(@utf8.decode_lossy(file)) catch {
+    _ => return "\{kinds}the file is not JSON\n"
+  }
+  guard json
+    is Object(
+      { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+    ) else {
+    return "\{kinds}unexpected file: \{json.stringify()}\n"
+  }
+  match response.get("json") {
+    Some(body) => "\{kinds}\{body.stringify()}\n"
+    None => "\{kinds}no body\n"
+  }
+}
+
+///|
 test "a schema $ref that cannot be followed is an error at the $ref, as for other references: one that is not a string, that names nothing, whose fragment is not a JSON Pointer, that is a URL or an absolute path, or that leads outside --ref-dir" {
   inspect(
     referenced_samples(
@@ -759,15 +782,16 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
-  // The item goes on: "But when one of them lies under a `$id`, or in 3.1
-  // and 3.2 beside one, the branch is taken, and its problems are
-  // reported, the `$id` among them, as below" (point 33, as above). Below,
-  // "a `$id` inside a document is an error, at the `$id`, when a `$ref`
-  // lies under it or beside it" (References and bundling), and an error
-  // means nothing is written (Problems and exit codes). So in 3.1 and 3.2:
-  // a `$id` beside the branch's $ref to Never, or beside FI's, or above
-  // the branch, in the schema that holds the `oneOf`, is an error; beside
-  // a `$dynamicRef` too, whose error then comes first, by the order
+  // The item goes on: "But when one of the `$ref`s that lead to that schema
+  // or to `false` lies under a `$id` inside a document, or in 3.1 and 3.2
+  // beside one, the branch is taken, and its problems are reported, the
+  // `$id` among them, as below" (points 33, 46 and 53 of the same round,
+  // #480). Below, "a `$id` inside a document is an error, at the `$id`,
+  // when a `$ref` lies under it or beside it" (References and bundling),
+  // and an error means nothing is written (Problems and exit codes). So in
+  // 3.1 and 3.2: a `$id` beside the branch's $ref to Never, or beside FI's,
+  // or above the branch, in the schema that holds the `oneOf`, is an error;
+  // beside a `$dynamicRef` too, whose error then comes first, by the order
   // sentence of Sampler::branch_target's doc comment (quoted further down
   // in this test; confirmed in point 31 of the same round).
   // In 3.0, a `$id` and a `$dynamicRef` beside a $ref are ignored with the
@@ -816,6 +840,226 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // The sentence holds of both kinds of branch: "that schema" is the one
+  // that makes a branch only null, "Of a branch that a schema along its
+  // chain of `$ref`s makes only null" (the same list). So in 3.1 and 3.2, a
+  // branch whose $ref names M, whose `$id` lies beside its $ref to Null, is
+  // taken, and so is one whose $ref names FI, which leads to `false`: each
+  // reports its `$id`, and the $ref of the allOf beside the branch's $ref,
+  // "a reference to a part the document does not have", is "an error at
+  // the `$ref`" (References and bundling); the schema a $ref names is
+  // merged before "those of an `allOf` beside the `$ref`" (Keywords beside
+  // a $ref). H's `$id` lies above the $refs of YH and YF, which lead to
+  // Null and to Never, so it is an error in every version. K's `$id` lies
+  // above YN and NF themselves, but above no $ref that leads to them, and
+  // "Without one, it is ignored" (Identifiers): those branches are skipped
+  // with no problem. In 3.0, M's and FI's `$id`s, beside their $refs, are
+  // ignored, and so is the allOf beside the branch's $ref (Keywords beside
+  // a $ref): those branches are skipped, and the next one is taken.
+  // Composed schemas points to the sentence for both kinds (point 53): "A
+  // `$id` above or beside a `$ref` that leads to that schema can make the
+  // branch taken all the same", and `oneOf` and `anyOf` skip `false`
+  // "unless a `$id` above or beside a `$ref` that leads to it makes them
+  // take it".
+  let along_ids =
+    #|{
+    #|  "Null": { "type": "null" },
+    #|  "Never": false,
+    #|  "M": { "$id": "m", "$ref": "#/components/schemas/Null" },
+    #|  "FI": { "$id": "fi", "$ref": "#/components/schemas/Never" },
+    #|  "H": { "$id": "h", "$defs": { "YH": { "$ref": "#/components/schemas/Null" }, "YF": { "$ref": "#/components/schemas/Never" } } },
+    #|  "K": { "$id": "k", "$defs": { "YN": { "type": "null" }, "NF": false } }
+    #|}
+  let along_branches = [
+    "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/M\", \"allOf\": [{ \"$ref\": \"#/components/schemas/Missing\" }] }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/FI\", \"allOf\": [{ \"$ref\": \"#/components/schemas/Missing\" }] }, { \"type\": \"boolean\" }] }",
+    "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/H/$defs/YH\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/H/$defs/YF\" }, { \"type\": \"boolean\" }] }",
+    "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/K/$defs/YN\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/K/$defs/NF\" }, { \"type\": \"boolean\" }] }",
+  ]
+  for openapi in ["3.1.0", "3.2.0"] {
+    inspect(
+      referenced_kinds(along_branches, along_ids, openapi~),
+      content=(
+        #|{ "oneOf": [{ "$ref": "#/components/schemas/M", "allOf": [{ "$ref": "#/components/schemas/Missing" }] }, { "type": "boolean" }] } => petstore.json: /components/schemas/M/$id: error
+        #|petstore.json: /schema/oneOf/0/allOf/0/$ref: error
+        #|nothing written
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/FI", "allOf": [{ "$ref": "#/components/schemas/Missing" }] }, { "type": "boolean" }] } => petstore.json: /components/schemas/FI/$id: error
+        #|petstore.json: /schema/anyOf/0/allOf/0/$ref: error
+        #|nothing written
+        #|{ "oneOf": [{ "$ref": "#/components/schemas/H/$defs/YH" }, { "type": "boolean" }] } => petstore.json: /components/schemas/H/$id: error
+        #|nothing written
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/H/$defs/YF" }, { "type": "boolean" }] } => petstore.json: /components/schemas/H/$id: error
+        #|nothing written
+        #|{ "oneOf": [{ "$ref": "#/components/schemas/K/$defs/YN" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/K/$defs/NF" }, { "type": "boolean" }] } => written
+        #|true
+        #|
+      ),
+    )
+  }
+  inspect(
+    referenced_kinds(along_branches, along_ids, openapi="3.0.3"),
+    content=(
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/M", "allOf": [{ "$ref": "#/components/schemas/Missing" }] }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/FI", "allOf": [{ "$ref": "#/components/schemas/Missing" }] }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/H/$defs/YH" }, { "type": "boolean" }] } => petstore.json: /components/schemas/H/$id: error
+      #|nothing written
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/H/$defs/YF" }, { "type": "boolean" }] } => petstore.json: /components/schemas/H/$id: error
+      #|nothing written
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/K/$defs/YN" }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/K/$defs/NF" }, { "type": "boolean" }] } => written
+      #|true
+      #|
+    ),
+  )
+  // The `$ref`s that lead to that schema are not its own: "its `$ref` is
+  // not followed, so nothing that `$ref` names is read" (Composed schemas),
+  // and "a `$ref` under or beside a `$id`" is "no error any more in the
+  // schema at which a branch's chain now stops" (CHANGELOG, point 32 of the
+  // same round). So in 3.1 and 3.2, a branch whose $ref names Y5, only null
+  // by its own `type`, with a `$id` beside its $ref to Str, is skipped with
+  // no problem, and so is the same schema written as the branch, "a `oneOf`
+  // or `anyOf` branch that is only null by its own keywords" (References
+  // and bundling's list of parts that are not read): the next branch is
+  // taken. An `anyOf` branch whose $ref names Y6, only null by its own
+  // `type`, whose $ref to Str lies under H6's `$id`, is skipped too: the
+  // one $ref that leads to Y6, the branch's, lies under no `$id`. In 3.0,
+  // the keywords beside a $ref are ignored, the `$id` and the `type` among
+  // them (Keywords beside a $ref), so the first two branches are Str, which
+  // gives "string" (Samples from schemas), and Y6 is Str too: its $ref lies
+  // under H6's `$id`, which is "an error, at the `$id`" (References and
+  // bundling), so nothing is written.
+  let own_ids =
+    #|{
+    #|  "Str": { "type": "string" },
+    #|  "Y5": { "$id": "y", "type": "null", "$ref": "#/components/schemas/Str" },
+    #|  "H6": { "$id": "h6", "$defs": { "Y6": { "type": "null", "$ref": "#/components/schemas/Str" } } }
+    #|}
+  let own_branches = [
+    "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/Y5\" }, { \"type\": \"boolean\" }] }",
+    "{ \"oneOf\": [{ \"$id\": \"b\", \"type\": \"null\", \"$ref\": \"#/components/schemas/Str\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/H6/$defs/Y6\" }, { \"type\": \"boolean\" }] }",
+  ]
+  for openapi in ["3.1.0", "3.2.0"] {
+    inspect(
+      referenced_kinds(own_branches, own_ids, openapi~),
+      content=(
+        #|{ "oneOf": [{ "$ref": "#/components/schemas/Y5" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "oneOf": [{ "$id": "b", "type": "null", "$ref": "#/components/schemas/Str" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/H6/$defs/Y6" }, { "type": "boolean" }] } => written
+        #|true
+        #|
+      ),
+    )
+  }
+  inspect(
+    referenced_kinds(own_branches, own_ids, openapi="3.0.3"),
+    content=(
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/Y5" }, { "type": "boolean" }] } => written
+      #|"string"
+      #|{ "oneOf": [{ "$id": "b", "type": "null", "$ref": "#/components/schemas/Str" }, { "type": "boolean" }] } => written
+      #|"string"
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/H6/$defs/Y6" }, { "type": "boolean" }] } => petstore.json: /components/schemas/H6/$id: error
+      #|nothing written
+      #|
+    ),
+  )
+  // "Inside a document" leaves out a `$id` at the root of a document: "So
+  // is a `$id` at the root of a document, the one given or another file"
+  // ignored (Identifiers; points 46 and 53). So in rounds, as the CLI
+  // converts, with a `$id` at the root of the root document and of each
+  // other file: a branch whose $ref names S in o2.json, whose $ref names
+  // N, `false`, or T, whose $ref names Z, which is only null, and a branch
+  // whose $ref names o3.json or o3n.json, whose root holds a `$id` beside a
+  // $ref to the root document's Never or Null, are skipped once the file
+  // is read, and the next branch is taken: true, in every version. In
+  // o4.json, the same schemas lie under the `$id` of `x`, inside the
+  // document, which is an error at it, so nothing is written.
+  let identified_at = fn(openapi : String, branch : String) {
+    (
+      $|openapi: \{openapi}
+      $|$id: https://example.com/openapi.yaml
+      $|paths:
+      $|  /r:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                oneOf:
+      $|                  - $ref: "\{branch}"
+      $|                  - type: boolean
+      $|components:
+      $|  schemas:
+      $|    Null: { type: "null" }
+      $|    Never: false
+    )
+  }
+  let id_files = [
+    (
+      "o2.json", "{ \"$id\": \"o2\", \"S\": { \"$ref\": \"#/N\" }, \"N\": false, \"T\": { \"$ref\": \"#/Z\" }, \"Z\": { \"type\": \"null\" } }",
+    ),
+    (
+      "o3.json", "{ \"$id\": \"o3\", \"$ref\": \"openapi.yaml#/components/schemas/Never\" }",
+    ),
+    (
+      "o3n.json", "{ \"$id\": \"o3n\", \"$ref\": \"openapi.yaml#/components/schemas/Null\" }",
+    ),
+    (
+      "o4.json", "{ \"x\": { \"$id\": \"o4\", \"S\": { \"$ref\": \"#/x/N\" }, \"N\": false, \"T\": { \"$ref\": \"#/x/Z\" }, \"Z\": { \"type\": \"null\" } } }",
+    ),
+  ]
+  let id_branches = [
+    "o2.json#/S", "o2.json#/T", "o3.json", "o3n.json", "o4.json#/x/S", "o4.json#/x/T",
+  ]
+  for openapi in ["3.0.3", "3.1.0", "3.2.0"] {
+    let out = StringBuilder()
+    for branch in id_branches {
+      let root = ("openapi.yaml", identified_at(openapi, branch))
+      out.write_string(
+        "\{branch}:\n\{in_rounds([root, ..id_files], render=kinds_and_body)}",
+      )
+    }
+    inspect(
+      out.to_string(),
+      content=(
+        #|o2.json#/S:
+        #|round 1 asks for o2.json
+        #|written
+        #|true
+        #|o2.json#/T:
+        #|round 1 asks for o2.json
+        #|written
+        #|true
+        #|o3.json:
+        #|round 1 asks for o3.json
+        #|written
+        #|true
+        #|o3n.json:
+        #|round 1 asks for o3n.json
+        #|written
+        #|true
+        #|o4.json#/x/S:
+        #|round 1 asks for o4.json
+        #|api/o4.json: /x/$id: error
+        #|nothing written
+        #|o4.json#/x/T:
+        #|round 1 asks for o4.json
+        #|api/o4.json: /x/$id: error
+        #|nothing written
+        #|
+      ),
+    )
+  }
   // A branch whose $ref names true, which adds nothing, is taken, as true
   // is (the guide's `true` and `false`). So is a branch whose chain of
   // $refs is a cycle of schemas, which is allowed (Cycles in allOf): in
@@ -961,6 +1205,81 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
     content=(
       #|{ "anyOf": [{ "$ref": "#/components/schemas/Y" }, { "type": "boolean" }] } => written
       #|true
+      #|
+    ),
+  )
+  // In rounds, as the CLI converts: "its `$ref` is not followed, so
+  // nothing that `$ref` names is read, a file included, once the files
+  // along the chain are read" (Composed schemas; the maintainer's
+  // fifty-fifth round of #275's answers, point 48, #480). Until then, "the
+  // branch is read as if it were taken" (References and bundling). Here
+  // the branch's chain passes through a.json, whose W names the root's Y,
+  // which is only null and whose $ref names c.json, and an allOf beside
+  // the branch's $ref names Y too. So in 3.1 and 3.2, round 1, which reads
+  // the branch as taken while it waits for a.json, follows Y's $ref from
+  // the allOf, and asks for a.json and c.json; once a.json is read, the
+  // chain ends at Y, and c.json, given or missing, gives no problem: the
+  // sample is the next branch's, true. With a.json given before round 1,
+  // c.json is not asked for. In 3.0, Y is the schema its $ref names
+  // (Keywords beside a $ref), so c.json is along the chain, and is asked
+  // for once a.json is read; missing, it is an error at Y's $ref, "a file
+  // that cannot be read" (References and bundling), and nothing is
+  // written.
+  let back_to_y = fn(openapi : String) {
+    (
+      $|openapi: \{openapi}
+      $|paths:
+      $|  /r:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                oneOf:
+      $|                  - $ref: "a.json#/W"
+      $|                    allOf:
+      $|                      - $ref: "#/components/schemas/Y"
+      $|                  - type: boolean
+      $|components:
+      $|  schemas:
+      $|    Y: { type: "null", $ref: "c.json#/S" }
+    )
+  }
+  let w = (
+    "a.json", "{ \"W\": { \"$ref\": \"openapi.yaml#/components/schemas/Y\" } }",
+  )
+  let c = ("c.json", "{ \"S\": { \"type\": \"string\" } }")
+  for openapi in ["3.1.0", "3.2.0"] {
+    let root = ("openapi.yaml", back_to_y(openapi))
+    inspect(
+      [
+        in_rounds([root, w], render=kinds_and_body),
+        in_rounds([root, w, c], render=kinds_and_body),
+        in_rounds([root, w], first=["a.json"], render=kinds_and_body),
+      ].join("--\n"),
+      content=(
+        #|round 1 asks for a.json, c.json
+        #|written
+        #|true
+        #|--
+        #|round 1 asks for a.json, c.json
+        #|written
+        #|true
+        #|--
+        #|written
+        #|true
+        #|
+      ),
+    )
+  }
+  inspect(
+    in_rounds([("openapi.yaml", back_to_y("3.0.3")), w], render=kinds_and_body),
+    content=(
+      #|round 1 asks for a.json
+      #|round 2 asks for c.json
+      #|api/openapi.yaml: /components/schemas/Y/$ref: error
+      #|nothing written
       #|
     ),
   )

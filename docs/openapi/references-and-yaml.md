@@ -84,21 +84,22 @@ This imports `listPets` as if both parts were written in place.
   the branch is read as if it were taken: in 3.1 and 3.2, the files that
   its other `$ref`s name are asked for and read, and count toward the
   [limits](../importing-openapi.md#limits) of 1,000 documents and 64 MiB,
-  but none of their problems is reported. Of a `oneOf` or `anyOf` branch
-  that is `false`, as written or at the end of its chain of `$ref`s, only
-  the `$ref`s that lead to `false` are followed, on the same terms, and no
-  problem of it is reported, a `$dynamicRef` beside one of them included.
-  But when one of them lies under a `$id`, or in 3.1 and 3.2 beside one,
-  the branch is taken, and its problems are reported, the `$id` among
-  them, as below. An operation that is left out, because smock's RE2
-  refuses its path pattern or because an earlier operation already
-  answers its method and path, is not read either, apart from its
-  `servers`, which make its path ([Problems and exit
-  codes](../importing-openapi.md#problems-and-exit-codes)). By the second
-  rule, it is left out once every document along the chain of `$ref`s to
-  the earlier operation's Path Item is read. Until then, it is read in
-  full: the files that its references name are asked for and read, and
-  count toward the limits.
+  but none of their problems is reported once the branch is skipped. Of a
+  `oneOf` or `anyOf` branch that is `false`, as written or at the end of
+  its chain of `$ref`s, only the `$ref`s that lead to `false` are
+  followed, on the same terms, and no problem of it is reported, a
+  `$dynamicRef` beside one of them included. But when one of the `$ref`s
+  that lead to that schema or to `false` lies under a `$id` inside a
+  document, or in 3.1 and 3.2 beside one, the branch is taken, and its
+  problems are reported, the `$id` among them, as below. An operation that
+  is left out, because smock's RE2 refuses its path pattern or because an
+  earlier operation already answers its method and path, is not read
+  either, apart from its `servers`, which make its path ([Problems and
+  exit codes](../importing-openapi.md#problems-and-exit-codes)). By the
+  second rule, it is left out once every document along the chain of
+  `$ref`s to an earlier operation's Path Item is read. Until then, it is
+  read in full: the files that its references name are asked for and read,
+  and count toward the limits.
 
 Each of these is an error at the `$ref`:
 

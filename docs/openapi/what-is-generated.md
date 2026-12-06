@@ -574,15 +574,18 @@ json:
   chain ends at the first schema at which the keywords read so far are
   only null, whether it is the branch or a schema that the branch's
   `$ref`s lead to: its `$ref` is not followed, so nothing that `$ref`
-  names is read, a file included
+  names is read, a file included, once the files along the chain are read
   ([References and bundling](references-and-yaml.md#references-and-bundling)).
-  In 3.0, the keywords beside a `$ref` are ignored, so only the schema at
-  the end of the chain counts. The branch is merged with the schema's own
-  keywords, after the branches of `allOf`. When every branch is only null,
-  the sample is null.
+  A `$id` above or beside a `$ref` that leads to that schema can make the
+  branch taken all the same, as that section says. In 3.0, the keywords
+  beside a `$ref` are ignored, so only the schema at the end of the chain
+  counts. The branch is merged with the schema's own keywords, after the
+  branches of `allOf`. When every branch is only null, the sample is null.
 - **`true` and `false`.** The branch `true` adds nothing. The branch
   `false` allows no value: in `allOf`, the schema then gives no value, and
-  `oneOf` and `anyOf` skip it, as written or named by a `$ref`.
+  `oneOf` and `anyOf` skip it, as written or named by a `$ref`, unless a
+  `$id` above or beside a `$ref` that leads to it makes them take it
+  ([References and bundling](references-and-yaml.md#references-and-bundling)).
 - **Ignored.** `not`, `if`, `then`, `else` and `discriminator` are ignored,
   without a warning.
 - **Wrong types.** An `allOf`, `oneOf` or `anyOf` that is not an array,

@@ -734,11 +734,12 @@ test "when two operations' method and path conditions come out the same, as for 
     ),
   )
   // The same bullet goes on: "By the second rule, it is left out once
-  // every document along the chain of `$ref`s to the earlier operation's
+  // every document along the chain of `$ref`s to an earlier operation's
   // Path Item is read. Until then, it is read in full: the files that its
   // references name are asked for, read and counted toward the limits of
-  // 1,000 documents and 64 MiB, though none of its problems is reported"
-  // (the maintainer's fifty-fifth round of #275's answers, point 37, #479).
+  // 1,000 documents and 64 MiB, though none of its problems is reported
+  // once it is left out" (the maintainer's fifty-fifth round of #275's
+  // answers, points 37, 47 and 52, #479).
   // So in rounds, as the CLI converts, with `/a/b`'s Path Item in
   // other.json: round 1 has the root alone, so it reads `/a%2Fb`'s `get` in
   // full and asks for other.json, then third.json, which the `get`'s
@@ -794,6 +795,36 @@ test "when two operations' method and path conditions come out the same, as for 
       #|
     ),
   )
+  // "Once it is left out" (point 47): when a document along the chain
+  // cannot be read, the later operation is not left out, and its problems
+  // are reported. So with other.json missing, and a `get` under `/a%2Fb`
+  // whose `operationId` is 5 and whose response names third.json, missing
+  // too, round 1 asks for both; then each file is an error at the $ref
+  // that names it, among the document-level problems, and the
+  // `operationId`, a field of the wrong type, is an error after them
+  // (Problems and exit codes), so nothing is written.
+  let unread =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x-item"
+    #|  /a%2Fb:
+    #|    get:
+    #|      operationId: 5
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+  inspect(
+    in_rounds([("openapi.yaml", unread)], render=problem_kinds),
+    content=(
+      #|round 1 asks for other.json, third.json
+      #|api/openapi.yaml: /paths/~1a~1b/$ref: error
+      #|api/openapi.yaml: /paths/~1a%2Fb/get/responses/200/$ref: error
+      #|api/openapi.yaml: /paths/~1a%2Fb/get/operationId: error
+      #|nothing written
+      #|
+    ),
+  )
   // The chain counts, not only the document that holds the Path Item: here
   // the root holds it, under `components`, and `/a/b` names it through
   // other.json. The root is read before round 1, but other.json is not, so
@@ -831,6 +862,122 @@ test "when two operations' method and path conditions come out the same, as for 
     ].join("--\n"),
     content=(
       #|round 1 asks for other.json, third.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // "An earlier operation's" (point 52): with two earlier operations, the
+  // one that leaves the later one out need not be the one that its warning
+  // names. `/a/b` names its Path Item in other.json, and `/a%2Fb` and
+  // `/a%2fb`, which decode alike, each have a `get` whose response is in
+  // second.json and in third.json. Round 1 has the root alone: `/a%2Fb`'s
+  // `get` waits for other.json, so it is read in full and asks for
+  // second.json, but `/a%2fb`'s is left out by `/a%2Fb`'s, written in
+  // place, so third.json is never asked for. Round 2 keeps the first in
+  // document order, `/a/b`'s (IDs and conditions that repeat), and each
+  // warning names it, in other.json (References to other files), in the
+  // words of the first rows of this test.
+  let two_earlier =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x"
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "second.json#/R"
+    #|  /a%2fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/R"
+  let worded = fn(conversion : @importopenapi.Outcome) -> String {
+    let out = StringBuilder()
+    for problem in conversion.problems() {
+      out.write_string("\{problem.to_string()}\n")
+    }
+    out.write_string(
+      if conversion is Converted(..) {
+        "written\n"
+      } else {
+        "nothing written\n"
+      },
+    )
+    out.to_string()
+  }
+  inspect(
+    in_rounds(
+      [
+        ("openapi.yaml", two_earlier),
+        (
+          "other.json", "{ \"x\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+        ),
+        ("second.json", "{ \"R\": { \"description\": \"OK\" } }"),
+        ("third.json", "{ \"R\": { \"description\": \"OK\" } }"),
+      ],
+      render=worded,
+    ),
+    content=(
+      #|round 1 asks for other.json, second.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning: left out: GET "/a/b" is already answered by the operation at api/other.json: /x/get, which comes first
+      #|api/openapi.yaml: /paths/~1a%2fb/get: warning: left out: GET "/a/b" is already answered by the operation at api/other.json: /x/get, which comes first
+      #|written
+      #|
+    ),
+  )
+  // The files that the later operation's references name meanwhile are
+  // "counted toward the limits of 1,000 documents and 64 MiB" (as above;
+  // point 50 of the same round), and "At most 1,000 documents are read,
+  // the document given included [...]. Passing either is an error"
+  // (Limits). So with `/a/b`'s Path Item in other.json, and a `get` under
+  // `/a%2Fb` whose response's schema is an allOf whose $refs name f0.json,
+  // f1.json and so on: with 998 of them, round 1 asks for 999 documents,
+  // 1,000 with the root, and round 2 leaves the `get` out with the warning
+  // alone, and the file is written; with 999, they would pass 1,000, which
+  // is the error that the test of that bound pins (files_test.mbt), and
+  // nothing is written. With other.json given before round 1, the `get` is
+  // left out at once, no f file is asked for, and both are written.
+  let waiting = fn(count : Int32) {
+    let refs = Array::makei(count, i => "{ $ref: \"f\{i}.json#/P\" }")
+    let root =
+      $|openapi: 3.1.0
+      $|paths:
+      $|  /a/b:
+      $|    $ref: "other.json#/x-item"
+      $|  /a%2Fb:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                allOf: [\{refs.join(", ")}]
+    let files = [("openapi.yaml", root), other]
+    for i in 0..<count {
+      files.push(("f\{i}.json", "{ \"P\": { \"type\": \"string\" } }"))
+    }
+    files
+  }
+  inspect(
+    [
+      counted_rounds(in_rounds(waiting(998), render=problem_kinds)),
+      in_rounds(waiting(999), render=rendered),
+      in_rounds(waiting(998), first=["other.json"], render=problem_kinds),
+      in_rounds(waiting(999), first=["other.json"], render=problem_kinds),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for 999 documents: other.json, f0.json ... f997.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: the documents it refers to pass 1,000, the most smock import-openapi reads, the root included: bundle the document into one file first, with another tool
+      #|nothing written
+      #|--
       #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
       #|written
       #|--

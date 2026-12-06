@@ -953,7 +953,32 @@ of each GitHub release include its section
   more in the schema at which a branch's chain now stops, when the
   branch's `$ref`s lead to it, or in a schema after it. A branch that is
   only null by its own keywords was skipped with no problem before too,
-  as `{ type: "null", $ref: "#/nowhere" }` was
+  as `{ type: "null", $ref: "#/nowhere" }` was. In 3.1 and 3.2, with
+  `DD: { $dynamicRef: "#n", type: string }` and
+  `YD: { type: "null", $ref: "#/components/schemas/DD" }`, the branch
+  `{ $ref: "#/components/schemas/YD" }` was an error at DD's
+  `$dynamicRef`, and nothing was written; it is now skipped with no
+  problem. In 3.1 and 3.2, with `Five: 5` and
+  `YV: { type: "null", $ref: "#/components/schemas/Five" }`, the branch
+  `{ $ref: "#/components/schemas/YV" }` was taken, with a warning at Five,
+  which is no schema, so a `oneOf` with it first sampled as null; it is
+  now skipped with no warning. In 3.1 and 3.2, a branch that is only null
+  before its chain of `$ref`s reaches `false`, such as
+  `{ type: "null", $ref: "#/components/schemas/Never" }` with
+  `Never: false`, now counts as only null, not as `false`, so a `oneOf`
+  or `anyOf` that takes none of its branches now samples as null where
+  such a branch left it with no value. More generally, a branch that is
+  no longer taken gives none of the errors and warnings that it gave
+  while it was taken, and a branch that is now taken gives its own, such
+  as the error for a `$ref` under a `$id`. In 3.0, with
+  `YS: { type: "null", $ref: 5 }`, the branch
+  `{ $ref: "#/components/schemas/YS" }` was skipped as only null, and the
+  file was written. 3.0 ignores the keywords beside a `$ref`, so the
+  branch is now taken, and YS's `$ref` is an error, "must be a string",
+  as the guide says of a `$ref` that is not a string, and nothing is
+  written. This hits a 3.0 document only where a branch's `$ref`s lead
+  to a schema like YS, in which a `type`, `const` or `enum` that allows
+  only null stands beside a `$ref` that is not a string
   ([smock#480](https://github.com/hirunefu/smock/issues/480)).
 
 ## [0.4.0] - 2026-11-01
