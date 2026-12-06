@@ -641,6 +641,35 @@ test "at most 1,000 documents are read, the root included: the converter does no
     _ => "no request"
   }
   inspect(asked, content="999 documents, p0.yaml to p998.yaml")
+  // A oneOf or anyOf branch that is only null by its own keywords is
+  // skipped before its $ref is followed, in 3.1 and 3.2 (References and
+  // bundling; the maintainer's fifty-fifth round of #275's answers, point
+  // 9, #480), so a file it names is not read and does not count: with one
+  // beside the 999 documents, the converter asks for the 999.
+  let with_null_branch = referring_to(999) +
+    (
+      #|  /null:
+      #|    get:
+      #|      responses:
+      #|        200:
+      #|          content:
+      #|            application/json:
+      #|              schema:
+      #|                oneOf:
+      #|                  - { type: "null", $ref: other.yaml }
+      #|                  - { type: boolean }
+      #|
+    )
+  let asked = match
+    @importopenapi.convert(
+      [("openapi.yaml", @utf8.encode(with_null_branch))],
+      @importopenapi.Options(root="openapi.yaml", mock="m", output="m.json"),
+    ) {
+    Needs(names) => "\{names.length()} documents, \{names[0]} to \{names[998]}"
+    Failed(problems) => problems.map(problem => problem.to_string()).join("\n")
+    _ => "no request"
+  }
+  inspect(asked, content="999 documents, p0.yaml to p998.yaml")
   inspect(
     import_files([("openapi.yaml", referring_to(1000))]),
     content=(

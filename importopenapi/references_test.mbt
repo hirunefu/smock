@@ -551,6 +551,20 @@ test "$id at the root of the document and 3.2's $self are ignored: a reference n
 
 ///|
 test "references in parts the converter does not read are not followed, and a broken one there is no error: request bodies, parameters, security, callbacks, webhooks, links, 1xx responses, unreached components, and $ref where OpenAPI allows no Reference Object" {
+  // `/c`: in 3.1 and 3.2, a oneOf or anyOf branch that is only null by its
+  // own keywords is among these parts (References and bundling): the
+  // maintainer's fifty-fourth round of #275's answers, point 18, and the
+  // fifty-fifth, point 9, which has the converter skip such a branch before
+  // its $ref is followed (#480). So a broken $ref there is no error, and
+  // other.json, a file under --ref-dir that is not given, is not asked for:
+  // the conversion needs no document. "Of a branch that a schema along its
+  // chain of `$ref`s makes only null, only the `$ref`s that lead to that
+  // schema are followed" (References and bundling; Composed schemas: "The
+  // chain ends at the first schema at which the keywords read so far are
+  // only null"): e's branch names NullBroken, whose own $ref names nothing,
+  // f's branch names Null beside a property whose $ref names nothing, and
+  // g's names NullFile, whose own $ref names other.json; none is an error,
+  // and other.json is not asked for.
   inspect(
     stubs_of(
       (
@@ -571,13 +585,30 @@ test "references in parts the converter does not read are not followed, and a br
         #|        }
         #|      }
         #|    },
-        #|    "/b": { "get": { "responses": { "$ref": "#/nowhere" } } }
+        #|    "/b": { "get": { "responses": { "$ref": "#/nowhere" } } },
+        #|    "/c": { "get": { "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": {
+        #|      "type": "object",
+        #|      "properties": {
+        #|        "a": { "oneOf": [{ "type": "null", "$ref": "#/nowhere" }, { "type": "boolean" }] },
+        #|        "b": { "anyOf": [{ "const": null, "$ref": "https://example.com/s.json" }, { "type": "boolean" }] },
+        #|        "c": { "oneOf": [{ "enum": [null], "$ref": "#Anchor" }, { "type": "boolean" }] },
+        #|        "d": { "anyOf": [{ "type": ["null"], "$ref": "other.json#/S" }, { "type": "boolean" }] },
+        #|        "e": { "oneOf": [{ "$ref": "#/components/schemas/NullBroken" }, { "type": "boolean" }] },
+        #|        "f": { "anyOf": [{ "$ref": "#/components/schemas/Null", "properties": { "p": { "$ref": "#/nowhere" } } }, { "type": "boolean" }] },
+        #|        "g": { "oneOf": [{ "$ref": "#/components/schemas/NullFile" }, { "type": "boolean" }] }
+        #|      }
+        #|    } } } } } } }
         #|  },
         #|  "webhooks": { "w": { "$ref": "#/nowhere" } },
         #|  "components": {
         #|    "pathItems": { "Unreached": { "$ref": "#/nowhere" } },
         #|    "responses": { "Unreached": { "$ref": 7 } },
-        #|    "schemas": { "Broken": { "$ref": "#Anchor" } }
+        #|    "schemas": {
+        #|      "Broken": { "$ref": "#Anchor" },
+        #|      "Null": { "type": "null" },
+        #|      "NullBroken": { "type": "null", "$ref": "#/nowhere" },
+        #|      "NullFile": { "type": "null", "$ref": "other.json#/S" }
+        #|    }
         #|  }
         #|}
       ),
@@ -590,6 +621,34 @@ test "references in parts the converter does not read are not followed, and a br
       #|petstore.json: /paths/~1b/get/responses: warning: has no responses: the operation answers 200 with an empty body
       #|petstore.GET /a.200: GET /a -> 200
       #|petstore.GET /b.200: GET /b -> 200
+      #|petstore.GET /c.200: GET /c -> 200
+      #|
+    ),
+  )
+  // In 3.0 too, "a `oneOf` or `anyOf` branch that is only null by its own
+  // keywords" is among these parts, though "in 3.0, those beside its `$ref`
+  // do not count" (References and bundling): a broken $ref in a property
+  // or the items of such a branch is no error, and other.json is not asked
+  // for.
+  inspect(
+    stubs_of(
+      (
+        #|{
+        #|  "openapi": "3.0.3",
+        #|  "paths": {
+        #|    "/c": { "get": { "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": {
+        #|      "type": "object",
+        #|      "properties": {
+        #|        "a": { "oneOf": [{ "type": "null", "items": { "$ref": "#/nowhere" } }, { "type": "boolean" }] },
+        #|        "b": { "anyOf": [{ "enum": [null], "properties": { "p": { "$ref": "other.json#/S" } } }, { "type": "boolean" }] }
+        #|      }
+        #|    } } } } } } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.GET /c.200: GET /c -> 200
       #|
     ),
   )
