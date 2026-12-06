@@ -137,6 +137,46 @@ test "a malformed operator in a query or header value is a diagnostic at its JSO
       #|a.json: /stubs/4/request/headers/X-A/$not/pattern: is not a valid pattern: position 0: missing closing )
     ),
   )
+  // An operator beside another key, or beside a key that is no operator
+  // here, is read no further: a problem in its condition, such as an
+  // `$exists` that is not `true` or `false` or a pattern that does not
+  // compile, is reported only once that key is removed
+  // (docs/definition-files/matching.md, "Negation and presence"; round 55
+  // of #275's answers, point 70). So each object of the first Stub has the
+  // one problem of its other key: `pattern`, a plain key; `$foo`, a key
+  // that starts with `$` and is no operator; `$includes`, which is only
+  // allowed in a `json` condition. The second Stub has the same objects
+  // without that key, and each has the problem of its operator's
+  // condition, at its JSON Pointer. Only the places are shown, in the order
+  // the file gives them.
+  inspect(
+    stub_problem_places([
+      stub_with(
+        "beside",
+        (
+          #|"request": { "query": { "q": { "$exists": 1, "pattern": "a" } },
+          #|  "headers": { "X-A": { "$not": { "pattern": "(" }, "$foo": 1 },
+          #|    "X-B": { "$exists": 1, "$includes": "a" } } }
+        ),
+      ),
+      stub_with(
+        "removed",
+        (
+          #|"request": { "query": { "q": { "$exists": 1 } },
+          #|  "headers": { "X-A": { "$not": { "pattern": "(" } },
+          #|    "X-B": { "$exists": 1 } } }
+        ),
+      ),
+    ]),
+    content=(
+      #|a.json: /stubs/0/request/query/q/pattern
+      #|a.json: /stubs/0/request/headers/X-A/$foo
+      #|a.json: /stubs/0/request/headers/X-B/$includes
+      #|a.json: /stubs/1/request/query/q/$exists
+      #|a.json: /stubs/1/request/headers/X-A/$not/pattern
+      #|a.json: /stubs/1/request/headers/X-B/$exists
+    ),
+  )
 }
 
 ///|
