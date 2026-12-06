@@ -658,8 +658,9 @@ test "references in parts the converter does not read are not followed, and a br
   // Until then, the branch is read as if it were taken: in 3.1 and 3.2, the
   // files that its other `$ref`s name are asked for and read, and count
   // toward the limits of 1,000 documents and 64 MiB, but none of their
-  // problems is reported" (References and bundling; the maintainer's
-  // fifty-fifth round of #275's answers, point 30, #480). So a branch whose
+  // problems is reported once the branch is skipped" (References and
+  // bundling; the maintainer's fifty-fifth round of #275's answers, points
+  // 30 and 47, #480). So a branch whose
   // $ref names Y in a.json, which is only null, beside an allOf whose $ref
   // names b.json, is read as taken in round 1, which asks for a.json, then
   // b.json: "the schema it names is merged whole at the `$ref`'s place [...],
@@ -730,6 +731,23 @@ test "references in parts the converter does not read are not followed, and a br
         #|
       ),
     )
+    // "Once the branch is skipped" (point 47): when a file along the chain
+    // cannot be read, the branch is not skipped, but taken, and every
+    // problem is reported. A file that cannot be read "is an error at each
+    // `$ref` that names it" (References to other files), so with a.json and
+    // b.json both missing, round 1 asks for both, then each is an error at
+    // the $ref that names it, and nothing is written (Problems and exit
+    // codes).
+    inspect(
+      in_rounds([root], render=sampled),
+      content=(
+        #|round 1 asks for a.json, b.json
+        #|api/openapi.yaml: /paths/~1r/get/responses/200/content/application~1json/schema/oneOf/0/$ref: error
+        #|api/openapi.yaml: /paths/~1r/get/responses/200/content/application~1json/schema/oneOf/0/allOf/0/$ref: error
+        #|nothing written
+        #|
+      ),
+    )
   }
   inspect(
     in_rounds([("openapi.yaml", null_in_a("3.0.3")), a, b], render=sampled),
@@ -737,6 +755,17 @@ test "references in parts the converter does not read are not followed, and a br
       #|round 1 asks for a.json
       #|written
       #|true
+      #|
+    ),
+  )
+  // In 3.0, with a.json missing, the branch is the schema its $ref names,
+  // which cannot be read: an error at that $ref, and nothing is written.
+  inspect(
+    in_rounds([("openapi.yaml", null_in_a("3.0.3"))], render=sampled),
+    content=(
+      #|round 1 asks for a.json
+      #|api/openapi.yaml: /paths/~1r/get/responses/200/content/application~1json/schema/oneOf/0/$ref: error
+      #|nothing written
       #|
     ),
   )
