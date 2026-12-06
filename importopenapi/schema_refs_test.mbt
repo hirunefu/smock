@@ -759,6 +759,63 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // The item goes on: "But when one of them lies under a `$id`, or in 3.1
+  // and 3.2 beside one, the branch is taken, and its problems are
+  // reported, the `$id` among them, as below" (point 33, as above). Below,
+  // "a `$id` inside a document is an error, at the `$id`, when a `$ref`
+  // lies under it or beside it" (References and bundling), and an error
+  // means nothing is written (Problems and exit codes). So in 3.1 and 3.2:
+  // a `$id` beside the branch's $ref to Never, or beside FI's, or above
+  // the branch, in the schema that holds the `oneOf`, is an error; beside
+  // a `$dynamicRef` too, whose error then comes first, by the order
+  // sentence of Sampler::branch_target's doc comment (quoted further down
+  // in this test; confirmed in point 31 of the same round).
+  // In 3.0, a `$id` and a `$dynamicRef` beside a $ref are ignored with the
+  // other fields there (Keywords beside a $ref), so the first three
+  // branches are `false`, skipped with no problem, and the next one is
+  // taken; a `$id` above the branch is still an error.
+  let identified =
+    #|{
+    #|  "Never": false,
+    #|  "FI": { "$id": "fi", "$ref": "#/components/schemas/Never" }
+    #|}
+  let under_ids = [
+    "{ \"oneOf\": [{ \"$id\": \"x\", \"$ref\": \"#/components/schemas/Never\" }, { \"type\": \"boolean\" }] }",
+    "{ \"oneOf\": [{ \"$dynamicRef\": \"#n\", \"$id\": \"x\", \"$ref\": \"#/components/schemas/Never\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/FI\" }, { \"type\": \"boolean\" }] }",
+    "{ \"$id\": \"s\", \"oneOf\": [{ \"$ref\": \"#/components/schemas/Never\" }, { \"type\": \"boolean\" }] }",
+  ]
+  for openapi in ["3.1.0", "3.2.0"] {
+    inspect(
+      referenced_kinds(under_ids, identified, openapi~),
+      content=(
+        #|{ "oneOf": [{ "$id": "x", "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => petstore.json: /schema/oneOf/0/$id: error
+        #|nothing written
+        #|{ "oneOf": [{ "$dynamicRef": "#n", "$id": "x", "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => petstore.json: /schema/oneOf/0/$dynamicRef: error
+        #|petstore.json: /schema/oneOf/0/$id: error
+        #|nothing written
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/FI" }, { "type": "boolean" }] } => petstore.json: /components/schemas/FI/$id: error
+        #|nothing written
+        #|{ "$id": "s", "oneOf": [{ "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => petstore.json: /schema/$id: error
+        #|nothing written
+        #|
+      ),
+    )
+  }
+  inspect(
+    referenced_kinds(under_ids, identified, openapi="3.0.3"),
+    content=(
+      #|{ "oneOf": [{ "$id": "x", "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "oneOf": [{ "$dynamicRef": "#n", "$id": "x", "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/FI" }, { "type": "boolean" }] } => written
+      #|true
+      #|{ "$id": "s", "oneOf": [{ "$ref": "#/components/schemas/Never" }, { "type": "boolean" }] } => petstore.json: /schema/$id: error
+      #|nothing written
+      #|
+    ),
+  )
   // A branch whose $ref names true, which adds nothing, is taken, as true
   // is (the guide's `true` and `false`). So is a branch whose chain of
   // $refs is a cycle of schemas, which is allowed (Cycles in allOf): in
