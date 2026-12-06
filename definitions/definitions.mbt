@@ -1354,10 +1354,14 @@ pub fn load(
 /// order and then in the order they appear in each file. Problems at one
 /// place, such as those of the types that a gRPC Stub's method reaches, at
 /// its path, come in the order in which the type's fields reach the types;
-/// a map reaches its value's type. A valid set becomes a snapshot once its
-/// digest is known, with `ValidSet::snapshot`, so a caller that computes
-/// the digest itself, such as a step at a time, computes it only for a
-/// valid set.
+/// a map reaches its value's type. A gRPC Stub's `json` condition is read
+/// once its method's input type is known, so its problems come after the
+/// Stub's other problems, but for those of its static replies' messages, of
+/// giving both or neither of `response` and `responses`, and of a Stub ID
+/// already used, which come after them. A valid set becomes a snapshot
+/// once its digest is known, with `ValidSet::snapshot`, so a caller that
+/// computes the digest itself, such as a step at a time, computes it only
+/// for a valid set.
 ///
 /// `read_problems` are the problems the caller had reading the set, such
 /// as a file that cannot be read. A set read with problems is invalid

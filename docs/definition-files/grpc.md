@@ -603,7 +603,9 @@ request:
   `abc`, `{ text: "(" }` matches the text `(`, and
   `{ text: { pattern: "a.*" } }` is a pattern on the field. A field whose
   JSON name starts with `$`, such as `$tag`, is given by that name as it
-  is, without `$$`.
+  is, without `$$`. In a repeated field or a map, an object is a pattern
+  or an operator as anywhere else; `$includes` and `$last` on a repeated
+  field take an element, whose keys name its fields when it is a message.
 
 Each problem is reported at the JSON Pointer of the value at fault:
 

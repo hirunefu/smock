@@ -587,17 +587,19 @@ test "a key that names a field is a condition on that field, never a pattern or 
   // still an operator, and its condition a condition on the message. The
   // field note has the JSON name `$$note`, which a `json` condition reads as
   // the literal key `$note` (matching.md, "Operators in json conditions");
-  // as a key that names a field, it is that field, as written. A key names a
-  // field only where the value is a message: in the repeated field filters,
-  // whose value is an array, `{ pattern: abc }` is a pattern, which an array
+  // as a key that names a field, it is that field, as written. In the
+  // repeated field filters, `{ pattern: abc }` is a pattern, which an array
   // never meets (matching.md: "objects and arrays never meet a pattern"),
   // while the condition of `$includes` is one of its elements, a
-  // filters.Filter, whose key `pattern` is the field text. The messages:
-  // tag x, then tag x, count 1, note memo and one filter whose text is abc,
-  // then a message whose held Any holds a Tagged whose tag is inner,
-  // printed as `"@type"` and then the fields of the message it holds
-  // (messages.md, "Any"); filters, a repeated field, prints `[]` when it is
-  // empty.
+  // filters.Filter, whose key `pattern` is the field text (grpc.md, "gRPC
+  // Stub conditions": "In a repeated field or a map, an object is a
+  // pattern or an operator as anywhere else; `$includes` and `$last` on a
+  // repeated field take an element, whose keys name its fields when it is
+  // a message"). The messages: tag x, then tag x, count 1, note memo and
+  // one filter whose text is abc, then a message whose held Any holds a
+  // Tagged whose tag is inner, printed as `"@type"` and then the fields of
+  // the message it holds (messages.md, "Any"); filters, a repeated field,
+  // prints `[]` when it is empty.
   inspect(
     filter_verdicts(
       (

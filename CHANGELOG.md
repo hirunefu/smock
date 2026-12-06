@@ -897,8 +897,14 @@ of each GitHub release include its section
   give such a field too. A gRPC Stub's condition is now read once, against
   the input type of its method, so its problems with patterns and
   operators are reported with its other problems, later among the Stub's
-  problems than before, and a pattern that does not compile no longer
-  hides the condition's other problems
+  problems than before, and a pattern that does not compile, or an
+  operator with a problem, no longer hides the problems of the rest of
+  the condition. Beside a key that names a field
+  and is `pattern` or starts with one `$`, an operator is now reported as
+  no field of the message: in a message `shop.Search` with the field
+  `text` above, `{ pattern: abc, $not: x }` gave
+  `/pattern: is not allowed beside "$not"` and now gives
+  `/$not: is not a field of shop.Search`
   ([smock#483](https://github.com/hirunefu/smock/issues/483)).
 
 ## [0.4.0] - 2026-11-01
