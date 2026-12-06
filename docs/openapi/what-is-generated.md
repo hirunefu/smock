@@ -574,7 +574,7 @@ json:
   chain ends at the first schema at which the keywords read so far are
   only null, whether it is the branch or a schema that the branch's
   `$ref`s lead to: its `$ref` is not followed, so nothing that `$ref`
-  names is read, a file included
+  names is read, a file included, once the files along the chain are read
   ([References and bundling](references-and-yaml.md#references-and-bundling)).
   In 3.0, the keywords beside a `$ref` are ignored, so only the schema at
   the end of the chain counts. The branch is merged with the schema's own

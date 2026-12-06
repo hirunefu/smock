@@ -1150,6 +1150,81 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // In rounds, as the CLI converts: "its `$ref` is not followed, so
+  // nothing that `$ref` names is read, a file included, once the files
+  // along the chain are read" (Composed schemas; the maintainer's
+  // fifty-fifth round of #275's answers, point 48, #480). Until then, "the
+  // branch is read as if it were taken" (References and bundling). Here
+  // the branch's chain passes through a.json, whose W names the root's Y,
+  // which is only null and whose $ref names c.json, and an allOf beside
+  // the branch's $ref names Y too. So in 3.1 and 3.2, round 1, which reads
+  // the branch as taken while it waits for a.json, follows Y's $ref from
+  // the allOf, and asks for a.json and c.json; once a.json is read, the
+  // chain ends at Y, and c.json, given or missing, gives no problem: the
+  // sample is the next branch's, true. With a.json given before round 1,
+  // c.json is not asked for. In 3.0, Y is the schema its $ref names
+  // (Keywords beside a $ref), so c.json is along the chain, and is asked
+  // for once a.json is read; missing, it is an error at Y's $ref, "a file
+  // that cannot be read" (References and bundling), and nothing is
+  // written.
+  let back_to_y = fn(openapi : String) {
+    (
+      $|openapi: \{openapi}
+      $|paths:
+      $|  /r:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                oneOf:
+      $|                  - $ref: "a.json#/W"
+      $|                    allOf:
+      $|                      - $ref: "#/components/schemas/Y"
+      $|                  - type: boolean
+      $|components:
+      $|  schemas:
+      $|    Y: { type: "null", $ref: "c.json#/S" }
+    )
+  }
+  let w = (
+    "a.json", "{ \"W\": { \"$ref\": \"openapi.yaml#/components/schemas/Y\" } }",
+  )
+  let c = ("c.json", "{ \"S\": { \"type\": \"string\" } }")
+  for openapi in ["3.1.0", "3.2.0"] {
+    let root = ("openapi.yaml", back_to_y(openapi))
+    inspect(
+      [
+        in_rounds([root, w], render=kinds_and_body),
+        in_rounds([root, w, c], render=kinds_and_body),
+        in_rounds([root, w], first=["a.json"], render=kinds_and_body),
+      ].join("--\n"),
+      content=(
+        #|round 1 asks for a.json, c.json
+        #|written
+        #|true
+        #|--
+        #|round 1 asks for a.json, c.json
+        #|written
+        #|true
+        #|--
+        #|written
+        #|true
+        #|
+      ),
+    )
+  }
+  inspect(
+    in_rounds([("openapi.yaml", back_to_y("3.0.3")), w], render=kinds_and_body),
+    content=(
+      #|round 1 asks for a.json
+      #|round 2 asks for c.json
+      #|api/openapi.yaml: /components/schemas/Y/$ref: error
+      #|nothing written
+      #|
+    ),
+  )
   // The schemas along the chain combine as merging takes them: "for any
   // other keyword the first that has one" (Keywords beside a $ref), and a
   // keyword of the wrong type is ignored, so that the next that has it
