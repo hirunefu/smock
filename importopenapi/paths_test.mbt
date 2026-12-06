@@ -302,9 +302,9 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
   // instructions, and 49,999 are 100,001. Under the server `/v1`, three
   // characters go to the server's path, so `/` + 99,992 `a` + `/{id}` is
   // written and one `a` more is not.
-  // No document states the words of the warning. The maintainer confirms
-  // them (#479), so only the place and the kind of each problem are
-  // checked. The Stubs that are written come in the order of Paths with
+  // Here only the place and the kind of each problem are checked; the last
+  // row checks the words of the warning, as the maintainer confirmed them
+  // (#479). The Stubs that are written come in the order of Paths with
   // parameters: segment by segment, a literal one first, then a mixed one,
   // then one parameter, so `/v1/a.../{id}` comes before `/a.../{id}`, and
   // that before `/x{p}...`.
@@ -372,6 +372,172 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
       #|petstore.longestServed.200
       #|petstore.longest.200
       #|petstore.mostParameters.200
+      #|
+    ),
+  )
+  // The guide's Problems and exit codes: "An operation that is left out,
+  // because smock's RE2 refuses its path pattern [...] or because an
+  // earlier operation already answers its method and path [...], is not
+  // read further: its own problems are not reported and its references are
+  // not followed. Its `servers` are read first, since they make its path,
+  // so a problem in them is reported". The maintainer decided it on
+  // 2026-12-05 (the fifty-fifth round of #275's answers, point 15, #479).
+  // So at the key with one `a` more than the longest, beside `/ok`: a `get`
+  // whose `deprecated` is "yes" and a `put` whose `responses` is 7, fields
+  // of the wrong type, which are errors where they are read, give a warning
+  // each, and the file is written; a `get` whose response is a `$ref` to
+  // other.json, which is not given, asks for no file; and a `get` whose own
+  // `servers` is 5 gives that error beside its warning, and nothing is
+  // written.
+  let longer = "/" + "a".repeat(99996) + "/{id}"
+  let kinds_of = fn(paths : String) {
+    problem_kinds(
+      @importopenapi.convert(
+        [("petstore.json", @utf8.encode(with_paths(paths)))],
+        @importopenapi.Options(
+          root="petstore.json",
+          mock="petstore",
+          output="defs/petstore.json",
+        ),
+      ),
+    ).replace_all(
+      old="/paths/\{longer.replace_all(old="/", new="~1")}",
+      new="/paths/<longer>",
+    )
+  }
+  let left_out = fn(operations : String) {
+    kinds_of(
+      "{ \"\{longer}\": \{operations}, \"/ok\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+    )
+  }
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": { "deprecated": "yes", "responses": { "200": {} } },
+        #|  "put": { "responses": 7 }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": {
+        #|    "responses": { "200": { "$ref": "other.json#/components/responses/Ok" } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "servers": 5, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>/get/servers: error
+      #|petstore.json: /paths/<longer>: warning
+      #|nothing written
+      #|
+    ),
+  )
+  // So too a `get` whose `operationId` is 5 and whose `summary` is 3,
+  // fields of the wrong type, which are errors where they are read: it
+  // gives the warning alone, and the file is written.
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "operationId": 5, "summary": 3, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
+  // A duplicate operationId is one of those problems: "So a document with
+  // an error inside such an operation ([...] a duplicate operationId) is
+  // written with the warning alone" (point 15, as above). And
+  // what-is-generated.md's IDs and conditions that repeat says "Operations
+  // that are left out take part in neither check". So at the key, a `get`
+  // and a `put` give a warning each, and the file is written: the `get`'s
+  // `operationId` "y" is already used by `/ok`'s `get`, before it, and the
+  // `put`'s "z" is used again by `/z`'s `get`, after it.
+  inspect(
+    kinds_of(
+      (
+        $|{
+        $|  "/ok": { "get": { "operationId": "y", "responses": { "200": {} } } },
+        $|  "\{longer}": {
+        $|    "get": { "operationId": "y", "responses": { "200": {} } },
+        $|    "put": { "operationId": "z", "responses": { "200": {} } }
+        $|  },
+        $|  "/z": { "get": { "operationId": "z", "responses": { "200": {} } } }
+        $|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|petstore.json: /paths/<longer>: warning
+      #|written
+      #|
+    ),
+  )
+  // The words of the warning, as the maintainer confirmed them on
+  // 2026-12-05 (the fifty-fifth round of #275's answers, point 16, #479):
+  // `left out: the <METHOD> operation, since smock's RE2 refuses its path
+  // pattern: <RE2's message>`, for example `left out: the GET operation,
+  // since smock's RE2 refuses its path pattern: pattern too large: it
+  // compiles to more than 100000 instructions`. So a `get` and a `put` at
+  // the key with one `a` more than the longest give one warning each, with
+  // its method.
+  let worded = @importopenapi.convert(
+    [
+      (
+        "petstore.json",
+        @utf8.encode(
+          with_paths(
+            "{ \"\{longer}\": { \"get\": { \"responses\": { \"200\": {} } }, \"put\": { \"responses\": { \"200\": {} } } }, \"/ok\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+          ),
+        ),
+      ),
+    ],
+    @importopenapi.Options(
+      root="petstore.json",
+      mock="petstore",
+      output="defs/petstore.json",
+    ),
+  )
+  let words = StringBuilder()
+  for problem in worded.problems() {
+    words.write_string(problem.to_string())
+    words.write_char('\n')
+  }
+  inspect(
+    words
+    .to_string()
+    .replace_all(
+      old="/paths/\{longer.replace_all(old="/", new="~1")}",
+      new="/paths/<longer>",
+    ),
+    content=(
+      #|petstore.json: /paths/<longer>: warning: left out: the GET operation, since smock's RE2 refuses its path pattern: pattern too large: it compiles to more than 100000 instructions
+      #|petstore.json: /paths/<longer>: warning: left out: the PUT operation, since smock's RE2 refuses its path pattern: pattern too large: it compiles to more than 100000 instructions
       #|
     ),
   )

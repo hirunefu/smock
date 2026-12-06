@@ -607,6 +607,130 @@ test "when two operations' method and path conditions come out the same, as for 
       #|
     ),
   )
+  // The guide's Problems and exit codes: "An operation that is left out,
+  // because smock's RE2 refuses its path pattern [...] or because an
+  // earlier operation already answers its method and path [...], is not
+  // read further: its own problems are not reported and its references are
+  // not followed. Its `servers` are read first, since they make its path,
+  // so a problem in them is reported". The maintainer decided it on
+  // 2026-12-05 (the fifty-fifth round of #275's answers, point 15, #479).
+  // So under `/a%2Fb`, which decodes as `/a/b`, after `/a/b`: a `get` whose
+  // `deprecated` is "yes" and a `put` whose `responses` is 7, fields of the
+  // wrong type, which are errors where they are read, give a warning each,
+  // and the file is written; a `get` whose response is a `$ref` to
+  // other.json, which is not given, asks for no file; and a `get` whose own
+  // `servers` is 5 gives that error beside its warning, and nothing is
+  // written.
+  let kinds_of = fn(paths : String) {
+    problem_kinds(
+      @importopenapi.convert(
+        [("petstore.json", @utf8.encode(with_paths(paths)))],
+        @importopenapi.Options(
+          root="petstore.json",
+          mock="petstore",
+          output="defs/petstore.json",
+        ),
+      ),
+    )
+  }
+  let left_out = fn(operations : String) {
+    kinds_of(
+      "{ \"/a/b\": { \"get\": { \"responses\": { \"200\": {} } }, \"put\": { \"responses\": { \"200\": {} } } }, \"/a%2Fb\": \{operations} }",
+    )
+  }
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": { "deprecated": "yes", "responses": { "200": {} } },
+        #|  "put": { "responses": 7 }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|petstore.json: /paths/~1a%2Fb/put: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": {
+        #|    "responses": { "200": { "$ref": "other.json#/components/responses/Ok" } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "servers": 5, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get/servers: error
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|nothing written
+      #|
+    ),
+  )
+  // So too a `get` whose `operationId` is 5 and whose `summary` is 3,
+  // fields of the wrong type, which are errors where they are read: it
+  // gives the warning alone, and the file is written.
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "operationId": 5, "summary": 3, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // A duplicate operationId is one of those problems: "So a document with
+  // an error inside such an operation ([...] a duplicate operationId) is
+  // written with the warning alone" (point 15, as above). And
+  // what-is-generated.md's IDs and conditions that repeat says "Operations
+  // that are left out take part in neither check". So under `/a%2Fb`, after
+  // `/a/b`, a `get` and a `put` give a warning each, and the file is
+  // written: the `get`'s `operationId` "y" is already used by `/ok`'s
+  // `get`, before it, and the `put`'s "z" is used again by `/z`'s `get`,
+  // after it.
+  inspect(
+    kinds_of(
+      (
+        #|{
+        #|  "/ok": { "get": { "operationId": "y", "responses": { "200": {} } } },
+        #|  "/a/b": {
+        #|    "get": { "responses": { "200": {} } },
+        #|    "put": { "responses": { "200": {} } }
+        #|  },
+        #|  "/a%2Fb": {
+        #|    "get": { "operationId": "y", "responses": { "200": {} } },
+        #|    "put": { "operationId": "z", "responses": { "200": {} } }
+        #|  },
+        #|  "/z": { "get": { "operationId": "z", "responses": { "200": {} } } }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|petstore.json: /paths/~1a%2Fb/put: warning
+      #|written
+      #|
+    ),
+  )
 }
 
 ///|

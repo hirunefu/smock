@@ -80,7 +80,12 @@ This imports `listPets` as if both parts were written in place.
   that no imported operation reaches. Of a branch that a schema along its
   chain of `$ref`s makes only null, only the `$ref`s that lead to that
   schema are followed
-  ([Composed schemas](what-is-generated.md#composed-schemas)).
+  ([Composed schemas](what-is-generated.md#composed-schemas)). An
+  operation that is left out, because smock's RE2 refuses its path
+  pattern or because an earlier operation already answers its method and
+  path, is not read either, apart from its `servers`, which make its path
+  ([Problems and exit
+  codes](../importing-openapi.md#problems-and-exit-codes)).
 
 Each of these is an error at the `$ref`:
 
