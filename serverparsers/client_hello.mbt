@@ -18,8 +18,10 @@ pub enum ClientHello {
 }
 
 ///|
-/// The most bytes read while looking for the end of the ClientHello. More
-/// read as no name: OpenSSL then decides what they are.
+/// Once `data`, the octets a client has sent so far, holds this many octets
+/// or more, `read_client_hello` reads them as no name, whatever they hold:
+/// OpenSSL then decides what they are. So a reading looks through at most
+/// 65,535 octets for the end of the ClientHello.
 const MAX_CLIENT_HELLO = 65536
 
 ///|
@@ -42,9 +44,11 @@ const HANDSHAKE_HEADER = 4
 /// A reading costs steps in line with the octets in `data`, however the
 /// client splits them into records (#388). It walks each record's header
 /// once to find where the ClientHello ends, and copies none of it until it
-/// is whole. A ClientHello in one record is then read where it lies; one
-/// that spans several records is copied once, its records walked a second
-/// time. `client_hello_cost` counts both.
+/// is whole. A ClientHello that the first record holds whole is then read
+/// where it lies; otherwise it is copied once, its records walked a second
+/// time. `client_hello_cost` counts both. Once `data` holds 65,536 octets
+/// (MAX_CLIENT_HELLO) or more, the reading reads no name, walks no record
+/// and copies nothing.
 pub fn read_client_hello(data : BytesView) -> ClientHello {
   read(data, ClientHelloCost::new())
 }
