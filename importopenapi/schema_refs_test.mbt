@@ -927,17 +927,24 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // no problem, and so is the same schema written as the branch, "a `oneOf`
   // or `anyOf` branch that is only null by its own keywords" (References
   // and bundling's list of parts that are not read): the next branch is
-  // taken. In 3.0, the keywords beside a $ref are ignored, the `$id` and
-  // the `type` among them (Keywords beside a $ref), so both branches are
-  // Str, which gives "string" (Samples from schemas).
+  // taken. An `anyOf` branch whose $ref names Y6, only null by its own
+  // `type`, whose $ref to Str lies under H6's `$id`, is skipped too: the
+  // one $ref that leads to Y6, the branch's, lies under no `$id`. In 3.0,
+  // the keywords beside a $ref are ignored, the `$id` and the `type` among
+  // them (Keywords beside a $ref), so the first two branches are Str, which
+  // gives "string" (Samples from schemas), and Y6 is Str too: its $ref lies
+  // under H6's `$id`, which is "an error, at the `$id`" (References and
+  // bundling), so nothing is written.
   let own_ids =
     #|{
     #|  "Str": { "type": "string" },
-    #|  "Y5": { "$id": "y", "type": "null", "$ref": "#/components/schemas/Str" }
+    #|  "Y5": { "$id": "y", "type": "null", "$ref": "#/components/schemas/Str" },
+    #|  "H6": { "$id": "h6", "$defs": { "Y6": { "type": "null", "$ref": "#/components/schemas/Str" } } }
     #|}
   let own_branches = [
     "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/Y5\" }, { \"type\": \"boolean\" }] }",
     "{ \"oneOf\": [{ \"$id\": \"b\", \"type\": \"null\", \"$ref\": \"#/components/schemas/Str\" }, { \"type\": \"boolean\" }] }",
+    "{ \"anyOf\": [{ \"$ref\": \"#/components/schemas/H6/$defs/Y6\" }, { \"type\": \"boolean\" }] }",
   ]
   for openapi in ["3.1.0", "3.2.0"] {
     inspect(
@@ -946,6 +953,8 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
         #|{ "oneOf": [{ "$ref": "#/components/schemas/Y5" }, { "type": "boolean" }] } => written
         #|true
         #|{ "oneOf": [{ "$id": "b", "type": "null", "$ref": "#/components/schemas/Str" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "anyOf": [{ "$ref": "#/components/schemas/H6/$defs/Y6" }, { "type": "boolean" }] } => written
         #|true
         #|
       ),
@@ -958,6 +967,8 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|"string"
       #|{ "oneOf": [{ "$id": "b", "type": "null", "$ref": "#/components/schemas/Str" }, { "type": "boolean" }] } => written
       #|"string"
+      #|{ "anyOf": [{ "$ref": "#/components/schemas/H6/$defs/Y6" }, { "type": "boolean" }] } => petstore.json: /components/schemas/H6/$id: error
+      #|nothing written
       #|
     ),
   )
