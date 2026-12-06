@@ -737,8 +737,9 @@ test "when two operations' method and path conditions come out the same, as for 
   // every document along the chain of `$ref`s to the earlier operation's
   // Path Item is read. Until then, it is read in full: the files that its
   // references name are asked for, read and counted toward the limits of
-  // 1,000 documents and 64 MiB, though none of its problems is reported"
-  // (the maintainer's fifty-fifth round of #275's answers, point 37, #479).
+  // 1,000 documents and 64 MiB, though none of its problems is reported
+  // once it is left out" (the maintainer's fifty-fifth round of #275's
+  // answers, points 37 and 47, #479).
   // So in rounds, as the CLI converts, with `/a/b`'s Path Item in
   // other.json: round 1 has the root alone, so it reads `/a%2Fb`'s `get` in
   // full and asks for other.json, then third.json, which the `get`'s
@@ -791,6 +792,36 @@ test "when two operations' method and path conditions come out the same, as for 
       #|--
       #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
       #|written
+      #|
+    ),
+  )
+  // "Once it is left out" (point 47): when a document along the chain
+  // cannot be read, the later operation is not left out, and its problems
+  // are reported. So with other.json missing, and a `get` under `/a%2Fb`
+  // whose `operationId` is 5 and whose response names third.json, missing
+  // too, round 1 asks for both; then each file is an error at the $ref
+  // that names it, among the document-level problems, and the
+  // `operationId`, a field of the wrong type, is an error after them
+  // (Problems and exit codes), so nothing is written.
+  let unread =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x-item"
+    #|  /a%2Fb:
+    #|    get:
+    #|      operationId: 5
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+  inspect(
+    in_rounds([("openapi.yaml", unread)], render=problem_kinds),
+    content=(
+      #|round 1 asks for other.json, third.json
+      #|api/openapi.yaml: /paths/~1a~1b/$ref: error
+      #|api/openapi.yaml: /paths/~1a%2Fb/get/responses/200/$ref: error
+      #|api/openapi.yaml: /paths/~1a%2Fb/get/operationId: error
+      #|nothing written
       #|
     ),
   )
