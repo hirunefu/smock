@@ -923,7 +923,7 @@ of each GitHub release include its section
   branch is now taken, and YS's `$ref` is an error, "must be a string",
   as the guide says of a `$ref` that is not a string, and nothing is
   written. This hits a 3.0 document only where a branch's `$ref`s lead
-  to a schema like YS: `type: "null"`, `const: null` or `enum: [null]`
+  to a schema like YS, whose `type`, `const` or `enum` allows only null,
   beside a `$ref` that is not a string
   ([smock#480](https://github.com/hirunefu/smock/issues/480)).
 
