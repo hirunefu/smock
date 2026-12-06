@@ -830,9 +830,15 @@ test "a Responses stream counts the request's settings it copies before it write
   // event, and the two take an even number of bytes without them.
   guard copying("").body is Events(events) else { abort("not a stream") }
   let at_bound = repeated("a", (1_048_576 - first_two_bytes(events)) / 2)
+  // One character more takes the two opening events, counted together,
+  // past the bound, and the stream then writes no event: `0 events, the
+  // last none` (the size bound of docs/definition-files/llm-responses.md:
+  // "It counts a Responses stream's opening and closing events before it
+  // writes them, the two opening events together, ... A stream whose
+  // opening events would pass the bound writes no event.").
   inspect(
     [
-      "opening events of exactly 1 MiB: \{copied_outline(copying(at_bound))}",
+      "opening events of exactly 1 MiB:\{copied_outline(copying(at_bound))}",
       "one character more: \{copied_outline(copying(at_bound + "a"))}",
       "a third of 1 MiB, copied three times: \{copied_outline(copying(repeated("a", 350_000)))}",
     ].join("\n"),

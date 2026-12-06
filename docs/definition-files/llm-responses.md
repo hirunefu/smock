@@ -675,9 +675,11 @@ The JSON reply carries the text once, so it holds almost 1 MiB of it.
   the text or of a tool call's arguments, before each tool call, and
   before each of a Responses stream's `.done` events. It counts a
   Responses stream's opening and closing events before it writes them,
-  and does not write them when they would pass the bound. It stops at the
-  first of these checks after the event that passed the bound. The few
-  events in between are written too, such as those that open a tool call
+  the two opening events together, and does not write them when they
+  would pass the bound. A stream whose opening events would pass the
+  bound writes no event. Otherwise, a stream stops at the first of these
+  checks after the event that passed the bound. The few events in between
+  are written too, such as those that open a tool call
   or end the stream, or a mid-stream error's event, and some of them
   repeat the model or carry the error's message. Wherever the stream
   stops, the client gets the same 500 `template failed`, or the same load
