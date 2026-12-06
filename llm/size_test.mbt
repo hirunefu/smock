@@ -847,7 +847,8 @@ test "a Responses stream counts the request's settings it copies before it write
   // past the bound, and the stream then writes no event: `0 events, the
   // last none` (the size bound of docs/definition-files/llm-responses.md:
   // "It counts a Responses stream's opening and closing events before it
-  // writes them, the two opening events together, ... A stream whose
+  // writes them, the two opening events, `response.created` and
+  // `response.in_progress`, together, ... A Responses stream whose
   // opening events would pass the bound writes no event.").
   inspect(
     [
