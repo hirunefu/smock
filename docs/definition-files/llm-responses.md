@@ -638,7 +638,13 @@ An LLM reply takes at most 1 MiB once encoded: its JSON body, or all the
 events of its stream, with their `event:` and `data:` lines and blank lines,
 in UTF-8. This is the bound of a [rendered
 body](templates.md#missing-values-and-render-errors), counted on its own:
-the strings that a template renders keep their own count.
+the strings that a template renders keep their own count. In the JSON body
+and in each event's data, a string escapes `"` and `\` as `\"` and `\\`, a
+backspace, form feed, line feed, carriage return and tab as `\b`, `\f`,
+`\n`, `\r` and `\t`, and any other character below U+0020 as `\u00` and two
+lower-case hex digits, such as `\u001f`; every other character, U+007F,
+U+2028, U+2029 and `/` included, is sent as itself in UTF-8, so `é` takes
+2 bytes and `👍` 4.
 
 A stream carries much more than its text. Each piece goes in an event of
 its own, and every Chat chunk repeats the reply's id and model. At 4 code
