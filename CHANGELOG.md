@@ -916,10 +916,15 @@ of each GitHub release include its section
   `YV: { type: "null", $ref: "#/components/schemas/Five" }`, the branch
   `{ $ref: "#/components/schemas/YV" }` was taken, with a warning at Five,
   which is no schema, so a `oneOf` with it first sampled as null; it is
-  now skipped with no warning. More generally, a branch that is no longer
-  taken gives none of the errors and warnings that it gave while it was
-  taken, and a branch that is now taken gives its own, such as the error
-  for a `$ref` under a `$id`. In 3.0, with
+  now skipped with no warning. In 3.1 and 3.2, a branch that is only null
+  before its chain of `$ref`s reaches `false`, such as
+  `{ type: "null", $ref: "#/components/schemas/Never" }` with
+  `Never: false`, now counts as only null, not as `false`, so a `oneOf`
+  or `anyOf` that takes none of its branches now samples as null where
+  such a branch left it with no value. More generally, a branch that is
+  no longer taken gives none of the errors and warnings that it gave
+  while it was taken, and a branch that is now taken gives its own, such
+  as the error for a `$ref` under a `$id`. In 3.0, with
   `YS: { type: "null", $ref: 5 }`, the branch
   `{ $ref: "#/components/schemas/YS" }` was skipped as only null, and the
   file was written. 3.0 ignores the keywords beside a `$ref`, so the
