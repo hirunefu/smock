@@ -273,6 +273,11 @@ test "an array has minItems items, at least 1 and at most 100, with a warning pa
       #|
     ),
   )
+  // No document states the words of the warning past 100 items. The
+  // maintainer confirmed them as the code has them on 2026-12-05 (the
+  // fifty-fourth round of #275's answers, point 27, #477): `changed: the
+  // sample has 100 items, the most a sample has, not <n>`, with n the
+  // minItems, and 2147483647 for a minItems of 2147483647 or more.
   let many = sample_of(
     "{ \"type\": \"array\", \"items\": { \"type\": \"boolean\" }, \"minItems\": 250 }",
   )
@@ -282,6 +287,23 @@ test "an array has minItems items, at least 1 and at most 100, with a warning pa
     content="petstore.json: /schema/minItems: warning: changed: the sample has 100 items, the most a sample has, not 250",
   )
   guard @json.parse(lines[1]) is Array(items) else { fail("not an array") }
+  inspect(
+    "\{items.length()} items, all \{items.iter().all(item => item is True)}",
+    content="100 items, all true",
+  )
+  // A minItems of 2147483647, the largest Int, gives the same 100 items,
+  // and the warning says 2147483647.
+  let largest = sample_of(
+    "{ \"type\": \"array\", \"items\": { \"type\": \"boolean\" }, \"minItems\": 2147483647 }",
+  )
+  let largest_lines = largest.split("\n").map(line => line.to_owned()).collect()
+  inspect(
+    largest_lines[0],
+    content="petstore.json: /schema/minItems: warning: changed: the sample has 100 items, the most a sample has, not 2147483647",
+  )
+  guard @json.parse(largest_lines[1]) is Array(items) else {
+    fail("not an array")
+  }
   inspect(
     "\{items.length()} items, all \{items.iter().all(item => item is True)}",
     content="100 items, all true",

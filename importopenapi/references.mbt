@@ -21,7 +21,7 @@ fn Conversion::followed(
   self : Conversion,
   pointer : Place,
   json : Json,
-  path_item~ : Bool = false,
+  path_item~ : Bool,
 ) -> Part? {
   let mut pointer = pointer
   let mut json = json
@@ -297,9 +297,10 @@ fn Documents::new(options : Options) -> Documents {
 }
 
 ///|
-/// How many documents were given, the root included.
+/// How many documents were given, the root included. The root has been
+/// given.
 fn Documents::count(self : Documents) -> Int32 {
-  self.others.length() + (if self.root is Some(_) { 1 } else { 0 })
+  self.others.length() + 1
 }
 
 ///|
@@ -412,9 +413,9 @@ fn step(json : Json, key : String) -> Json? {
 }
 
 ///|
-/// The array index that the JSON Pointer token `token` gives: `0`, or
-/// digits without a leading zero. `None` for any other token, `-` among
-/// them, which names no item.
+/// The array index that the JSON Pointer token `token` gives: `0`, or a
+/// token of at most nine digits without a leading zero. `None` for any
+/// other token, `-` among them, which names no item.
 fn array_index(token : String) -> Int32? {
   guard token != "" && token.length() <= 9 && is_digits(token) else {
     return None

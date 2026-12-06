@@ -185,7 +185,8 @@ So `GET /v1/pets/7` gets the Stub, and `GET /pets/7` does not.
   any, there is no prefix, since OpenAPI's default server is `/`.
 - Variables, such as `{version}` in `https://api.example.com/{version}`,
   are replaced by their `default`. A variable that the URL uses but that
-  has no string `default` is an error.
+  has no string `default` is an error. A URL without a variable reads no
+  `variables`, so a mistake there gives no problem.
 - The path of an absolute URL is taken: its scheme and its host never
   matter, and get no warning. A relative URL is resolved against `/`, so
   `/v1`, `v1` and `./v1` all give `/v1`, and `//cdn.example.com/v1` gives
@@ -466,9 +467,10 @@ keywords, the `unevaluated` keywords and the `content` keywords. They are
 ignored without a warning.
 
 A keyword the sampler reads that has the wrong type, such as
-`minItems: "3"`, is ignored, with a warning at its pointer. A Media Type
-Object that is not an object, or a `schema` that is neither an object nor
-a boolean, is an error.
+`minItems: "3"`, is ignored, with a warning at its pointer. An array with
+no items reads neither `prefixItems` nor `items`. A Media Type Object that
+is not an object, or a `schema` that is neither an object nor a boolean, is
+an error.
 
 The file has no template, so `${` in a value and keys that start with `$`
 are written as they are, with no escaping.
@@ -578,8 +580,11 @@ json:
 
 A `$ref` in a schema is followed, by the rules of other references
 ([References and bundling](references-and-yaml.md#references-and-bundling)),
-and the schema it names is sampled in its place. A schema may name itself,
-directly or through others. The schema
+and the schema it names is sampled in its place. A `$ref` that names a
+value that is no schema, such as a number, is ignored, with a warning where
+that value is written, and the schema that holds the `$ref` is sampled
+without it. A schema may name itself, directly or through others. The
+schema
 
 ```yaml
 components:
@@ -613,8 +618,10 @@ json:
   as its own example, and
   `{ $ref: "#/components/schemas/Pet", description: A pet }` as Pet's
   `example`, on an object too, where an `allOf` branch's would not be
-  used. In 3.0, the keywords beside a `$ref` are ignored, as 3.0
-  asks.
+  used. The schema it names is merged whole at the `$ref`'s place, its
+  own `allOf` included, so its branches come before those of an `allOf`
+  beside the `$ref`. In 3.0, the keywords beside a `$ref` are ignored, as
+  3.0 asks.
 - **Recursion.** A schema reached again through a `$ref` it is already
   being sampled from ends the sample there. As an optional property, it is
   left out. As the items of an array, it gives no item, so the array is

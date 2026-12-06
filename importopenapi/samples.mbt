@@ -773,9 +773,7 @@ fn Sampler::count(
     match layer.schema.get(keyword) {
       None => ()
       Some(Number(n, ..)) if n >= 0.0 && n == n.floor() =>
-        return Some(
-          (at, if n >= 2147483647.0 { 2147483647 } else { n.to_int() }),
-        )
+        return Some((at, n.to_int()))
       Some(_) =>
         self.conversion.warning_at(
           at, "ignored: must be a non-negative integer",
@@ -965,7 +963,6 @@ fn Sampler::object(
     }
     let property = Merged::new()
     let mut schemas = false
-    let mut own_write_only = false
     for (at, json) in met {
       if !self.is_schema(at, json) {
         continue
@@ -973,13 +970,12 @@ fn Sampler::object(
       // A property that is `writeOnly` itself is left out before the
       // schema that a `$ref` beside it names is read.
       if !schemas && self.is_own_write_only(json) {
-        own_write_only = true
         break
       }
       self.merge(property, at, json, branch=property.layers.length() > 0)
       schemas = true
     }
-    if !schemas || own_write_only {
+    if !schemas {
       continue
     }
     if self.write_only(property) {
