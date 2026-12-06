@@ -308,6 +308,10 @@ that no Stub uses:
   message with the option `message_set_wire_format`, whose extensions use
   another wire form.
 
+smock then checks neither the Stub's `json` condition, nor its replies, nor
+its details against that type: their own problems show once the type is
+served.
+
 Every other type is served on both sides, with fields of every type:
 scalars, enums, nested messages, `optional` fields, repeated fields, maps,
 oneofs, and every well-known type, in its ProtoJSON form
@@ -423,7 +427,8 @@ stubs:
   order.
 - A name, once in lower case, holds only `0-9`, `a-z`, `_`, `-` and `.`,
   as gRPC's grammar says. smock sends names in lower case. Two names that
-  differ only in case are a problem.
+  differ only in case are a problem. A name with a problem of its own is
+  not compared with the others for case.
 - These names are problems in both: `content-type`, `te` and every name
   that starts with `grpc-`, which gRPC keeps for itself; `keep-alive`,
   `proxy-connection` and `upgrade`, which HTTP/2 forbids; and
@@ -520,10 +525,11 @@ stubs:
   ([gRPC reply metadata](#grpc-reply-metadata)). With `template: true`,
   each detail is a structured template, rendered after the trailing
   metadata, then encoded. A `@type` written without `${` must still name a
-  type of the set when the files load. A detail that fails to render, or
-  does not fit its type once rendered, gets INTERNAL `template failed`,
-  and the call's Journal entry says why in `templateError`, at the
-  detail's JSON Pointer.
+  type of the set when the files load. A templated detail whose shape or
+  `@type` is a problem is not read as a template until that problem is
+  fixed. A detail that fails to render, or does not fit its type once
+  rendered, gets INTERNAL `template failed`, and the call's Journal entry
+  says why in `templateError`, at the detail's JSON Pointer.
 - The Journal records the call's status, not its details.
 
 ```text

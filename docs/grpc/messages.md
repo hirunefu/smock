@@ -640,6 +640,10 @@ shipping.yaml: /stubs/0/request/path: the input type labels.Label is not served 
 shipping.yaml: /stubs/1/request/path: the input type shipping.Crate is not served: shipping.Bag, a type it reaches, is a MessageSet, whose extensions use another wire form, and smock serves no MessageSet types
 ```
 
+smock then checks neither the Stub's `json` condition, nor its replies, nor
+its details against that type: their own problems show once the type is
+served.
+
 The check is per method, so a set whose editions files and MessageSets no
 Stub's method reaches loads quietly. A call to such a method never reaches a
 Stub: it gets UNIMPLEMENTED ([Unmatched

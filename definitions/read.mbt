@@ -780,7 +780,7 @@ fn File::read_stub(self : File, pointer : String, json : Json) -> Stub? {
       stub.get("responses") is Some(Array(items)) {
       let at = child_pointer(pointer, "responses")
       for i, item in items {
-        if i < responses.length() && !responses[i].response.is_grpc_error() {
+        if !responses[i].response.is_grpc_error() {
           let weighted = responses[i]
           responses[i] = {
             ..weighted,

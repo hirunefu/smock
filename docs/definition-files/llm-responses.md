@@ -117,6 +117,11 @@ These are reported with the field's JSON Pointer:
 `smock check` reports them, and so do startup and a reload, which keeps the
 set served. An Ephemeral Stub with one of them gets 400 `invalid_stub`.
 
+An `error` or a `usage` count with a problem of its own counts as left out
+in the other checks: such an error ends no stream early and its `message`
+is not read as a template, and such a count is 0 for the [size
+bound](#the-size-bound).
+
 The wire forms follow the vendors' documents as they were read on
 2026-10-22 and 2026-10-23. When a vendor changes its documented form, a
 minor release may change what an existing `llm` Stub sends, with a

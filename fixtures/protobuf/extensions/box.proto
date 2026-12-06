@@ -1,0 +1,17 @@
+// Written for smock's tests: a proto2 message with a field of shop.Order,
+// which edition.proto, an editions file, extends, so that a method whose
+// types are this file's reaches shop.Order through a field, and through it
+// that extension. Its set holds edition.proto too.
+syntax = "proto2";
+
+package box;
+
+import "shop.proto";
+
+service Boxes {
+  rpc Pack (Box) returns (Box);
+}
+
+message Box {
+  optional shop.Order order = 1;
+}

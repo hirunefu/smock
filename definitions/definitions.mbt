@@ -1345,10 +1345,13 @@ pub fn load(
 
 ///|
 /// Validates a definition set, or returns every problem found, in file-name
-/// order and then in the order they appear in each file. A valid set
-/// becomes a snapshot once its digest is known, with `ValidSet::snapshot`,
-/// so a caller that computes the digest itself, such as a step at a time,
-/// computes it only for a valid set.
+/// order and then in the order they appear in each file. Problems at one
+/// place, such as those of the types that a gRPC Stub's method reaches, at
+/// its path, come in the order in which the type's fields reach the types;
+/// a map reaches its value's type. A valid set becomes a snapshot once its
+/// digest is known, with `ValidSet::snapshot`, so a caller that computes
+/// the digest itself, such as a step at a time, computes it only for a
+/// valid set.
 ///
 /// `read_problems` are the problems the caller had reading the set, such
 /// as a file that cannot be read. A set read with problems is invalid
@@ -1695,8 +1698,8 @@ pub fn DefinitionSet::digester(self : DefinitionSet) -> Digester {
 
 ///|
 /// Hashes at most `budget` more bytes, at least one, and gives the digest
-/// once every byte is hashed, `None` until then. Once it has given the
-/// digest, it gives it again.
+/// once every byte is hashed, `None` until then. A budget below 1 is taken
+/// as 1. Once it has given the digest, it gives it again.
 pub fn Digester::step(self : Digester, budget~ : Int32) -> String? {
   if self.digest is Some(_) {
     return self.digest
