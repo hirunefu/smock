@@ -885,6 +885,21 @@ of each GitHub release include its section
   refused for its template problems. As the documents say, a templated
   reply's blocks are counted once it is rendered, not when the files
   load ([smock#481](https://github.com/hirunefu/smock/issues/481)).
+- In a gRPC Stub's `json` condition, a key that names a field is now a
+  condition on that field, as the documents say, even `pattern` or a key
+  that starts with `$`. With a field `text` whose JSON name is `pattern`,
+  smock read `{ text: abc }` and `{ pattern: abc }` as a pattern on the
+  whole message, which no call met, and refused `{ text: "(" }` as a
+  pattern that does not compile. A field whose JSON name starts with `$`,
+  such as `$tag`, was refused as no operator, and one whose JSON name
+  starts with `$$` was matched with one `$` less, so no call met it. The
+  sample request of `smock render` and the Admin render operation may now
+  give such a field too. A gRPC Stub's condition is now read once, against
+  the input type of its method, so its problems with patterns and
+  operators are reported with its other problems, later among the Stub's
+  problems than before, and a pattern that does not compile no longer
+  hides the condition's other problems
+  ([smock#483](https://github.com/hirunefu/smock/issues/483)).
 
 ## [0.4.0] - 2026-11-01
 

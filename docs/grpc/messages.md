@@ -340,6 +340,13 @@ An extension is written by its full name in brackets, as ProtoJSON writes
 it, such as `"[shop.priority]": 3`, and the key stays as written
 ([proto2 types](#proto2-types)).
 
+A key that names a field is always that field, even `pattern` or a key
+that starts with `$`, which elsewhere in a `json` condition make a pattern
+or an operator. With `string text = 1 [json_name = "pattern"];`,
+`{text: abc}` and `{pattern: abc}` both match a call whose text is `abc`,
+and `{text: "("}` matches the text `(`. A field whose JSON name starts
+with `$` is given by that name as it is, without `$$`.
+
 smock refuses the following, each as a problem at the JSON Pointer of the
 value at fault.
 

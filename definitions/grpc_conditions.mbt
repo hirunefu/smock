@@ -11,8 +11,10 @@
 // well-known type with a form of its own, such as a Duration, must be in
 // its printed form, `"1.500s"`, not `"1.5s"`. Map keys are data, never
 // rewritten, and must be printed keys. Patterns and operators are allowed
-// in any place. So matching a call costs nothing more than matching a JSON
-// body.
+// in any place, and are read as in any `json` condition, but that a key
+// that names a field never makes its object a pattern or an operator, even
+// `pattern` or one that starts with `$`. So matching a call costs nothing
+// more than matching a JSON body.
 //
 // Their exact `headers` conditions on binary metadata, whose name ends with
 // `-bin`, lose their base64 padding at load, as a call's values do when it
@@ -104,37 +106,117 @@ priv struct ConditionCheck {
   /// The set whose types the values are checked against: that of the
   /// Stub's Mock.
   set : @protobuf.DescriptorSet
+  /// Whether the values are a condition's, whose patterns and operators
+  /// are read as any `json` condition's are, or a sample request's
+  /// message's, which keeps them as written, for the encoder to refuse.
+  reads : Bool
+}
+
+///|
+/// A value of a gRPC Stub's `json` condition, or of a sample request's
+/// message, checked and normalised.
+priv struct Normalised {
+  /// The value as JSON, in the form smock prints a call's message, its
+  /// patterns and operators as written.
+  json : Json
+  /// The value as matching expects it: the keys of a message as its
+  /// fields' JSON names, those of a map or a Struct as data, `$$name` as
+  /// `$name`, and its patterns and operators read. A sample request's
+  /// message, which is never matched, holds its patterns and operators as
+  /// literals.
+  expected : Expected
+}
+
+///|
+/// `json` as a literal, which matching compares as it is: a value of a
+/// field, or a pattern or an operator of a sample request's message, which
+/// is not read.
+fn literal(json : Json) -> Normalised {
+  { json, expected: Scalar(json), }
+}
+
+///|
+/// The array of `items`, normalised values, in order.
+fn array(items : Array[Normalised]) -> Normalised {
+  {
+    json: Json::array(items.map(item => item.json)),
+    expected: Array(FixedArray::from_array(items.map(item => item.expected))),
+  }
+}
+
+///|
+/// The object of `members`, normalised values in order, each as (its key
+/// as written, its key as matching reads it, the value). A member whose
+/// key as written comes again is replaced in its place, as a map's is.
+fn object(members : Array[(String, String, Normalised)]) -> Normalised {
+  let json : Map[String, Json] = Map([])
+  let read : Map[String, (String, Expected)] = Map([])
+  for entry in members {
+    let (written, key, value) = entry
+    json[written] = value.json
+    read[written] = (key, value.expected)
+  }
+  let keys = []
+  let values = []
+  for _, entry in read {
+    keys.push(entry.0)
+    values.push(entry.1)
+  }
+  {
+    json: Json::object(json),
+    expected: Object(
+      FixedArray::from_array(keys),
+      FixedArray::from_array(values),
+    ),
+  }
+}
+
+///|
+/// `key`, a key of a map or a Struct in a condition, which is data, as
+/// matching reads it: `$$name` is the key `$name`.
+fn data_key(key : String) -> String {
+  if key.has_prefix("$$") {
+    key[1:].to_owned()
+  } else {
+    key
+  }
 }
 
 ///|
 /// `request`, the conditions of the gRPC Stub `stub` at `pointer`, with its
-/// `json` body condition checked against `input`, the input type of its
-/// method, a type of `set`, and normalised, as this file's header says.
-/// Each problem is reported at the JSON Pointer of the value at fault, and
-/// then the conditions are returned as they were read.
+/// `json` body condition read. When `input`, the input type of its method,
+/// a type of `set`, is served, the condition is checked against it and
+/// normalised, as this file's header says, each problem reported at the
+/// JSON Pointer of the value at fault; when it is not, which is reported
+/// at the Stub's path, the condition is read as any `json` condition is.
+/// A condition with a problem is left out.
 fn File::grpc_conditions(
   self : File,
   pointer : String,
   stub : Map[String, Json],
   request : Conditions,
   set : @protobuf.DescriptorSet,
-  input : @protobuf.MessageDescriptor,
+  input : @protobuf.MessageDescriptor?,
 ) -> Conditions {
-  // A condition that does not read is reported where it is read, and is
-  // not checked again here.
-  guard request.body is Some(Json(_)) &&
-    stub.get("request") is Some(Object(written)) &&
+  guard stub.get("request") is Some(Object(written)) &&
     written.get("body") is Some(Object(body)) &&
     body.get("json") is Some(json) else {
     return request
   }
   let at = child_pointer(child_pointer(pointer, "body"), "json")
-  let check : ConditionCheck = { file: self, set, }
-  guard check.grpc_condition(at, Whole(input), json) is Some(normalised) &&
-    self.read_json_condition(at, normalised) is Some(condition) else {
-    return request
+  let condition = match input {
+    Some(input) => {
+      let check : ConditionCheck = { file: self, set, reads: true, }
+      check
+      .grpc_condition(at, Whole(input), json)
+      .map(normalised => JsonCondition::{
+        value: deep_copy(normalised.json),
+        expected: normalised.expected,
+      })
+    }
+    None => self.read_json_condition(at, json)
   }
-  { ..request, body: Some(Json(condition)), }
+  { ..request, body: condition.map(condition => Json(condition)), }
 }
 
 ///|
@@ -145,8 +227,10 @@ fn File::grpc_conditions(
 /// proto name becomes its JSON name, an enum number or alias the enum's
 /// first name, and a float is rounded to 32 bits, while a value that smock
 /// never prints in that form, such as a Duration of `"1.5s"`, is refused.
-/// A pattern or an operator is kept as a condition's is; the encoder, which
-/// the caller runs next, refuses it as a value of no field.
+/// A key that names a field is a field, even `pattern` or one that starts
+/// with `$`. Any other pattern or operator is kept, its operand checked as
+/// a condition's is, but not read; the encoder, which the caller runs next,
+/// refuses it as a value of no field.
 ///
 /// Returns the normalised message, or every problem found, with the
 /// messages a condition gets. A problem has no file (`""`), and its JSON
@@ -166,9 +250,9 @@ pub fn sample_message(
     sets: no_declared_sets,
     header_size_limit: default_header_size_limit,
   }
-  let check : ConditionCheck = { file, set, }
+  let check : ConditionCheck = { file, set, reads: false, }
   match check.grpc_condition("", Whole(input), json) {
-    Some(normalised) if diagnostics.is_empty() => Ok(normalised)
+    Some(normalised) if diagnostics.is_empty() => Ok(normalised.json)
     _ => Err(diagnostics)
   }
 }
@@ -176,23 +260,41 @@ pub fn sample_message(
 ///|
 /// `json`, the value at `pointer` of a gRPC Stub's `json` condition, which
 /// is at `place` in a type of the set, checked and normalised. A pattern
-/// object is kept, wherever it is. An operator's operand is at the same
-/// place, but that of `$includes` and `$last` on a repeated field, which is
-/// one of its elements. `None` when it has a problem, each reported.
+/// object is a pattern, wherever it is, and its pattern is compiled. An
+/// operator's operand is at the same place, but that of `$includes` and
+/// `$last` on a repeated field, which is one of its elements. An object
+/// that `names_field` says is a condition on fields is neither. `None` when
+/// it has a problem, each reported.
 fn ConditionCheck::grpc_condition(
   self : ConditionCheck,
   pointer : String,
   place : Place,
   json : Json,
-) -> Json? {
-  if json is Object(members) {
-    if members.length() == 1 && members.get("pattern") is Some(String(_)) {
-      return Some(json)
+) -> Normalised? {
+  if json is Object(members) && !self.names_field(place, members) {
+    if members.length() == 1 && members.get("pattern") is Some(String(source)) {
+      guard self.reads else { return Some(literal(json)) }
+      return self.file
+        .compile(child_pointer(pointer, "pattern"), source)
+        .map(pattern => { json, expected: Pattern(pattern), })
     }
-    if operator_key(members) is Some(key) {
-      // The condition was read, so the operator is the only key.
-      guard members.get(key) is Some(operand) && key != "$exists" else {
-        return Some(json)
+    if operator_key(members) is Some(first) {
+      // A condition's operator is read, as the only key of its object; a
+      // sample request's is not, and is its first key that reads as one.
+      let (key, operand) = if self.reads {
+        guard self.file.read_operator(pointer, members, InJson) is Some(read) else {
+          return None
+        }
+        read
+      } else {
+        first
+      }
+      let at = child_pointer(pointer, key)
+      if key == "$exists" {
+        guard self.reads else { return Some(literal(json)) }
+        return self.file
+          .read_exists(at, operand)
+          .map(present => { json, expected: Exists(present), })
       }
       let operand_place = match place {
         Of(message, field) if key is ("$includes" | "$last") &&
@@ -201,8 +303,18 @@ fn ConditionCheck::grpc_condition(
         _ => place
       }
       return self
-        .grpc_condition(child_pointer(pointer, key), operand_place, operand)
-        .map(operand => Json::object(Map([(key, operand)])))
+        .grpc_condition(at, operand_place, operand)
+        .map(operand => {
+          let json = Json::object(Map([(key, operand.json)]))
+          let expected : Expected = match key {
+            "$not" => Not(operand.expected)
+            "$includes" => Includes(operand.expected)
+            "$last" => Last(operand.expected)
+            // A sample request's, which is not read.
+            _ => Scalar(json)
+          }
+          { json, expected, }
+        })
     }
   }
   match place {
@@ -255,7 +367,7 @@ fn ConditionCheck::grpc_condition(
             }
           }
           guard out.length() == items.length() else { return None }
-          Some(Json::array(out))
+          Some(array(out))
         }
         None =>
           self.value_condition(
@@ -292,7 +404,7 @@ fn ConditionCheck::grpc_condition(
               None
             }
           } noraise {
-            value => Some(value)
+            value => Some(literal(value))
           }
       }
   }
@@ -305,42 +417,43 @@ fn ConditionCheck::grpc_condition(
 /// the type's JSON form says: an object of fields as a message, a Struct's
 /// members and a ListValue's elements as values that a Value holds, a
 /// Value's object and array as a Struct and a ListValue, and an Any as
-/// `any_condition` says. Any other value is returned as it is.
+/// `any_condition` says. Any other value is a literal.
 fn ConditionCheck::form_condition(
   self : ConditionCheck,
   pointer : String,
   message : @protobuf.MessageDescriptor,
   printed : Json,
-) -> Json? {
+) -> Normalised? {
   match (message.json_form(), printed) {
     (Fields, Object(members)) =>
-      self.message_condition(pointer, message, members)
+      self.message_condition(pointer, message, members).map(object)
     (Struct | Value, Object(members)) => self.data_object(pointer, members)
     (ListValue | Value, Array(items)) => self.data_array(pointer, items)
     (Any, Object(members)) => self.any_condition(pointer, members)
-    (_, value) => Some(value)
+    (_, value) => Some(literal(value))
   }
 }
 
 ///|
 /// `members`, the object at `pointer` that is a condition on a Struct, a
 /// type of the set, with each value checked and normalised as a value that a
-/// Value holds. Its keys are data and are kept as written, `$$` included.
+/// Value holds. Its keys are data and are kept as written, `$$` included,
+/// and matching reads them as `data_key` says.
 fn ConditionCheck::data_object(
   self : ConditionCheck,
   pointer : String,
   members : Map[String, Json],
-) -> Json? {
-  let out : Map[String, Json] = Map([])
+) -> Normalised? {
+  let out = []
   let mut valid = true
   for key, value in members {
     match self.grpc_condition(child_pointer(pointer, key), Data, value) {
-      Some(value) => out[key] = value
+      Some(value) => out.push((key, data_key(key), value))
       None => valid = false
     }
   }
   if valid {
-    Some(Json::object(out))
+    Some(object(out))
   } else {
     None
   }
@@ -354,7 +467,7 @@ fn ConditionCheck::data_array(
   self : ConditionCheck,
   pointer : String,
   items : Array[Json],
-) -> Json? {
+) -> Normalised? {
   let out = []
   for i, item in items {
     if self.grpc_condition(child_pointer(pointer, i.to_string()), Data, item)
@@ -363,7 +476,7 @@ fn ConditionCheck::data_array(
     }
   }
   guard out.length() == items.length() else { return None }
-  Some(Json::array(out))
+  Some(array(out))
 }
 
 ///|
@@ -374,17 +487,18 @@ fn ConditionCheck::data_array(
 /// message of that type, or its form as `value` when it is a well-known
 /// type that has one. `{}` is kept. `@type` may be a pattern or an operator
 /// only when it is the only member, since the other members are checked
-/// against the type it names.
+/// against the type it names; a condition's is read as any `json`
+/// condition's value, a sample request's kept as written.
 fn ConditionCheck::any_condition(
   self : ConditionCheck,
   pointer : String,
   members : Map[String, Json],
-) -> Json? {
+) -> Normalised? {
   let at_type = child_pointer(pointer, "@type")
   let a_url = "a type URL: / and the full name of a type of the set at its end, such as \"type.googleapis.com/helloworld.HelloRequest\""
   guard members.get("@type") is Some(type_url) else {
     if members.is_empty() {
-      return Some(Json::object(members))
+      return Some(object([]))
     }
     self.file.error(
       pointer, "must give \"@type\", the type URL of the message the Any holds, so that its other members can be checked against its type",
@@ -400,8 +514,18 @@ fn ConditionCheck::any_condition(
       return None
     }
     if type_url is Object(_) {
-      // A pattern or an operator, which the condition reads.
-      return Some(Json::object(members))
+      // A pattern or an operator.
+      let json = Json::object(members)
+      guard self.reads else { return Some(literal(json)) }
+      return self.file
+        .read_json_condition_value(at_type, type_url)
+        .map(expected => {
+          json,
+          expected: Object(
+            FixedArray::from_array(["@type"]),
+            FixedArray::from_array([expected]),
+          ),
+        })
     }
     self.file.error(at_type, "must be \{a_url}")
     return None
@@ -417,7 +541,7 @@ fn ConditionCheck::any_condition(
     )
     return None
   }
-  let out : Map[String, Json] = Map([("@type", type_url)])
+  let out = [("@type", "@type", literal(type_url))]
   if held.json_form() is Fields {
     let fields : Map[String, Json] = Map([])
     for key, value in members {
@@ -425,14 +549,11 @@ fn ConditionCheck::any_condition(
         fields[key] = value
       }
     }
-    guard self.message_condition(pointer, held, fields)
-      is Some(Object(normalised)) else {
+    guard self.message_condition(pointer, held, fields) is Some(normalised) else {
       return None
     }
-    for key, value in normalised {
-      out[key] = value
-    }
-    return Some(Json::object(out))
+    out.append(normalised)
+    return Some(object(out))
   }
   let mut valid = true
   for key, value in members {
@@ -441,7 +562,7 @@ fn ConditionCheck::any_condition(
       "value" =>
         match
           self.grpc_condition(child_pointer(pointer, key), Held(held), value) {
-          Some(value) => out[key] = value
+          Some(value) => out.push((key, key, value))
           None => valid = false
         }
       _ => {
@@ -454,7 +575,7 @@ fn ConditionCheck::any_condition(
     }
   }
   if valid {
-    Some(Json::object(out))
+    Some(object(out))
   } else {
     None
   }
@@ -464,14 +585,15 @@ fn ConditionCheck::any_condition(
 /// `members`, the object at `pointer` that is a condition on a message of
 /// the type `message`, a type of the set, with each key, which must name a
 /// field by its proto name or its JSON name, once, as the field's JSON
-/// name, and each value checked and normalised at the field's place.
+/// name, and each value checked and normalised at the field's place: its
+/// members, each as `object` takes them.
 fn ConditionCheck::message_condition(
   self : ConditionCheck,
   pointer : String,
   message : @protobuf.MessageDescriptor,
   members : Map[String, Json],
-) -> Json? {
-  let out : Map[String, Json] = Map([])
+) -> Array[(String, String, Normalised)]? {
+  let out = []
   // The key that gave each field, by its number.
   let given : Map[Int32, String] = Map([])
   let mut valid = true
@@ -480,16 +602,12 @@ fn ConditionCheck::message_condition(
     if is_extension_key(key) {
       // An extension has one key, its full name in brackets, which stays.
       match self.extension_condition(at, message, key, value) {
-        Some(value) => out[key] = value
+        Some(value) => out.push((key, key, value))
         None => valid = false
       }
       continue
     }
-    let field = match message.find_field_by_json_name(key) {
-      Some(field) => Some(field)
-      None => message.find_field_by_name(key)
-    }
-    guard field is Some(field) else {
+    guard field_named(message, key) is Some(field) else {
       self.file.error(at, "is not a field of \{message.full_name}")
       valid = false
       continue
@@ -504,15 +622,76 @@ fn ConditionCheck::message_condition(
     }
     given[field.number] = key
     match self.grpc_condition(at, Of(message, field), value) {
-      Some(value) => out[field.json_name] = value
+      Some(value) => out.push((field.json_name, field.json_name, value))
       None => valid = false
     }
   }
   if valid {
-    Some(Json::object(out))
+    Some(out)
   } else {
     None
   }
+}
+
+///|
+/// The field of `message` that `key` names, by its JSON name or by its
+/// proto name.
+fn field_named(
+  message : @protobuf.MessageDescriptor,
+  key : String,
+) -> @protobuf.FieldDescriptor? {
+  match message.find_field_by_json_name(key) {
+    Some(field) => Some(field)
+    None => message.find_field_by_name(key)
+  }
+}
+
+///|
+/// Whether `members`, an object of a condition at `place`, names a field of
+/// the message whose fields it lists there with a key that would make it a
+/// pattern or an operator: `pattern`, or a key that starts with `$` but not
+/// with `$$`. Naming a field never makes a pattern or an operator of its
+/// object, which is then a condition on fields.
+fn ConditionCheck::names_field(
+  self : ConditionCheck,
+  place : Place,
+  members : Map[String, Json],
+) -> Bool {
+  guard self.listed_type(place, members) is Some(message) else { return false }
+  members
+  .keys()
+  .any(key => {
+    (key == "pattern" || is_operator_like(key)) &&
+    field_named(message, key) is Some(_)
+  })
+}
+
+///|
+/// The message whose fields an object at `place` would list, `members`
+/// being its members: the type of the value at the place, or, when that is
+/// an Any, the type of the set that its `"@type"` names. `None` where the
+/// value is no message, and in a map or a repeated field's array.
+fn ConditionCheck::listed_type(
+  self : ConditionCheck,
+  place : Place,
+  members : Map[String, Json],
+) -> @protobuf.MessageDescriptor? {
+  let message = match place {
+    Whole(message) | Held(message) => message
+    Of(_, field) if field.label is Repeated => return None
+    Of(_, field) | Element(_, field) | Value(_, _, field) =>
+      match self.set.message_of(field) {
+        Some(message) => message
+        None => return None
+      }
+    Data => return None
+  }
+  guard message.json_form() is Any else { return Some(message) }
+  guard members.get("@type") is Some(String(url)) &&
+    @protobuf.type_name_of_url(url) is Some(name) else {
+    return None
+  }
+  self.set.find_message(name)
 }
 
 ///|
@@ -535,7 +714,7 @@ fn ConditionCheck::extension_condition(
   message : @protobuf.MessageDescriptor,
   key : String,
   value : Json,
-) -> Json? {
+) -> Normalised? {
   let name = key[1:key.length() - 1].to_owned()
   guard self.set.find_extension(name) is Some(extension) else {
     self.file.error(
@@ -586,8 +765,8 @@ fn field_text(
 /// `entries`, the object at `pointer` that is a condition on the map field
 /// `field` of `message`, whose entries have the key field `key_field` and
 /// the value field `value_field`, with each value checked and normalised.
-/// Its keys are data and are kept as written, `$$` included; each must be
-/// a key as smock prints it.
+/// Its keys are data and are kept as written, `$$` included; each, as
+/// `data_key` reads it, must be a key as smock prints it.
 fn ConditionCheck::map_condition(
   self : ConditionCheck,
   pointer : String,
@@ -596,14 +775,13 @@ fn ConditionCheck::map_condition(
   key_field : @protobuf.FieldDescriptor,
   value_field : @protobuf.FieldDescriptor,
   entries : Map[String, Json],
-) -> Json? {
-  let out : Map[String, Json] = Map([])
+) -> Normalised? {
+  let out = []
   let mut valid = true
   let keys = "the keys of the map field \{field.name} of \{message.full_name} have the type \{type_text(key_field)}"
   for key, value in entries {
     let at = child_pointer(pointer, key)
-    // `$$name` is the key `$name`.
-    let data = if key.has_prefix("$$") { key[1:].to_owned() } else { key }
+    let data = data_key(key)
     let key_valid = try key_field.check_printed_key(data) catch {
       NotOfType(wanted~) => {
         self.file.error(at, "must be \{wanted}: \{keys}")
@@ -620,12 +798,12 @@ fn ConditionCheck::map_condition(
       _ => true
     }
     match self.grpc_condition(at, Value(message, field, value_field), value) {
-      Some(value) if key_valid => out[key] = value
+      Some(value) if key_valid => out.push((key, data, value))
       _ => valid = false
     }
   }
   if valid {
-    Some(Json::object(out))
+    Some(object(out))
   } else {
     None
   }
@@ -643,7 +821,7 @@ fn ConditionCheck::value_condition(
   field : @protobuf.FieldDescriptor,
   json : Json,
   subject : String,
-) -> Json? {
+) -> Normalised? {
   try self.set.printed_value(field, json) catch {
     error => {
       self.file.printed_error(pointer, error, subject)
@@ -653,7 +831,7 @@ fn ConditionCheck::value_condition(
     printed =>
       match self.set.message_of(field) {
         Some(message) => self.form_condition(pointer, message, printed)
-        None => Some(printed)
+        None => Some(literal(printed))
       }
   }
 }

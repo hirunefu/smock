@@ -622,10 +622,12 @@ pub enum BodyCondition {
 /// contain, in which an object whose only member is `pattern`, with a
 /// string, is a pattern, an object whose only key is `$not`, `$exists`,
 /// `$includes` or `$last` is an operator, and a key `$$name` is the key
-/// `$name`.
-/// `File::read_json_condition` reads one. The value is the condition's own
-/// copy, as written, which nothing outside can change, so the snapshot
-/// stays as it was loaded.
+/// `$name`. In a gRPC Stub's, a key that names a field of the message at
+/// its place is that field, as written, and never makes its object a
+/// pattern or an operator.
+/// `File::read_json_condition` reads one, and `File::grpc_conditions` a
+/// gRPC Stub's. The value is the condition's own copy, as written, which
+/// nothing outside can change, so the snapshot stays as it was loaded.
 pub struct JsonCondition {
   priv value : Json
   /// The value, read into arrays, so that matching it walks no map.
@@ -634,7 +636,8 @@ pub struct JsonCondition {
 
 ///|
 /// A JSON value as a condition expects it: an object as its keys, `$$name`
-/// read as `$name`, and the values expected under them, in order; an array
+/// read as `$name` but where it names a field of a gRPC Stub's message,
+/// and the values expected under them, in order; an array
 /// as the values expected in it; a pattern object as its pattern; an
 /// operator object as its operator; any other value as itself.
 priv enum Expected {
@@ -792,8 +795,11 @@ pub impl ToJson for JsonCondition with fn to_json(self) {
 /// Conditions are equal when their values are, with numbers compared as
 /// matching compares them. Patterns and operators are compared as written:
 /// whether an object is a pattern object or an operator object depends
-/// only on its members, so equal values hold the same patterns and
-/// operators in the same places.
+/// only on its members, and in a gRPC Stub's condition on the message type
+/// at its place too, so equal values of conditions on the same type hold
+/// the same patterns and operators in the same places. The warnings
+/// compare the Stubs of one Mock, of one kind, and gRPC Stubs on one
+/// method, whose conditions are on one type.
 pub impl Eq for JsonCondition with fn equal(self, other) {
   same_value(self.value, other.value)
 }

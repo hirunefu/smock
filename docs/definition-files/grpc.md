@@ -596,6 +596,14 @@ request:
 - Patterns and operators are allowed in any place. An operator's
   condition is checked as the value in its place, and the condition of
   `$includes` or `$last` on a repeated field as one of its elements.
+- A key that names a field is that field, even `pattern` or a key that
+  starts with `$`: naming a field never makes a pattern or an operator of
+  its object. With a field `text` whose JSON name is `pattern`,
+  `{ text: abc }` and `{ pattern: abc }` both match a call whose text is
+  `abc`, `{ text: "(" }` matches the text `(`, and
+  `{ text: { pattern: "a.*" } }` is a pattern on the field. A field whose
+  JSON name starts with `$`, such as `$tag`, is given by that name as it
+  is, without `$$`.
 
 Each problem is reported at the JSON Pointer of the value at fault:
 
