@@ -708,7 +708,7 @@ test "a reading of a ClientHello that is not whole yet walks each record's heade
 }
 
 ///|
-test "a reading of a whole ClientHello reads it where it lies when one record holds it, and otherwise walks its records a second time and copies it once, so that a ClientHello in one record costs one record's walk and no copy (#388: a ClientHello in one record costs no more than before)" {
+test "a reading of a whole ClientHello reads it where it lies when the first record holds it, and otherwise walks its records a second time and copies it once, so that a ClientHello in one record costs one record's walk and no copy (#388: a ClientHello in one record costs no more than before)" {
   let tls13 = message(tls13_sni)
   let tls12 = message(tls12_sni)
   let shown = (what : String, data : Bytes) => {
