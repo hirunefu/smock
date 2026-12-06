@@ -283,3 +283,96 @@ test "decoded text that is not ASCII punctuation, control characters included, i
     ),
   )
 }
+
+///|
+test "an operation whose path pattern would compile to more than 100,000 RE2 instructions is left out, with a warning at its path key, and the file serves the rest" {
+  // #479, as the maintainer decided on 2026-12-05 (the fifty-fifth round of
+  // #275's answers, point 5): an operation whose path pattern RE2 would
+  // refuse is left out, with a warning at its path key, and the file still
+  // serves the rest, as the guide's Problems and exit codes says of a
+  // warning: "A warning names a part of the document that was left out or
+  // changed; the file still serves the rest." The guide's Limits give the
+  // bound: "A path pattern compiles to at most 100,000 RE2 instructions:
+  // one for each character of its literal text, decoded, the server's path
+  // or `--base-path` included, two for each parameter, and one that ends
+  // it."
+  // So `/` + 99,995 `a` + `/{id}`, 99,997 characters and one parameter, is
+  // 100,000 instructions, the longest templated path that is written, and
+  // one `a` more is 100,001. After `/x`, 49,998 parameters are 99,999
+  // instructions, and 49,999 are 100,001. Under the server `/v1`, three
+  // characters go to the server's path, so `/` + 99,992 `a` + `/{id}` is
+  // written and one `a` more is not.
+  // No document states the words of the warning. The maintainer confirms
+  // them (#479), so only the place and the kind of each problem are
+  // checked. The Stubs that are written come in the order of Paths with
+  // parameters: segment by segment, a literal one first, then a mixed one,
+  // then one parameter, so `/v1/a.../{id}` comes before `/a.../{id}`, and
+  // that before `/x{p}...`.
+  let keys = [
+    ("longest", "/" + "a".repeat(99995) + "/{id}", ""),
+    ("longer", "/" + "a".repeat(99996) + "/{id}", ""),
+    ("mostParameters", "/x" + "{p}".repeat(49998), ""),
+    ("moreParameters", "/x" + "{p}".repeat(49999), ""),
+    (
+      "longestServed",
+      "/" + "a".repeat(99992) + "/{id}",
+      "\"servers\": [{ \"url\": \"/v1\" }], ",
+    ),
+    (
+      "longerServed",
+      "/" + "a".repeat(99993) + "/{id}",
+      "\"servers\": [{ \"url\": \"/v1\" }], ",
+    ),
+  ]
+  let paths = keys.map(entry => {
+    let (id, key, servers) = entry
+    "\"\{key}\": { \{servers}\"get\": { \"operationId\": \"\{id}\", \"responses\": { \"200\": {} } } }"
+  })
+  let conversion = @importopenapi.convert(
+    [("petstore.json", @utf8.encode(with_paths("{ \{paths.join(", ")} }")))],
+    @importopenapi.Options(
+      root="petstore.json",
+      mock="petstore",
+      output="defs/petstore.json",
+    ),
+  )
+  // Each path key's pointer is written with the operationId in its place,
+  // followed by the `:` after it, since one key starts another.
+  let mut kinds = problem_kinds(conversion)
+  for entry in keys {
+    let (id, key, _) = entry
+    kinds = kinds.replace_all(
+      old="/paths/\{key.replace_all(old="/", new="~1")}:",
+      new="/paths/<\{id}>:",
+    )
+  }
+  let out = StringBuilder()
+  out.write_string(kinds)
+  if conversion is Converted(file~, ..) {
+    let json = @json.parse(@utf8.decode_lossy(file)) catch {
+      _ => fail("the file is not JSON")
+    }
+    guard json is Object({ "stubs": Array(stubs), .. }) else {
+      fail("the file has no stubs")
+    }
+    for stub in stubs {
+      guard stub is Object({ "id": String(id), .. }) else {
+        fail("unexpected Stub: \{stub.stringify()}")
+      }
+      out.write_string("\{id}\n")
+    }
+  }
+  inspect(
+    out.to_string(),
+    content=(
+      #|petstore.json: /paths/<longer>: warning
+      #|petstore.json: /paths/<moreParameters>: warning
+      #|petstore.json: /paths/<longerServed>: warning
+      #|written
+      #|petstore.longestServed.200
+      #|petstore.longest.200
+      #|petstore.mostParameters.200
+      #|
+    ),
+  )
+}

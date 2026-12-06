@@ -917,6 +917,14 @@ of each GitHub release include its section
   summary over several lines, and a tool that reads the output line by
   line could take a part of the name for a line of its own
   ([smock#482](https://github.com/hirunefu/smock/issues/482)).
+- `smock import-openapi` now leaves out an operation whose path pattern
+  smock's RE2 refuses, with a warning at its path key, and writes the rest
+  of the file. A pattern compiles to at most 100,000 RE2 instructions,
+  about one for each character of the path and two for each parameter, so
+  a templated path of about 100,000 characters, or 50,000 parameters, made
+  the import fail: nothing was written, and the message called it a smock
+  bug. The guide's Limits now state the bound
+  ([smock#479](https://github.com/hirunefu/smock/issues/479)).
 
 ## [0.4.0] - 2026-11-01
 
