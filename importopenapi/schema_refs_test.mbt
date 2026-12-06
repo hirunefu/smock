@@ -919,6 +919,49 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
       #|
     ),
   )
+  // The `$ref`s that lead to that schema are not its own: "its `$ref` is
+  // not followed, so nothing that `$ref` names is read" (Composed schemas),
+  // and "a `$ref` under or beside a `$id`" is "no error any more in the
+  // schema at which a branch's chain now stops" (CHANGELOG, point 32 of the
+  // same round). So in 3.1 and 3.2, a branch whose $ref names Y5, only null
+  // by its own `type`, with a `$id` beside its $ref to Str, is skipped with
+  // no problem, and so is the same schema written as the branch, "a `oneOf`
+  // or `anyOf` branch that is only null by its own keywords" (References
+  // and bundling's list of parts that are not read): the next branch is
+  // taken. In 3.0, the keywords beside a $ref are ignored, the `$id` and
+  // the `type` among them (Keywords beside a $ref), so both branches are
+  // Str, which gives "string" (Samples from schemas).
+  let own_ids =
+    #|{
+    #|  "Str": { "type": "string" },
+    #|  "Y5": { "$id": "y", "type": "null", "$ref": "#/components/schemas/Str" }
+    #|}
+  let own_branches = [
+    "{ \"oneOf\": [{ \"$ref\": \"#/components/schemas/Y5\" }, { \"type\": \"boolean\" }] }",
+    "{ \"oneOf\": [{ \"$id\": \"b\", \"type\": \"null\", \"$ref\": \"#/components/schemas/Str\" }, { \"type\": \"boolean\" }] }",
+  ]
+  for openapi in ["3.1.0", "3.2.0"] {
+    inspect(
+      referenced_kinds(own_branches, own_ids, openapi~),
+      content=(
+        #|{ "oneOf": [{ "$ref": "#/components/schemas/Y5" }, { "type": "boolean" }] } => written
+        #|true
+        #|{ "oneOf": [{ "$id": "b", "type": "null", "$ref": "#/components/schemas/Str" }, { "type": "boolean" }] } => written
+        #|true
+        #|
+      ),
+    )
+  }
+  inspect(
+    referenced_kinds(own_branches, own_ids, openapi="3.0.3"),
+    content=(
+      #|{ "oneOf": [{ "$ref": "#/components/schemas/Y5" }, { "type": "boolean" }] } => written
+      #|"string"
+      #|{ "oneOf": [{ "$id": "b", "type": "null", "$ref": "#/components/schemas/Str" }, { "type": "boolean" }] } => written
+      #|"string"
+      #|
+    ),
+  )
   // "Inside a document" leaves out a `$id` at the root of a document: "So
   // is a `$id` at the root of a document, the one given or another file"
   // ignored (Identifiers; points 46 and 53). So in rounds, as the CLI
