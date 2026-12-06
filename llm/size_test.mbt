@@ -68,7 +68,7 @@ test "a JSON reply of exactly 1 MiB of UTF-8 is within the bound, and one byte m
   // Each `é` of the text takes two bytes in the body, sent as itself in
   // UTF-8 (the size bound of docs/definition-files/llm-responses.md: "In
   // the JSON body and in each event's data, a string escapes `"` and `\`
-  // ...; every other character, ..., is sent as itself in UTF-8, so `é`
+  // ... Every other character, ..., is sent as itself in UTF-8, so `é`
   // takes 2 bytes ...").
   let text = text_of_bytes(1_048_576 - overhead.length())
   let at_bound = sized_reply(@llm.Strings(text~, model="m"))
@@ -151,7 +151,7 @@ test "a stream of exactly 1 MiB is within the bound, and one byte more is over i
   let streamed : Json? = Some({ "stream": true })
   // Each `é` of the text takes two bytes in the events' data, sent as
   // itself in UTF-8 (the size bound of
-  // docs/definition-files/llm-responses.md: "every other character, ...,
+  // docs/definition-files/llm-responses.md: "Every other character, ...,
   // is sent as itself in UTF-8, so `é` takes 2 bytes ...").
   for api in [@llm.Api::OpenaiChat, OpenaiResponses, AnthropicMessages] {
     let at_bound = sized_reply(
@@ -185,7 +185,7 @@ test "a stream of exactly 1 MiB is within the bound, and one byte more is over i
   // docs/definition-files/llm-responses.md): exactly 1 MiB is within the
   // bound, and one byte more is over it.
   // Each of them, U+007F included, takes in the data the bytes RFC 3629
-  // gives it, since none is escaped (the size bound: "every other
+  // gives it, since none is escaped (the size bound: "Every other
   // character, U+007F, U+2028, U+2029 and `/` included, is sent as itself
   // in UTF-8").
   let edges = [

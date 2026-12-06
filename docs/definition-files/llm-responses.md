@@ -642,7 +642,7 @@ the strings that a template renders keep their own count. In the JSON body
 and in each event's data, a string escapes `"` and `\` as `\"` and `\\`, a
 backspace, form feed, line feed, carriage return and tab as `\b`, `\f`,
 `\n`, `\r` and `\t`, and any other character below U+0020 as `\u00` and two
-lower-case hex digits, such as `\u001f`; every other character, U+007F,
+lower-case hex digits, such as `\u001f`. Every other character, U+007F,
 U+2028, U+2029 and `/` included, is sent as itself in UTF-8, so `é` takes
 2 bytes and `👍` 4.
 
