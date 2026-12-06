@@ -89,7 +89,8 @@ The fields of `error`:
   or 0 for a reply with no text, such as one of tool calls alone: with
   `after: 40`, the Stub above gets `/stubs/0/response/llm/error/after: is
   past the end of the text, which has 34 code points`. A text of one code
-  point gives `which has 1 code point`.
+  point gives `which has 1 code point`. An `after` above 2147483647 gets
+  `must be an integer from 0 to 2147483647` in its place.
 - **With templates.** With [`template:
   true`](llm-responses.md#templates-in-llm-replies), `message` is a text
   template, such as `Overloaded: ${body.model}`, rendered for each request.
