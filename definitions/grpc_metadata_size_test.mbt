@@ -259,58 +259,65 @@ test "the ticket's example: under the default limit of 16 KiB, a static reply wh
 }
 
 ///|
-test "the load counts no block of a templated reply, also when its templates have a problem: under a limit of 100 such a reply gets its template problems alone" {
+test "the load counts no block of a templated reply, also when its templates have a problem: under limits of 100 and 43 such a reply gets the problems it gets under the default limit" {
   // A static reply, "without `template: true`", with a larger block is a
   // problem when the files load, and smock counts a templated reply's
   // blocks "once a templated reply is rendered"
   // (docs/grpc/metadata-and-status.md, "Metadata size"). So a templated
   // reply loads under a limit of 100, below the 167 octets that :status,
-  // content-type and date take on their own (the second test).
-  inspect(
-    sized_replies(
-      sized_stub(
-        "templated", "{ template: true, headers: { x-a: \"${query.a ?? 'b'}\" }, json: { message: \"${path}\" } }",
-      ),
-      header_size_limit=100,
-    ),
-    content="loaded",
+  // content-type and date take on their own, and under a limit of 43,
+  // below the 44 that grpc-status: 0, an OK reply's trailers, takes on
+  // its own (the second test).
+  let templated = sized_stub(
+    "templated", "{ template: true, headers: { x-a: \"${query.a ?? 'b'}\" }, json: { message: \"${path}\" } }",
   )
+  inspect(sized_replies(templated, header_size_limit=100), content="loaded")
+  inspect(sized_replies(templated, header_size_limit=43), content="loaded")
   // Nor does the load count the blocks of a templated reply whose
   // templates have a problem (#481, decided in round 55 of #275's
-  // answers, point 6): each of the issue's first three replies gets its
-  // template problems alone. A template in the message that does not
-  // parse, with the words the issue gives for it:
-  inspect(
-    sized_replies(
-      sized_stub("in-json", "{ template: true, json: { message: \"${\" } }"),
-      header_size_limit=100,
+  // answers, point 6). So each of the issue's first three replies gets,
+  // under a limit of 100 and under a limit of 43, exactly the problems it
+  // gets under the default limit, 16 KiB (docs/running.md, Settings),
+  // which none of its blocks comes near: its template problems alone
+  // (point 19 of the same round). A problem's words are not this test's.
+  let with_problems = [
+    // A template in the message that does not parse, a problem at load
+    // (docs/definition-files/templates.md, "Errors when loading").
+    ("in-json", "{ template: true, json: { message: \"${\" } }"),
+    // The same template in a metadata value.
+    ("in-metadata", "{ template: true, headers: { x-a: \"${\" } }"),
+    // A content-type, which gRPC keeps for itself
+    // (docs/definition-files/grpc.md, "gRPC reply metadata"), with `${`,
+    // which is checked at load in Content-Type (templates.md, "Errors
+    // when loading").
+    (
+      "content-type", "{ template: true, headers: { content-type: \"${query.a}\" } }",
     ),
-    content="a.yaml: /stubs/0/response/json/message: template: column 1: the ${ is not closed",
-  )
-  // The same template in a metadata value, reported at its JSON Pointer
-  // (docs/definition-files/templates.md, "Errors when loading"):
-  inspect(
-    sized_replies(
-      sized_stub("in-metadata", "{ template: true, headers: { x-a: \"${\" } }"),
-      header_size_limit=100,
-    ),
-    content="a.yaml: /stubs/0/response/headers/x-a: template: column 1: the ${ is not closed",
-  )
-  // A content-type, which gRPC keeps for itself
-  // (docs/definition-files/grpc.md, "gRPC reply metadata", whose problem's
-  // words it gives) and whose `${` is a problem at load
-  // (docs/definition-files/templates.md, "Errors when loading"; the words
-  // of engine's template_errors_test, "Content-Type is never templated"):
-  inspect(
-    sized_replies(
-      sized_stub(
-        "content-type", "{ template: true, headers: { content-type: \"${query.a}\" } }",
-      ),
-      header_size_limit=100,
-    ),
-    content=(
-      #|a.yaml: /stubs/0/response/headers/content-type: is reserved by gRPC, which keeps content-type, te and every name starting with grpc- for itself
-      #|a.yaml: /stubs/0/response/headers/content-type: template: Content-Type is never templated, so it cannot contain ${
-    ),
-  )
+  ]
+  for row in with_problems {
+    let (id, response) = row
+    let under_default = sized_replies(sized_stub(id, response))
+    // The set does not load: its problems are reported in place of
+    // `loaded`.
+    assert_false(
+      under_default.has_prefix("loaded"),
+      msg="\{id} loads under the default limit",
+    )
+    for limit in [100, 43] {
+      let under_limit = sized_replies(
+        sized_stub(id, response),
+        header_size_limit=limit,
+      )
+      assert_eq(
+        under_limit,
+        under_default,
+        msg=(
+          $|\{id} under a limit of \{limit}:
+          $|\{under_limit}
+          $|under the default limit:
+          $|\{under_default}
+        ),
+      )
+    }
+  }
 }

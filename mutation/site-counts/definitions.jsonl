@@ -121,7 +121,7 @@
 {"file":"definitions/metadata_size.mbt","definition":"field_cost","text":"3a6704636f6aba03","pinned":{"BODY":1,"AOR":2,"INT":1},"full":{"BODY":1,"AOR":2,"INT":3}}
 {"file":"definitions/metadata_size.mbt","definition":"reply_head_cost","text":"1c8a3b79985ce4c7","pinned":{"AOR":1,"INT":4},"full":{"AOR":1,"INT":12}}
 {"file":"definitions/metadata_size.mbt","definition":"date_cost","text":"8a06f024d28a4b8b","pinned":{"INT":2},"full":{"INT":6}}
-{"file":"definitions/metadata_size.mbt","definition":"metadata_blocks","text":"f6a5f538db3ca58e","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"AOR":7,"INT":13},"full":{"BODY":1,"ROR":2,"IFC":5,"LCR":1,"AOR":7,"INT":27}}
+{"file":"definitions/metadata_size.mbt","definition":"metadata_blocks","text":"afef3e0216303028","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"AOR":7,"INT":13},"full":{"BODY":1,"ROR":2,"IFC":5,"LCR":1,"AOR":7,"INT":27}}
 {"file":"definitions/metadata_size.mbt","definition":"metadata_cost","text":"3aac50a474ce97dd","pinned":{"BODY":1,"DEL":1,"AOR":1,"INT":2},"full":{"BODY":1,"DEL":1,"AOR":1,"INT":4}}
 {"file":"definitions/metadata_size.mbt","definition":"trimmed_length","text":"e64d4b590b01eb53","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":2,"DEL":2,"AOR":4,"INT":5},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":2,"DEL":2,"AOR":4,"INT":8}}
 {"file":"definitions/metadata_size.mbt","definition":"smock_date_cost","text":"67d5cbdd6eea0dc7","pinned":{"BODY":1,"IFC":1,"INT":2},"full":{"BODY":1,"IFC":2,"INT":4}}
