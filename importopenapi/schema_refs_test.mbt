@@ -786,13 +786,12 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // or to `false` lies under a `$id` inside a document, or in 3.1 and 3.2
   // beside one, the branch is taken, and its problems are reported, the
   // `$id` among them, as below" (points 33, 46 and 53 of the same round,
-  // #480). Below,
-  // "a `$id` inside a document is an error, at the `$id`, when a `$ref`
-  // lies under it or beside it" (References and bundling), and an error
-  // means nothing is written (Problems and exit codes). So in 3.1 and 3.2:
-  // a `$id` beside the branch's $ref to Never, or beside FI's, or above
-  // the branch, in the schema that holds the `oneOf`, is an error; beside
-  // a `$dynamicRef` too, whose error then comes first, by the order
+  // #480). Below, "a `$id` inside a document is an error, at the `$id`,
+  // when a `$ref` lies under it or beside it" (References and bundling),
+  // and an error means nothing is written (Problems and exit codes). So in
+  // 3.1 and 3.2: a `$id` beside the branch's $ref to Never, or beside FI's,
+  // or above the branch, in the schema that holds the `oneOf`, is an error;
+  // beside a `$dynamicRef` too, whose error then comes first, by the order
   // sentence of Sampler::branch_target's doc comment (quoted further down
   // in this test; confirmed in point 31 of the same round).
   // In 3.0, a `$id` and a `$dynamicRef` beside a $ref are ignored with the

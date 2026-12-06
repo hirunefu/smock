@@ -660,16 +660,16 @@ test "references in parts the converter does not read are not followed, and a br
   // toward the limits of 1,000 documents and 64 MiB, but none of their
   // problems is reported once the branch is skipped" (References and
   // bundling; the maintainer's fifty-fifth round of #275's answers, points
-  // 30 and 47, #480). So a branch whose
-  // $ref names Y in a.json, which is only null, beside an allOf whose $ref
-  // names b.json, is read as taken in round 1, which asks for a.json, then
-  // b.json: "the schema it names is merged whole at the `$ref`'s place [...],
-  // so its branches come before those of an `allOf` beside the `$ref`"
-  // (Keywords beside a $ref). In round 2 the branch is only null, so the
-  // sample is the next branch's, true (Composed schemas), and b.json, given
-  // or missing, gives no problem. With a.json given before round 1, b.json
-  // is not asked for. In 3.0, the keywords beside a $ref are ignored
-  // (Keywords beside a $ref), so b.json is not asked for either.
+  // 30 and 47, #480). So a branch whose $ref names Y in a.json, which is
+  // only null, beside an allOf whose $ref names b.json, is read as taken in
+  // round 1, which asks for a.json, then b.json: "the schema it names is
+  // merged whole at the `$ref`'s place [...], so its branches come before
+  // those of an `allOf` beside the `$ref`" (Keywords beside a $ref). In
+  // round 2 the branch is only null, so the sample is the next branch's,
+  // true (Composed schemas), and b.json, given or missing, gives no
+  // problem. With a.json given before round 1, b.json is not asked for. In
+  // 3.0, the keywords beside a $ref are ignored (Keywords beside a $ref),
+  // so b.json is not asked for either.
   let null_in_a = fn(openapi : String) {
     (
       $|openapi: \{openapi}
