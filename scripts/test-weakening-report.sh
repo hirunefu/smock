@@ -1544,6 +1544,7 @@ fi
 # named otherwise.
 cat >"$tmp/own-tests" <<'TXT'
 scripts/check-weekly-run.py	scripts/test-release-gates.sh
+scripts/gen-protobuf-fixtures.sh	scripts/test-protobuf-fixtures.sh
 TXT
 
 # Each test of the table is there and runs its script.
@@ -1596,6 +1597,7 @@ for test in "scripts/test-coverage-ratchet.sh (the test of scripts/coverage-ratc
   "scripts/test-check-merge.sh (the test of scripts/check-merge.py)" \
   "scripts/test-changed-lines.sh (the test of scripts/changed-lines.py)" \
   "scripts/test-release-gates.sh (the test of scripts/check-weekly-run.py)" \
+  "scripts/test-protobuf-fixtures.sh (the test of scripts/gen-protobuf-fixtures.sh)" \
   "scripts/test-check-kept-tests.sh (the test of scripts/check-kept-tests.py)" \
   "scripts/test-check-ledgers.sh (the test of scripts/check-ledgers.py)" \
   "scripts/mutation/test_bulk.py (the test of scripts/mutation/bulk.py)"; do

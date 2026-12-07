@@ -73,6 +73,7 @@ scripts/check-conformance.sh           the run of protobuf's conformance suite, 
 scripts/build-conformance-runner.sh    the build of protobuf's conformance runner, the tool that the run judges with, from the pinned protobuf release (#395)
 scripts/install-protoc.sh              the install of the pinned protoc, which generates the conformance runner's code in its build (#395)
 scripts/gen-protobuf-fixtures.sh       the build of the protobuf fixtures that tests decode: the Descriptor sets and messages that the pinned protoc makes from their sources, their copies, and their hex in test files of protobuf, definitions, engine and serverparsers; with --check, which CI runs on every push, it fails when a committed fixture differs from what its sources build (#275)
+scripts/test-protobuf-fixtures.sh      the tests of the check of the protobuf fixtures (#275)
 scripts/h2spec/                        the cases of h2spec that may fail or be skipped on each port
 scripts/check-h2spec.sh                the runs of h2spec against the plain port and the TLS port, each judged against the port's list of cases (#395)
 scripts/install-h2spec.sh              the install of the pinned h2spec, the tool that the runs of h2spec judge with (#395)
