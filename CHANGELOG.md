@@ -8,6 +8,49 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+**Upgrading from 0.4.0.** What a user of 0.4.0 may notice; the entries
+below and the sections linked give the detail:
+
+- A TLS client that offers `h2` by ALPN, as most HTTPS clients do, now
+  gets HTTP/2; `--tls-http2 off` restores the old behaviour. Over HTTP/2,
+  `reset` and `partial` Faults reset the request's stream alone, not the
+  connection ([Faults](docs/http2.md#faults)), and `header.host` and a
+  `host` header condition see only a `host` field the client sent, since
+  none is added for `:authority`: tell Hosts apart with each Mock's
+  `hosts` ([What a Stub sees](docs/http2.md#what-a-stub-sees)). So a
+  template that inserts `header.host` needs a `??` fallback: without one,
+  an HTTP/2 request with no `host` field gets 500, or INTERNAL for a gRPC
+  call
+  ([Missing values and render errors](docs/definition-files/templates.md#missing-values-and-render-errors)).
+  A head that fits over HTTP/1.1 can get 431 over HTTP/2: raise
+  `--header-size-limit` for clients that send many fields
+  ([Header lists](docs/http2.md#header-lists)).
+- The Journal's `version` and the Admin API's `RecordedRequest.version`
+  can be `HTTP/2`, and `JournalEntry`, which is closed, gains `grpcStatus`
+  for gRPC calls, a change to the Admin API's contract.
+- A change to the Definition files or to the TLS certificate and key files
+  is now reloaded within about 1.25 s, where it took about 250 ms.
+- Some YAML that loaded is now rejected or read differently, as YAML
+  says, such as a tab as indentation after `-` or a `#` right after a
+  quoted value. In a YAML Definition file, a plain value with `_` after
+  its point that YAML 1.1 reads as a float, such as `685.230_15e+03`,
+  must be quoted.
+
+**Known issues.** Two issues of the new HTTP/2 are open:
+
+- A client that reads a response below about 550 octets a second, after
+  the response waited for the connection's flow-control window, can have
+  its connection closed by the default write timeout though it kept
+  reading. It was read from the code, not seen in a run
+  ([smock#392](https://github.com/hirunefu/smock/issues/392)).
+- In benchmark runs on GKE Autopilot, HTTP/2 over TLS answered some
+  requests 40 to 380 ms late with CPU to spare, where h2c and HTTP/1.1
+  over TLS on the same Pod at the same rate did not. It has not been
+  reproduced off GKE, and its cause is unknown
+  ([smock#262](https://github.com/hirunefu/smock/issues/262)).
+
 ### Added
 
 - HTTP/2, beside HTTP/1.1, on the plain and TLS ports, served by the same
@@ -1594,7 +1637,8 @@ of each GitHub release include its section
 
 - The first public release.
 
-[Unreleased]: https://github.com/hirunefu/smock/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/hirunefu/smock/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hirunefu/smock/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hirunefu/smock/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hirunefu/smock/releases/tag/v0.3.0
 [0.2.0]: https://github.com/hirunefu/smock/releases/tag/v0.2.0
