@@ -80,6 +80,15 @@ test "with template: true, the error's message is parsed at load, each problem a
 
 ///|
 test "with template: true, an error's after past the text as written is no load error, since the text is known once rendered; with template off it is one" {
+  // The limit and just past it with template on (the boundary ledger's row
+  // L69). Sources: docs/definition-files/llm-errors.md, "Mid-stream
+  // errors": "With templates" ("`after`, `type` and `code` are never
+  // templates", and "an `after` past its end is no load error") and
+  // "Counted in code points" ("An `after` above 2147483647 gets `must be an
+  // integer from 0 to 2147483647`"); the Schema's
+  // $defs/llm/properties/error/properties/after, from 0 to 2147483647. So
+  // b.yaml's Stub `at-the-limit`, at 2147483647, loads, and
+  // `past-the-limit`, at 2147483648, gets the range's words.
   inspect(
     problems([
       templated_llm([
@@ -102,11 +111,24 @@ test "with template: true, an error's after past the text as written is no load 
           #|      status: 200
           #|      llm: { api: openai-chat, text: Hi, error: { after: 10, type: server_error, message: Overloaded } }
           #|      template: true
+          #|  - id: at-the-limit
+          #|    mock: m
+          #|    response:
+          #|      status: 200
+          #|      template: true
+          #|      llm: { api: openai-chat, text: Hi, error: { after: 2147483647, type: server_error, message: Overloaded } }
+          #|  - id: past-the-limit
+          #|    mock: m
+          #|    response:
+          #|      status: 200
+          #|      template: true
+          #|      llm: { api: openai-chat, text: Hi, error: { after: 2147483648, type: server_error, message: Overloaded } }
         ),
       ),
     ]),
     content=(
       #|b.yaml: /stubs/0/response/llm/error/after: is past the end of the text, which has 2 code points
+      #|b.yaml: /stubs/3/response/llm/error/after: must be an integer from 0 to 2147483647
     ),
   )
 }
