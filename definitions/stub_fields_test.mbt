@@ -629,6 +629,36 @@ test "a response gives at most one of body, bodyFile, json and events" {
 }
 
 ///|
+test "a response's template is true or false, in response and in each of responses" {
+  // The Schema's $defs/responseFields, which a Stub's response and each
+  // element of its responses take: `template` is a boolean. A string, a
+  // number or null gets the words that the other fields that are true or
+  // false get, as definitions_test.mbt's "a Mock's journal is true or
+  // false" pins them for `journal`.
+  let response = (i : Int32, fields : String) => {
+    "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \{fields} } }"
+  }
+  inspect(
+    stub_problems(
+      [
+        "\"template\": true", "\"template\": false", "\"template\": \"true\"", "\"template\": 1",
+      ].mapi(response) +
+      [
+        (
+          #|{ "id": "s4", "mock": "m",
+          #|  "responses": [{ "status": 200, "template": false }, { "status": 200, "template": null }] }
+        ),
+      ],
+    ),
+    content=(
+      #|a.json: /stubs/2/response/template: must be true or false
+      #|a.json: /stubs/3/response/template: must be true or false
+      #|a.json: /stubs/4/responses/1/template: must be true or false
+    ),
+  )
+}
+
+///|
 test "the snapshot holds a Stub's response as its only response, of weight 1, whether static or templated" {
   let file =
     #|{ "mocks": [{ "name": "m" }],
