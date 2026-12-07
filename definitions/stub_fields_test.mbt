@@ -480,6 +480,11 @@ test "the snapshot holds each Stub's Scenario clause, and each Mock's Scenarios 
 
 ///|
 test "a Mock's noMatch is an object with a status from 200 to 599" {
+  // Both ends and the value just past each (the boundary ledger's row
+  // L61). Sources: the Schema's $defs/status, which noMatch's status
+  // takes (minimum 200, maximum 599); docs/migrating-from-mockoon.md,
+  // "What smock does not do" ("A response's status is from 200 to 599").
+  // Mock `h`, at 600, gets the words that `e`, at 199, gets.
   inspect(
     problems([
       (
@@ -492,7 +497,8 @@ test "a Mock's noMatch is an object with a status from 200 to 599" {
           #|  { "name": "d", "noMatch": 404 },
           #|  { "name": "e", "noMatch": { "status": 199 } },
           #|  { "name": "f", "noMatch": { "status": "418" } },
-          #|  { "name": "g", "noMatch": { "status": 418, "body": "x" } } ] }
+          #|  { "name": "g", "noMatch": { "status": 418, "body": "x" } },
+          #|  { "name": "h", "noMatch": { "status": 600 } } ] }
         ),
       ),
     ]),
@@ -501,6 +507,7 @@ test "a Mock's noMatch is an object with a status from 200 to 599" {
       #|a.json: /mocks/4/noMatch/status: must be an integer from 200 to 599
       #|a.json: /mocks/5/noMatch/status: must be an integer from 200 to 599
       #|a.json: /mocks/6/noMatch/body: is not a known field
+      #|a.json: /mocks/7/noMatch/status: must be an integer from 200 to 599
     ),
   )
 }
