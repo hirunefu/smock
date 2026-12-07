@@ -128,8 +128,12 @@ variable:
 It prints every problem as `smock check` does, one per line with the file
 and a JSON Pointer into the document, then a summary line,
 `wrote <file>: <n> Stubs from <m> operations, <w> warnings` or
-`nothing written: <e> errors`. It exits with status 0 when it wrote the
-file, warnings or not, 1 when it wrote nothing, and 2 for a usage error.
+`nothing written: <e> errors`. The summary line names the file as a
+problem's line does, so it is always one line: a line break in the name is
+written as an escape, such as `\n`, `\r` or `\u{2028}`, and so is an ASCII
+control character other than a tab, such as `\u{1b}`. It exits with status
+0 when it wrote the file, warnings or not, 1 when it wrote nothing, and 2
+for a usage error.
 It writes the file to a temporary file whose name starts with `.`, then
 renames it, so a smock that watches the directory never loads half a file.
 Run `smock check` on the directory afterwards: the command does not read

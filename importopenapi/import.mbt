@@ -47,7 +47,8 @@ pub struct Options {
   /// the file.
   ref_dir : String
   /// The name of the one Mock the file declares. Every Stub ID starts with
-  /// it.
+  /// it. The caller checks that it is not empty: the converter writes it as
+  /// it is.
   mock : String
   /// The Hosts the Mock is declared with, as given, such as
   /// `petstore.test`. The caller checks them as a Definition file would,

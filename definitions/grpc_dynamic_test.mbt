@@ -115,6 +115,34 @@ test "conditions on Struct, Value, ListValue and NullValue: a Struct's keys are 
       #|put: {"labels":{"count":3,"user_name":"x","$$exists":true,"nested":{"sizes":{"$includes":2.5}},"team":{"pattern":"^c"}},"value":2.5,"nothing":null,"list":[1,null,{"a":1,"b":[true]}],"byName":{"a":null,"b":{"$exists":true}},"values":{"$includes":null},"maybe":null,"none":null,"attachment":{"@type":"type.googleapis.com/helloworld.HelloRequest","name":{"pattern":"^T"}},"attachments":[{"@type":"type.googleapis.com/google.protobuf.Empty"},{"@type":"type.googleapis.com/google.protobuf.Value","value":2},{"@type":"type.googleapis.com/google.protobuf.Any","value":{"@type":"type.googleapis.com/helloworld.HelloRequest","name":"Ann"}},{"@type":{"pattern":"Duration$"}},{}]} [0a0c0a0a0a04676f6e6512020800120208001a040a0208002a020800320a0a04676f6e651202080048005800620100]
     ),
   )
+  // A Struct's key written `$$id` is shown as written and matched as the
+  // key `$id` (matching.md: `{ "$$ref": "#/a" }` matches a body with the
+  // key `$ref`; messages.md, "Conditions on the message": a Struct's keys
+  // are data, and a key that starts with `$` is written `$$`, as in any
+  // `json` condition). The messages are printed as smock prints a call's
+  // message (messages.md): the fields in field-number order, the message
+  // field labels only when it is set, the NullValue nothing, which has no
+  // presence, as `null`, a repeated field as `[]` and a map as `{}`; their
+  // Structs hold the key `$id`, then the key `$$id`.
+  inspect(
+    grpc_verdicts(
+      "documents",
+      dynamic_set,
+      (
+        #|  - id: dollar-key
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Put, body: { json: { labels: { $$id: seven } } } }
+        #|    response: {}
+      ),
+      [
+        "{\"labels\":{\"$id\":\"seven\"},\"nothing\":null,\"values\":[],\"byName\":{},\"attachments\":[],\"nothings\":[]}",
+        "{\"labels\":{\"$$id\":\"seven\"},\"nothing\":null,\"values\":[],\"byName\":{},\"attachments\":[],\"nothings\":[]}",
+      ],
+    ),
+    content=(
+      #|dollar-key: {"labels":{"$$id":"seven"}} true false
+    ),
+  )
 }
 
 ///|

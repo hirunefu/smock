@@ -165,9 +165,14 @@ test "a problem in another document is reported where it is written, in that doc
 /// Converts the root document `openapi.yaml` of `files`, given as (name,
 /// text) pairs, in rounds, as the CLI does: each round gives the documents
 /// the conversion asked for, from `files`, or says that one is missing.
-/// Renders the names asked for in each round, then what the conversion
-/// gave, as `import_json` does.
-fn in_rounds(files : Array[(String, String)]) -> String {
+/// The documents named in `first` are given with the root, before the
+/// first round. Renders the names asked for in each round, then what the
+/// conversion gave, with `render`: by default as `import_json` does.
+fn in_rounds(
+  files : Array[(String, String)],
+  first~ : Array[String] = [],
+  render~ : (@importopenapi.Outcome) -> String = rendered,
+) -> String {
   let options = @importopenapi.Options(
     root="openapi.yaml",
     root_label="api/openapi.yaml",
@@ -181,11 +186,14 @@ fn in_rounds(files : Array[(String, String)]) -> String {
     "openapi.yaml",
     @utf8.encode(files.get("openapi.yaml").unwrap()),
   )
+  for name in first {
+    converter.give(name, @utf8.encode(files.get(name).unwrap()))
+  }
   let out = StringBuilder()
   for round = 1; ; round = round + 1 {
     let conversion = converter.convert()
     guard conversion is Needs(names) else {
-      out.write_string(rendered(conversion))
+      out.write_string(render(conversion))
       break
     }
     out.write_string("round \{round} asks for \{names.join(", ")}\n")
@@ -195,6 +203,34 @@ fn in_rounds(files : Array[(String, String)]) -> String {
         None => converter.give_unreadable(name, Missing)
       }
     }
+  }
+  out.to_string()
+}
+
+///|
+/// `rounds`, as `in_rounds` renders a conversion, with each round that asks
+/// for more than three documents written as their count, the first two and
+/// the last, such as `round 1 asks for 999 documents: a.json, f0.json ...
+/// f997.json`, so that it fits on a line.
+fn counted_rounds(rounds : String) -> String {
+  let out = StringBuilder()
+  for i, line in rounds.split("\n").to_array() {
+    let line = line.to_owned()
+    if i > 0 {
+      out.write_char('\n')
+    }
+    guard line.has_prefix("round ") && line.find(" asks for ") is Some(at) else {
+      out.write_string(line)
+      continue
+    }
+    let names = line[at + " asks for ".length():].split(", ").to_array()
+    if names.length() <= 3 {
+      out.write_string(line)
+      continue
+    }
+    out.write_string(
+      "\{line[:at]} asks for \{names.length()} documents: \{names[0]}, \{names[1]} ... \{names[names.length() - 1]}",
+    )
   }
   out.to_string()
 }
@@ -638,6 +674,35 @@ test "at most 1,000 documents are read, the root included: the converter does no
       @importopenapi.Options(root="openapi.yaml", mock="m", output="m.json"),
     ) {
     Needs(names) => "\{names.length()} documents, \{names[0]} to \{names[998]}"
+    _ => "no request"
+  }
+  inspect(asked, content="999 documents, p0.yaml to p998.yaml")
+  // A oneOf or anyOf branch that is only null by its own keywords is
+  // skipped before its $ref is followed, in 3.1 and 3.2 (References and
+  // bundling; the maintainer's fifty-fifth round of #275's answers, point
+  // 9, #480), so a file it names is not read and does not count: with one
+  // beside the 999 documents, the converter asks for the 999.
+  let with_null_branch = referring_to(999) +
+    (
+      #|  /null:
+      #|    get:
+      #|      responses:
+      #|        200:
+      #|          content:
+      #|            application/json:
+      #|              schema:
+      #|                oneOf:
+      #|                  - { type: "null", $ref: other.yaml }
+      #|                  - { type: boolean }
+      #|
+    )
+  let asked = match
+    @importopenapi.convert(
+      [("openapi.yaml", @utf8.encode(with_null_branch))],
+      @importopenapi.Options(root="openapi.yaml", mock="m", output="m.json"),
+    ) {
+    Needs(names) => "\{names.length()} documents, \{names[0]} to \{names[998]}"
+    Failed(problems) => problems.map(problem => problem.to_string()).join("\n")
     _ => "no request"
   }
   inspect(asked, content="999 documents, p0.yaml to p998.yaml")

@@ -57,6 +57,25 @@ test "with template: true, the error's message is parsed at load, each problem a
       #|a.yaml: /stubs/3/response/llm/error/after: must be an integer from 0 to 2147483647
     ),
   )
+  // An error with a problem of its own counts as left out in the other
+  // checks, so its message is not read as a template
+  // (docs/definition-files/llm-responses.md, after its list of load
+  // errors). The maintainer confirmed this as the code has it on 2026-12-05
+  // (the fifty-fourth round of #275's answers, point 35, #471). Each error
+  // below has a message whose `${` is not closed, as the first Stub's above,
+  // and a problem of its own: a member it does not know, or `code` beside
+  // `type` on openai-chat. Each gets that problem alone.
+  inspect(
+    problems([
+      templated_llm([
+        "text: Hi, error: { type: server_error, message: \"${\", extra: 1 }", "text: Hi, error: { type: server_error, code: x, message: \"${\" }",
+      ]),
+    ]),
+    content=(
+      #|a.yaml: /stubs/0/response/llm/error/extra: is not a known field
+      #|a.yaml: /stubs/1/response/llm/error/code: is not a field of an openai-chat error; give "type" in its place
+    ),
+  )
 }
 
 ///|

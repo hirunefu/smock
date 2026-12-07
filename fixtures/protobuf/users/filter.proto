@@ -1,15 +1,30 @@
 // Written for smock's tests of gRPC Stubs' conditions: a field whose JSON
 // name is `pattern`, the member that makes an object of a `json` condition
-// a pattern when it is the object's only member, and a field beside it.
+// a pattern when it is the object's only member, and a field beside it;
+// a field whose JSON name starts with `$`, as an operator's key does, with
+// a field beside it and an Any; one whose JSON name starts with `$$`, as a
+// literal key that starts with `$` is written in a `json` condition; and a
+// repeated field of the message with the field named `pattern`.
 syntax = "proto3";
 
 package filters;
 
+import "google/protobuf/any.proto";
+
 service Filters {
   rpc Find (Filter) returns (Filter);
+  rpc Tag (Tagged) returns (Tagged);
 }
 
 message Filter {
   string text = 1 [json_name = "pattern"];
   int32 limit = 2;
+}
+
+message Tagged {
+  string tag = 1 [json_name = "$tag"];
+  int32 count = 2;
+  google.protobuf.Any held = 3;
+  string note = 4 [json_name = "$$note"];
+  repeated Filter filters = 5;
 }

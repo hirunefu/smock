@@ -6,7 +6,9 @@
 // fixtures/protobuf/shipping/shipping.proto (shipping_set_test.mbt), which
 // imports labels.proto, an editions file; and, for the ways a type reaches
 // another, fixtures/protobuf/shipping/printing.proto
-// (printing_set_test.mbt), which imports labels.proto too.
+// (printing_set_test.mbt), which imports labels.proto too; and, for the
+// order of the problems at one path, fixtures/protobuf/shipping/sorting.proto
+// (sorting_set_test.mbt), which imports labels.proto too.
 
 ///|
 /// Loads `a.yaml`, which declares the Mock `shipping`, whose set is
@@ -186,6 +188,83 @@ test "a method whose types are, or reach, types of an editions file or a Message
       #|copy: 0 problems at its path
     ),
   )
+  // A type that is not served is checked no further: smock checks neither
+  // the Stub's `json` condition, nor its replies, nor its details against
+  // that type, and their own problems show once the type is served
+  // (docs/grpc/messages.md, "What is not served";
+  // docs/definition-files/grpc.md, the list of the types gRPC Stubs never
+  // serve). The maintainer confirmed this as the code has it on 2026-12-05
+  // (the fifty-fourth round of #275's answers, point 35, #468). Each Stub
+  // names a field, `nope`, that its type lacks: Tint's condition and reply,
+  // on printing.Tinted, which reaches labels.Color; Scan's condition, on
+  // labels.Label, a type of labels.proto itself; and a detail of
+  // printing.Tinted on Copy. Only the types are problems. The last two
+  // Stubs, on Copy, whose type printing.Plain is served, show the problems
+  // that `nope` gives in a condition, a reply and a detail of a type that
+  // is served.
+  inspect(
+    check_printing(
+      (
+        #|  - id: tint
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Tint, body: { json: { nope: 1 } } }
+        #|    response: { json: { nope: 1 } }
+        #|  - id: scan
+        #|    mock: shipping
+        #|    request: { path: /shipping.Orders/Scan, body: { json: { nope: 1 } } }
+        #|    response: { json: { id: 1 } }
+        #|  - id: tinted-detail
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Copy }
+        #|    response: { grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/printing.Tinted, nope: 1 }] } }
+        #|  - id: copy
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Copy, body: { json: { nope: 1 } } }
+        #|    response: { json: { nope: 1 } }
+        #|  - id: plain-detail
+        #|    mock: printing
+        #|    request: { path: /printing.Printer/Copy }
+        #|    response: { grpc: { status: NOT_FOUND, details: [{ "@type": type.googleapis.com/printing.Plain, nope: 1 }] } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/path: the input type printing.Tinted is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type printing.Tinted is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/1/request/path: the input type labels.Label is not served yet: labels.proto, which defines it, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/2/response/grpc/details/0/@type: the detail type printing.Tinted is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/3/request/body/json/nope: is not a field of printing.Plain
+      #|a.yaml: /stubs/3/response/json/nope: is not a field of printing.Plain
+      #|a.yaml: /stubs/4/response/grpc/details/0/nope: is not a field of printing.Plain
+    ),
+  )
+}
+
+///|
+/// Loads `a.yaml`, which declares the Mock `printing`, whose set is
+/// printing.proto, the Mock `shipping`, whose set is shipping.proto, and
+/// the Mock `sorting`, whose set is sorting.proto, and then `stubs`, the
+/// lines of its `stubs` array. Renders every problem, one per line, or
+/// `loaded` for a valid set.
+fn check_printing(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: printing, grpc: { descriptorSet: printing.binpb } }
+    #|  - { name: shipping, grpc: { descriptorSet: shipping.binpb } }
+    #|  - { name: sorting, grpc: { descriptorSet: sorting.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [
+        ("printing.binpb", set_bytes(printing_set)),
+        ("shipping.binpb", set_bytes(shipping_set)),
+        ("sorting.binpb", set_bytes(sorting_set)),
+      ],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+  }
 }
 
 ///|
@@ -234,4 +313,36 @@ fn problems_at_paths(stubs : Array[(String, String)]) -> String raise {
     }
   }
   lines.join("\n")
+}
+
+///|
+test "the problems at one Stub's path come in the order in which its type's fields reach the types, a map reaching its values' type" {
+  // sorting.Batch's map `tinted` reaches sorting.Tinted, its values' type,
+  // and through it labels.Color, an enum of an editions file; its field
+  // `labelled` then reaches sorting.Labelled, and through it labels.Label,
+  // a message of the same file; its field `again` reaches sorting.Tinted
+  // once more. Each side of the method reaches both types, each a problem
+  // at the Stub's path (docs/grpc/messages.md, "What is not served"),
+  // input first. Problems at one place come in the order in which the
+  // type's fields reach the types, and a map reaches its value's type
+  // (validate's doc comment, as the maintainer's fifty-fourth round of
+  // #275's answers had it say, 2026-12-05, point 39, #468): labels.Color's
+  // problem comes before labels.Label's on each side. No user document
+  // promises this order.
+  inspect(
+    check_printing(
+      (
+        #|  - id: sort
+        #|    mock: sorting
+        #|    request: { path: /sorting.Sorter/Sort }
+        #|    response: { json: {} }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/path: the input type sorting.Batch is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the input type sorting.Batch is not served yet: labels.proto, which defines labels.Label, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type sorting.Batch is not served yet: labels.proto, which defines labels.Color, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type sorting.Batch is not served yet: labels.proto, which defines labels.Label, a type it reaches, is an editions file, and editions come in a later spec
+    ),
+  )
 }

@@ -525,6 +525,14 @@ test "a path without parameters becomes an exact path, percent-decoded as smock 
 
 ///|
 test "a path key that does not start with /, has unbalanced braces or an empty {}, or holds ? or #, is an error" {
+  // The Path Item under a malformed path key is not read, so its references
+  // are not followed and its own problems are not reported (the guide's
+  // Problems and exit codes): the maintainer confirmed this as the code has
+  // it on 2026-12-05 (the fifty-fourth round of #275's answers, point 17,
+  // #474). So under each kind of key, a Path Item whose `get` is 5, a field
+  // of the wrong type, which is an error where it is read, and a Path Item
+  // that is a `$ref` to other.json, which the converter would ask for, give
+  // the key's error alone.
   inspect(
     stubs_of(
       with_paths(
@@ -537,6 +545,14 @@ test "a path key that does not start with /, has unbalanced braces or an empty {
           #|  "/pets/{}": { "get": { "responses": { "200": {} } } },
           #|  "/pets?all": { "get": { "responses": { "200": {} } } },
           #|  "/pets#all": { "get": { "responses": { "200": {} } } },
+          #|  "pets/own": { "get": 5 },
+          #|  "pets/ref": { "$ref": "other.json" },
+          #|  "/own?x": { "get": 5 },
+          #|  "/ref#x": { "$ref": "other.json" },
+          #|  "/own/{id": { "get": 5 },
+          #|  "/ref/id}": { "$ref": "other.json" },
+          #|  "/own/{}": { "get": 5 },
+          #|  "/ref/{}": { "$ref": "other.json" },
           #|  "/ok": { "get": { "responses": { "200": {} } } }
           #|}
         ),
@@ -550,6 +566,14 @@ test "a path key that does not start with /, has unbalanced braces or an empty {
       #|petstore.json: /paths/~1pets~1{}: a path has an empty {}: a parameter needs a name
       #|petstore.json: /paths/~1pets?all: a path must not hold ? or #: a query or a fragment is not part of it
       #|petstore.json: /paths/~1pets#all: a path must not hold ? or #: a query or a fragment is not part of it
+      #|petstore.json: /paths/pets~1own: a path must start with /
+      #|petstore.json: /paths/pets~1ref: a path must start with /
+      #|petstore.json: /paths/~1own?x: a path must not hold ? or #: a query or a fragment is not part of it
+      #|petstore.json: /paths/~1ref#x: a path must not hold ? or #: a query or a fragment is not part of it
+      #|petstore.json: /paths/~1own~1{id: a path has an unbalanced { or }
+      #|petstore.json: /paths/~1ref~1id}: a path has an unbalanced { or }
+      #|petstore.json: /paths/~1own~1{}: a path has an empty {}: a parameter needs a name
+      #|petstore.json: /paths/~1ref~1{}: a path has an empty {}: a parameter needs a name
       #|nothing written
       #|
     ),
@@ -580,6 +604,385 @@ test "when two operations' method and path conditions come out the same, as for 
       #|petstore.fourth.200: GET /café -> 200
       #|petstore.first.200: GET /a/b -> 200
       #|petstore.third.200: PUT /a/b -> 200
+      #|
+    ),
+  )
+  // The guide's Problems and exit codes: "An operation that is left out,
+  // because smock's RE2 refuses its path pattern [...] or because an
+  // earlier operation already answers its method and path [...], is not
+  // read further: its own problems are not reported and its references are
+  // not followed. Its `servers` are read first, since they make its path,
+  // so a problem in them is reported". The maintainer decided it on
+  // 2026-12-05 (the fifty-fifth round of #275's answers, point 15, #479).
+  // So under `/a%2Fb`, which decodes as `/a/b`, after `/a/b`: a `get` whose
+  // `deprecated` is "yes" and a `put` whose `responses` is 7, fields of the
+  // wrong type, which are errors where they are read, give a warning each,
+  // and the file is written; a `get` whose response is a `$ref` to
+  // other.json, which is not given, asks for no file, since `/a/b`, the
+  // earlier operation, is written in place, so that no `$ref` leads to it
+  // (through another document it would wait for that document: see the
+  // rounds below); and a `get` whose own `servers` is 5 gives that error
+  // beside its warning, and nothing is written.
+  let kinds_of = fn(paths : String) {
+    problem_kinds(
+      @importopenapi.convert(
+        [("petstore.json", @utf8.encode(with_paths(paths)))],
+        @importopenapi.Options(
+          root="petstore.json",
+          mock="petstore",
+          output="defs/petstore.json",
+        ),
+      ),
+    )
+  }
+  let left_out = fn(operations : String) {
+    kinds_of(
+      "{ \"/a/b\": { \"get\": { \"responses\": { \"200\": {} } }, \"put\": { \"responses\": { \"200\": {} } } }, \"/a%2Fb\": \{operations} }",
+    )
+  }
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": { "deprecated": "yes", "responses": { "200": {} } },
+        #|  "put": { "responses": 7 }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|petstore.json: /paths/~1a%2Fb/put: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{
+        #|  "get": {
+        #|    "responses": { "200": { "$ref": "other.json#/components/responses/Ok" } }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "servers": 5, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get/servers: error
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|nothing written
+      #|
+    ),
+  )
+  // So too a `get` whose `operationId` is 5 and whose `summary` is 3,
+  // fields of the wrong type, which are errors where they are read: it
+  // gives the warning alone, and the file is written.
+  inspect(
+    left_out(
+      (
+        #|{ "get": { "operationId": 5, "summary": 3, "responses": { "200": {} } } }
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // A duplicate operationId is one of those problems: "So a document with
+  // an error inside such an operation ([...] a duplicate operationId) is
+  // written with the warning alone" (point 15, as above). And
+  // what-is-generated.md's IDs and conditions that repeat says "Operations
+  // that are left out take part in neither check". So under `/a%2Fb`, after
+  // `/a/b`, a `get` and a `put` give a warning each, and the file is
+  // written: the `get`'s `operationId` "y" is already used by `/ok`'s
+  // `get`, before it, and the `put`'s "z" is used again by `/z`'s `get`,
+  // after it.
+  inspect(
+    kinds_of(
+      (
+        #|{
+        #|  "/ok": { "get": { "operationId": "y", "responses": { "200": {} } } },
+        #|  "/a/b": {
+        #|    "get": { "responses": { "200": {} } },
+        #|    "put": { "responses": { "200": {} } }
+        #|  },
+        #|  "/a%2Fb": {
+        #|    "get": { "operationId": "y", "responses": { "200": {} } },
+        #|    "put": { "operationId": "z", "responses": { "200": {} } }
+        #|  },
+        #|  "/z": { "get": { "operationId": "z", "responses": { "200": {} } } }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a%2Fb/get: warning
+      #|petstore.json: /paths/~1a%2Fb/put: warning
+      #|written
+      #|
+    ),
+  )
+  // The same bullet goes on: "By the second rule, it is left out once
+  // every document along the chain of `$ref`s to an earlier operation's
+  // Path Item is read. Until then, it is read in full: the files that its
+  // references name are asked for, read and counted toward the limits of
+  // 1,000 documents and 64 MiB, though none of its problems is reported
+  // once it is left out" (the maintainer's fifty-fifth round of #275's
+  // answers, points 37, 47 and 52, #479).
+  // So in rounds, as the CLI converts, with `/a/b`'s Path Item in
+  // other.json: round 1 has the root alone, so it reads `/a%2Fb`'s `get` in
+  // full and asks for other.json, then third.json, which the `get`'s
+  // response names, in the order the document writes them; round 2, with
+  // third.json missing, leaves the `get` out with the warning alone, and
+  // the file is written. With other.json given before round 1, or with
+  // `/a/b` written in place, third.json is not asked for.
+  let in_other =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x-item"
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+  let in_place =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    get:
+    #|      responses:
+    #|        200: {}
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+  let other = (
+    "other.json", "{ \"x-item\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+  )
+  inspect(
+    [
+      in_rounds([("openapi.yaml", in_other), other], render=problem_kinds),
+      in_rounds(
+        [("openapi.yaml", in_other), other],
+        first=["other.json"],
+        render=problem_kinds,
+      ),
+      in_rounds([("openapi.yaml", in_place)], render=problem_kinds),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for other.json, third.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // "Once it is left out" (point 47): when a document along the chain
+  // cannot be read, the later operation is not left out, and its problems
+  // are reported. So with other.json missing, and a `get` under `/a%2Fb`
+  // whose `operationId` is 5 and whose response names third.json, missing
+  // too, round 1 asks for both; then each file is an error at the $ref
+  // that names it, among the document-level problems, and the
+  // `operationId`, a field of the wrong type, is an error after them
+  // (Problems and exit codes), so nothing is written.
+  let unread =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x-item"
+    #|  /a%2Fb:
+    #|    get:
+    #|      operationId: 5
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+  inspect(
+    in_rounds([("openapi.yaml", unread)], render=problem_kinds),
+    content=(
+      #|round 1 asks for other.json, third.json
+      #|api/openapi.yaml: /paths/~1a~1b/$ref: error
+      #|api/openapi.yaml: /paths/~1a%2Fb/get/responses/200/$ref: error
+      #|api/openapi.yaml: /paths/~1a%2Fb/get/operationId: error
+      #|nothing written
+      #|
+    ),
+  )
+  // The chain counts, not only the document that holds the Path Item: here
+  // the root holds it, under `components`, and `/a/b` names it through
+  // other.json. The root is read before round 1, but other.json is not, so
+  // round 1 still reads the `get` in full and asks for third.json; round 2
+  // leaves it out with the warning alone. With other.json given before
+  // round 1, every document along the chain is read, and third.json is not
+  // asked for.
+  let through_other =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x-item"
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/components/responses/Ok"
+    #|components:
+    #|  pathItems:
+    #|    P:
+    #|      get:
+    #|        responses:
+    #|          200: {}
+  let back = (
+    "other.json", "{ \"x-item\": { \"$ref\": \"openapi.yaml#/components/pathItems/P\" } }",
+  )
+  inspect(
+    [
+      in_rounds([("openapi.yaml", through_other), back], render=problem_kinds),
+      in_rounds(
+        [("openapi.yaml", through_other), back],
+        first=["other.json"],
+        render=problem_kinds,
+      ),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for other.json, third.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|
+    ),
+  )
+  // "An earlier operation's" (point 52): with two earlier operations, the
+  // one that leaves the later one out need not be the one that its warning
+  // names. `/a/b` names its Path Item in other.json, and `/a%2Fb` and
+  // `/a%2fb`, which decode alike, each have a `get` whose response is in
+  // second.json and in third.json. Round 1 has the root alone: `/a%2Fb`'s
+  // `get` waits for other.json, so it is read in full and asks for
+  // second.json, but `/a%2fb`'s is left out by `/a%2Fb`'s, written in
+  // place, so third.json is never asked for. Round 2 keeps the first in
+  // document order, `/a/b`'s (IDs and conditions that repeat), and each
+  // warning names it, in other.json (References to other files), in the
+  // words of the first rows of this test.
+  let two_earlier =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /a/b:
+    #|    $ref: "other.json#/x"
+    #|  /a%2Fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "second.json#/R"
+    #|  /a%2fb:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: "third.json#/R"
+  let worded = fn(conversion : @importopenapi.Outcome) -> String {
+    let out = StringBuilder()
+    for problem in conversion.problems() {
+      out.write_string("\{problem.to_string()}\n")
+    }
+    out.write_string(
+      if conversion is Converted(..) {
+        "written\n"
+      } else {
+        "nothing written\n"
+      },
+    )
+    out.to_string()
+  }
+  inspect(
+    in_rounds(
+      [
+        ("openapi.yaml", two_earlier),
+        (
+          "other.json", "{ \"x\": { \"get\": { \"responses\": { \"200\": {} } } } }",
+        ),
+        ("second.json", "{ \"R\": { \"description\": \"OK\" } }"),
+        ("third.json", "{ \"R\": { \"description\": \"OK\" } }"),
+      ],
+      render=worded,
+    ),
+    content=(
+      #|round 1 asks for other.json, second.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning: left out: GET "/a/b" is already answered by the operation at api/other.json: /x/get, which comes first
+      #|api/openapi.yaml: /paths/~1a%2fb/get: warning: left out: GET "/a/b" is already answered by the operation at api/other.json: /x/get, which comes first
+      #|written
+      #|
+    ),
+  )
+  // The files that the later operation's references name meanwhile are
+  // "counted toward the limits of 1,000 documents and 64 MiB" (as above;
+  // point 50 of the same round), and "At most 1,000 documents are read,
+  // the document given included [...]. Passing either is an error"
+  // (Limits). So with `/a/b`'s Path Item in other.json, and a `get` under
+  // `/a%2Fb` whose response's schema is an allOf whose $refs name f0.json,
+  // f1.json and so on: with 998 of them, round 1 asks for 999 documents,
+  // 1,000 with the root, and round 2 leaves the `get` out with the warning
+  // alone, and the file is written; with 999, they would pass 1,000, which
+  // is the error that the test of that bound pins (files_test.mbt), and
+  // nothing is written. With other.json given before round 1, the `get` is
+  // left out at once, no f file is asked for, and both are written.
+  let waiting = fn(count : Int32) {
+    let refs = Array::makei(count, i => "{ $ref: \"f\{i}.json#/P\" }")
+    let root =
+      $|openapi: 3.1.0
+      $|paths:
+      $|  /a/b:
+      $|    $ref: "other.json#/x-item"
+      $|  /a%2Fb:
+      $|    get:
+      $|      responses:
+      $|        200:
+      $|          content:
+      $|            application/json:
+      $|              schema:
+      $|                allOf: [\{refs.join(", ")}]
+    let files = [("openapi.yaml", root), other]
+    for i in 0..<count {
+      files.push(("f\{i}.json", "{ \"P\": { \"type\": \"string\" } }"))
+    }
+    files
+  }
+  inspect(
+    [
+      counted_rounds(in_rounds(waiting(998), render=problem_kinds)),
+      in_rounds(waiting(999), render=rendered),
+      in_rounds(waiting(998), first=["other.json"], render=problem_kinds),
+      in_rounds(waiting(999), first=["other.json"], render=problem_kinds),
+    ].join("--\n"),
+    content=(
+      #|round 1 asks for 999 documents: other.json, f0.json ... f997.json
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: the documents it refers to pass 1,000, the most smock import-openapi reads, the root included: bundle the document into one file first, with another tool
+      #|nothing written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
+      #|--
+      #|api/openapi.yaml: /paths/~1a%2Fb/get: warning
+      #|written
       #|
     ),
   )

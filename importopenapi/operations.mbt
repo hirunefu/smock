@@ -133,6 +133,7 @@ fn Conversion::path_item(
   json : Json,
 ) -> Unit {
   guard self.path_key(pointer, key) else { return }
+  let at_key = pointer
   guard self.followed_object(pointer, json, path_item=true)
     is Some((pointer, item)) else {
     return
@@ -150,6 +151,7 @@ fn Conversion::path_item(
         field.to_upper(),
         field_pointer,
         value,
+        at_key~,
       )
     } else if v32 && field == "additionalOperations" {
       guard value is Object(operations) else {
@@ -169,7 +171,14 @@ fn Conversion::path_item(
           )
         } else {
           self.operation(
-            imported, taken, key, prefix, meth, operation_pointer, operation,
+            imported,
+            taken,
+            key,
+            prefix,
+            meth,
+            operation_pointer,
+            operation,
+            at_key~,
           )
         }
       }
@@ -179,8 +188,8 @@ fn Conversion::path_item(
 
 ///|
 /// Reads the operation `json`, for the method `meth` at the path key
-/// `key`, whose Path Item puts `prefix` in front of its paths, and imports
-/// it, unless a rule leaves it out with a warning.
+/// `key`, written at `at_key`, whose Path Item puts `prefix` in front of
+/// its paths, and imports it, unless a rule leaves it out with a warning.
 fn Conversion::operation(
   self : Conversion,
   imported : Array[Imported],
@@ -190,6 +199,7 @@ fn Conversion::operation(
   meth : String,
   pointer : Place,
   json : Json,
+  at_key~ : Place,
 ) -> Unit {
   guard json is Object(operation) else {
     self.error_at(pointer, "must be an object")
@@ -197,6 +207,15 @@ fn Conversion::operation(
   }
   let prefix = self.prefix(pointer, operation, outer=prefix)
   let path = matched_path(key, prefix~)
+  // The loader refuses a Stub whose pattern RE2 refuses, so the operation
+  // is left out, with a warning at its path key.
+  if refusal(path.condition) is Some(why) {
+    self.warning_at(
+      at_key,
+      "left out: the \{meth} operation, since smock's RE2 refuses its path pattern: \{why}",
+    )
+    return
+  }
   // An exact path starts with /, so its conditions never read as a
   // pattern's.
   let (conditions, described) = match path.condition {

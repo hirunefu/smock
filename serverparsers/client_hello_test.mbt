@@ -314,13 +314,13 @@ test "a record of the handshake type with an empty fragment, which a client must
 }
 
 ///|
-test "a ClientHello followed by more octets in its last record reads as its name, as OpenSSL 4.1.0 reads a TLS 1.2 ClientHello so followed (RFC 8446, section 5.1: handshake messages may be coalesced into one record)" {
+test "a ClientHello followed by more octets in its last record reads as its name, as OpenSSL 4.1.0 reads a TLS 1.2 ClientHello so followed (RFC 5246, section 6.2.1: a client's messages of one content type may be coalesced into one record)" {
   // OpenSSL 4.1.0's `s_server -servername orders.example.test
   // -servername_fatal` went on with the handshake for both. The octets
   // after the ClientHello are a handshake header of certificate_verify
   // (15) with an empty body. A TLS 1.3 ClientHello so followed OpenSSL
-  // refuses (unexpected_message: section 5.1 has a ClientHello end at a
-  // record's end), whatever certificate the name chose.
+  // refuses (unexpected_message: RFC 8446, section 5.1, has a ClientHello
+  // end at a record's end), whatever certificate the name chose.
   let message = message(tls12_sni) + b"\x0f\x00\x00\x00"
   inspect(
     [
@@ -708,7 +708,7 @@ test "a reading of a ClientHello that is not whole yet walks each record's heade
 }
 
 ///|
-test "a reading of a whole ClientHello reads it where it lies when one record holds it, and otherwise walks its records a second time and copies it once, so that a ClientHello in one record costs one record's walk and no copy (#388: a ClientHello in one record costs no more than before)" {
+test "a reading of a whole ClientHello reads it where it lies when the first record holds it, and otherwise walks its records a second time and copies it once, so that a ClientHello that the first record holds costs one record's walk and no copy, and a reading of 65,536 octets or more walks no record and copies nothing (#388: a ClientHello in one record costs no more than before)" {
   let tls13 = message(tls13_sni)
   let tls12 = message(tls12_sni)
   let shown = (what : String, data : Bytes) => {
@@ -726,6 +726,9 @@ test "a reading of a whole ClientHello reads it where it lies when one record ho
         "grown to end at the 65,535th octet, in four records",
         grown(tls13, extensions=135, received=65535),
       ),
+      // No name, no record walked and nothing copied: read_client_hello's
+      // doc comment, "Once `data` holds 65,536 octets (MAX_CLIENT_HELLO) or
+      // more, the reading reads no name, walks no record and copies nothing."
       shown(
         "grown to end at the 65,536th octet",
         grown(tls13, extensions=135, received=65536),

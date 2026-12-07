@@ -132,6 +132,35 @@ test "a response answers with one media type: application/json, with any paramet
       #|
     ),
   )
+  // `application/+json`, a key whose subtype is the suffix `+json` alone,
+  // is a `+json` type of the guide's "else the first `+json` type" (What is
+  // generated, Bodies): the maintainer answered so on 2026-12-05 (the
+  // fifty-fourth round of #275's answers, point 28, #473). So after
+  // `text/plain` it is the media type the response answers with, and, as a
+  // JSON media type (`*/*+json`), it gives `json`.
+  inspect(
+    responses_of(
+      (
+        #|{
+        #|  "206": {
+        #|    "content": {
+        #|      "text/plain": { "schema": { "type": "string" } },
+        #|      "application/+json": { "schema": { "type": "boolean" } }
+        #|    }
+        #|  }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1r/get/responses/206/content/text~1plain: warning: left out: a response answers with one media type, here "application/+json"
+      #|response:
+      #|  status: 206
+      #|  headers:
+      #|    Content-Type: application/+json
+      #|  json: true
+      #|
+    ),
+  )
 }
 
 ///|

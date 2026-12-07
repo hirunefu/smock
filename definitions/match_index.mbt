@@ -134,7 +134,7 @@ pub fn Mock::first_candidate(
     // The lowest next position of the four lists.
     let mut position = @int.MAX_VALUE
     let mut list = -1
-    if a < by_path_method.length() && by_path_method[a] < position {
+    if a < by_path_method.length() {
       position = by_path_method[a]
       list = 0
     }

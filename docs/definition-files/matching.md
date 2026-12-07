@@ -53,6 +53,11 @@ A `json` condition is a subset match:
 
 A body that does not parse as JSON never meets a `json` condition.
 
+In a gRPC Stub's `json` condition, a key that names a field of the message
+is that field, even `pattern` or a key that starts with `$`: it never makes
+a pattern or an operator of its object ([gRPC Stub
+conditions](grpc.md#grpc-stub-conditions)).
+
 A pattern in a `json` condition, such as
 `"email": { "pattern": ".*@example\\.com" }`, holds when the value in its
 place is a string that the pattern matches as a whole, or a number, `true`
@@ -225,6 +230,11 @@ users.json: /stubs/1/request/headers/Authorization/pattern: is not allowed besid
 users.json: /stubs/2/request/query/debug/$exists: must be true or false
 ```
 
+An operator beside another key, or beside a key that is no operator here,
+is read no further: a problem in its condition, such as an `$exists` that
+is not `true` or `false` or a pattern that does not compile, is reported
+only once that key is removed.
+
 ## Operators in json conditions
 
 In a `json` condition, any value can be an operator: the whole condition,
@@ -332,6 +342,13 @@ operator makes the definition set invalid, with a message that suggests
 orders.json: /stubs/0/request/body/json/schema/$ref: is not an operator: the operators here are "$not", "$exists", "$includes" and "$last"; write "$$ref" for the literal key "$ref"
 orders.json: /stubs/1/request/body/json/tags/length: is not allowed beside "$includes": an operator is the only key of its object
 ```
+
+An operator beside another key is read no further, as in a value
+([Negation and presence](#negation-and-presence)).
+
+In a gRPC Stub's condition, a key that names a field is that field,
+whatever `$` it starts with ([gRPC Stub
+conditions](grpc.md#grpc-stub-conditions)).
 
 The format version is still 1, but two kinds of `json` condition written
 for smock 0.1 now mean something else:

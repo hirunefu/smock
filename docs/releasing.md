@@ -297,15 +297,26 @@ others, and 36 h 5 min 38 s of runner time over its 25 jobs. The sixth
 started by hand on `main` at 4beb02f5, with the same mutants) gives 3 h
 18 min 12 s from its first job's start to its last job's end, 3 h 13 min
 24 s for its longest shard's run, again on a runner slower than the
-others, and 35 h 7 min 15 s of runner time over its 25 jobs.
+others, and 35 h 7 min 15 s of runner time over its 25 jobs. The seventh
+([run 47468100758](https://github.com/hirunefu/smock/actions/runs/47468100758),
+on `main` at 817d859c, with the same mutants) gives 3 h 22 min 59 s from
+its first job's start to its last job's end, 3 h 22 min 4 s for its
+longest shard's run, and 33 h 53 min 6 s of runner time over its 25 jobs.
+The eighth
+([run 47505681641](https://github.com/hirunefu/smock/actions/runs/47505681641),
+started by hand on `main` at 34f38c8c, with 18,328 mutants) gives 2 h
+59 min 55 s from its first job's start to its last job's end, 2 h 37 min
+34 s for its longest shard's run, and 32 h 21 min 56 s of runner time over
+its 25 jobs.
 The first weekly run, started by hand on `main` on 2026-11-19
 ([run 44423781036](https://github.com/hirunefu/smock/actions/runs/44423781036)),
-had the same mutants in 40 shards, two waves of 20, and its report gives
-2 h 9 min from its first job's start to its last job's end, and 32 h
-44 min of runner time over its 44 jobs. A weekly run holds all of the
-account's 20 jobs for its first 40 minutes or so, and fewer as its
-shards end: the second held half of them after an hour and a half, and
-two from 2 h 16 min on. A push meanwhile waits for free jobs.
+had the second's mutants in 40 shards, two waves of 20, and its report
+gives 2 h 9 min from its first job's start to its last job's end, and
+32 h 44 min of runner time over its 44 jobs. A weekly run holds all of
+the account's 20 jobs for its first 40 minutes or so (an hour in the
+seventh), and fewer as its shards end: the second held half of them
+after an hour and a half, and two from 2 h 16 min on. A push meanwhile
+waits for free jobs.
 
 ```sh
 gh workflow run mutation-runs.yml -R hirunefu/smock --ref main -f mode=weekly     # while main is at the release commit

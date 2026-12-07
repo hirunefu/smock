@@ -75,7 +75,31 @@ This imports `listPets` as if both parts were written in place.
 - References in the parts the command does not read are not followed, so
   a broken one there is no error. These parts are request bodies,
   parameters, `security`, `callbacks`, `webhooks`, `links`, 1xx
-  responses, and components that no imported operation reaches.
+  responses, a `oneOf` or `anyOf` branch that is only null by its own
+  keywords (in 3.0, those beside its `$ref` do not count), and components
+  that no imported operation reaches. Of a branch that a schema along its
+  chain of `$ref`s makes only null, only the `$ref`s that lead to that
+  schema are followed, once the files along the chain are read
+  ([Composed schemas](what-is-generated.md#composed-schemas)). Until then,
+  the branch is read as if it were taken: in 3.1 and 3.2, the files that
+  its other `$ref`s name are asked for and read, and count toward the
+  [limits](../importing-openapi.md#limits) of 1,000 documents and 64 MiB,
+  but none of their problems is reported once the branch is skipped. Of a
+  `oneOf` or `anyOf` branch that is `false`, as written or at the end of
+  its chain of `$ref`s, only the `$ref`s that lead to `false` are
+  followed, on the same terms, and no problem of it is reported, a
+  `$dynamicRef` beside one of them included. But when one of the `$ref`s
+  that lead to that schema or to `false` lies under a `$id` inside a
+  document, or in 3.1 and 3.2 beside one, the branch is taken, and its
+  problems are reported, the `$id` among them, as below. An operation that
+  is left out, because smock's RE2 refuses its path pattern or because an
+  earlier operation already answers its method and path, is not read
+  either, apart from its `servers`, which make its path ([Problems and
+  exit codes](../importing-openapi.md#problems-and-exit-codes)). By the
+  second rule, it is left out once every document along the chain of
+  `$ref`s to an earlier operation's Path Item is read. Until then, it is
+  read in full: the files that its references name are asked for and read,
+  and count toward the limits.
 
 Each of these is an error at the `$ref`:
 

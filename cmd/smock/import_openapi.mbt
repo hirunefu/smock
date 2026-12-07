@@ -3,10 +3,11 @@
 /// document and the documents its references name, converts them into a
 /// Definition file and writes the file. Prints every problem to stdout, one
 /// per line, as `smock check` does, then a summary line: `wrote <file>: <n>
-/// Stubs from <m> operations, <w> warnings`, or `nothing written: <e>
-/// errors`. Returns the exit status: 0 when the file was written, warnings
-/// or not, 1 when nothing was written, and 2 for a document outside
-/// `--ref-dir`, a usage error printed on stderr.
+/// Stubs from <m> operations, <w> warnings`, which names the file as a
+/// problem's line does, or `nothing written: <e> errors`. Returns the exit
+/// status: 0 when the file was written, warnings or not, 1 when nothing was
+/// written, and 2 for a document outside `--ref-dir`, a usage error printed
+/// on stderr.
 ///
 /// The output is checked before the document is read (see
 /// `refused_output`), so that a mistyped path never costs a hand-written
@@ -82,9 +83,14 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
     return 1
   }
   print_problems(problems)
-  println(
-    "wrote \{output}: \{stubs} Stubs from \{operations} operations, \{problems.length()} warnings",
-  )
+  // `wrote ` and then the line of a problem about the whole output, so that
+  // the output is named as a problem's line names a file, on one line.
+  let summary = @definitions.Diagnostic::{
+    file: output,
+    pointer: "",
+    message: "\{stubs} Stubs from \{operations} operations, \{problems.length()} warnings",
+  }
+  println("wrote \{summary.to_string()}")
   0
 }
 

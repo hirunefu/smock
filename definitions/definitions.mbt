@@ -622,10 +622,12 @@ pub enum BodyCondition {
 /// contain, in which an object whose only member is `pattern`, with a
 /// string, is a pattern, an object whose only key is `$not`, `$exists`,
 /// `$includes` or `$last` is an operator, and a key `$$name` is the key
-/// `$name`.
-/// `File::read_json_condition` reads one. The value is the condition's own
-/// copy, as written, which nothing outside can change, so the snapshot
-/// stays as it was loaded.
+/// `$name`. In a gRPC Stub's, a key that names a field of the message at
+/// its place is that field, as written, and never makes its object a
+/// pattern or an operator.
+/// `File::read_json_condition` reads one, and `File::grpc_conditions` a
+/// gRPC Stub's. The value is the condition's own copy, as written, which
+/// nothing outside can change, so the snapshot stays as it was loaded.
 pub struct JsonCondition {
   priv value : Json
   /// The value, read into arrays, so that matching it walks no map.
@@ -634,7 +636,8 @@ pub struct JsonCondition {
 
 ///|
 /// A JSON value as a condition expects it: an object as its keys, `$$name`
-/// read as `$name`, and the values expected under them, in order; an array
+/// read as `$name` but where it names a field of a gRPC Stub's message,
+/// and the values expected under them, in order; an array
 /// as the values expected in it; a pattern object as its pattern; an
 /// operator object as its operator; any other value as itself.
 priv enum Expected {
@@ -792,8 +795,11 @@ pub impl ToJson for JsonCondition with fn to_json(self) {
 /// Conditions are equal when their values are, with numbers compared as
 /// matching compares them. Patterns and operators are compared as written:
 /// whether an object is a pattern object or an operator object depends
-/// only on its members, so equal values hold the same patterns and
-/// operators in the same places.
+/// only on its members, and in a gRPC Stub's condition on the message type
+/// at its place too, so equal values of conditions on the same type hold
+/// the same patterns and operators in the same places. The warnings
+/// compare the Stubs of one Mock, of one kind, and gRPC Stubs on one
+/// method, whose conditions are on one type.
 pub impl Eq for JsonCondition with fn equal(self, other) {
   same_value(self.value, other.value)
 }
@@ -1345,10 +1351,17 @@ pub fn load(
 
 ///|
 /// Validates a definition set, or returns every problem found, in file-name
-/// order and then in the order they appear in each file. A valid set
-/// becomes a snapshot once its digest is known, with `ValidSet::snapshot`,
-/// so a caller that computes the digest itself, such as a step at a time,
-/// computes it only for a valid set.
+/// order and then in the order they appear in each file. Problems at one
+/// place, such as those of the types that a gRPC Stub's method reaches, at
+/// its path, come in the order in which the type's fields reach the types;
+/// a map reaches its value's type. A gRPC Stub's `json` condition is read
+/// once its method's input type is known, so its problems come after the
+/// Stub's other problems, but for those of its static replies' messages, of
+/// giving both or neither of `response` and `responses`, and of a Stub ID
+/// already used, which come after them. A valid set becomes a snapshot
+/// once its digest is known, with `ValidSet::snapshot`, so a caller that
+/// computes the digest itself, such as a step at a time, computes it only
+/// for a valid set.
 ///
 /// `read_problems` are the problems the caller had reading the set, such
 /// as a file that cannot be read. A set read with problems is invalid
@@ -1695,8 +1708,8 @@ pub fn DefinitionSet::digester(self : DefinitionSet) -> Digester {
 
 ///|
 /// Hashes at most `budget` more bytes, at least one, and gives the digest
-/// once every byte is hashed, `None` until then. Once it has given the
-/// digest, it gives it again.
+/// once every byte is hashed, `None` until then. A budget below 1 is taken
+/// as 1. Once it has given the digest, it gives it again.
 pub fn Digester::step(self : Digester, budget~ : Int32) -> String? {
   if self.digest is Some(_) {
     return self.digest

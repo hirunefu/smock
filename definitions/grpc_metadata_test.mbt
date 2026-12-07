@@ -245,6 +245,30 @@ test "trailers take the shape of headers, and two names that differ only in case
       #|a.yaml: /stubs/0/responses/2/grpc/trailers/X-TRACE: the header name "x-trace" is already given: header names are case-insensitive
     ),
   )
+  // A name with a problem of its own is not compared with the others for
+  // case (docs/definition-files/grpc.md, "gRPC reply metadata"), so two
+  // such names that differ only in case get one problem each, their own.
+  // The maintainer confirmed this as the code has it on 2026-12-05 (the
+  // fifty-fourth round of #275's answers, point 35, #470). Here two names
+  // that gRPC reserves, and two outside gRPC's grammar.
+  inspect(
+    check_stubs(
+      (
+        #|  - id: hello
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    response:
+        #|      headers: { Grpc-Foo: a, grpc-foo: b }
+        #|      grpc: { status: NOT_FOUND, trailers: { "X Y": a, "x y": b } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/response/headers/Grpc-Foo: is reserved by gRPC, which keeps content-type, te and every name starting with grpc- for itself
+      #|a.yaml: /stubs/0/response/headers/grpc-foo: is reserved by gRPC, which keeps content-type, te and every name starting with grpc- for itself
+      #|a.yaml: /stubs/0/response/grpc/trailers/X Y: is not a gRPC metadata name: in lower case, it may hold only 0-9, a-z, _, - and .
+      #|a.yaml: /stubs/0/response/grpc/trailers/x y: is not a gRPC metadata name: in lower case, it may hold only 0-9, a-z, _, - and .
+    ),
+  )
 }
 
 ///|
