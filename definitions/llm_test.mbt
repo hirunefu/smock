@@ -660,6 +660,16 @@ test "the snapshot holds each tool call in the order written, its arguments' obj
 
 ///|
 test "error gives after, type and message, or code in place of type for openai-responses, each checked with its JSON Pointer" {
+  // The limit and just past it (the boundary ledger's row L69). Sources:
+  // docs/definition-files/llm-errors.md, "Mid-stream errors", the bullet
+  // "Counted in code points": an `after` past the end of a text as written
+  // gets `is past the end of the text, which has N code points`, and "An
+  // `after` above 2147483647 gets `must be an integer from 0 to
+  // 2147483647` in its place"; the Schema's
+  // $defs/llm/properties/error/properties/after, from 0 to 2147483647. The
+  // Stub `past-the-text`'s fourth response, at 2147483647, is in the range
+  // and past its text of 6 code points; its fifth, at 2147483648, gets the
+  // range's words in place of the text's.
   inspect(
     problems([
       (
@@ -708,6 +718,10 @@ test "error gives after, type and message, or code in place of type for openai-r
           #|          api: openai-chat, chunks: ["", Hi, ""] } }
           #|      - { status: 200, llm: { api: openai-chat, toolCalls: [{ name: f, arguments: {} }],
           #|          error: { after: 1, type: server_error, message: Overloaded } } }
+          #|      - { status: 200, llm: { api: openai-chat, text: Hello!,
+          #|          error: { after: 2147483647, type: server_error, message: Overloaded } } }
+          #|      - { status: 200, llm: { api: openai-chat, text: Hello!,
+          #|          error: { after: 2147483648, type: server_error, message: Overloaded } } }
           #|  - id: no-api
           #|    mock: m
           #|    response: { status: 200, llm: { error: { code: x, message: Overloaded } } }
@@ -732,6 +746,8 @@ test "error gives after, type and message, or code in place of type for openai-r
       #|a.yaml: /stubs/3/responses/0/llm/error/after: is past the end of the text, which has 6 code points
       #|a.yaml: /stubs/3/responses/1/llm/error/after: is past the end of the text, which has 2 code points
       #|a.yaml: /stubs/3/responses/2/llm/error/after: is past the end of the text, which has 0 code points
+      #|a.yaml: /stubs/3/responses/3/llm/error/after: is past the end of the text, which has 6 code points
+      #|a.yaml: /stubs/3/responses/4/llm/error/after: must be an integer from 0 to 2147483647
       #|a.yaml: /stubs/4/response/llm: needs "api"
     ),
   )

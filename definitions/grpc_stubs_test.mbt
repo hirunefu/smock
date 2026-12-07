@@ -106,6 +106,15 @@ test "a Stub whose exact path names a unary method of its Mock's set is a gRPC S
 
 ///|
 test "a gRPC Stub's json reply is read as ProtoJSON and checked against the method's output type: its first problem is at its pointer" {
+  // A reply that is not an object, an element of `responses` (Stub
+  // `count`'s ninth) or `response` itself (Stub `hello-text`), is one
+  // problem at its JSON Pointer and has no message to encode: the Schema's
+  // responseFields, which a Stub's response and each element of its
+  // responses take, is an object, and docs/definition-files.md says that
+  // every problem is reported with the file and the JSON Pointer of the
+  // value. The words are those an HTTP Stub's reply gets
+  // (stub_fields_test.mbt, "a Stub gives exactly one of response and
+  // responses, ...").
   inspect(
     check_stubs(
       (
@@ -125,15 +134,22 @@ test "a gRPC Stub's json reply is read as ProtoJSON and checked against the meth
         #|      - { json: { count: -2147483648, exact: null } }
         #|      - { json: { shelf: A1, in_stock: true } }
         #|      - { json: {} }
+        #|      - 7
+        #|  - id: hello-text
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    response: Hello Tom
       ),
     ),
     content=(
       #|a.yaml: /stubs/0/response/json/mesage: is not a field of helloworld.HelloReply
+      #|a.yaml: /stubs/1/responses/8: must be an object
       #|a.yaml: /stubs/1/responses/0/json/count: must be an integer from -2147483648 to 2147483647: the field count of catalog.CountReply has the type int32
       #|a.yaml: /stubs/1/responses/1/json/count: must be an integer from -2147483648 to 2147483647: the field count of catalog.CountReply has the type int32
       #|a.yaml: /stubs/1/responses/2/json/count: must be an integer from -2147483648 to 2147483647: the field count of catalog.CountReply has the type int32
       #|a.yaml: /stubs/1/responses/3/json: must be an object: the message is a catalog.CountReply
       #|a.yaml: /stubs/1/responses/6/json/in_stock: is not a field of catalog.CountReply
+      #|a.yaml: /stubs/2/response: must be an object
     ),
   )
 }

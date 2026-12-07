@@ -229,6 +229,10 @@ test "a jsonFile follows bodyFile's path rules and must hold JSON in UTF-8 that 
 
 ///|
 test "a keyed bucket holds an array of objects, each with a key that no other item's text repeats" {
+  // An integer key is "a whole number from -(2^53 - 1) to 2^53 - 1"
+  // (docs/definition-files/data-buckets.md, "Keys and key texts"): the
+  // boundary ledger's row L59a. Item 5, -(2^53 - 1), is a key; item 19,
+  // -2^53, just past the limit, gets the words items 6 to 12 get.
   inspect(
     data_problems(
       [
@@ -261,6 +265,7 @@ test "a keyed bucket holds an array of objects, each with a key that no other it
             $|      - { id: "-0" }
             $|      - { id: -0 }
             $|      - { id: 0 }
+            $|      - { id: -9007199254740992 }
             $|  - { mock: shop, name: object, key: id, json: { id: 1 } }
             $|  - { mock: shop, name: "null", key: id, json: null }
             $|  - { mock: shop, name: literal, key: a.b, json: [{ a: { b: 1 } }, { a.b: 2 }] }
@@ -291,6 +296,7 @@ test "a keyed bucket holds an array of objects, each with a key that no other it
       #|a.yaml: /data/0/json/13: needs the key member "id"
       #|a.yaml: /data/0/json/14: must be an object with the key member "id"
       #|a.yaml: /data/0/json/18/id: has the key text "0", as item 17 does
+      #|a.yaml: /data/0/json/19/id: must be a key: a non-empty string without /, or an integer from -9007199254740991 to 9007199254740991
       #|a.yaml: /data/1/json: must be an array of objects, since the bucket has "key"
       #|a.yaml: /data/2/json: must be an array of objects, since the bucket has "key"
       #|a.yaml: /data/3/json/0: needs the key member "a.b"

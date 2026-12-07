@@ -331,6 +331,20 @@ test "a gRPC Stub's exact headers conditions on -bin fields lose their padding a
     #|    mock: greeter
     #|    request: { path: /traced, headers: { trace-bin: "AAE=" } }
     #|    response: { status: 200 }
+    #|  - id: grpc-not
+    #|    mock: greeter
+    #|    request:
+    #|      path: /helloworld.Greeter/SayHello
+    #|      headers:
+    #|        skip-bin: { $not: "AA" }
+    #|        tag-bin: { $not: { pattern: "AA==?" } }
+    #|    response: { json: { message: Hi } }
+  // The Stub `grpc-not` gives `$not` an exact value already without its
+  // padding and a pattern: neither changes, so both stay as written
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions": an exact
+  // condition on a `-bin` field "loses its base64 padding when the files
+  // load, in each comma-separated element and inside `$not`", and "A
+  // pattern sees the unpadded value").
   let lines = []
   match
     @definitions.load({
@@ -363,6 +377,7 @@ test "a gRPC Stub's exact headers conditions on -bin fields lose their padding a
     content=(
       #|grpc: [trace-bin: "AAE", list-bin: "AAA,BBB,CCCC", skip-bin: $not "AA", tag-bin: pattern "AA==?", x-padded: "AA==", any-bin: $exists true]
       #|http: [trace-bin: "AAE="]
+      #|grpc-not: [skip-bin: $not "AA", tag-bin: $not pattern "AA==?"]
       #|eph-1: [trace-bin: "AAE"]
     ),
   )

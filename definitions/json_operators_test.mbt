@@ -433,3 +433,32 @@ test "a json condition with $last shadows only one written the same way" {
     ),
   )
 }
+
+///|
+test "a json condition's Debug text shows its value" {
+  // Source: the doc comment of `impl Debug for JsonCondition`, "Shows the
+  // condition's value.", which JsonCondition's doc comment says is kept as
+  // written. No smock document gives the text's shape: it is core's
+  // rendering of `Repr::ctor` with the value as its one positional
+  // argument, `JsonCondition(<the value>)`, and of a JSON string,
+  // `String("Tom")`. The condition is that of a loaded Stub; a string
+  // matches a body that equals it (docs/definition-files/matching.md: "A
+  // `json` condition is a subset match").
+  let file =
+    #|{ "mocks": [{ "name": "m" }],
+    #|  "stubs": [{ "id": "a", "mock": "m",
+    #|    "request": { "body": { "json": "Tom" } },
+    #|    "response": { "status": 200 } }] }
+  guard @definitions.load({
+      files: [("a.json", @utf8.encode(file))],
+      body_files: [],
+    })
+    is Ok(snapshot) else {
+    fail("not loaded")
+  }
+  guard snapshot.mocks[0].stubs[0].serves
+    is Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) else {
+    fail("no json condition")
+  }
+  debug_inspect(condition, content="JsonCondition(String(\"Tom\"))")
+}

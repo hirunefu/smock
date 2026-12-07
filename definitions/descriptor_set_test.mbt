@@ -188,20 +188,31 @@ test "a descriptorSet that names no body file, leaves the body-file subdirectory
 
 ///|
 test "a descriptorSet whose file does not decode as a FileDescriptorSet is one problem at descriptorSet, naming where it breaks" {
+  // The third Mock has no name, which a Mock needs (the Schema's
+  // $defs/mock, whose "required" is name), and its descriptorSet names a
+  // file of the same bytes as cut.binpb's, under a name of its own. It
+  // gets both problems: its set is read and reported as any Mock's is,
+  // at descriptorSet with cut.binpb's words (docs/definition-files.md:
+  // "Every problem is reported with the file and the JSON Pointer of the
+  // value").
   inspect(
     mock_sets(
       (
         #|[{ "name": "a", "grpc": { "descriptorSet": "users.json" } },
-        #| { "name": "b", "grpc": { "descriptorSet": "cut.binpb" } }]
+        #| { "name": "b", "grpc": { "descriptorSet": "cut.binpb" } },
+        #| { "grpc": { "descriptorSet": "nameless.binpb" } }]
       ),
       body_files=[
         ("users.json", b"{\"id\": 1}"),
         ("cut.binpb", one_file_set[:5].to_owned()),
+        ("nameless.binpb", one_file_set[:5].to_owned()),
       ],
     ),
     content=(
       #|a.json: /mocks/0/grpc/descriptorSet: "users.json": not a Descriptor set, a FileDescriptorSet in protobuf's binary encoding: octet 2: a length of 105 runs past the end of the input, which has 6 octets left
       #|a.json: /mocks/1/grpc/descriptorSet: "cut.binpb": not a Descriptor set, a FileDescriptorSet in protobuf's binary encoding: octet 1: a length of 9 runs past the end of the input, which has 3 octets left
+      #|a.json: /mocks/2/grpc/descriptorSet: "nameless.binpb": not a Descriptor set, a FileDescriptorSet in protobuf's binary encoding: octet 1: a length of 9 runs past the end of the input, which has 3 octets left
+      #|a.json: /mocks/2: needs "name"
     ),
   )
 }
