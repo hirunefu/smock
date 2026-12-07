@@ -157,6 +157,12 @@ test "conditions on Struct, Value, ListValue and NullValue: a Struct's keys are 
 /// double, a string, true or false, an object or an array", is the code's
 /// wording, which the maintainer confirmed on 2026-11-17 (#275).
 test "an Any's type that the set lacks, in a condition or a static reply, is a problem; so are members that do not fit the type it names, and values of the wrong form" {
+  // The Stub `huge-list` gives a ListValue the element 1e309, after one
+  // that fits: a ListValue is "an array of any JSON values", whose
+  // elements are what a google.protobuf.Value holds, as a Struct's members
+  // are (docs/grpc/messages.md, the table of printed forms and "JSON
+  // values: Struct, Value, ListValue and NullValue"). So it is the same
+  // problem as `huge`'s, at the element at fault, and the only one.
   inspect(
     documents(
       (
@@ -196,6 +202,10 @@ test "an Any's type that the set lacks, in a condition or a static reply, is a p
         #|    mock: documents
         #|    request: { path: /dynamic.Documents/Describe, body: { json: { a: 1e309 } } }
         #|    response: {}
+        #|  - id: huge-list
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Put, body: { json: { list: [1, 1e309] } } }
+        #|    response: {}
       ),
     ),
     content=(
@@ -215,6 +225,7 @@ test "an Any's type that the set lacks, in a condition or a static reply, is a p
       #|a.yaml: /stubs/7/request/body/json/attachment: must be an object that gives the type URL of the message it holds as "@type": the field attachment of dynamic.Document has the type google.protobuf.Any
       #|a.yaml: /stubs/7/response/json/attachments/0: cannot be null: it is an element of the repeated field attachments of dynamic.Document
       #|a.yaml: /stubs/8/request/body/json/a: must be a JSON value: null, a number within the range of a double, a string, true or false, an object or an array: it is a value of a google.protobuf.Value
+      #|a.yaml: /stubs/9/request/body/json/list/1: must be a JSON value: null, a number within the range of a double, a string, true or false, an object or an array: it is a value of a google.protobuf.Value
     ),
   )
   // A condition on an Any is written as an Any prints, with the type's URL
