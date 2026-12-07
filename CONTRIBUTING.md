@@ -3082,7 +3082,8 @@ verdict: the mutation runner and its data, the exclusion list, the
 coverage wrapper with its floors and scope, the canary's verdicts, the
 lists of packages at L4 and of tests kept, the checks of those two lists
 and of the ledgers, the merge and release checks, the mutation and
-coverage workflows, the lists of cases that protobuf's conformance suite,
+coverage workflows, the protobuf fixtures' build and the e2e tests'
+harness, the lists of cases that protobuf's conformance suite,
 h2spec and the YAML test suite may fail, the scripts that run those
 suites and judge their results, and the scripts that install or build
 their tools at the versions they pin: h2spec's install, and the build of
