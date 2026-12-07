@@ -1015,4 +1015,20 @@ test "a malformed event is a diagnostic at its JSON Pointer" {
       #|a.json: /stubs/7/response/events/0: has "data" and "json"; give exactly one of them
     ),
   )
+  // With template on, the events are templates, parsed when the files load
+  // (the Schema's $defs/responseFields, `template`). An event with neither
+  // data nor json is still that one problem at its JSON Pointer, and
+  // nothing else (the Schema's $defs/event: "Give exactly one of data and
+  // json"); the event after it, a template, has none.
+  inspect(
+    stub_problems([
+      (
+        #|{ "id": "s0", "mock": "m", "response": { "status": 200, "template": true,
+        #|  "events": [{ "event": "ping" }, { "data": "${method}" }] } }
+      ),
+    ]),
+    content=(
+      #|a.json: /stubs/0/response/events/0: needs "data" or "json"
+    ),
+  )
 }
