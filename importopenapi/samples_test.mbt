@@ -468,6 +468,27 @@ test "a keyword the sampler reads that has the wrong type is ignored, with a war
       #|
     ),
   )
+  // The sampler reads `required` too. JSON Schema Validation 2020-12,
+  // section 6.5.3: "The value of this keyword MUST be an array. Elements of
+  // this array, if any, MUST be strings". Sampler::required's doc comment:
+  // "One that is not an array, or a name in it that is not a string, is
+  // ignored, with a warning", at its pointer, as above. An object's sample
+  // has every property, "required or not" (Samples from schemas, Objects),
+  // so both keep `a`. The words of the warnings are those of the rows
+  // above; no document states them.
+  inspect(
+    samples_of([
+      "{ \"type\": \"object\", \"required\": \"a\", \"properties\": { \"a\": { \"type\": \"string\" } } }",
+      "{ \"type\": \"object\", \"required\": [\"a\", 1], \"properties\": { \"a\": { \"type\": \"string\" } } }",
+    ]),
+    content=(
+      #|{ "type": "object", "required": "a", "properties": { "a": { "type": "string" } } } => petstore.json: /schema/required: warning: ignored: must be an array
+      #|{"a":"string"}
+      #|{ "type": "object", "required": ["a", 1], "properties": { "a": { "type": "string" } } } => petstore.json: /schema/required/1: warning: ignored: must be a string
+      #|{"a":"string"}
+      #|
+    ),
+  )
 }
 
 ///|

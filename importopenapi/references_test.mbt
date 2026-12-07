@@ -365,6 +365,40 @@ test "a $ref that cannot be followed is an error at the $ref: one that is not a 
       #|
     ),
   )
+  // RFC 6901, section 4: a token steps from a JSON object to its member of
+  // that name, and from a JSON array to its item at that index. A string,
+  // a number, true, false and null have neither, so a fragment that steps
+  // into one is "A pointer that references a nonexistent value" (section 7),
+  // even with the token `0`, which names an array's first item. So each is
+  // "a reference to a part the document does not have", an error at the
+  // $ref (docs/openapi/references-and-yaml.md, References and bundling).
+  // The words are those of the rows above.
+  inspect(
+    stubs_of(
+      (
+        #|{
+        #|  "openapi": "3.1.0",
+        #|  "paths": {
+        #|    "/a": { "$ref": "#/openapi/0" },
+        #|    "/b": { "$ref": "#/x-values/0/0" },
+        #|    "/c": { "$ref": "#/x-values/1/0" },
+        #|    "/d": { "$ref": "#/x-values/2/0" },
+        #|    "/e": { "$ref": "#/x-values/3/0" }
+        #|  },
+        #|  "x-values": [7, true, false, null]
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a/$ref: the document has nothing at /openapi/0
+      #|petstore.json: /paths/~1b/$ref: the document has nothing at /x-values/0/0
+      #|petstore.json: /paths/~1c/$ref: the document has nothing at /x-values/1/0
+      #|petstore.json: /paths/~1d/$ref: the document has nothing at /x-values/2/0
+      #|petstore.json: /paths/~1e/$ref: the document has nothing at /x-values/3/0
+      #|nothing written
+      #|
+    ),
+  )
 }
 
 ///|
