@@ -513,6 +513,12 @@ of each GitHub release include its section
   call's gRPC status instead. On GKE, variants with the new `grpc` option
   serve it (`scripts/gke-bench.sh --variant LABEL=FILE,grpc`). See
   [gRPC calls in the benchmark](bench/README.md#grpc-calls-in-the-benchmark).
+- `SMOCK_COVERAGE_DUMP`, an environment variable for smock's own tests.
+  When it is set and not empty, smock writes its coverage counters to
+  stdout as it exits, after all else it writes there. A release build
+  counts nothing, and writes three lines that hold an empty object. Unset
+  or empty, nothing changes. See
+  [Build and test](CONTRIBUTING.md#build-and-test).
 
 ### Changed
 
@@ -796,9 +802,12 @@ of each GitHub release include its section
   client that sent a record of one octet every few milliseconds cost
   about 5 s of CPU on an Apple M1, and a dozen such clients stalled every
   port until the idle timeout cut them. A reading now walks each record
-  once and copies the ClientHello at most once, when it is whole: such a
-  client costs about 0.2 s, and a ClientHello in one record costs less
-  than before ([smock#388](https://github.com/hirunefu/smock/issues/388)).
+  once to find where the ClientHello ends, and copies none of it until it
+  is whole. A whole ClientHello is then read where it lies when the first
+  record holds it, and is otherwise copied once, its records walked a
+  second time: such a client costs about 0.2 s, and a ClientHello in one
+  record costs less than before
+  ([smock#388](https://github.com/hirunefu/smock/issues/388)).
 - The certificate expiry metric, and the `expiry` of a reload's log entry,
   now give the notAfter of the leaf that the TLS port presents when the
   certificate file starts with a UTF-8 byte order mark, as Windows
@@ -811,6 +820,166 @@ of each GitHub release include its section
   a private key. A BEGIN line with white space before it is now no BEGIN
   line, as for OpenSSL, which then presents the certificate after it
   ([smock#389](https://github.com/hirunefu/smock/issues/389)).
+- A numeric setting now takes a value in its range whatever its leading
+  zeros. smock counted the zeros as digits, and refused a value with more
+  characters than its largest value has digits: `--port=00000008080` was
+  refused, and so were a seed of more than 16 characters and a response
+  index of more than 2, such as `smock render --response=007` and the
+  Admin render operation's `response=007`. A value is now read as the
+  integer it writes, and its range alone decides. This holds for every
+  integer setting of `smock serve`, `smock check` and `smock render`, by
+  its flag or its `SMOCK_` variable, and for the Admin render operation's
+  `seed` and `response`
+  ([smock#426](https://github.com/hirunefu/smock/issues/426)).
+- An HTTP/1.1 request whose Content-Length body would end more than
+  2^31 - 1 bytes into what smock holds of its connection now waits for
+  its body, as any other request does. With `--header-size-limit` and
+  `--body-limit` both at 2^30, a head of 2^30 bytes with
+  `Content-Length: 1073741824`, or a body that started after more than
+  2^30 bytes of an earlier request still held, took the parser's position
+  past what an Int32 holds: smock took the request with an empty body, or
+  aborted ([smock#433](https://github.com/hirunefu/smock/issues/433)).
+- In YAML, a byte order mark (U+FEFF) outside quotes is now rejected,
+  unless it is the first character of the text. A mark inside a document
+  is not YAML, and YAML parsers read a second mark at the start of a file
+  differently. smock read both as text: two marks at the start of a
+  Definition file put the second into the first key, and a mark inside a
+  plain value stayed in the value, where it cannot be seen. A Definition
+  file that holds such a mark in a plain value or key, a comment or a
+  block scalar's content loaded, and is now rejected with "U+FEFF is a
+  byte order mark; write it as an escape in a double-quoted value". So is
+  an OpenAPI document that holds one there inside the document.
+  `smock import-openapi` dropped two marks at the start of an OpenAPI
+  document in YAML, and now drops one, so a second is rejected there too,
+  with the same message; a JSON document, as before, may start with one
+  mark and no more. Inside a quoted value, the mark is text, as before
+  ([smock#437](https://github.com/hirunefu/smock/issues/437)).
+- In a YAML Definition file, a plain value with `_` after its point, such
+  as `685.230_15e+03`, the example of yaml.org's page on YAML 1.1 floats,
+  or `._5`, is now rejected with "quote this value" when that page's
+  pattern for floats matches it once the `_` between its point and any
+  exponent are left out, as the page says they are, and it has a digit
+  outside its exponent. PyYAML reads some of these as numbers, such as
+  `685.230_15e+03` and `1._5`, and others as strings, such as `._5` and
+  `1._.5`. smock read them all as strings, so a file that loads today may
+  be refused: quote the value. As a key it is rejected with "quote this
+  key", and `smock import-openapi` now quotes such a string. OpenAPI
+  documents are read as before
+  ([smock#438](https://github.com/hirunefu/smock/issues/438)).
+- `smock render --time` and the Admin render operation's `time` now
+  refuse a date-time that falls outside the years 0 to 9999 once its
+  offset is taken off, such as `0000-01-01T00:00:00+01:00`, with the words
+  they give a text that is no RFC 3339 date-time. Such a time rendered,
+  and the rendering showed a `time` that is no RFC 3339 date-time and
+  that `--time` refused, such as `00-1-12-31T23:00:00.000Z`, so a time
+  that renders today may be refused. The template helpers already refused
+  such a time ([smock#466](https://github.com/hirunefu/smock/issues/466)).
+- A templated gRPC reply whose templates have a problem no longer also
+  gets a problem for the size of its metadata. Unless its `grpc` was an
+  object, smock counted such a reply's blocks as if the reply were
+  static and had no metadata: its header block at 167 octets, what
+  `:status`, `content-type` and `date` take on their own, and its
+  trailers at 44, what `grpc-status: 0` takes. So under a
+  `--header-size-limit` below 167, `smock check`, startup, a reload and
+  the Admin API's 400 `invalid_stub` for an Ephemeral Stub gave one
+  problem more for each such reply, or two under a limit below 44, such
+  as `the reply's header block would take 167 bytes, over
+  --header-size-limit, 100`. The set, or the Ephemeral Stub, is still
+  refused for its template problems. As the documents say, a templated
+  reply's blocks are counted once it is rendered, not when the files
+  load ([smock#481](https://github.com/hirunefu/smock/issues/481)).
+- In a gRPC Stub's `json` condition, a key that names a field is now a
+  condition on that field, as the documents say, even `pattern` or a key
+  that starts with `$`. With a field `text` whose JSON name is `pattern`,
+  smock read `{ text: abc }` and `{ pattern: abc }` as a pattern on the
+  whole message, which no call met, and refused `{ text: "(" }` as a
+  pattern that does not compile. A field whose JSON name starts with `$`,
+  such as `$tag`, was refused as no operator, and one whose JSON name
+  starts with `$$` was matched with one `$` less, so no call met it. The
+  sample request of `smock render` and the Admin render operation may now
+  give such a field too. A gRPC Stub's condition is now read once, against
+  the input type of its method, so its problems with patterns and
+  operators are reported with its other problems, later among the Stub's
+  problems than before, and a pattern that does not compile, or an
+  operator with a problem, no longer hides the problems of the rest of
+  the condition. Beside a key that names a field
+  and is `pattern` or starts with one `$`, an operator is now reported as
+  no field of the message: in a message `shop.Search` with the field
+  `text` above, `{ pattern: abc, $not: x }` gave
+  `/pattern: is not allowed beside "$not"` and now gives
+  `/$not: is not a field of shop.Search`
+  ([smock#483](https://github.com/hirunefu/smock/issues/483)).
+- The summary line of `smock import-openapi`, `wrote <file>: ...`, now
+  names `--output` as a problem's line names a file: a line break in the
+  name is written as an escape, such as `\n`, `\r` or `\u{2028}`, and so
+  is an ASCII control character other than a tab, such as `\u{1b}`. It
+  printed the name as given, so a name that held a line break spread the
+  summary over several lines, and a tool that reads the output line by
+  line could take a part of the name for a line of its own
+  ([smock#482](https://github.com/hirunefu/smock/issues/482)).
+- `smock import-openapi` now leaves out an operation whose path pattern
+  smock's RE2 refuses, with a warning at its path key, and writes the rest
+  of the file. A pattern compiles to at most 100,000 RE2 instructions,
+  about one for each character of the path and two for each parameter, so
+  a templated path of about 100,000 characters, or 50,000 parameters, made
+  the import fail: nothing was written, and the message called it a smock
+  bug. The guide's Limits now state the bound
+  ([smock#479](https://github.com/hirunefu/smock/issues/479)).
+- `smock import-openapi` now decides whether a `oneOf` or `anyOf` branch
+  is only null by each version's rule for the keywords beside a `$ref`. In
+  3.0, which ignores them, it read them: a branch such as
+  `{ $ref: "#/components/schemas/Pet", enum: [null] }` was skipped as only
+  null, and is now Pet, and a broken `$ref` in such a branch is now an
+  error. In 3.1 and 3.2, which count them, with `Str: { type: string }`
+  and `X: { type: "null", $ref: "#/components/schemas/Str" }`, the branch
+  `{ $ref: "#/components/schemas/X" }` was taken, so a `oneOf` with it
+  first could sample as null. It now counts as only null, as a `$ref` to a
+  `Null` schema does, since X's own `type` comes before Str's. With
+  `Null: { type: "null" }`, the branch
+  `{ type: string, $ref: "#/components/schemas/Null" }` was skipped as
+  only null. It is now taken, as when it is merged, since its own `type`
+  comes before Null's. In 3.1 and 3.2 too, a branch that is only null by
+  its own keywords is now skipped before its `$ref` is followed, and a
+  branch's chain of `$ref`s stops at the first schema at which the
+  keywords read so far are only null: that schema's `$ref` is not
+  followed. With `Y: { type: "null", $ref: "other.json#/S" }`, the branch
+  `{ $ref: "#/components/schemas/Y" }` asked for other.json, which counted
+  toward the limit of 1,000 documents, and now asks for no file. In 3.1
+  and 3.2, with `YB: { type: "null", $ref: "#/nowhere" }`, the branch
+  `{ $ref: "#/components/schemas/YB" }` was an error at YB's `$ref`, and
+  nothing was written; it is now skipped with no problem. So a `$ref`
+  string that cannot be followed, such as one to a URL or to a file that
+  cannot be read, and a `$ref` under or beside a `$id`, are no error any
+  more in the schema at which a branch's chain now stops, when the
+  branch's `$ref`s lead to it, or in a schema after it. A branch that is
+  only null by its own keywords was skipped with no problem before too,
+  as `{ type: "null", $ref: "#/nowhere" }` was. In 3.1 and 3.2, with
+  `DD: { $dynamicRef: "#n", type: string }` and
+  `YD: { type: "null", $ref: "#/components/schemas/DD" }`, the branch
+  `{ $ref: "#/components/schemas/YD" }` was an error at DD's
+  `$dynamicRef`, and nothing was written; it is now skipped with no
+  problem. In 3.1 and 3.2, with `Five: 5` and
+  `YV: { type: "null", $ref: "#/components/schemas/Five" }`, the branch
+  `{ $ref: "#/components/schemas/YV" }` was taken, with a warning at Five,
+  which is no schema, so a `oneOf` with it first sampled as null; it is
+  now skipped with no warning. In 3.1 and 3.2, a branch that is only null
+  before its chain of `$ref`s reaches `false`, such as
+  `{ type: "null", $ref: "#/components/schemas/Never" }` with
+  `Never: false`, now counts as only null, not as `false`, so a `oneOf`
+  or `anyOf` that takes none of its branches now samples as null where
+  such a branch left it with no value. More generally, a branch that is
+  no longer taken gives none of the errors and warnings that it gave
+  while it was taken, and a branch that is now taken gives its own, such
+  as the error for a `$ref` under a `$id`. In 3.0, with
+  `YS: { type: "null", $ref: 5 }`, the branch
+  `{ $ref: "#/components/schemas/YS" }` was skipped as only null, and the
+  file was written. 3.0 ignores the keywords beside a `$ref`, so the
+  branch is now taken, and YS's `$ref` is an error, "must be a string",
+  as the guide says of a `$ref` that is not a string, and nothing is
+  written. This hits a 3.0 document only where a branch's `$ref`s lead
+  to a schema like YS, in which a `type`, `const` or `enum` that allows
+  only null stands beside a `$ref` that is not a string
+  ([smock#480](https://github.com/hirunefu/smock/issues/480)).
 
 ## [0.4.0] - 2026-11-01
 

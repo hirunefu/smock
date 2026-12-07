@@ -122,9 +122,11 @@ fn add_fields(
 }
 
 ///|
-/// Formats milliseconds since the Unix epoch as an RFC 3339 UTC timestamp
-/// with milliseconds, such as `2026-10-12T14:30:05.123Z`: the time format
-/// of log entries, also used for times the Admin API shows.
+/// Formats milliseconds since the Unix epoch, for a time in the years 0 to
+/// 9999, as an RFC 3339 UTC timestamp with milliseconds, such as
+/// `2026-10-12T14:30:05.123Z`: the time format of log entries, also used
+/// for times the Admin API shows. RFC 3339 has no form for a year outside
+/// them.
 pub fn format_time(ms : Int64) -> String {
   let out = StringBuilder(size_hint=24)
   write_time(out, ms)
@@ -167,17 +169,9 @@ pub fn floor_div(a : Int64, b : Int64) -> Int64 {
 }
 
 ///|
-/// Writes `n` in decimal to `out`, with zeros before it up to `width`
-/// characters, and no string for its digits unless it is negative.
+/// Writes `n`, which is not negative, in decimal to `out`, with zeros
+/// before it up to `width` characters, and no string for its digits.
 fn write_padded(out : StringBuilder, n : Int64, width : Int32) -> Unit {
-  if n < 0L {
-    let digits = n.to_string()
-    for _ in digits.length()..<width {
-      out.write_char('0')
-    }
-    out.write_string(digits)
-    return
-  }
   for _ in decimal_length(n)..<width {
     out.write_char('0')
   }
@@ -185,13 +179,9 @@ fn write_padded(out : StringBuilder, n : Int64, width : Int32) -> Unit {
 }
 
 ///|
-/// Writes `n` in decimal to `out`, with no string for its digits unless it
-/// is negative.
+/// Writes `n`, which is not negative, in decimal to `out`, with no string
+/// for its digits.
 fn write_decimal(out : StringBuilder, n : Int64) -> Unit {
-  if n < 0L {
-    out.write_string(n.to_string())
-    return
-  }
   // The place value of the first digit.
   let mut unit = 1L
   while n / unit >= 10L {

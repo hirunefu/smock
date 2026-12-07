@@ -309,9 +309,10 @@ fn Writer::empty_collection(
 }
 
 ///|
-/// A number as JSON writes it, which the parser reads back as the same
-/// number: `repr`, the text it was read from, when it has one, otherwise
-/// the shortest form that reads back as the same 64-bit float.
+/// A number as JSON writes it: `repr`, the text it was read from, when it
+/// has one, otherwise the shortest form that reads back as an equal 64-bit
+/// float (-0.0 as `0`). The parser reads each back as `@json.parse` reads
+/// that text (see `write`).
 fn number_text(n : Double, repr : String?) -> String raise WriteError {
   match repr {
     Some(text) if is_json_number(text) => text
@@ -440,10 +441,12 @@ fn is_plain_safe(s : String, key~ : Bool, column_zero~ : Bool) -> Bool {
   for i in 0..<length {
     let c = s.unsafe_get(i)
     let code = c.to_int()
+    // `i + 1 < length` and `i > 0` keep the read of a neighbour inside `s`;
+    // it is checked all the same, so that a wrong bound aborts natively too.
     let printable = if is_high_surrogate(code) {
-      i + 1 < length && is_low_surrogate(s.unsafe_get(i + 1).to_int())
+      i + 1 < length && is_low_surrogate(s[i + 1].to_int())
     } else if is_low_surrogate(code) {
-      i > 0 && is_high_surrogate(s.unsafe_get(i - 1).to_int())
+      i > 0 && is_high_surrogate(s[i - 1].to_int())
     } else {
       is_printable(code)
     }

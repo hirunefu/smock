@@ -94,15 +94,26 @@ def base_commit(repo, base):
     raise Unusable(f"git knows no {base or ' or '.join(BASES)} in {repo}")
 
 
+def l4_names(text):
+    """The names that the text of the list of packages at L4 gives, each
+    with the number of its line, in order: a line names what is left of it
+    once its comment, from a #, is cut off and its white space stripped,
+    and a line left blank names nothing. scripts/check-l4-packages.py reads
+    the list with this too."""
+    names = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        line = line.split("#", 1)[0].strip()
+        if line:
+            names.append((number, line))
+    return names
+
+
 def l4_packages(repo, *refs):
     """The packages at L4 that the list names on any of refs."""
     found = set()
     for ref in refs:
         text = git(repo, "show", f"{ref}:{L4_LIST}") or ""
-        for line in text.splitlines():
-            line = line.split("#", 1)[0].strip()
-            if line:
-                found.add(line)
+        found.update(name for _, name in l4_names(text))
     return found
 
 

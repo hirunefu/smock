@@ -27,13 +27,14 @@ priv struct Decimal {
 }
 
 ///|
-/// The number that `text`, a JSON number such as `-1.50` or `2.5e-3`,
-/// writes, or `None` when it has more than 18 digits before the point or
-/// after it, or is not a number. Leading and trailing zeros do not count.
+/// The number that `text` writes, or `None` when it has more than 18 digits
+/// before the point or after it. `text` is a JSON number as
+/// `@template.number_text` writes it, such as `-1.50` or `2.5e-3`. Leading
+/// and trailing zeros do not count.
 fn Decimal::parse(text : String) -> Decimal? {
   let n = text.length()
   let mut i = 0
-  let negative = n > 0 && text[0] == '-'
+  let negative = text[0] == '-'
   if negative {
     i = 1
   }
@@ -57,8 +58,8 @@ fn Decimal::parse(text : String) -> Decimal? {
   let mut exponent = 0L
   if i < n && (text[i] == 'e' || text[i] == 'E') {
     i += 1
-    let exponent_negative = i < n && text[i] == '-'
-    if i < n && (text[i] == '-' || text[i] == '+') {
+    let exponent_negative = text[i] == '-'
+    if text[i] == '-' || text[i] == '+' {
       i += 1
     }
     while i < n && is_digit(text[i]) {
@@ -70,9 +71,6 @@ fn Decimal::parse(text : String) -> Decimal? {
     if exponent_negative {
       exponent = -exponent
     }
-  }
-  if i < n || digits.is_empty() {
-    return None
   }
   // The number is `digits` times 10^`last`: `last` is the power of ten of
   // the last digit.

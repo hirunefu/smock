@@ -572,9 +572,6 @@ fn grpc_stubs_by_path(
       }
     }
   }
-  if by_path.is_empty() {
-    return no_grpc_stubs
-  }
   let out = Map([])
   for path, list in by_path {
     out[path] = ReadOnlyArray::from_array(list)

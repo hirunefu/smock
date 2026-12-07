@@ -272,8 +272,9 @@ The arguments:
   paths. It is not taken from the document's title, which changes between
   versions.
 - `--hosts <h1,h2>`: the Mock's Hosts, separated by commas, such as
-  `petstore.test,pets.internal:8080`. None by default. The document's
-  `servers` never become Hosts
+  `petstore.test,pets.internal:8080`. None by default. With
+  `--declare-mock on`, an empty `--hosts ""` gives none too, as leaving it
+  out does. The document's `servers` never become Hosts
   ([The Mock and its Hosts](#the-mock-and-its-hosts)).
 - `--declare-mock on|off`: whether the file declares the Mock. It is `on`
   by default. With `off`, the file holds only Stubs, for a Mock declared
@@ -366,7 +367,10 @@ Each Host must be one a Definition file can declare, as `smock check`
 checks it: a host name or an IP address, with a port of digits if any,
 and no wildcard. A Host that is not one, or that is the same as another
 once compared as smock compares Hosts (in lower case, without the port
-and a trailing dot), is a usage error, so it never reaches the file.
+and a trailing dot), is a usage error, so it never reaches the file. An
+IPv6 address without brackets is the same Host as the bracketed one, so
+`--hosts "[::1],::1"` is refused too ([Hosts and the Default
+Mock](definition-files.md#hosts-and-the-default-mock)).
 
 The command does not read the rest of the definitions directory. So run
 `smock check` on the directory after importing: a Mock declared twice, a
@@ -687,8 +691,23 @@ api/petstore.json: /paths/~1pets/get/responses/200/content/application~1xml: war
 - Errors have no `warning:`. An error is what makes a faithful file
   impossible, such as invalid JSON, an unsupported version, a reference
   that cannot be followed, a malformed path, a field of the wrong type or
-  IDs that collide. A warning names a part of the document that was left
-  out or changed; the file still serves the rest.
+  IDs that collide. The Path Item under a malformed path key is not read,
+  so its references are not followed and its own problems are not
+  reported. A warning names a part of the document that was left out or
+  changed; the file still serves the rest.
+- An operation that is left out, because smock's RE2 refuses its path
+  pattern ([Limits](#limits)) or because an earlier operation already
+  answers its method and path ([IDs and conditions that
+  repeat](openapi/what-is-generated.md#ids-and-conditions-that-repeat)),
+  is not read further: its own problems are not reported and its
+  references are not followed. Its `servers` are read first, since they
+  make its path, so a problem in them is reported, unless `--base-path`
+  replaces them. By the second rule, it is left out once every document
+  along the chain of `$ref`s to an earlier operation's Path Item is
+  read. Until then, it is read in full: the files that its references
+  name are asked for, read and counted toward the [limits](#limits) of
+  1,000 documents and 64 MiB, though none of its problems is reported
+  once it is left out.
 - Problems with `--output` come first, named by `--output` as given, with
   no pointer. Then the document-level ones, among them the files that
   cannot be read. Then each operation's, in the order the document writes
@@ -836,6 +855,13 @@ Where the two differ, as checked against Prism 5.16.0:
   warning.
 - An example body is at most 1 MiB, its compact JSON or its text. A
   larger one is left empty, with a warning.
+- A path pattern compiles to at most 100,000 RE2 instructions: one for
+  each character of its literal text, decoded, the server's path or
+  `--base-path` included, two for each parameter, and one that ends it. So
+  a templated path holds at most about 100,000 characters, or 50,000
+  parameters. An operation whose pattern would compile to more is left
+  out, with a warning at its path key ([Paths with
+  parameters](openapi/what-is-generated.md#paths-with-parameters)).
 - Each operation at a templated path adds pattern Stubs, one per response
   and named example. The match index does not find them ([Which Stub
   answers](definition-files/matching.md#which-stub-answers)), so each

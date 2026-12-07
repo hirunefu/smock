@@ -29,6 +29,62 @@ test "$not and $exists in query and header values are read as the Schema defines
 }
 
 ///|
+test "a value condition meets one value as a name with that value alone: $not when its condition is not met, $exists: true always and $exists: false never, nested operators as the operator they make" {
+  // Sources: ValueCondition::meets' doc comment (`value` is the one value of
+  // a name; an operator holds as `holds` says for a name with this one
+  // value) and docs/definition-files/matching.md, "Negation and presence":
+  // `$not` holds exactly when its condition does not; `$exists: true` holds
+  // when the name is present, with any value, and `$exists: false` when it
+  // is absent; `{ "$not": { "$not": "a" } }` is `"a"`, and
+  // `{ "$not": { "$exists": true } }` is `{ "$exists": false }`.
+  let file =
+    #|{ "mocks": [{ "name": "m" }],
+    #|  "stubs": [{ "id": "a", "mock": "m", "response": { "status": 200 },
+    #|    "request": {
+    #|      "query": { "p": "1", "q": { "$not": "1" }, "r": { "$not": { "pattern": "[0-9]+" } },
+    #|        "s": { "$exists": true }, "t": { "$exists": false } },
+    #|      "headers": { "X-A": { "$not": { "$not": "a" } },
+    #|        "X-B": { "$not": { "$not": { "$exists": false } } },
+    #|        "X-C": { "$not": { "$exists": true } } } } }] }
+  let set : @definitions.DefinitionSet = {
+    files: [("a.json", @utf8.encode(file))],
+    body_files: [],
+  }
+  let snapshot = match @definitions.load(set) {
+    Ok(snapshot) => snapshot
+    Err(diagnostics) => fail(diagnostics.map(d => d.to_string()).join("\n"))
+  }
+  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    fail("not an ordinary Stub")
+  }
+  let out = []
+  for conditions in [ordinary.request.query, ordinary.request.headers] {
+    for named in conditions {
+      let (name, condition) = named
+      let met = ["1", "12", "a", "x"].map(value => {
+        "\{value} \{condition.meets(value)}"
+      })
+      out.push((name, "\{name}: \{met.join(", ")}"))
+    }
+  }
+  // In the order of the names, whatever order the conditions are kept in.
+  out.sort_by_key(line => line.0)
+  inspect(
+    out.map(line => line.1).join("\n"),
+    content=(
+      #|p: 1 true, 12 false, a false, x false
+      #|q: 1 false, 12 true, a true, x true
+      #|r: 1 false, 12 false, a true, x true
+      #|s: 1 true, 12 true, a true, x true
+      #|t: 1 false, 12 false, a false, x false
+      #|x-a: 1 false, 12 false, a true, x false
+      #|x-b: 1 false, 12 false, a false, x false
+      #|x-c: 1 false, 12 false, a false, x false
+    ),
+  )
+}
+
+///|
 test "a malformed operator in a query or header value is a diagnostic at its JSON Pointer" {
   inspect(
     stub_problems([
@@ -79,6 +135,46 @@ test "a malformed operator in a query or header value is a diagnostic at its JSO
       #|a.json: /stubs/4/request/query/q/$not: must be a string or an object
       #|a.json: /stubs/4/request/query/r/$not: needs "pattern"
       #|a.json: /stubs/4/request/headers/X-A/$not/pattern: is not a valid pattern: position 0: missing closing )
+    ),
+  )
+  // An operator beside another key, or beside a key that is no operator
+  // here, is read no further: a problem in its condition, such as an
+  // `$exists` that is not `true` or `false` or a pattern that does not
+  // compile, is reported only once that key is removed
+  // (docs/definition-files/matching.md, "Negation and presence"; round 55
+  // of #275's answers, point 70). So each object of the first Stub has the
+  // one problem of its other key: `pattern`, a plain key; `$foo`, a key
+  // that starts with `$` and is no operator; `$includes`, which is only
+  // allowed in a `json` condition. The second Stub has the same objects
+  // without that key, and each has the problem of its operator's
+  // condition, at its JSON Pointer. Only the places are shown, in the order
+  // the file gives them.
+  inspect(
+    stub_problem_places([
+      stub_with(
+        "beside",
+        (
+          #|"request": { "query": { "q": { "$exists": 1, "pattern": "a" } },
+          #|  "headers": { "X-A": { "$not": { "pattern": "(" }, "$foo": 1 },
+          #|    "X-B": { "$exists": 1, "$includes": "a" } } }
+        ),
+      ),
+      stub_with(
+        "removed",
+        (
+          #|"request": { "query": { "q": { "$exists": 1 } },
+          #|  "headers": { "X-A": { "$not": { "pattern": "(" } },
+          #|    "X-B": { "$exists": 1 } } }
+        ),
+      ),
+    ]),
+    content=(
+      #|a.json: /stubs/0/request/query/q/pattern
+      #|a.json: /stubs/0/request/headers/X-A/$foo
+      #|a.json: /stubs/0/request/headers/X-B/$includes
+      #|a.json: /stubs/1/request/query/q/$exists
+      #|a.json: /stubs/1/request/headers/X-A/$not/pattern
+      #|a.json: /stubs/1/request/headers/X-B/$exists
     ),
   )
 }

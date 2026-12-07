@@ -251,13 +251,15 @@ fn File::read_response(
   }
   let (headers, body, serves_ranges) = if template {
     // Templates that fail to parse are reported, and the set is not loaded,
-    // so the response they leave is never sent.
+    // so the response they leave is never sent. Its headers stay templated,
+    // so that the load counts none of its blocks, as for any templated
+    // reply.
     match self.parse_templates(stub_pointer, headers, body, buckets~) {
       Some((headers, body)) =>
         (ResponseHeaders::Templated(headers), body, false)
       None =>
         (
-          ResponseHeaders::Written(ReadOnlyArray::from_array([])),
+          ResponseHeaders::Templated(ReadOnlyArray::from_array([])),
           Bytes(b""),
           false,
         )

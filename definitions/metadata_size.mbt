@@ -61,23 +61,36 @@ priv struct MetadataBlock {
 /// once rendered.
 fn metadata_blocks(response : Response) -> Array[MetadataBlock]? {
   guard response.headers is Written(headers) else { return None }
+  // A reply with `template` on has templated headers, also when its
+  // templates have a problem, and one without has every part written
+  // (File::read_response). So a reply with written headers has a written
+  // message, written details and written trailers.
   let (status, message, details, trailers) = match response.grpc {
     None => (@grpc.Status::Ok, 0, 0, no_metadata)
     Some({ status, message, trailers: Written(trailers), details, }) => {
       let message = match message {
         Some(Written(text)) =>
           field_cost(12, @grpc.percent_encode(text).length())
-        Some(Templated(_)) => return None
+        Some(Templated(_)) =>
+          abort(
+            "a reply with templated headers is not counted, and one with written headers has every part written",
+          )
         None => 0
       }
       let details = match details {
         Written(_, Some(encoded)) => field_cost(23, encoded.value.length())
         Written(_, None) => 0
-        Templated(_) => return None
+        Templated(_) =>
+          abort(
+            "a reply with templated headers is not counted, and one with written headers has every part written",
+          )
       }
       (status, message, details, trailers)
     }
-    Some({ trailers: Templated(_), .. }) => return None
+    Some({ trailers: Templated(_), .. }) =>
+      abort(
+        "a reply with templated headers is not counted, and one with written headers has every part written",
+      )
   }
   let code = status.code()
   let ending = field_cost(11, if code < 10 { 1 } else { 2 }) +

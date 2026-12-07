@@ -115,6 +115,34 @@ test "the path of an absolute URL is taken, whatever its host, and a relative UR
       #|
     ),
   )
+  // An empty segment is a segment (RFC 3986, section 3.3: `segment =
+  // *pchar`), so a `//` in a path stays, as in `/v1//` above. The authority
+  // ends at the next `/` (section 3.2), so the path of
+  // `https://api.example.com//v1`, and of the network-path reference
+  // `//cdn.example.com//v1` (section 4.2), is `//v1`. A dot segment after an
+  // empty one is removed as section 5.2.4 removes it: `/v1//.` becomes
+  // `/v1//` (step 2B makes `/.` a `/`, which step 2E then moves), and so does
+  // `/v1//b/..` (step 2C takes `/b` back out); one trailing `/` is then
+  // dropped (What is generated, Servers and base paths), which leaves `/v1/`,
+  // as `/v1//` gives above.
+  let empty_segments = []
+  for
+    url in [
+      "https://api.example.com//v1", "//cdn.example.com//v1", "https://api.example.com/v1//.",
+      "/v1//b/..",
+    ] {
+    empty_segments.push("\{url.escape()} -> \{under_server(url.escape())}")
+  }
+  inspect(
+    empty_segments.join(""),
+    content=(
+      #|"https://api.example.com//v1" -> petstore.listPets.200: GET //v1/pets -> 200
+      #|"//cdn.example.com//v1" -> petstore.listPets.200: GET //v1/pets -> 200
+      #|"https://api.example.com/v1//." -> petstore.listPets.200: GET /v1//pets -> 200
+      #|"/v1//b/.." -> petstore.listPets.200: GET /v1//pets -> 200
+      #|
+    ),
+  )
 }
 
 ///|
@@ -164,6 +192,11 @@ test "the prefix is percent-decoded once, then the path key is appended as it is
 
 ///|
 test "variables are replaced by their default; a variable that the URL uses but that has no string default is an error, at the URL or at the variable" {
+  // A URL without a variable reads no `variables`, so a mistake there gives
+  // no problem (the guide's Variables item): the maintainer confirmed this
+  // as the code has it on 2026-12-05 (the fifty-fourth round of #275's
+  // answers, point 20, #478). So `/v1` beside `variables` 5 or [], neither
+  // an object, gives GET /v1/pets, with no problem, in the last two rows.
   let servers = [
     (
       #|[{
@@ -186,6 +219,8 @@ test "variables are replaced by their default; a variable that the URL uses but 
     "[{ \"url\": \"/{version\" }]",
     "[{ \"url\": \"/version}\" }]",
     "[{ \"url\": \"/{}\" }]",
+    "[{ \"url\": \"/v1\", \"variables\": 5 }]",
+    "[{ \"url\": \"/v1\", \"variables\": [] }]",
   ]
   inspect(
     servers.map(under_servers).join(""),
@@ -212,6 +247,8 @@ test "variables are replaced by their default; a variable that the URL uses but 
       #|nothing written
       #|petstore.json: /servers/0/url: a server URL has an empty {}: a variable needs a name
       #|nothing written
+      #|petstore.listPets.200: GET /v1/pets -> 200
+      #|petstore.listPets.200: GET /v1/pets -> 200
       #|
     ),
   )

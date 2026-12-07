@@ -79,9 +79,10 @@ A `{` that does not start a valid counted repetition is a literal, as in RE2.
 
 ### Matching
 
-- A search returns RE2's leftmost-first match: the leftmost one, and among
-  those the one that the order of the alternatives and the greediness of
-  the repetitions prefer, as in Perl. It is not the longest match.
+- A search returns RE2's leftmost-first match (except in the cases that
+  "Differences from RE2" lists): the leftmost one, and among those the one
+  that the order of the alternatives and the greediness of the repetitions
+  prefer, as in Perl. It is not the longest match.
 - `full_match` is true when any way of matching the pattern spans the whole
   input, as RE2's `FullMatch`.
 - Input is UTF-8 and is matched by character (code point): `.` and classes
@@ -119,6 +120,11 @@ syntax: backreferences (`\1`, `\k<name>`, `(?P=name)`), lookahead and
 lookbehind, atomic groups, possessive quantifiers, recursion, comments,
 `\Z`, `\G` and other escapes RE2 does not define.
 
+An escape's error is reported at its backslash, as in both examples below,
+and so is one inside a bracket class. A backslash that ends the pattern
+inside a bracket class leaves the class open instead: `missing closing ]`,
+at the class's `[`.
+
 ```mbt check
 ///|
 test "what the subset and RE2 leave out" {
@@ -146,9 +152,18 @@ Compiling is bounded as well as matching:
 
 - a repetition count is at most 1000, as in RE2;
 - nested counted repetitions multiply their counts, and the product is at
-  most 1000, as in RE2 (`(a{10}){100}` compiles, `(a{10}){101}` does not);
+  most 1000, as in RE2 (`(a{10}){100}` compiles, `(a{10}){101}` does not).
+  As RE2 2024-07-02 counts, `{n}` enters the product by n, `{n,}` by its
+  minimum n and `{n,m}` by its maximum m, a count of 0 as 1, and a sequence
+  or an alternation by the largest product in it: `(a{2,}){500}` and
+  `(a{0,2}){500}` compile, and `(a{0,2}){501}`, `x(?:a{2,}b{3}){334}` and
+  `(?:(?:a{1000}){0}){2}` do not;
 - a compiled program has at most 100 000 instructions (about one per
-  character, class and assertion, after expanding counted repetitions);
+  character, class and assertion, after expanding counted repetitions).
+  A pattern of n characters that are not metacharacters (none of
+  `\ . * + ? ( ) | [ { ^ $`) compiles to exactly n + 1 instructions: one per
+  character and one that ends the program. So 99 999 such characters
+  compile, and 100 000 do not;
 - groups nest at most 100 deep.
 
 ## Linear time
@@ -169,8 +184,11 @@ regex keeps are bounded (128 KiB); a pattern that would need more, such as
 way the time stays linear in the length of the input.
 
 `Regex::search_steps(input)` and `Regex::full_match_steps(input)` count the
-steps the Pike VM takes (one per instruction visited). The tests use them to
-check linear growth on pathological patterns without timing anything.
+steps the Pike VM takes. One step is counted each time a thread is put on an
+instruction at an input position (an instruction holds one thread at most at
+each position), and one each time a thread runs at its position, whatever its
+instruction does. The tests use them to check linear growth on pathological
+patterns without timing anything.
 
 ## Differences from RE2
 
@@ -184,3 +202,13 @@ Besides what the subset leaves out:
   four-byte encodings, surrogates and code points past U+10FFFF. Here only
   well-formed UTF-8 is a character.
 - RE2 accepts groups nested deeper than 100 and larger programs.
+- In a group repeated greedily with no upper bound (`*`, `+` or `{n,}`) that
+  holds two adjacent lazy repetitions of the same character or class that
+  can each match the empty string (`*?`, `??`, or a count from 0 such as
+  `{0,2}?`), `search` can return a longer match than RE2. RE2 reads
+  `(?:a|b)` as the class `[ab]`, and a non-capturing group around either
+  repetition leaves the two adjacent. RE2 joins the two repetitions into one
+  before it compiles the pattern; here they are compiled as written.
+  `(?:[ab]*?[ab]*?)*b` on `abab` matches 0-4 here and 0-2 in RE2, which is
+  what both give for `(?:[ab]*?)*b`. `full_match` agrees with RE2: only the
+  span of `search` differs.

@@ -277,6 +277,11 @@ test "a reset or a close Fault gives fault and no responseStatus, and a partial 
 /// The spec's lines for a template failure and a data write failure, each
 /// a second after the one before, then the template failure of a Stub with
 /// no path condition, which has no `routePath`.
+///
+/// Then the template failure of a Stub whose ID, 300 characters long, is
+/// longer than all the rest of its line: a Stub ID is any name that is not
+/// empty (the Schema's `name`, with no greatest length), and `routeUUID` is
+/// the Stub ID (docs/migrating-from-mockoon.md, Logs), written whole.
 test "an error line names the Mock, the error's message, the Stub's path and the Stub ID" {
   let prefix = @log.mockoon_prefix(Some("shop"))
   let failures = [
@@ -287,6 +292,7 @@ test "an error line names the Mock, the error's message, the Stub's path and the
       "the Data bucket \"visits\" holds a number, and \"merge\" needs an object",
     ),
     (None, "anything", "query.page is missing"),
+    (Some("/orders"), "0123456789".repeat(30), "body.customer.name is missing"),
   ]
   let out = []
   for i, failure in failures {
@@ -309,6 +315,7 @@ test "an error line names the Mock, the error's message, the Stub's path and the
       #|{"app":"smock","environmentName":"shop","level":"error","message":"Error while serving the content: body.customer.name is missing","routePath":"/orders","routeUUID":"create-order","timestamp":"2026-10-31T09:00:04.000Z"}
       #|{"app":"smock","environmentName":"shop","level":"error","message":"Error while serving the content: the Data bucket \"visits\" holds a number, and \"merge\" needs an object","routePath":"/visits","routeUUID":"visit","timestamp":"2026-10-31T09:00:05.000Z"}
       #|{"app":"smock","environmentName":"shop","level":"error","message":"Error while serving the content: query.page is missing","routeUUID":"anything","timestamp":"2026-10-31T09:00:06.000Z"}
+      #|{"app":"smock","environmentName":"shop","level":"error","message":"Error while serving the content: body.customer.name is missing","routePath":"/orders","routeUUID":"012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789","timestamp":"2026-10-31T09:00:07.000Z"}
     ),
   )
 }

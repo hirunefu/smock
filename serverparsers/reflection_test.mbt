@@ -140,6 +140,9 @@ test "each request kind gets its reply from the Mock's set: the services, then h
     "health-filename", reflection_health_filename, reflection_health_filename_reply,
     health,
   )
+  // `file not found: missing.proto`, the name as the request gives it
+  // (docs/grpc/services-and-connections.md, Reflection: `file not found:
+  // <name>` for `file_by_filename`).
   exchange(
     "missing-file", reflection_missing_file, reflection_missing_file_reply, b"",
   )
@@ -147,14 +150,24 @@ test "each request kind gets its reply from the Mock's set: the services, then h
     "missing-symbol", reflection_missing_symbol, reflection_missing_symbol_reply,
     b"",
   )
+  // The set's google.protobuf.FieldOptions, which no extension numbered
+  // 50009 extends: `extension not found: google.protobuf.FieldOptions,
+  // number 50009`, the type as the request gives it and the number in
+  // decimal (docs/grpc/services-and-connections.md, Reflection: `extension
+  // not found: <type>, number <n>` for `file_containing_extension`).
   exchange(
     "missing-extension", reflection_missing_extension, reflection_missing_extension_reply,
     b"",
   )
+  // `type not found: annotated.Missing`, the name as the request gives it
+  // (docs/grpc/services-and-connections.md, Reflection: `type not found:
+  // <name>` for `all_extension_numbers_of_type`).
   exchange(
     "missing-type", reflection_missing_type, reflection_missing_type_reply, b"",
   )
   // A message of zero octets asks for nothing.
+  // INVALID_ARGUMENT (3) with the message `the request asks for nothing`
+  // (docs/grpc/services-and-connections.md, Reflection).
   exchange("nothing", "", reflection_nothing_reply, b"")
   inspect(
     out.join("\n"),
@@ -218,6 +231,10 @@ test "with health on, the health service is listed and described from the embedd
     true,
     with_files(octets(reflection_health_symbol_reply), octets(health_proto_set)),
   )
+  // The set names its file health.proto, and the embedded descriptor is not
+  // used: `file not found: grpc/health/v1/health.proto`
+  // (docs/grpc/services-and-connections.md, Reflection: `file not found:
+  // <name>` for `file_by_filename`, the name as the request gives it).
   exchange(
     "a set that defines health, health-filename",
     reflection_health_filename,
@@ -225,6 +242,9 @@ test "with health on, the health service is listed and described from the embedd
     true,
     octets(reflection_health_filename_missing_reply),
   )
+  // The embedded descriptor answers, asked for once: reflection_reply's doc
+  // comment, "the embedded descriptor of health.proto, which it asks for
+  // once, and only then".
   exchange(
     "no set, list",
     reflection_list,
@@ -232,6 +252,7 @@ test "with health on, the health service is listed and described from the embedd
     true,
     octets(reflection_list_health_reply),
   )
+  // The same: asked for once (reflection_reply's doc comment).
   exchange(
     "no set, health-symbol",
     reflection_health_symbol,
@@ -247,6 +268,10 @@ test "with health on, the health service is listed and described from the embedd
     false,
     octets(reflection_list_without_health_reply),
   )
+  // No embedded descriptor, and the set has no file of that name:
+  // `file not found: grpc/health/v1/health.proto`
+  // (docs/grpc/services-and-connections.md, Reflection: `file not found:
+  // <name>` for `file_by_filename`, the name as the request gives it).
   exchange(
     "health off, health-filename",
     reflection_health_filename,
@@ -476,6 +501,33 @@ test "the request is read as protobuf's parsers read a proto3 message: unknown f
   out.push(
     "file_containing_extension in two records with file_containing_symbol between them, answered as the last record alone: \{same}",
   )
+  // The proto3 guide, Default Values: a string field that a message leaves
+  // out reads as the empty string, and a number as zero. So a record of
+  // file_containing_extension that leaves out its containing_type, its
+  // extension_number or both asks what the record with them at "" and 0
+  // asks, and gets that record's answer. `protoc --decode` (libprotoc
+  // 36.1) reads each pair below as one message.
+  let zero = tag(2, 0) + varint(0)
+  let pairs = [
+    ("without its type or number", len(5, b""), len(5, len(1, b"") + zero)),
+    (
+      "without its type",
+      len(5, number_50000),
+      len(5, len(1, b"") + number_50000),
+    ),
+    ("without its number", len(5, field_options), len(5, field_options + zero)),
+  ]
+  for pair in pairs {
+    let (what, left_out, given) = pair
+    let same = match (reply(left_out), reply(given)) {
+      (Some(got), Some(at_defaults)) if got == echoing(at_defaults, left_out) =>
+        "yes"
+      (got, _) => compared(got, b"")
+    }
+    out.push(
+      "file_containing_extension \{what}, answered as with the fields left out at proto3's defaults: \{same}",
+    )
+  }
   inspect(
     out.join("\n"),
     content=(
@@ -495,6 +547,9 @@ test "the request is read as protobuf's parsers read a proto3 message: unknown f
       #|file_by_filename, then file_containing_symbol: as protoc encodes it
       #|a call without a Host: as protoc encodes it
       #|file_containing_extension in two records with file_containing_symbol between them, answered as the last record alone: yes
+      #|file_containing_extension without its type or number, answered as with the fields left out at proto3's defaults: yes
+      #|file_containing_extension without its type, answered as with the fields left out at proto3's defaults: yes
+      #|file_containing_extension without its number, answered as with the fields left out at proto3's defaults: yes
     ),
   )
 }

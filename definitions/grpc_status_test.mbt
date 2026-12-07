@@ -160,3 +160,81 @@ test "a templated message is parsed as a text template when the files load, and 
     ),
   )
 }
+
+///|
+test "a gRPC reply reads Variables and Data buckets when its templated message, trailer values or details read them, and not otherwise" {
+  // With `template: true`, a gRPC Stub's `grpc.message` and its
+  // `grpc.trailers` values are text templates and each of its `grpc.details`
+  // a structured template; with `template` off nothing is parsed
+  // (docs/definition-files/templates.md, "What is a template with
+  // `template: true`"). A response reads Variables, or Data buckets, when
+  // one of its templates reads `vars.NAME`, or `data.NAME` (the doc
+  // comments of Response's `reads_variables` and `reads_data`). The set is
+  // details.binpb (details_set_test.mbt): helloworld.proto and googleapis'
+  // error_details.proto.
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|data:
+    #|  - { mock: greeter, name: d, json: 1 }
+    #|stubs:
+    #|  - id: hello
+    #|    mock: greeter
+    #|    request: { path: /helloworld.Greeter/SayHello }
+    #|    responses:
+    #|      - grpc:
+    #|          status: NOT_FOUND
+    #|          message: "${vars.x} ${data.d}"
+    #|          trailers: { x-a: "${vars.x}", x-b: "${data.d}" }
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: "${vars.x} ${data.d}" }]
+    #|      - { template: true, grpc: { status: NOT_FOUND, message: "${vars.x}" } }
+    #|      - { template: true, grpc: { status: NOT_FOUND, message: "${data.d}" } }
+    #|      - { template: true, grpc: { status: NOT_FOUND, trailers: { x-a: "${vars.x}" } } }
+    #|      - { template: true, grpc: { status: NOT_FOUND, trailers: { x-a: "${data.d}" } } }
+    #|      - template: true
+    #|        grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: "${vars.x}" }]
+    #|      - template: true
+    #|        grpc:
+    #|          status: NOT_FOUND
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: "${data.d}" }]
+    #|      - template: true
+    #|        grpc:
+    #|          status: NOT_FOUND
+    #|          message: "${path}"
+    #|          trailers: { x-a: "${path}" }
+    #|          details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: "${path}" }]
+  let snapshot = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("details.binpb", set_bytes(details_set))],
+    }) {
+    Ok(snapshot) => snapshot
+    Err(problems) =>
+      fail(problems.map(problem => problem.to_string()).join("\n"))
+  }
+  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    fail("not an ordinary Stub")
+  }
+  let out = []
+  for i, weighted in ordinary.responses {
+    let response = weighted.response
+    out.push(
+      "\{i}: vars \{response.reads_variables}, data \{response.reads_data}",
+    )
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|0: vars false, data false
+      #|1: vars true, data false
+      #|2: vars false, data true
+      #|3: vars true, data false
+      #|4: vars false, data true
+      #|5: vars true, data false
+      #|6: vars false, data true
+      #|7: vars false, data false
+    ),
+  )
+}

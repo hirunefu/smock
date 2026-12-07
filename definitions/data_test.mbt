@@ -454,6 +454,14 @@ test "a response reads Data buckets when one of its templates reads data: a head
     #|      - status: 200
     #|        template: true
     #|        events: [{ event: "${path}", data: "a" }]
+    #|  - id: events
+    #|    mock: m
+    #|    responses:
+    #|      - status: 200
+    #|        events: [{ event: "${data.d}", id: "${data.d}", data: "${data.d}" }]
+    #|      - status: 200
+    #|        template: true
+    #|        events: [{ data: "a" }, { event: "${data.d}", data: "b" }]
   let snapshot = match load_data([("a.yaml", file)]) {
     Ok(snapshot) => snapshot
     Err(diagnostics) => fail(diagnostics.map(d => d.to_string()).join("\n"))
@@ -467,6 +475,11 @@ test "a response reads Data buckets when one of its templates reads data: a head
       out.push("\{stub.id} \{i}: \{weighted.response.reads_data}")
     }
   }
+  // The Stub `events`: with `template` off, events are sent as written and
+  // `${` is plain text, so they read nothing; with it on, an event's
+  // `event`, like its `id` and `data`, is a text template
+  // (docs/definition-files/templates.md, "What is a template with
+  // `template: true`"), so the second event's type reads data.
   inspect(
     out.join("\n"),
     content=(
@@ -478,6 +491,8 @@ test "a response reads Data buckets when one of its templates reads data: a head
       #|reads 3: true
       #|reads 4: true
       #|reads 5: false
+      #|events 0: false
+      #|events 1: true
     ),
   )
 }

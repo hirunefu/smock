@@ -117,6 +117,11 @@ These are reported with the field's JSON Pointer:
 `smock check` reports them, and so do startup and a reload, which keeps the
 set served. An Ephemeral Stub with one of them gets 400 `invalid_stub`.
 
+An `error` or a `usage` count with a problem of its own counts as left out
+in the other checks: such an error ends no stream early and its `message`
+is not read as a template, and such a count is 0 for the [size
+bound](#the-size-bound).
+
 The wire forms follow the vendors' documents as they were read on
 2026-10-22 and 2026-10-23. When a vendor changes its documented form, a
 minor release may change what an existing `llm` Stub sends, with a
@@ -482,7 +487,10 @@ characters from `A`-`Z`, `a`-`z` and `0`-`9`:
   id are always generated: no field fixes them.
 - `created`, and Responses' `created_at`, is the time smock received the
   request, in whole seconds since the Unix epoch: the time `now()` reads.
-  In a rendering, it is the rendering's time.
+  In a rendering, it is the rendering's time. A time before 1970 that is
+  not a whole second rounds toward zero, to the second after it, and so
+  does Responses' `completed_at`: with `smock render --time
+  1969-12-31T23:59:58.500Z`, `created` is -1, which is 23:59:59, not -2.
 - The reply's `model` is the Stub's `model` when given. Otherwise it is the
   request's `model` when that is a string, and otherwise the empty string,
   such as when the body is not JSON. `llm` adds no condition on the model,
@@ -630,7 +638,13 @@ An LLM reply takes at most 1 MiB once encoded: its JSON body, or all the
 events of its stream, with their `event:` and `data:` lines and blank lines,
 in UTF-8. This is the bound of a [rendered
 body](templates.md#missing-values-and-render-errors), counted on its own:
-the strings that a template renders keep their own count.
+the strings that a template renders keep their own count. In the JSON body
+and in each event's data, a string escapes `"` and `\` as `\"` and `\\`, a
+backspace, form feed, line feed, carriage return and tab as `\b`, `\f`,
+`\n`, `\r` and `\t`, and any other character below U+0020 as `\u00` and two
+lower-case hex digits, such as `\u001f`. Every other character, U+007F,
+U+2028, U+2029 and `/` included, is sent as itself in UTF-8, so `é` takes
+2 bytes and `👍` 4.
 
 A stream carries much more than its text. Each piece goes in an event of
 its own, and every Chat chunk repeats the reply's id and model. At 4 code
@@ -657,8 +671,26 @@ The JSON reply carries the text once, so it holds almost 1 MiB of it.
   `llm` field, and no stream: `"at":"/response/llm","message":"the reply
   takes more than 1 MiB as a stream"`. The SDKs
   [retry](llm-errors.md#retries) it, as any 500.
-- smock stops encoding a reply as soon as it passes the bound, so a long
-  echo costs no more than a reply of 1 MiB.
+- The message names the form that passes the bound, at load and for a
+  request alike: `the reply takes more than 1 MiB as a JSON body`, or `the
+  reply takes more than 1 MiB as a stream`. When both forms of a reply as
+  written pass it, the load error is `the reply takes more than 1 MiB as a
+  JSON body and as a stream`.
+- smock counts a JSON reply's bytes before it writes the body, and writes
+  no body over the bound. A stream checks the bound before each piece of
+  the text or of a tool call's arguments, before each tool call, and
+  before each of a Responses stream's `.done` events. It counts a
+  Responses stream's opening and closing events before it writes them,
+  the two opening events, `response.created` and `response.in_progress`,
+  together, and does not write them when they would pass the bound. A
+  Responses stream whose opening events would pass the bound writes no
+  event. Otherwise, a stream stops at the first of these checks after
+  the event that passed the bound. The few events in between
+  are written too, such as those that open a tool call
+  or end the stream, or a mid-stream error's event, and some of them
+  repeat the model or carry the error's message. Wherever the stream
+  stops, the client gets the same 500 `template failed`, or the same load
+  error.
 
 ## Paths and compatible endpoints
 

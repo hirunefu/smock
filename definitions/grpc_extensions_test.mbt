@@ -4,22 +4,26 @@
 // its place; groups are checked as messages. The sets are
 // fixtures/protobuf/extensions/shop.proto (extensions_set_test.mbt) and
 // edition.proto, which extends shop.Order from an editions file
-// (edition_extensions_set_test.mbt), and reach.proto, whose extension of
-// shop.Order has a type of an editions file (reach_extensions_set_test.mbt).
+// (edition_extensions_set_test.mbt), reach.proto, whose extension of
+// shop.Order has a type of an editions file (reach_extensions_set_test.mbt),
+// and box.proto, whose message has a field of shop.Order, in a set with
+// edition.proto (box_extensions_set_test.mbt).
 
 ///|
 /// Loads `a.yaml`, which declares the Mock `shop`, whose set is shop.proto,
-/// the Mock `edition`, whose set is edition.proto's, and the Mock `reach`,
-/// whose set is reach.proto's, and then `stubs`,
-/// the lines of its `stubs` array. Renders what the loader makes of them:
-/// every problem, one per line, as `smock check` prints it; or, for a valid
-/// set, each Stub's `json` body condition as matching sees it.
+/// the Mock `edition`, whose set is edition.proto's, the Mock `reach`,
+/// whose set is reach.proto's, and the Mock `box`, whose set is box.proto's
+/// with edition.proto, and then `stubs`, the lines of its `stubs` array.
+/// Renders what the loader makes of them: every problem, one per line, as
+/// `smock check` prints it; or, for a valid set, each Stub's `json` body
+/// condition as matching sees it.
 fn shop_conditions(stubs : String) -> String raise {
   let yaml =
     #|mocks:
     #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }
     #|  - { name: edition, grpc: { descriptorSet: edition.binpb } }
     #|  - { name: reach, grpc: { descriptorSet: reach.binpb } }
+    #|  - { name: box, grpc: { descriptorSet: box.binpb } }
     #|stubs:
     #|
   match
@@ -29,6 +33,7 @@ fn shop_conditions(stubs : String) -> String raise {
         ("shop.binpb", set_bytes(extensions_set)),
         ("edition.binpb", set_bytes(edition_extensions_set)),
         ("reach.binpb", set_bytes(reach_extensions_set)),
+        ("box.binpb", set_bytes(box_extensions_set)),
       ],
     }) {
     Ok(snapshot) => {
@@ -119,8 +124,25 @@ test "a [full.name] key that names no extension of the set, or one that extends 
         #|    mock: shop
         #|    request: { path: /shop.Orders/Place, body: { json: { priority: 3 } } }
         #|    response: { json: {} }
+        #|  - id: one-character
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[x]": 1 } } }
+        #|    response: { json: {} }
+        #|  - id: half-bracketed
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[shop.priority": 1, "shop.priority]": 1, "(shop.priority]": 1 } } }
+        #|    response: { json: {} }
       ),
     ),
+    // An extension's key is its full name in brackets
+    // (docs/definition-files/grpc.md, "gRPC Stub conditions"). `[x]` is a
+    // key in brackets, with a name of one character that no extension of
+    // the set has, so it gets the problem that docs/grpc/messages.md
+    // ("Extensions") words for such a key. A key that keeps only one
+    // bracket of shop.priority's, or whose opening bracket is another
+    // character, is not in brackets: it names no field, and gets the
+    // problem that the same documents word for a key that names no field
+    // (`usr_id: is not a field of users.Query`).
     content=(
       #|a.yaml: /stubs/0/request/body/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
       #|a.yaml: /stubs/0/response/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
@@ -130,6 +152,29 @@ test "a [full.name] key that names no extension of the set, or one that extends 
       #|a.yaml: /stubs/2/request/body/json/[shop.codes]/0: must be a string of Unicode text: the elements of the extension shop.codes of shop.Order have the type string
       #|a.yaml: /stubs/2/request/body/json/[shop.Gift.gift]/wrap: must be a string of Unicode text: the field wrap of shop.Gift has the type string
       #|a.yaml: /stubs/3/request/body/json/priority: is not a field of shop.Order
+      #|a.yaml: /stubs/4/request/body/json/[x]: is not an extension of shop.Order: the Descriptor set has no extension x
+      #|a.yaml: /stubs/5/request/body/json/[shop.priority: is not a field of shop.Order
+      #|a.yaml: /stubs/5/request/body/json/shop.priority]: is not a field of shop.Order
+      #|a.yaml: /stubs/5/request/body/json/(shop.priority]: is not a field of shop.Order
+    ),
+  )
+  // `[]` holds no name between its brackets, so it is no extension's full
+  // name in brackets: like a key with one bracket, it names no field, and
+  // gets the problem for a key that names no field, in a condition and in a
+  // reply. The maintainer confirmed this as the code has it on 2026-12-05
+  // (the fifty-fourth round of #275's answers, point 38, #469).
+  inspect(
+    shop_conditions(
+      (
+        #|  - id: empty-brackets
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[]": 1 } } }
+        #|    response: { json: { "[]": 1 } }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/[]: is not a field of shop.Order
+      #|a.yaml: /stubs/0/response/json/[]: is not a field of shop.Order
     ),
   )
 }
@@ -154,6 +199,90 @@ test "a method whose types are extended from an editions file is a load error, a
       #|a.yaml: /stubs/0/request/path: the output type shop.Order is not served yet: edition.proto, which declares shop.edition.counts, an extension of it, is an editions file, and editions come in a later spec
     ),
   )
+  // A type that is not served is one problem, at the Stub's path for each
+  // side of its method (docs/grpc/messages.md, "What is not served": "Each
+  // is a problem at the `path` of a Stub whose method's input or output type
+  // is one"; "The reply": a Stub whose output type reaches one "is a problem
+  // at its `path`"), and at its `@type` for a detail, which "goes through
+  // the checks of a method's types" (docs/definition-files/grpc.md, "gRPC
+  // error details"). A reply and a detail that give the very extension that
+  // edition.proto declares are messages of shop.Order, so they are not
+  // problems a second time for it. Only the places are shown: no document
+  // words these problems.
+  inspect(
+    shop_problem_places(
+      (
+        #|  - id: place
+        #|    mock: edition
+        #|    request: { path: /shop.Orders/Place }
+        #|    response: { json: { id: 7, "[shop.edition.counts]": [1] } }
+        #|  - id: plan
+        #|    mock: edition
+        #|    request: { path: /shop.Orders/Plan }
+        #|    response:
+        #|      grpc:
+        #|        status: NOT_FOUND
+        #|        details: [{ "@type": type.googleapis.com/shop.Order, "[shop.edition.counts]": [1] }]
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/path
+      #|a.yaml: /stubs/0/request/path
+      #|a.yaml: /stubs/1/response/grpc/details/0/@type
+    ),
+  )
+  // A method whose type reaches such a type through its fields is a problem
+  // at the Stub's path too (docs/grpc/messages.md, "What is not served":
+  // "Each is a problem at the `path` of a Stub whose method's input or
+  // output type is one, or reaches one through its fields or its
+  // extensions"). box.Box's field order is a shop.Order, which
+  // edition.proto extends in box.proto's set. The words name the type
+  // reached, as the problem for a type of an editions file that a method
+  // reaches does. The maintainer confirmed this text as the code has it on
+  // 2026-12-05 (the fifty-fourth round of #275's answers, point 37, #468).
+  inspect(
+    shop_conditions(
+      (
+        #|  - id: pack
+        #|    mock: box
+        #|    request: { path: /box.Boxes/Pack }
+        #|    response: { json: {} }
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/path: the input type box.Box is not served yet: edition.proto, which declares shop.edition.counts, an extension of shop.Order, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type box.Box is not served yet: edition.proto, which declares shop.edition.counts, an extension of shop.Order, a type it reaches, is an editions file, and editions come in a later spec
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `shop_conditions` does, and renders where each problem
+/// is: its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn shop_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }
+    #|  - { name: edition, grpc: { descriptorSet: edition.binpb } }
+    #|  - { name: reach, grpc: { descriptorSet: reach.binpb } }
+    #|  - { name: box, grpc: { descriptorSet: box.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [
+        ("shop.binpb", set_bytes(extensions_set)),
+        ("edition.binpb", set_bytes(edition_extensions_set)),
+        ("reach.binpb", set_bytes(reach_extensions_set)),
+        ("box.binpb", set_bytes(box_extensions_set)),
+      ],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }
 
 ///|

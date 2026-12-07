@@ -72,6 +72,149 @@ pre-merge run compares with them.
   The runs below follow, as for any branch. Any change that raises the
   moonhttp version the build resolves is such an upgrade, and CI fails on
   it until `moon.mod` names the new version.
+- [ ] **See whether any non-test source differs from `main`.** A merge in
+  which none differs needs no benchmark, and its merge record says that
+  none differs (decided by the maintainer on 2026-12-01, in the
+  forty-second round of #275's answers). The steps from **Run the local
+  Autopilot plan** to **Post the summary**, and **Keep the results**, are
+  then left out. Every other step of this checklist applies to every
+  merge.
+
+  Non-test source is what the release binary and the image are built
+  from, apart from documents. It lies in these files, which the diff
+  below lists when they differ:
+
+  - each `.mbt` file of a package of the workspace (`moon.work`) that is
+    not a test file (`*_test.mbt`, `*_wbtest.mbt`), generated ones such as
+    `unicode/data.mbt` included, in every package: which packages the
+    binary links is found by building it, below, not by a list that would
+    go stale;
+  - the C stubs that a `moon.pkg` names as `native-stub`,
+    `openssl/openssl.c` and `server/reset.c`;
+  - `moon.work`, and each module's `moon.mod`, the root's and those of
+    `grpc`, `http1`, `protobuf`, `re2`, `xml` and `yaml`, whose imports
+    set the versions of the modules the build resolves;
+  - each `moon.pkg`, but for its imports for tests alone (`for "test"` and
+    `for "wbtest"`) and its settings for tests alone, such as
+    `max_concurrent_tests`;
+  - the toolchain's pin, `.moonbit-version`, and
+    `scripts/install-moonbit.sh`, which installs it;
+  - what builds the binary: `prebuild.py`, which gives the link flags and
+    writes the build information, `buildinfo/gen_build_info.sh`,
+    `scripts/build-release.sh`, `.github/actions/native-setup/`, and the
+    jobs that build the binaries, `release` in
+    `.github/workflows/build-test.yml` (the binaries that the GKE run
+    below takes) and `build` in `.github/workflows/release.yml`, with what
+    each takes from the rest of its file that the build reads: the file's
+    `env`, but for release.yml's three variables named below, its
+    `defaults`, and the inputs of its trigger;
+  - what makes the image: the `Dockerfile`, with its base.
+
+  The build information names the commit, so it differs at every merge;
+  it does not count. Nor do documents and their examples, `LICENSE` and
+  `NOTICE` among them, though the image copies these two beside the
+  binary. Tests, `bench/`, `mutation/`, `exclusions.toml`, the Helm
+  chart, and the other scripts and workflows do not count either, nor
+  does anything else that the build does not read. So a merge that
+  changes only `bench/` runs no benchmark, and the next pre-merge
+  comparisons are then with results of the plan, request mix, definition
+  set, targets or harness as they were before it: `bench/compare.py`'s
+  first lines name a plan, request mix or definition set that differs,
+  but not a change to the targets, whose file it reads as it is now, nor
+  one to the harness, `bench/bench.py` and `bench/gke/` with the GKE load
+  generator's image, which it does not compare. This is wider
+  than what the release's check of the weekly run, `scripts/check-weekly-run.py`,
+  counts as non-test source of a package: the package's `.mbt` files but
+  its test files and generated ones
+  ([The weekly mutation run](releasing.md#the-weekly-mutation-run)).
+
+  With `main` up to date, as for the merge check, list the files above
+  that differ. The three dots compare the branch with its
+  merge base with `main`, as the merge check does, so that a change only
+  `main` has, such as Dependabot's new base, is not listed as one that
+  the merge makes:
+
+  ```sh
+  git diff --stat main...integration/<name> -- '*.mbt' '*.c' '*moon.pkg' '*moon.mod' moon.work \
+    .moonbit-version scripts/install-moonbit.sh prebuild.py buildinfo scripts/build-release.sh \
+    .github/actions/native-setup .github/workflows/build-test.yml .github/workflows/release.yml \
+    Dockerfile \
+    ':!*_test.mbt' ':!*_wbtest.mbt' ':!scripts/mutation/fixture' ':!scripts/coverage-tests'
+  ```
+
+  It prints nothing when none differs. Read the diff of each file it lists
+  (`git diff main...integration/<name> -- <file>`) first. A `moon.pkg`
+  changed in its imports or settings for tests alone does not count. A
+  workflow changed outside the two jobs above does not count either, as
+  in its other jobs or in the comments at its top, unless the change is
+  to what those jobs take from the rest of their file and the build
+  reads: that counts as a change to the jobs. Today that is
+  build-test.yml's input `toolchain`, which `release` passes to
+  native-setup. release.yml's `env` holds three variables today,
+  `IMAGE`, `CHARTS` and `COSIGN_RELEASE`, which the build of neither the
+  binary nor the image reads: they name where the image and the chart are
+  published and the release of cosign that signs both, and they do not
+  count because the build reads none of them. A change that makes the
+  build read one counts, and from then on that variable counts like any
+  other. Any other variable of that `env`, a new one included, counts,
+  and so does a `defaults` that either file gains; neither has one today.
+  build-test.yml's job `release` holds one setting today that the build of
+  neither the binary nor the image reads: `syft-version`, the release of
+  syft that the job downloads once it has built both, to make the image's
+  SBOM. It does not count because the build does not read it (decided by
+  the maintainer on 2026-12-02, in the forty-ninth round of #275's
+  answers). A change that makes the build read it counts, and from then on
+  it counts like any other change inside the job. Every other change
+  inside the two jobs counts. The files' `permissions` do not count
+  (decided by the maintainer on 2026-12-01, in the forty-fifth round of
+  #275's answers). release.yml's
+  `plan` gives `build` only the version and the commit, which are build
+  information, and the toolchain's name that its checks expect. Every
+  other listed file but a `.mbt` file or a `moon.pkg` counts whenever it
+  differs: the C stubs, `moon.work` and the `moon.mod` files, the
+  toolchain's pin, what builds the binary and what makes the image.
+
+  A change to a `moon.pkg`'s options for the C compiler and the linker
+  counts whenever it differs too, even when the release binary built
+  below is still `main`'s, byte for byte, since that comparison is of one
+  architecture's binary and such an option can change the other
+  architecture's binary alone (decided by the maintainer on 2026-12-01,
+  in the forty-fifth round of #275's answers). These options are its
+  `link` option for the native backend,
+  `options(link: { "native": { ... } })`, with the fields that the pinned
+  toolchain's `moon` knows as `cc`, `cc-flags`, `cc-link-flags`,
+  `stub-cc`, `stub-cc-flags`, `stub-cc-link-flags`, `stub-lib-deps` and
+  `exports`, and its list of C stubs, `options("native-stub": [ ... ])`.
+  They count in any `moon.pkg`, also where they reach only test
+  executables, as a library's own `cc`, `cc-flags` and `cc-link-flags`
+  do: they are not among the settings for tests alone above.
+
+  Any other change to a listed `.mbt` file or `moon.pkg` does not count
+  when the release binary, built in one checkout with the same build
+  information, is still `main`'s, byte for byte: comments alone, doc
+  comments included; the code of a package of the workspace that the
+  binary does not link, such as the generated certificates of `testcerts`
+  and the testees of `protobuf-conformance` and `yaml-test-suite`; or
+  anything else that leaves the binary the same (decided by the
+  maintainer on 2026-12-01, in the forty-fourth round of #275's answers).
+  Build both in one checkout, since the binary holds the checkout's path,
+  with the same build information, and compare them:
+
+  ```sh
+  dir=$(mktemp -d)
+  git switch --detach main
+  SMOCK_COMMIT=000000000000 scripts/build-release.sh && cp dist/smock "$dir/main"
+  git switch --detach integration/<name>
+  SMOCK_COMMIT=000000000000 scripts/build-release.sh && cmp dist/smock "$dir/main" && echo same
+  ```
+
+  When they differ, those files count.
+
+  The merge record says that no non-test source differs from `main`,
+  names the two commits compared, and says why each listed file does not
+  count. For a `.mbt` file or a `moon.pkg` that does not count by the
+  comparison, it says that the two release binaries were built so and
+  compared, and that `cmp` found them the same.
 - [ ] **Run the local Autopilot plan** on the usual machine, the full plan
   (about 54 minutes), as the benchmark's
   [GKE Autopilot profiles](../bench/README.md#gke-autopilot-profiles) section

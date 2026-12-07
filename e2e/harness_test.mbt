@@ -109,13 +109,22 @@ async fn keep_counters(counters : String) -> Unit {
 ///|
 /// Splits `stdout`, all that smock wrote to stdout, into what it wrote
 /// besides its coverage counters, and the counters, from their first line
-/// to their last, or `None` when it wrote none. Counters cut short, with
-/// no last line, are left out, and not returned.
+/// to their last, or `None` when it wrote none. The counters come after all
+/// else smock writes there, so they begin at the last line that reads as
+/// their first. No line of smock's own reads so: its problems, warnings and
+/// summaries are one line each, with a line break written as an escape,
+/// and its other lines are JSON or fixed text, such as its help. Taking the
+/// last such line is a guard against one that would, such as a name written
+/// with its line breaks, as `smock import-openapi`'s summary line once
+/// wrote its output's. Taken from the first such line, the counters would
+/// hold smock's own text, so the coverage reader would refuse them. What
+/// the test reads would end at that line. Counters cut short, with no last
+/// line, are left out, and not returned.
 fn split_counters(stdout : String) -> (String, String?) {
-  let begin = if stdout.has_prefix("\{counters_begin}\n") {
-    Some(0)
-  } else {
-    stdout.find("\n\{counters_begin}\n").map(at => at + 1)
+  let begin = match stdout.rev_find("\n\{counters_begin}\n") {
+    Some(at) => Some(at + 1)
+    None if stdout.has_prefix("\{counters_begin}\n") => Some(0)
+    None => None
   }
   guard begin is Some(begin) else { return (stdout, None) }
   guard stdout[begin:].find("\n\{counters_end}\n") is Some(at) else {

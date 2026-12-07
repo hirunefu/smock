@@ -37,7 +37,7 @@ pub(all) struct ReflectionSource {
 /// has one, then, when `health` is given (the Mock turns health on) and
 /// the set does not define the package `grpc.health.v1`, from the source
 /// `health` gives: the embedded descriptor of health.proto, which it asks
-/// for only then. Raises when `message` does not read as a
+/// for once, and only then. Raises when `message` does not read as a
 /// ServerReflectionRequest (`read_reflection_request`), before it asks for
 /// anything.
 pub fn reflection_reply(
@@ -177,15 +177,17 @@ fn ReflectionSource::index_of(self : ReflectionSource, name : String) -> Int32 {
 ///|
 /// The FileDescriptorResponse of the file at `index` in `source`, as
 /// reflection sends it, and of the files it imports, at any depth, each
-/// once, the file first, then its imports breadth first, as gRPC's
-/// reflection servers order them.
+/// once, the file first, then its imports breadth first, as grpc-go's
+/// reflection server (FileDescWithDependencies) and grpc-java's
+/// (ProtoReflectionServiceV1) order them. grpc's C++ server
+/// (FillFileDescriptorResponse) sends them depth first.
 fn ReflectionSource::with_imports(
   self : ReflectionSource,
   index : Int32,
 ) -> Bytes {
   let writer = @protobuf.Writer()
   let queue = [index]
-  let sent : Map[Int32, Bool] = Map::from_array([(index, true)])
+  let sent : Set[Int32] = Set([index])
   let mut next = 0
   while next < queue.length() {
     let at = queue[next]
@@ -194,8 +196,8 @@ fn ReflectionSource::with_imports(
     writer.length_delimited(self.files[at])
     for name in self.set.files[at].dependencies {
       let imported = self.index_of(name)
-      if imported >= 0 && !sent.contains(imported) {
-        sent[imported] = true
+      if !sent.contains(imported) {
+        sent.add(imported)
         queue.push(imported)
       }
     }

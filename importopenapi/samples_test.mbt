@@ -273,6 +273,11 @@ test "an array has minItems items, at least 1 and at most 100, with a warning pa
       #|
     ),
   )
+  // No document states the words of the warning past 100 items. The
+  // maintainer confirmed them as the code has them on 2026-12-05 (the
+  // fifty-fourth round of #275's answers, point 27, #477): `changed: the
+  // sample has 100 items, the most a sample has, not <n>`, with n the
+  // minItems, and 2147483647 for a minItems of 2147483647 or more.
   let many = sample_of(
     "{ \"type\": \"array\", \"items\": { \"type\": \"boolean\" }, \"minItems\": 250 }",
   )
@@ -285,6 +290,72 @@ test "an array has minItems items, at least 1 and at most 100, with a warning pa
   inspect(
     "\{items.length()} items, all \{items.iter().all(item => item is True)}",
     content="100 items, all true",
+  )
+  // A minItems of 2147483647, the largest Int, gives the same 100 items,
+  // and the warning says 2147483647.
+  let largest = sample_of(
+    "{ \"type\": \"array\", \"items\": { \"type\": \"boolean\" }, \"minItems\": 2147483647 }",
+  )
+  let largest_lines = largest.split("\n").map(line => line.to_owned()).collect()
+  inspect(
+    largest_lines[0],
+    content="petstore.json: /schema/minItems: warning: changed: the sample has 100 items, the most a sample has, not 2147483647",
+  )
+  guard @json.parse(largest_lines[1]) is Array(items) else {
+    fail("not an array")
+  }
+  inspect(
+    "\{items.length()} items, all \{items.iter().all(item => item is True)}",
+    content="100 items, all true",
+  )
+  // A minItems of 2147483648, one more than the largest Int, gives the same
+  // 100 items, and the warning says 2147483647, as the confirmation above
+  // says for a minItems of more than 2147483647 (the fifty-fifth round of
+  // #275's answers, point 10).
+  let past_largest = sample_of(
+    "{ \"type\": \"array\", \"items\": { \"type\": \"boolean\" }, \"minItems\": 2147483648 }",
+  )
+  let past_largest_lines = past_largest
+    .split("\n")
+    .map(line => line.to_owned())
+    .collect()
+  inspect(
+    past_largest_lines[0],
+    content="petstore.json: /schema/minItems: warning: changed: the sample has 100 items, the most a sample has, not 2147483647",
+  )
+  guard @json.parse(past_largest_lines[1]) is Array(items) else {
+    fail("not an array")
+  }
+  inspect(
+    "\{items.length()} items, all \{items.iter().all(item => item is True)}",
+    content="100 items, all true",
+  )
+  // At the bound and one past it: minItems 100 gives 100 items with no
+  // warning, and 101 gives 100 items with a warning at minItems (the guide's
+  // Limits: "A sampled array has at most 100 items. A larger minItems gives
+  // 100 items, with a warning."). The words of the warning are left out.
+  let rows = []
+  for min in [100, 101] {
+    let lines = unworded(
+        sample_of(
+          "{ \"type\": \"array\", \"items\": { \"type\": \"boolean\" }, \"minItems\": \{min} }",
+        ),
+      )
+      .split("\n")
+      .map(line => line.to_owned())
+      .collect()
+    guard @json.parse(lines[lines.length() - 1]) is Array(items) else {
+      fail("not an array")
+    }
+    lines[lines.length() - 1] = "\{items.length()} items"
+    rows.push("minItems \{min}: \{lines.join(", ")}")
+  }
+  inspect(
+    rows.join("\n"),
+    content=(
+      #|minItems 100: 100 items
+      #|minItems 101: petstore.json: /schema/minItems: warning, 100 items
+    ),
   )
 }
 
@@ -332,6 +403,21 @@ test "an object has every property in properties, required or not, in the order 
       #|  "patternProperties": { "^x-": { "type": "string" } }
       #|} => {"name":"string","id":"00000000-0000-4000-8000-000000000000","anything":null,"address":{"city":"string"}}
       #|{ "type": "object" } => {}
+      #|
+    ),
+  )
+  // `writeOnly: false` is not writeOnly, written on the property or on an
+  // allOf branch of it: JSON Schema Validation 2020-12, section 9.4, "the
+  // resulting behavior SHOULD be as for a true value if any occurrence
+  // specifies a true value, and SHOULD be as for a false value otherwise",
+  // and "Omitting these keywords has the same behavior as values of false".
+  // So both properties are in the sample.
+  inspect(
+    samples_of([
+      "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"string\", \"writeOnly\": false }, \"b\": { \"type\": \"string\", \"allOf\": [{ \"writeOnly\": false }] } } }",
+    ]),
+    content=(
+      #|{ "type": "object", "properties": { "a": { "type": "string", "writeOnly": false }, "b": { "type": "string", "allOf": [{ "writeOnly": false }] } } } => {"a":"string","b":"string"}
       #|
     ),
   )
@@ -514,6 +600,39 @@ test "a branch's const, examples, example, default and enum are used only when t
     ),
     content="\"e\"",
   )
+  // The branch that oneOf or anyOf takes is a branch too: the guide's
+  // Composed schemas merges a schema "with its branches", allOf's, oneOf's
+  // and anyOf's, so its values are used only when the merged schema is not
+  // an object.
+  inspect(
+    samples_of([
+      "{ \"type\": \"object\", \"properties\": { \"a\": { \"type\": \"string\" } }, \"oneOf\": [{ \"properties\": { \"b\": { \"type\": \"boolean\" } }, \"example\": { \"b\": false } }] }",
+      "{ \"type\": \"object\", \"anyOf\": [{ \"type\": \"null\" }, { \"properties\": { \"b\": { \"type\": \"boolean\" } }, \"default\": { \"b\": false } }] }",
+      "{ \"anyOf\": [{ \"type\": \"string\", \"example\": \"branch\" }] }",
+    ]),
+    content=(
+      #|{ "type": "object", "properties": { "a": { "type": "string" } }, "oneOf": [{ "properties": { "b": { "type": "boolean" } }, "example": { "b": false } }] } => {"a":"string","b":true}
+      #|{ "type": "object", "anyOf": [{ "type": "null" }, { "properties": { "b": { "type": "boolean" } }, "default": { "b": false } }] } => {"b":true}
+      #|{ "anyOf": [{ "type": "string", "example": "branch" }] } => "branch"
+      #|
+    ),
+  )
+  // A property is a schema too ("For each schema, nested ones included",
+  // Samples from schemas): its own example is used on an object. A
+  // property met again in an allOf branch is merged "with the one met first
+  // as its own schema" (Composed schemas, allOf), so the one met again is a
+  // branch, and its example is not used on an object.
+  inspect(
+    samples_of([
+      "{ \"type\": \"object\", \"properties\": { \"o\": { \"type\": \"object\", \"properties\": { \"x\": { \"type\": \"boolean\" } }, \"example\": { \"y\": 1 } } } }",
+      "{ \"allOf\": [{ \"properties\": { \"o\": { \"type\": \"object\", \"properties\": { \"x\": { \"type\": \"boolean\" } } } } }, { \"properties\": { \"o\": { \"example\": { \"y\": 1 } } } }] }",
+    ]),
+    content=(
+      #|{ "type": "object", "properties": { "o": { "type": "object", "properties": { "x": { "type": "boolean" } }, "example": { "y": 1 } } } } => {"o":{"y":1}}
+      #|{ "allOf": [{ "properties": { "o": { "type": "object", "properties": { "x": { "type": "boolean" } } } } }, { "properties": { "o": { "example": { "y": 1 } } } }] } => {"o":{"x":true}}
+      #|
+    ),
+  )
 }
 
 ///|
@@ -546,6 +665,28 @@ test "oneOf and anyOf take their first branch that is not only null, merged with
       #|{ "oneOf": [false, { "type": "null" }, { "type": "boolean" }] } => true
       #|{ "anyOf": [false, { "type": "null" }] } => null
       #|{ "type": "string", "oneOf": [false] } => no body
+      #|
+    ),
+  )
+  // Branches that are not only null, though they come close: `true`, which
+  // adds nothing (the guide's `true` and `false`), and a type or an enum
+  // that allows no value, or another value beside null. By JSON Schema
+  // Validation 2020-12, an instance is valid against a type array when its
+  // type is one of those listed (section 6.1.1), and against an enum when
+  // it equals one of its elements (section 6.1.2): an empty array allows no
+  // value, null included. Each is taken, merged after the schema's own
+  // keywords, whose type wins, and an empty enum gives no sample.
+  inspect(
+    samples_of([
+      "{ \"type\": \"string\", \"oneOf\": [true, { \"format\": \"date\" }] }", "{ \"type\": \"string\", \"anyOf\": [{ \"type\": [] }, { \"format\": \"date\" }] }",
+      "{ \"type\": \"string\", \"oneOf\": [{ \"enum\": [] }, { \"format\": \"date\" }] }",
+      "{ \"oneOf\": [{ \"enum\": [\"a\", null] }, { \"type\": \"boolean\" }] }",
+    ]),
+    content=(
+      #|{ "type": "string", "oneOf": [true, { "format": "date" }] } => "string"
+      #|{ "type": "string", "anyOf": [{ "type": [] }, { "format": "date" }] } => "string"
+      #|{ "type": "string", "oneOf": [{ "enum": [] }, { "format": "date" }] } => "string"
+      #|{ "oneOf": [{ "enum": ["a", null] }, { "type": "boolean" }] } => "a"
       #|
     ),
   )
@@ -612,6 +753,25 @@ test "an allOf, oneOf or anyOf that is not an array, and a branch that is not a 
     content=(
       #|petstore.json: /schema/minItems: warning: ignored: must be a non-negative integer
       #|petstore.json: /schema/allOf/0/minItems: warning: changed: the sample has 100 items, the most a sample has, not 250
+    ),
+  )
+  // A branch whose $ref names a value that is not a schema is such a
+  // branch too: the schema a $ref names is sampled in its place (Schema
+  // references and recursion), and a problem in a part a reference names
+  // is reported where that part is written (References and bundling). The
+  // words of the warning are left out, as the guide does not state them.
+  inspect(
+    referenced_kinds(
+      [
+        "{ \"type\": \"boolean\", \"allOf\": [{ \"$ref\": \"#/components/schemas/Five\" }] }",
+      ],
+      "{ \"Five\": 5 }",
+    ),
+    content=(
+      #|{ "type": "boolean", "allOf": [{ "$ref": "#/components/schemas/Five" }] } => petstore.json: /components/schemas/Five: warning
+      #|written
+      #|true
+      #|
     ),
   )
 }

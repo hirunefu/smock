@@ -817,6 +817,87 @@ test "an example body above 1 MiB, its compact JSON or its text in UTF-8, is lef
       #|
     ),
   )
+  // A text's length is in octets of UTF-8, not in characters as JSON
+  // Schema's maxLength counts them: RFC 3629, section 3, gives 1 octet to
+  // U+0000 to U+007F, 2 to U+0080 to U+07FF, 3 to U+0800 to U+FFFF and 4
+  // to U+10000 to U+10FFFF. So a text of exactly 1 MiB is written and one
+  // of 1 MiB and one octet is left out, with a warning at the example,
+  // whichever character of each length at the ends of those ranges it
+  // ends in. The guide states the bound and the warning, not its words.
+  let lasts = [
+    ("U+007F", '\u{7F}', 1),
+    ("U+0080", '\u{80}', 2),
+    ("U+07FF", '\u{7FF}', 2),
+    ("U+0800", '\u{800}', 3),
+    ("U+FFFF", '\u{FFFF}', 3),
+    ("U+10000", '\u{10000}', 4),
+  ]
+  let edges = StringBuilder()
+  for edge in lasts {
+    let (name, last, octets) = edge
+    for size in [mib, mib + 1] {
+      let text = x.repeat(size - octets) + last.to_string()
+      let sizes = body_sizes_of(
+        "{ \"200\": { \"content\": { \"text/plain\": { \"example\": \"\{text}\" } } } }",
+      )
+      edges.write_string("\{name} last, \{size} octets:\n\{unworded(sizes)}")
+    }
+  }
+  inspect(
+    edges.to_string(),
+    content=(
+      #|U+007F last, 1048576 octets:
+      #|petstore.r.200: text/plain body 1048576
+      #|U+007F last, 1048577 octets:
+      #|petstore.json: /paths/~1r/get/responses/200/content/text~1plain/example: warning
+      #|petstore.r.200: text/plain empty
+      #|U+0080 last, 1048576 octets:
+      #|petstore.r.200: text/plain body 1048576
+      #|U+0080 last, 1048577 octets:
+      #|petstore.json: /paths/~1r/get/responses/200/content/text~1plain/example: warning
+      #|petstore.r.200: text/plain empty
+      #|U+07FF last, 1048576 octets:
+      #|petstore.r.200: text/plain body 1048576
+      #|U+07FF last, 1048577 octets:
+      #|petstore.json: /paths/~1r/get/responses/200/content/text~1plain/example: warning
+      #|petstore.r.200: text/plain empty
+      #|U+0800 last, 1048576 octets:
+      #|petstore.r.200: text/plain body 1048576
+      #|U+0800 last, 1048577 octets:
+      #|petstore.json: /paths/~1r/get/responses/200/content/text~1plain/example: warning
+      #|petstore.r.200: text/plain empty
+      #|U+FFFF last, 1048576 octets:
+      #|petstore.r.200: text/plain body 1048576
+      #|U+FFFF last, 1048577 octets:
+      #|petstore.json: /paths/~1r/get/responses/200/content/text~1plain/example: warning
+      #|petstore.r.200: text/plain empty
+      #|U+10000 last, 1048576 octets:
+      #|petstore.r.200: text/plain body 1048576
+      #|U+10000 last, 1048577 octets:
+      #|petstore.json: /paths/~1r/get/responses/200/content/text~1plain/example: warning
+      #|petstore.r.200: text/plain empty
+      #|
+    ),
+  )
+}
+
+///|
+/// `rendered`, lines that a helper of these tests wrote, with the words of
+/// each warning taken out: `<file>: <pointer>: warning: <message>` becomes
+/// `<file>: <pointer>: warning`. For a test whose source states that a
+/// warning is given, and where, but not its words.
+fn unworded(rendered : String) -> String {
+  let out = StringBuilder()
+  for line in rendered.split("\n") {
+    match line.find(": warning: ") {
+      Some(i) => out.write_string(line[:i + ": warning".length()].to_owned())
+      None => out.write_string(line.to_owned())
+    }
+    out.write_char('\n')
+  }
+  // `split` gives an empty last line after the final line break.
+  let out = out.to_string()
+  out[:out.length() - 1].to_owned()
 }
 
 ///|

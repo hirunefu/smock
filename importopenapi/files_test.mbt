@@ -137,15 +137,42 @@ test "a problem in another document is reported where it is written, in that doc
       #|"/srv/api": /srv/api/paths/pets.yaml: /get/deprecated: must be true or false
     ),
   )
+  // The guide's example (References to other files): with `--ref-dir .`,
+  // the document `api/openapi.yaml` is named as given on the command line
+  // (Problems and exit codes), and the file it names is
+  // `./api/responses/ok.yaml`, --ref-dir as given joined with its path
+  // under it. Options::path names both so.
+  let ref_dir_dot = @importopenapi.Options(
+    root="api/openapi.yaml",
+    root_label="api/openapi.yaml",
+    ref_dir=".",
+    mock="petstore",
+    output="defs/petstore.yaml",
+  )
+  inspect(
+    [
+      ref_dir_dot.path("api/openapi.yaml"),
+      ref_dir_dot.path("api/responses/ok.yaml"),
+    ].join("\n"),
+    content=(
+      #|api/openapi.yaml
+      #|./api/responses/ok.yaml
+    ),
+  )
 }
 
 ///|
 /// Converts the root document `openapi.yaml` of `files`, given as (name,
 /// text) pairs, in rounds, as the CLI does: each round gives the documents
 /// the conversion asked for, from `files`, or says that one is missing.
-/// Renders the names asked for in each round, then what the conversion
-/// gave, as `import_json` does.
-fn in_rounds(files : Array[(String, String)]) -> String {
+/// The documents named in `first` are given with the root, before the
+/// first round. Renders the names asked for in each round, then what the
+/// conversion gave, with `render`: by default as `import_json` does.
+fn in_rounds(
+  files : Array[(String, String)],
+  first~ : Array[String] = [],
+  render~ : (@importopenapi.Outcome) -> String = rendered,
+) -> String {
   let options = @importopenapi.Options(
     root="openapi.yaml",
     root_label="api/openapi.yaml",
@@ -159,11 +186,14 @@ fn in_rounds(files : Array[(String, String)]) -> String {
     "openapi.yaml",
     @utf8.encode(files.get("openapi.yaml").unwrap()),
   )
+  for name in first {
+    converter.give(name, @utf8.encode(files.get(name).unwrap()))
+  }
   let out = StringBuilder()
   for round = 1; ; round = round + 1 {
     let conversion = converter.convert()
     guard conversion is Needs(names) else {
-      out.write_string(rendered(conversion))
+      out.write_string(render(conversion))
       break
     }
     out.write_string("round \{round} asks for \{names.join(", ")}\n")
@@ -173,6 +203,34 @@ fn in_rounds(files : Array[(String, String)]) -> String {
         None => converter.give_unreadable(name, Missing)
       }
     }
+  }
+  out.to_string()
+}
+
+///|
+/// `rounds`, as `in_rounds` renders a conversion, with each round that asks
+/// for more than three documents written as their count, the first two and
+/// the last, such as `round 1 asks for 999 documents: a.json, f0.json ...
+/// f997.json`, so that it fits on a line.
+fn counted_rounds(rounds : String) -> String {
+  let out = StringBuilder()
+  for i, line in rounds.split("\n").to_array() {
+    let line = line.to_owned()
+    if i > 0 {
+      out.write_char('\n')
+    }
+    guard line.has_prefix("round ") && line.find(" asks for ") is Some(at) else {
+      out.write_string(line)
+      continue
+    }
+    let names = line[at + " asks for ".length():].split(", ").to_array()
+    if names.length() <= 3 {
+      out.write_string(line)
+      continue
+    }
+    out.write_string(
+      "\{line[:at]} asks for \{names.length()} documents: \{names[0]}, \{names[1]} ... \{names[names.length() - 1]}",
+    )
   }
   out.to_string()
 }
@@ -366,6 +424,126 @@ test "a document that cannot be read is an error at every $ref that names it, an
       #|
     ),
   )
+  // Problem::is_error tells the errors from the warnings, as the CLI
+  // counts them for `nothing written: <e> errors` (the guide's Problems
+  // and exit codes, where errors have no `warning:`): webhooks get one
+  // warning (What is generated), and a file that cannot be read, one that
+  // is not valid JSON and a field of the wrong type are errors (References
+  // and bundling; Problems and exit codes).
+  inspect(
+    converter
+    .convert()
+    .problems()
+    .map(problem => if problem.is_error() { "error" } else { "warning" })
+    .join(" "),
+    content="warning error error error error error error error",
+  )
+  // The root document itself may be one that cannot be read, as a caller
+  // that reads it tells the converter with give_unreadable. Nothing is
+  // written, and the error is in the root's own file, about the whole of
+  // it: the guide's Problems and exit codes lists the files that cannot be
+  // read among the document-level problems, and its exit status 1 is
+  // "Nothing was written: the document or the output had an error"; a
+  // Failed outcome holds at least one error (its doc comment). The guide
+  // does not state the words.
+  let unread = @importopenapi.Converter::new(options)
+  unread.give_unreadable("openapi.yaml", Missing)
+  inspect(
+    problem_kinds(unread.convert()),
+    content=(
+      #|api/openapi.yaml: error
+      #|nothing written
+      #|
+    ),
+  )
+}
+
+///|
+test "a document given again, or then said to be unreadable, keeps what it was first given, the root as the others" {
+  // Converter::give and Converter::give_unreadable: "A name given before
+  // keeps what it was first given."
+  let options = @importopenapi.Options(
+    root="openapi.yaml",
+    root_label="api/openapi.yaml",
+    ref_dir="api",
+    mock="petstore",
+    output="defs/petstore.json",
+  )
+  let converter = @importopenapi.Converter::new(options)
+  converter.give(
+    "openapi.yaml",
+    @utf8.encode(
+      (
+        #|openapi: 3.1.0
+        #|paths:
+        #|  /a:
+        #|    $ref: paths/a.yaml
+      ),
+    ),
+  )
+  converter.give(
+    "paths/a.yaml",
+    @utf8.encode(
+      (
+        #|get:
+        #|  responses:
+        #|    200: {}
+      ),
+    ),
+  )
+  converter.give(
+    "openapi.yaml",
+    @utf8.encode(
+      (
+        #|openapi: 3.1.0
+        #|paths:
+        #|  /b:
+        #|    get:
+        #|      responses:
+        #|        200: {}
+      ),
+    ),
+  )
+  converter.give(
+    "paths/a.yaml",
+    @utf8.encode(
+      (
+        #|put:
+        #|  responses:
+        #|    201: {}
+      ),
+    ),
+  )
+  converter.give_unreadable("openapi.yaml", Missing)
+  converter.give_unreadable("paths/a.yaml", NotRegularFile)
+  inspect(
+    rendered(converter.convert()),
+    content=(
+      #|1 Stubs from 1 operations
+      #|{
+      #|  "version": 1,
+      #|  "mocks": [
+      #|    {
+      #|      "name": "petstore"
+      #|    }
+      #|  ],
+      #|  "stubs": [
+      #|    {
+      #|      "id": "petstore.GET /a.200",
+      #|      "mock": "petstore",
+      #|      "request": {
+      #|        "method": "GET",
+      #|        "path": "/a"
+      #|      },
+      #|      "response": {
+      #|        "status": 200
+      #|      }
+      #|    }
+      #|  ]
+      #|}
+      #|
+    ),
+  )
 }
 
 ///|
@@ -499,6 +677,35 @@ test "at most 1,000 documents are read, the root included: the converter does no
     _ => "no request"
   }
   inspect(asked, content="999 documents, p0.yaml to p998.yaml")
+  // A oneOf or anyOf branch that is only null by its own keywords is
+  // skipped before its $ref is followed, in 3.1 and 3.2 (References and
+  // bundling; the maintainer's fifty-fifth round of #275's answers, point
+  // 9, #480), so a file it names is not read and does not count: with one
+  // beside the 999 documents, the converter asks for the 999.
+  let with_null_branch = referring_to(999) +
+    (
+      #|  /null:
+      #|    get:
+      #|      responses:
+      #|        200:
+      #|          content:
+      #|            application/json:
+      #|              schema:
+      #|                oneOf:
+      #|                  - { type: "null", $ref: other.yaml }
+      #|                  - { type: boolean }
+      #|
+    )
+  let asked = match
+    @importopenapi.convert(
+      [("openapi.yaml", @utf8.encode(with_null_branch))],
+      @importopenapi.Options(root="openapi.yaml", mock="m", output="m.json"),
+    ) {
+    Needs(names) => "\{names.length()} documents, \{names[0]} to \{names[998]}"
+    Failed(problems) => problems.map(problem => problem.to_string()).join("\n")
+    _ => "no request"
+  }
+  inspect(asked, content="999 documents, p0.yaml to p998.yaml")
   inspect(
     import_files([("openapi.yaml", referring_to(1000))]),
     content=(
@@ -566,6 +773,24 @@ test "at most 64 MiB are read in all, the root included: the document with which
       #|nothing written
       #|
     ),
+  )
+  // A name given again keeps what it was first given (Converter::give's
+  // doc comment): the conversion reads each document once (the guide's
+  // References to other files), so the bytes given again are not read and
+  // do not count. Half the bound, given twice, passes it only if counted
+  // twice.
+  let half = Bytes::make(@importopenapi.max_read_bytes / 2, 0)
+  let given_twice = @importopenapi.convert(
+    [
+      ("openapi.json", @utf8.encode(root)),
+      ("padding.txt", half),
+      ("padding.txt", half),
+    ],
+    options,
+  )
+  inspect(
+    first_line(rendered(given_twice)),
+    content="1 Stubs from 1 operations",
   )
 }
 
@@ -853,6 +1078,72 @@ test "a file that cannot be read, which only the discarded first sample of a sch
       #|api/openapi.yaml: /webhooks: warning: webhooks are not imported: they are requests the API sends, not ones it answers
       #|api/openapi.yaml: /paths/~1a/get/responses/200/content/application~1json/schema/$ref: api/missing.yaml cannot be read: no such file
       #|api/openapi.yaml: /paths/~1a/get/callbacks: warning: callbacks are not imported
+      #|nothing written
+      #|
+    ),
+  )
+  // Without another error, the file is written: the file that cannot be
+  // read, an error at a $ref (References and bundling), is not reported,
+  // since only the first sample reached it (What is generated, Sample
+  // size), and exit status 0 is "The file was written, with or without
+  // warnings" (the guide's Problems and exit codes). A file that cannot be
+  // read that a later operation names outside a sample still comes among
+  // the document-level problems, before the operations' (Problems and exit
+  // codes), here before GET /b's callbacks. The words are not stated.
+  let options = @importopenapi.Options(
+    root="openapi.yaml",
+    root_label="api/openapi.yaml",
+    ref_dir="api",
+    mock="petstore",
+    output="defs/petstore.json",
+  )
+  let converted = fn(document : String, unreadable : Array[String]) {
+    let converter = @importopenapi.Converter::new(options)
+    converter.give("openapi.yaml", @utf8.encode(document))
+    for name in unreadable {
+      converter.give_unreadable(name, Missing)
+    }
+    problem_kinds(converter.convert())
+  }
+  let b =
+    #|openapi: 3.1.0
+    #|paths:
+    #|  /b:
+    #|    get:
+    #|      callbacks:
+    #|        onEvent: {}
+    #|      responses:
+    #|        200:
+    #|          content:
+    #|            application/json:
+    #|              schema:
+    #|                type: object
+    #|                properties:
+    #|                  pet:
+    #|                    type: object
+    #|                    properties:
+    #|                      details:
+    #|                        type: object
+    #|                        properties:
+    #|                          extra:
+    #|                            $ref: missing.yaml#/B
+    #|                          blob:
+    #|                            type: string
+    #|                            minLength: 70000
+  let c =
+    #|  /c:
+    #|    get:
+    #|      responses:
+    #|        200:
+    #|          $ref: gone.yaml#/Ok
+  inspect(
+    converted(b, ["missing.yaml"]) +
+    converted(b + "\n" + c, ["missing.yaml", "gone.yaml"]),
+    content=(
+      #|api/openapi.yaml: /paths/~1b/get/callbacks: warning
+      #|written
+      #|api/openapi.yaml: /paths/~1c/get/responses/200/$ref: error
+      #|api/openapi.yaml: /paths/~1b/get/callbacks: warning
       #|nothing written
       #|
     ),

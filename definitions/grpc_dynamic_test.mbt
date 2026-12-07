@@ -115,6 +115,34 @@ test "conditions on Struct, Value, ListValue and NullValue: a Struct's keys are 
       #|put: {"labels":{"count":3,"user_name":"x","$$exists":true,"nested":{"sizes":{"$includes":2.5}},"team":{"pattern":"^c"}},"value":2.5,"nothing":null,"list":[1,null,{"a":1,"b":[true]}],"byName":{"a":null,"b":{"$exists":true}},"values":{"$includes":null},"maybe":null,"none":null,"attachment":{"@type":"type.googleapis.com/helloworld.HelloRequest","name":{"pattern":"^T"}},"attachments":[{"@type":"type.googleapis.com/google.protobuf.Empty"},{"@type":"type.googleapis.com/google.protobuf.Value","value":2},{"@type":"type.googleapis.com/google.protobuf.Any","value":{"@type":"type.googleapis.com/helloworld.HelloRequest","name":"Ann"}},{"@type":{"pattern":"Duration$"}},{}]} [0a0c0a0a0a04676f6e6512020800120208001a040a0208002a020800320a0a04676f6e651202080048005800620100]
     ),
   )
+  // A Struct's key written `$$id` is shown as written and matched as the
+  // key `$id` (matching.md: `{ "$$ref": "#/a" }` matches a body with the
+  // key `$ref`; messages.md, "Conditions on the message": a Struct's keys
+  // are data, and a key that starts with `$` is written `$$`, as in any
+  // `json` condition). The messages are printed as smock prints a call's
+  // message (messages.md): the fields in field-number order, the message
+  // field labels only when it is set, the NullValue nothing, which has no
+  // presence, as `null`, a repeated field as `[]` and a map as `{}`; their
+  // Structs hold the key `$id`, then the key `$$id`.
+  inspect(
+    grpc_verdicts(
+      "documents",
+      dynamic_set,
+      (
+        #|  - id: dollar-key
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Put, body: { json: { labels: { $$id: seven } } } }
+        #|    response: {}
+      ),
+      [
+        "{\"labels\":{\"$id\":\"seven\"},\"nothing\":null,\"values\":[],\"byName\":{},\"attachments\":[],\"nothings\":[]}",
+        "{\"labels\":{\"$$id\":\"seven\"},\"nothing\":null,\"values\":[],\"byName\":{},\"attachments\":[],\"nothings\":[]}",
+      ],
+    ),
+    content=(
+      #|dollar-key: {"labels":{"$$id":"seven"}} true false
+    ),
+  )
 }
 
 ///|
@@ -189,4 +217,88 @@ test "an Any's type that the set lacks, in a condition or a static reply, is a p
       #|a.yaml: /stubs/8/request/body/json/a: must be a JSON value: null, a number within the range of a double, a string, true or false, an object or an array: it is a value of a google.protobuf.Value
     ),
   )
+  // A condition on an Any is written as an Any prints, with the type's URL
+  // as "@type", which may be a pattern or an operator only when it is the
+  // Any's only member (docs/grpc/messages.md, "Any"), and must name a type
+  // of the Mock's set (docs/definition-files/grpc.md, "gRPC Stub
+  // conditions"). So a lone "@type" that is a number, true, null or an
+  // array is a problem at "@type", the value at fault. Only the places are
+  // shown: no document words the problem.
+  inspect(
+    document_problem_places(
+      (
+        #|  - id: a-number
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": 5 } } }
+        #|    response: {}
+        #|  - id: a-bool
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": true } } }
+        #|    response: {}
+        #|  - id: a-null
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": null } } }
+        #|    response: {}
+        #|  - id: an-array
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Wrap, body: { json: { "@type": [type.googleapis.com/helloworld.HelloRequest] } } }
+        #|    response: {}
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/@type
+      #|a.yaml: /stubs/1/request/body/json/@type
+      #|a.yaml: /stubs/2/request/body/json/@type
+      #|a.yaml: /stubs/3/request/body/json/@type
+    ),
+  )
+  // A Struct's keys, and the keys of the map by_name, whose values are
+  // Values, are data (docs/grpc/messages.md, "JSON values"), and an object
+  // of a json condition is a pattern only when `pattern`, with a string, is
+  // its only member; any other object needs each listed key
+  // (docs/definition-files/matching.md, "A json condition is a subset
+  // match"). So `pattern: "("` beside the member `a` is a member whose value
+  // is a string, a JSON value, and not a pattern; and each of these objects
+  // has the one problem of `a`, 1e309, as the Stub `huge` above has (a
+  // number beyond the range of a double, which a Value never holds). Only
+  // the places are shown.
+  inspect(
+    document_problem_places(
+      (
+        #|  - id: struct
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Describe, body: { json: { pattern: "(", a: 1e309 } } }
+        #|    response: {}
+        #|  - id: map
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Put, body: { json: { by_name: { pattern: "(", a: 1e309 } } } }
+        #|    response: {}
+      ),
+    ),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/a
+      #|a.yaml: /stubs/1/request/body/json/by_name/a
+    ),
+  )
+}
+
+///|
+/// Loads `stubs` as `documents` does, and renders where each problem is:
+/// its file and its JSON Pointer, one per line, in the order the load
+/// reports them; or `loaded`, for a valid set.
+fn document_problem_places(stubs : String) -> String raise {
+  let yaml =
+    #|mocks:
+    #|  - { name: documents, grpc: { descriptorSet: dynamic.binpb } }
+    #|stubs:
+    #|
+  match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml + stubs))],
+      body_files: [("dynamic.binpb", set_bytes(dynamic_set))],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) =>
+      problems.map(problem => "\{problem.file}: \{problem.pointer}").join("\n")
+  }
 }

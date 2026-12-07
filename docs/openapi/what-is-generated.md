@@ -185,7 +185,8 @@ So `GET /v1/pets/7` gets the Stub, and `GET /pets/7` does not.
   any, there is no prefix, since OpenAPI's default server is `/`.
 - Variables, such as `{version}` in `https://api.example.com/{version}`,
   are replaced by their `default`. A variable that the URL uses but that
-  has no string `default` is an error.
+  has no string `default` is an error. A URL without a variable reads no
+  `variables`, so a mistake there gives no problem.
 - The path of an absolute URL is taken: its scheme and its host never
   matter, and get no warning. A relative URL is resolved against `/`, so
   `/v1`, `v1` and `./v1` all give `/v1`, and `//cdn.example.com/v1` gives
@@ -466,9 +467,10 @@ keywords, the `unevaluated` keywords and the `content` keywords. They are
 ignored without a warning.
 
 A keyword the sampler reads that has the wrong type, such as
-`minItems: "3"`, is ignored, with a warning at its pointer. A Media Type
-Object that is not an object, or a `schema` that is neither an object nor
-a boolean, is an error.
+`minItems: "3"`, is ignored, with a warning at its pointer. An array with
+no items reads neither `prefixItems` nor `items`. A Media Type Object that
+is not an object, or a `schema` that is neither an object nor a boolean, is
+an error.
 
 The file has no template, so `${` in a value and keys that start with `$`
 are written as they are, with no escaping.
@@ -560,12 +562,30 @@ json:
 - **`oneOf` and `anyOf`** take their first branch that is not only null,
   such as `{ type: "null" }`, `{ const: null }` or `{ enum: [null] }`. A
   branch that is a `$ref` to such a schema, such as a `Null` schema under
-  `components`, counts as only null too. The branch is merged with the
-  schema's own keywords, after the branches of `allOf`. When every branch
-  is only null, the sample is null.
+  `components`, counts as only null too. A branch is decided as it would be
+  merged with the schemas along its chain of `$ref`s, by the rules for
+  keywords beside a `$ref`
+  ([Schema references and recursion](#schema-references-and-recursion)):
+  the first `type`, `const` and `enum` along the chain count. In 3.1 and
+  3.2, `{ type: "null", $ref: "#/components/schemas/Name" }` is only null,
+  since its own `type` comes before Name's and the first one wins, and so
+  is a `$ref` to it. For the same reason,
+  `{ type: string, $ref: "#/components/schemas/Null" }` is a string. The
+  chain ends at the first schema at which the keywords read so far are
+  only null, whether it is the branch or a schema that the branch's
+  `$ref`s lead to: its `$ref` is not followed, so nothing that `$ref`
+  names is read, a file included, once the files along the chain are read
+  ([References and bundling](references-and-yaml.md#references-and-bundling)).
+  A `$id` above or beside a `$ref` that leads to that schema can make the
+  branch taken all the same, as that section says. In 3.0, the keywords
+  beside a `$ref` are ignored, so only the schema at the end of the chain
+  counts. The branch is merged with the schema's own keywords, after the
+  branches of `allOf`. When every branch is only null, the sample is null.
 - **`true` and `false`.** The branch `true` adds nothing. The branch
   `false` allows no value: in `allOf`, the schema then gives no value, and
-  `oneOf` and `anyOf` skip it, as written or named by a `$ref`.
+  `oneOf` and `anyOf` skip it, as written or named by a `$ref`, unless a
+  `$id` above or beside a `$ref` that leads to it makes them take it
+  ([References and bundling](references-and-yaml.md#references-and-bundling)).
 - **Ignored.** `not`, `if`, `then`, `else` and `discriminator` are ignored,
   without a warning.
 - **Wrong types.** An `allOf`, `oneOf` or `anyOf` that is not an array,
@@ -578,8 +598,11 @@ json:
 
 A `$ref` in a schema is followed, by the rules of other references
 ([References and bundling](references-and-yaml.md#references-and-bundling)),
-and the schema it names is sampled in its place. A schema may name itself,
-directly or through others. The schema
+and the schema it names is sampled in its place. A `$ref` that names a
+value that is no schema, such as a number, is ignored, with a warning where
+that value is written, and the schema that holds the `$ref` is sampled
+without it. A schema may name itself, directly or through others. The
+schema
 
 ```yaml
 components:
@@ -613,8 +636,10 @@ json:
   as its own example, and
   `{ $ref: "#/components/schemas/Pet", description: A pet }` as Pet's
   `example`, on an object too, where an `allOf` branch's would not be
-  used. In 3.0, the keywords beside a `$ref` are ignored, as 3.0
-  asks.
+  used. The schema it names is merged whole at the `$ref`'s place, its
+  own `allOf` included, so its branches come before those of an `allOf`
+  beside the `$ref`. In 3.0, the keywords beside a `$ref` are ignored, as
+  3.0 asks.
 - **Recursion.** A schema reached again through a `$ref` it is already
   being sampled from ends the sample there. As an optional property, it is
   left out. As the items of an array, it gives no item, so the array is

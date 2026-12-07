@@ -340,6 +340,13 @@ An extension is written by its full name in brackets, as ProtoJSON writes
 it, such as `"[shop.priority]": 3`, and the key stays as written
 ([proto2 types](#proto2-types)).
 
+A key that names a field is always that field, even `pattern` or a key
+that starts with `$`, which elsewhere in a `json` condition make a pattern
+or an operator. With `string text = 1 [json_name = "pattern"];`,
+`{text: abc}` and `{pattern: abc}` both match a call whose text is `abc`,
+and `{text: "("}` matches the text `(`. A field whose JSON name starts
+with `$` is given by that name as it is, without `$$`.
+
 smock refuses the following, each as a problem at the JSON Pointer of the
 value at fault.
 
@@ -639,6 +646,10 @@ type is one, or reaches one through its fields or its extensions:
 shipping.yaml: /stubs/0/request/path: the input type labels.Label is not served yet: labels.proto, which defines it, is an editions file, and editions come in a later spec
 shipping.yaml: /stubs/1/request/path: the input type shipping.Crate is not served: shipping.Bag, a type it reaches, is a MessageSet, whose extensions use another wire form, and smock serves no MessageSet types
 ```
+
+smock then checks neither the Stub's `json` condition, nor its replies, nor
+its details against that type: their own problems show once the type is
+served.
 
 The check is per method, so a set whose editions files and MessageSets no
 Stub's method reaches loads quietly. A call to such a method never reaches a

@@ -2,8 +2,8 @@
 
 The `smock` binary has four commands beside `help`. `smock` alone,
 `smock help` and `smock --help` print a usage that lists them, and exit
-with status 0. `smock serve` runs the server, and [Running
-smock](running.md) describes it. This document
+with status 0. They write nothing to stderr. `smock serve` runs the
+server, and [Running smock](running.md) describes it. This document
 describes the three that read or write Definition files without serving:
 [`smock check`](#smock-check), [`smock render`](#smock-render) and
 [`smock import-openapi`](#smock-import-openapi), whose guide is
@@ -71,7 +71,10 @@ rendering shows the reply message as JSON, its initial metadata, and its
 gRPC status, message, trailing metadata and error details as
 `response.grpc`, never protobuf bytes. `--time` (RFC 3339) and `--seed` fix the clock and the
 random source of the rendering; without a seed, it uses the Stub's
-`fault.seed`, or a fresh one. A Stub with
+`fault.seed`, or a fresh one. `--time` refuses a date-time that falls
+outside the years 0 to 9999 once its offset is taken off, such as
+`0000-01-01T00:00:00+01:00`, an instant of the year -1, since RFC 3339
+cannot write the time the rendering would show. A Stub with
 [`responses`](definition-files/responses.md#several-responses) renders the one
 the seed picks, and `--response <i>` renders the one at index `i`, from 0.
 The rendering shows the `time`, the `seed` and the `responseIndex` it used,
@@ -116,7 +119,7 @@ variable:
 |---|---|
 | `--mock <name>` | Required: the name of the Mock the file declares. Every Stub ID starts with it. |
 | `--output <file>` | Required: the Definition file to write. `.yaml` or `.yml` writes YAML, with comments that map each Stub back to the document, and `.json` writes JSON. Its directory must exist. |
-| `--hosts <h1,h2>` | The Mock's Hosts, separated by commas. None by default: the only Mock of a definitions directory is the Default Mock and needs none. The document's `servers` never become Hosts. |
+| `--hosts <h1,h2>` | The Mock's Hosts, separated by commas. None by default: the only Mock of a definitions directory is the Default Mock and needs none. With `--declare-mock on`, an empty `--hosts ""` gives none too, as leaving it out does. The document's `servers` never become Hosts. |
 | `--declare-mock on\|off` | `on` by default. `off` writes only the Stubs, for a Mock declared by hand in another file. |
 | `--base-path <path>` | A path to put in front of every path, such as `/mock/petstore`, in place of the path of the document's server. |
 | `--ref-dir <dir>` | The directory that references to other files are followed in, by default the document's own. A reference that leads outside it is an error. |
@@ -125,8 +128,12 @@ variable:
 It prints every problem as `smock check` does, one per line with the file
 and a JSON Pointer into the document, then a summary line,
 `wrote <file>: <n> Stubs from <m> operations, <w> warnings` or
-`nothing written: <e> errors`. It exits with status 0 when it wrote the
-file, warnings or not, 1 when it wrote nothing, and 2 for a usage error.
+`nothing written: <e> errors`. The summary line names the file as a
+problem's line does, so it is always one line: a line break in the name is
+written as an escape, such as `\n`, `\r` or `\u{2028}`, and so is an ASCII
+control character other than a tab, such as `\u{1b}`. It exits with status
+0 when it wrote the file, warnings or not, 1 when it wrote nothing, and 2
+for a usage error.
 It writes the file to a temporary file whose name starts with `.`, then
 renames it, so a smock that watches the directory never loads half a file.
 Run `smock check` on the directory afterwards: the command does not read

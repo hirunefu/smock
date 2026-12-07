@@ -469,7 +469,8 @@ fn spelled_out(words : ReadOnlyArray[String]) -> String {
 /// fails, with what each expects and what the sample carries.
 ///
 /// - `now` is the time the sample is received at, in milliseconds since the
-///   Unix epoch.
+///   Unix epoch. It is a time in the years 0 to 9999, and the rendering's
+///   `time` gives it as `@log.format_time` does.
 /// - `seed` seeds the random source of the rendering: the output a matched
 ///   request takes from its Stub's source is the first output of a
 ///   generator seeded with it. So the rendering shows what the first

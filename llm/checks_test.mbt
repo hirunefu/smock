@@ -261,6 +261,13 @@ test "an error's after may reach the end of the text, counted in code points, an
   let text = @llm.Strings(text="👍🏽 Hi")
   let chunks = @llm.Strings(chunks=["", "Hel", "", "lo"])
   let empty = @llm.Strings(tool_calls=[@llm.ToolCall(name="f", arguments={})])
+  // The words of each refusal, with the text's length in code points, the
+  // chunks joined, 0 for tool calls alone, and `1 code point` for a text
+  // of one (docs/definition-files/llm-errors.md, Mid-stream errors: "Its
+  // message, at `after`, gives the text's length in code points, the
+  // chunks joined, or 0 for a reply with no text, such as one of tool
+  // calls alone: ... `is past the end of the text, which has 34 code
+  // points`. A text of one code point gives `which has 1 code point`.").
   inspect(
     [
       check(0, text),
