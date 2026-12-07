@@ -178,6 +178,62 @@ test "a file the YAML writer cannot write is an error with the file, with no poi
       #|defs/m.yaml: smock bug: the file cannot be written as YAML at /stubs/0/id: a number must be finite, or keep the text it was read from
     ),
   )
+  // So is the file of the imported operations: Conversion::file writes it
+  // with yaml_file when the output's name ends in `.yaml` (its doc
+  // comment), and yaml_file gives `None` "after reporting why the writer
+  // could not write it, which is a smock bug" (its doc comment). Then
+  // nothing is written, as when the self-check fails: "nothing is written,
+  // and the message calls it a smock bug" (the guide's Problems and exit
+  // codes), and "Problems with `--output` come first, named by `--output`
+  // as given, with no pointer" (the same section). An operation of the
+  // test's own, whose Stub answers a JSON body of a number that is not
+  // finite, which no conversion gives, stands for such a bug.
+  let conversion = in_memory(
+    Options(root="api.json", mock="m", output="defs/m.yaml"),
+    no_document(),
+  )
+  let stub : Stub = {
+    id: "m.a.200",
+    meth: "GET",
+    path: Exact("/a"),
+    response: "200",
+    status: 200,
+    selected: false,
+    example: None,
+    named: false,
+    cut: false,
+    payload: { content_type: None, body: JsonValue(Json::number(0.0 / 0.0)), },
+    headers: [],
+  }
+  let outcome = conversion.file([
+    {
+      key: "/a",
+      summary: "",
+      deprecated: false,
+      segments: [Literal, Literal],
+      stubs: [stub],
+    },
+  ])
+  let shown = match outcome {
+    Failed(problems) =>
+      problems
+      .map(problem => {
+        match problem {
+          Error(error) =>
+            "error with \{error.file}, pointer \{error.pointer.escape()}, a smock bug: \{error.message.has_prefix("smock bug: ")}"
+          Warning(warning) => "warning with \{warning.file}"
+        }
+      })
+      .join("\n")
+    Converted(..) => "written"
+    Needs(_) => "needs documents"
+  }
+  inspect(
+    shown,
+    content=(
+      #|error with defs/m.yaml, pointer "", a smock bug: true
+    ),
+  )
 }
 
 ///|
