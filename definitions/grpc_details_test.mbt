@@ -439,3 +439,114 @@ test "encoded statuses are equal when they are encoded with the same set into th
     ),
   )
 }
+
+///|
+test "an encoded status's Debug text shows its value, the octets of grpc-status-details-bin, and not its set" {
+  // Source: the doc comment of `impl Debug for EncodedStatus`, "Shows the
+  // value.": the value of grpc-status-details-bin, the status in standard
+  // base64 without padding, as the octets of its ASCII (the doc comment of
+  // EncodedStatus's `value`); the set it was encoded with is not shown. No
+  // smock document gives the text's shape: it is core's rendering of
+  // `Repr::ctor` with the value as the argument labelled `value`, and of
+  // Bytes, each octet as 0x and two hex digits, one a line since they do
+  // not fit on one. The status is NOT_FOUND, 5, with one detail, an empty
+  // google.rpc.Help (docs/definition-files/grpc.md, "gRPC error details":
+  // smock builds google.rpc.Status from the reply's status, its message
+  // and its details, each packed in an Any). Its value,
+  //   CAUaJQojdHlwZS5nb29nbGVhcGlzLmNvbS9nb29nbGUucnBjLkhlbHA,
+  // was computed outside smock: protobuf's encoding written out by hand,
+  // then Python's base64 without padding. The same steps give the value
+  // that this file's first test pins for the ticket's example.
+  let yaml =
+    #|mocks:
+    #|  - { name: greeter, grpc: { descriptorSet: details.binpb } }
+    #|stubs:
+    #|  - id: help
+    #|    mock: greeter
+    #|    request: { path: /helloworld.Greeter/SayHello }
+    #|    response:
+    #|      grpc:
+    #|        status: NOT_FOUND
+    #|        details: [{ "@type": type.googleapis.com/google.rpc.Help }]
+  let snapshot = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("details.binpb", set_bytes(details_set))],
+    }) {
+    Ok(snapshot) => snapshot
+    Err(problems) =>
+      fail(problems.map(problem => problem.to_string()).join("\n"))
+  }
+  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    fail("not an ordinary Stub")
+  }
+  guard ordinary.responses[0].response.grpc
+    is Some({ details: Written(_, Some(status)), .. }) else {
+    fail("no status encoded at load")
+  }
+  debug_inspect(
+    status,
+    content=(
+      #|EncodedStatus(
+      #|  value=<Bytes:
+      #|    [
+      #|      0x43,
+      #|      0x41,
+      #|      0x55,
+      #|      0x61,
+      #|      0x4a,
+      #|      0x51,
+      #|      0x6f,
+      #|      0x6a,
+      #|      0x64,
+      #|      0x48,
+      #|      0x6c,
+      #|      0x77,
+      #|      0x5a,
+      #|      0x53,
+      #|      0x35,
+      #|      0x6e,
+      #|      0x62,
+      #|      0x32,
+      #|      0x39,
+      #|      0x6e,
+      #|      0x62,
+      #|      0x47,
+      #|      0x56,
+      #|      0x68,
+      #|      0x63,
+      #|      0x47,
+      #|      0x6c,
+      #|      0x7a,
+      #|      0x4c,
+      #|      0x6d,
+      #|      0x4e,
+      #|      0x76,
+      #|      0x62,
+      #|      0x53,
+      #|      0x39,
+      #|      0x6e,
+      #|      0x62,
+      #|      0x32,
+      #|      0x39,
+      #|      0x6e,
+      #|      0x62,
+      #|      0x47,
+      #|      0x55,
+      #|      0x75,
+      #|      0x63,
+      #|      0x6e,
+      #|      0x42,
+      #|      0x6a,
+      #|      0x4c,
+      #|      0x6b,
+      #|      0x68,
+      #|      0x6c,
+      #|      0x62,
+      #|      0x48,
+      #|      0x41,
+      #|    ]>,
+      #|)
+    ),
+  )
+}
