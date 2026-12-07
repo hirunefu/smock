@@ -842,6 +842,11 @@ test "a Stub gives exactly one of response and responses, 1 to 100 responses, ea
   let many = (n : Int32) => {
     "\"responses\": [\{Array::make(n, "{ \"status\": 200 }").join(", ")}]"
   }
+  // A weight is "an integer from 1 to 1,000,000"
+  // (docs/definition-files/responses.md, "Several responses"; the Schema's
+  // $defs/weightedResponse, minimum 1 and maximum 1000000): the boundary
+  // ledger's row L16b. Stub 5's weights 1000000.0 and 1, both ends, get no
+  // problem; 0 and 1000001, just past them, get one each.
   inspect(
     stub_problems(
       [
@@ -853,7 +858,8 @@ test "a Stub gives exactly one of response and responses, 1 to 100 responses, ea
         (
           #|"responses": [{ "weight": 0, "status": 200 }, { "weight": 1000001, "status": 200 },
           #|  { "weight": 1.5, "status": 200 }, { "weight": "2", "status": 200 },
-          #|  { "weight": null, "status": 200 }, { "weight": 1000000.0, "status": 200 }]
+          #|  { "weight": null, "status": 200 }, { "weight": 1000000.0, "status": 200 },
+          #|  { "weight": 1, "status": 200 }]
         ),
         "\"responses\": { \"status\": 200 }",
         (
