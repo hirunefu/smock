@@ -339,6 +339,13 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       rendered(
         "${subtract(0, 100000000000000000)} ${subtract(1, 100000000000000000)}",
       ),
+      // The same digit in the first factor of a product: `multiply(a, b)`
+      // is "`a × b`, exact" (template-helpers.md, "Arithmetic"), so
+      // 10^17 × 9 is 900000000000000000 and -10^17 × 0.5 is
+      // -50000000000000000.
+      rendered(
+        "${multiply(100000000000000000, 9)} ${multiply(-100000000000000000, 0.5)}",
+      ),
     ].join("\n"),
     content=(
       #|123456789012345679 999999998000000001 9007199254740993 9007199254740993
@@ -360,6 +367,7 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       #|problem at /response/body: template: column 9: round(): argument 1 must have at most 18 digits before the point and 18 after, not "1e-19"
       #|problem at /response/body: template: column 7: add(): argument 1 must have at most 18 digits before the point and 18 after, not "1e-99999999999999999999"
       #|-100000000000000000 -99999999999999999
+      #|900000000000000000 -50000000000000000
     ),
   )
 }
