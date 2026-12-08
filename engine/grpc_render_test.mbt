@@ -447,6 +447,55 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
       #|  templateError null
     ),
   )
+  // A templated reply is encoded once rendered, as for a call
+  // (grpc/rendering-and-journal.md, What the rendering shows), and "A Stub
+  // without `json` answers an empty message, with every field at its
+  // default" (grpc/messages.md, The reply): so a templated reply without
+  // `json` fits, and renders OK, with no template error.
+  let replies = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: details.binpb }
+          #|stubs:
+          #|  - id: no-json
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response: { template: true, headers: { x-name: "${body.name}" } }
+        ),
+      ),
+    ],
+    body_files=details_body_files(),
+  )
+  let status = (id : String) => {
+    let sample : Json = {
+      "path": "/helloworld.Greeter/SayHello",
+      "body": "{\"name\":\"Ann\"}",
+    }
+    guard @json.parse(replies.render(id, sample))
+      is {
+        "response": {
+          "grpc": { "status": String(status), "message": message, .. },
+          ..
+        },
+        "templateError": error,
+        ..
+      } else {
+      return "no gRPC part"
+    }
+    let at = match error {
+      { "at": String(at), .. } => at
+      _ => "none"
+    }
+    "\{id}: \{status}, message \{message.stringify()}, templateError at \{at}"
+  }
+  inspect(
+    status("no-json"),
+    content="no-json: OK, message null, templateError at none",
+  )
 }
 
 ///|
