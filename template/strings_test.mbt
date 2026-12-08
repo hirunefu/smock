@@ -520,6 +520,28 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
       #|error at /response/body
     ),
   )
+  // The same bound where the separator occurs: split gives "the texts
+  // between the occurrences of `separator`" (template-helpers.md,
+  // Strings), and `split('a,,b,', ',')` above ends with an empty text.
+  // `padStart('::', 1048571, 'a')`, `::` padded at its start to 1,048,571
+  // code points, is 1,048,569 letters a and then `::`, so it splits into
+  // those letters and an empty text: `["a…a",""]`,
+  // by RFC 8259's sections 5 and 7 as above, takes 1 + (1,048,569 + 2) +
+  // 1 + 2 + 1 = 1,048,576 bytes, within 1 MiB; with one letter more it
+  // takes 1,048,577, an error. The words after the pointer are not pinned
+  // here. (#512)
+  inspect(
+    [
+      rendered("${len(split(padStart('::', 1048571, 'a'), '::'))}", input=texts),
+      rendered("${len(split(padStart('::', 1048572, 'a'), '::'))}", input=texts),
+    ]
+    .map(line => line.split(": ").take(1).join(""))
+    .join("\n"),
+    content=(
+      #|2
+      #|error at /response/body
+    ),
+  )
 }
 
 ///|
