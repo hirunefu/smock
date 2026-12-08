@@ -378,6 +378,28 @@ test "a structured template that does not parse is reported at the JSON Pointer 
       #|m.yaml: /stubs/4/response/json: template: its loops run at least 10201 times; one response runs at most 10000 loop iterations
     ),
   )
+  // A loop over an empty literal range runs no iteration (template-helpers.md,
+  // Conversions: range gives "none when `a > b`"). So beside one, loops over
+  // literal ranges that always run 10,000 times in all, 1000 outer
+  // iterations and 9 inner ones in each, are within the bound, and one
+  // iteration more is past it, when the files are loaded (templates.md:
+  // "one response runs at most 10,000 loop iterations in all", and "Bounds
+  // that literals give are checked when the files are loaded"). (#502)
+  let empty = "{ $each: \"range(3, 1)\", as: i, do: 1 }"
+  let ten_thousand = "{ $each: \"range(1, 1000)\", as: i, do: { $each: \"range(1, 9)\", as: j, do: 1 } }"
+  let one = "{ $each: \"range(1, 1)\", as: i, do: 1 }"
+  inspect(
+    [
+      template_problems(templated(0, "json: [\{empty}, \{ten_thousand}]")),
+      template_problems(
+        templated(0, "json: [\{empty}, \{ten_thousand}, \{one}]"),
+      ),
+    ].join("\n"),
+    content=(
+      #|valid
+      #|m.yaml: /stubs/0/response/json: template: its loops run at least 10001 times; one response runs at most 10000 loop iterations
+    ),
+  )
 }
 
 ///|
