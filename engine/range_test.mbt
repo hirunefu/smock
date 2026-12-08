@@ -318,6 +318,49 @@ test "an empty body file gets its empty body with 200 and Accept-Ranges, whateve
       #|
     ),
   )
+  // A body file of one byte is not empty, so its ranges are served: RFC
+  // 9110, section 14.1.2 ("a valid bytes range-spec is satisfiable if it
+  // is either: an int-range with a first-pos that is less than the current
+  // length of the selected representation or a suffix-range with a
+  // non-zero suffix-length"); responses.md, "Range requests" (206 with
+  // `Content-Range: bytes <first>-<last>/<length>`; "A first position at
+  // or past the end [...] cannot be satisfied: 416, with `Content-Range:
+  // bytes */<length>` and no body").
+  let one = harness(
+    [
+      (
+        "one.json",
+        (
+          #|{ "mocks": [{ "name": "media" }],
+          #|  "stubs": [{ "id": "one", "mock": "media", "request": { "path": "/one" },
+          #|    "response": { "status": 200, "bodyFile": "one.txt" } }] }
+        ),
+      ),
+    ],
+    body_files=[("one.txt", b"a")],
+  )
+  let ranges = ["bytes=0-0", "bytes=0-", "bytes=-1", "bytes=1-"]
+  inspect(
+    ranges
+    .map(range => {
+      let plan = one.send("GET", "/one", headers=[("Range", range)]).plan
+      let content_range = plan.headers
+        .iter()
+        .filter(header => header.0 == "Content-Range")
+        .map(header => header.1)
+        .collect()
+        .join(", ")
+      guard plan.body is Bytes(body) else { abort("not a byte body") }
+      "\{range}: \{plan.status} \{content_range}, body \{@utf8.decode_lossy(body).escape()}"
+    })
+    .join("\n"),
+    content=(
+      #|bytes=0-0: 206 bytes 0-0/1, body "a"
+      #|bytes=0-: 206 bytes 0-0/1, body "a"
+      #|bytes=-1: 206 bytes 0-0/1, body "a"
+      #|bytes=1-: 416 bytes */1, body ""
+    ),
+  )
 }
 
 ///|
