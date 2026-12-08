@@ -104,6 +104,15 @@ test "a committed entry records the request, its Session, Host and Mock, the Stu
     "more": false,
     "evicted": 0,
   })
+  // A clock set back between the request and its last byte gives no
+  // duration below 0: the Admin API document's JournalEntry schema gives
+  // durationMs a minimum of 0 (openapi/admin.json).
+  let _ = h.record("GET", "/users/1", session="test-b", duration_ms=-1)
+  guard h.query(Some("test-b"))
+    is { "entries": [{ "durationMs": Number(duration, ..), .. }], .. } else {
+    fail("no duration")
+  }
+  inspect(duration >= 0.0, content="true")
 }
 
 ///|
@@ -193,6 +202,32 @@ test "a query returns at most limit entries, the oldest, and says when more pass
       #|more: false, evicted: 0
     ),
   )
+  // The smallest limit is 1 (the Limit schema of openapi/admin.json,
+  // minimum 1; JournalQuery::from_json's doc comment, an integer from 1 to
+  // 10,000): one entry, the oldest, and more passed.
+  inspect(
+    h.listed(Some("test-a"), query="{ \"limit\": 1 }"),
+    content=(
+      #|GET /users/1 (test-a)
+      #|more: true, evicted: 0
+    ),
+  )
+  // Without a limit, a query returns at most 100 entries (admin-api.md,
+  // The Journal: "100 by default"; the Limit schema's default; the doc
+  // comment of JournalQuery::from_json): of 101, the oldest 100.
+  for i in 4..<=101 {
+    let _ = h.record("GET", "/users/\{i}", session="test-a")
+  }
+  let page = h.engine.query_journal(
+    @engine.JournalQuery::from_json(@json.parse("{}")),
+    session=Some("test-a"),
+  )
+  let first = page.entries[0].request.target
+  let last = page.entries[page.entries.length() - 1].request.target
+  inspect(
+    "\{page.entries.length()} entries, \{first} to \{last}, more: \{page.more}",
+    content="100 entries, /users/1 to /users/100, more: true",
+  )
 }
 
 ///|
@@ -229,6 +264,18 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
   out.push(h.listed(Some("test-b")))
   out.push(h.listed(None))
   out.push(h.stats())
+  // The default bound is 10000 entries (running.md, Settings,
+  // --journal-max-entries; JournalSettings' doc comment): the 10001st
+  // entry evicts the oldest. Each entry counts 320 bytes, 256 and two for
+  // each of the 32 code units of GET, /users/1, HTTP/1.1, the Mock users
+  // and the Stub get-user, far below the default byte bound.
+  let default = harness([("users.json", journal_users)])
+  for _ in 0..<10000 {
+    let _ = default.record("GET", "/users/1")
+  }
+  out.push(default.stats())
+  let _ = default.record("GET", "/users/1")
+  out.push(default.stats())
   inspect(
     out.join("\n--\n"),
     content=(
@@ -255,6 +302,10 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
       #|more: false, evicted: 2
       #|--
       #|3 entries, 996 bytes, 6 evicted
+      #|--
+      #|10000 entries, 3200000 bytes, 0 evicted
+      #|--
+      #|10000 entries, 3200000 bytes, 1 evicted
     ),
   )
 }
@@ -273,6 +324,15 @@ test "an entry counts 256 bytes, two for each UTF-16 code unit of its text and t
   // Host users.example.com, the Mock users and the Stub get-user hold 71
   // code units.
   inspect(h.stats(), content="1 entries, 401 bytes, 0 evicted")
+  // Why a template failed is text the entry holds too (JournalSettings'
+  // max_bytes): the worked example of templates.md, "Missing values and
+  // render errors", fails at /response/json/customer with "body.customer.name
+  // is missing", 23 and 29 code units. With POST, /orders, HTTP/1.1, the
+  // Mock orders and the Stub create-order, 89 code units, and the body
+  // {"items":[]}, 12 bytes.
+  let failed = harness([create_order_example])
+  let _ = failed.record("POST", "/orders", body="{\"items\":[]}")
+  inspect(failed.stats(), content="1 entries, 446 bytes, 0 evicted")
 }
 
 ///|
@@ -356,6 +416,68 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
   let _ = xml.record("POST", "/", body="<r>" + "<a/>".repeat(50000) + "</r>")
   lines.push(xml.kept_values())
   lines.push(xml.stats())
+  // Values of 18 bytes, 50 each: the twentieth reaches the limit exactly,
+  // so the five after it are left out (matching.md, "When no Stub
+  // matches": "the value that reaches the limit is cut there, and the
+  // values after it are left out"). The body, 525 bytes, is whole; the
+  // entry counts 256, two for each of the 420 code units of POST, /,
+  // HTTP/1.1, the Content-Type field, the Mock m, the Stub f and the
+  // values kept, the body, and 32 for each of the 20 values.
+  let _ = form.record(
+    "POST",
+    "/",
+    headers~,
+    body=("a=" + "w".repeat(18) + "&").repeat(25),
+  )
+  lines.push(form.kept_values())
+  lines.push(form.stats())
+  // A value's bytes are those of its UTF-8 (#333), as many octets for
+  // each character as RFC 3629, section 3, gives its range: U+007F 1,
+  // U+0080 and U+07FF 2, U+0800 and U+FFFF 3, U+10000 4. The six take 15
+  // bytes and 192 more, so the last value is cut to the 793 bytes left.
+  // The body is cut to 1000 bytes; the values kept hold 800 UTF-16 code
+  // units (U+10000 is two), which count two bytes each, as the 60 of the
+  // rest do: 256 + 1720 + 1000 + 32 * 7 = 3200 more bytes.
+  let _ = form.record(
+    "POST",
+    "/",
+    headers~,
+    body="a=\u{7F}&a=\u{80}&a=\u{7FF}&a=\u{800}&a=\u{FFFF}&a=\u{10000}&a=" +
+      "v".repeat(1000),
+  )
+  lines.push(form.kept_values())
+  lines.push(form.stats())
+  // U+10FFFF, the last character of RFC 3629's range of four octets,
+  // takes four, as U+10000 does, and two such characters in one value take
+  // eight: UTF-16 data is first decoded to characters, which are then
+  // encoded (RFC 3629, section 3). The two values take 12 bytes and 64
+  // more, so the last value is cut to the 924 bytes left. The body is cut
+  // to 1000 bytes; the values kept hold 930 UTF-16 code units, which count
+  // two bytes each, as the 60 of the rest do: 256 + 1980 + 1000 + 32 * 3 =
+  // 3332 more bytes.
+  let _ = form.record(
+    "POST",
+    "/",
+    headers~,
+    body="a=\u{10FFFF}&a=\u{10000}\u{10FFFF}&a=" + "v".repeat(1000),
+  )
+  lines.push(form.kept_values())
+  lines.push(form.stats())
+  // The value that reaches the limit is cut there (matching.md, "When no
+  // Stub matches"), whatever its characters: after a value of 962 bytes,
+  // which costs 994, six bytes are left, so three characters of three
+  // bytes each (U+0800, RFC 3629, section 3) keep two. The body, 976
+  // bytes, is whole; the values kept hold 964 UTF-16 code units, which
+  // count two bytes each, as the 60 of the rest do: 256 + 2048 + 976 +
+  // 32 * 2 = 3344 more bytes.
+  let _ = form.record(
+    "POST",
+    "/",
+    headers~,
+    body="a=" + "v".repeat(962) + "&a=\u{800}\u{800}\u{800}",
+  )
+  lines.push(form.kept_values())
+  lines.push(form.stats())
   inspect(
     lines.join("\n"),
     content=(
@@ -371,6 +493,18 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
       #|xml:/r/a: 32 kept [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
       #|xml:/r/@b: 0 kept []
       #|2 entries, 5372 bytes, 0 evicted
+      #|form:a: 20 kept [18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18]
+      #|form:b: 0 kept []
+      #|3 entries, 7813 bytes, 0 evicted
+      #|form:a: 7 kept [1, 2, 2, 3, 3, 4, 793]
+      #|form:b: 0 kept []
+      #|4 entries, 11013 bytes, 0 evicted
+      #|form:a: 3 kept [4, 8, 924]
+      #|form:b: 0 kept []
+      #|5 entries, 14345 bytes, 0 evicted
+      #|form:a: 2 kept [962, 6]
+      #|form:b: 0 kept []
+      #|6 entries, 17689 bytes, 0 evicted
     ),
   )
 }
@@ -403,6 +537,48 @@ test "when the byte bound is reached, the oldest entries are evicted; an entry o
       #|more: false, evicted: 1
       #|--
       #|0 entries, 0 bytes, 1 evicted
+    ),
+  )
+  // An entry that takes the bound exactly is kept: the Journal evicts at
+  // once only an entry that takes more than the bound (grpc/unmatched-and-
+  // refused-calls.md, "The values a message may print"), its entries take
+  // at most the bound (JournalSettings' max_bytes), and the boundary
+  // ledger's L55 asks for an entry that takes the bound exactly, kept. Each
+  // GET /users/1 counts 320 bytes, 256 and two for each of the 32 code units
+  // of GET, /users/1, HTTP/1.1, the Mock users and the Stub get-user; the
+  // second evicts the first.
+  let exact = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(max_bytes=320),
+  )
+  let _ = exact.record("GET", "/users/1")
+  let alone = [exact.stats()]
+  let _ = exact.record("GET", "/users/1")
+  alone.push(exact.stats())
+  inspect(
+    alone.join("\n"),
+    content=(
+      #|1 entries, 320 bytes, 0 evicted
+      #|1 entries, 320 bytes, 1 evicted
+    ),
+  )
+  // Entries that take the bound exactly together are all kept: only beyond
+  // it are the oldest evicted (running.md, Settings, --journal-max-bytes).
+  // Two entries of 320 bytes fill a bound of 640; a third evicts the first.
+  let full = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(max_bytes=640),
+  )
+  let _ = full.record("GET", "/users/1")
+  let _ = full.record("GET", "/users/1")
+  let together = [full.stats()]
+  let _ = full.record("GET", "/users/1")
+  together.push(full.stats())
+  inspect(
+    together.join("\n"),
+    content=(
+      #|2 entries, 640 bytes, 0 evicted
+      #|2 entries, 640 bytes, 1 evicted
     ),
   )
 }
@@ -475,6 +651,95 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
       #|"HTTP/1.1" {"encoding":"utf-8","data":"abc","size":5,"truncated":true}
       #|"HTTP/1.1" {"encoding":"utf-8","data":"abc","size":3,"truncated":false}
       #|"HTTP/1.0" {"encoding":"base64","data":"//4AAQ==","size":5,"truncated":true}
+    ),
+  )
+  // The default body limit is 4096 bytes (running.md, Settings,
+  // --journal-body-limit; JournalSettings' doc comment, 4 KiB): a body of
+  // 4097 bytes keeps 4096 of them.
+  let default = harness([("users.json", journal_users)])
+  let _ = default.record("POST", "/users", body="x".repeat(4097), session="s")
+  guard default.query(Some("s"))
+    is {
+      "entries": [
+        {
+          "request": {
+            "body": {
+              "data": String(data),
+              "size": size,
+              "truncated": truncated,
+              ..
+            },
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    } else {
+    fail("no body")
+  }
+  inspect(
+    "\{data.length()} of \{size.stringify()}, truncated: \{truncated.stringify()}",
+    content="4096 of 4097, truncated: true",
+  )
+  // A body of exactly the body limit is kept whole: an entry keeps at most
+  // that much of a body (admin-api.md, The Journal: "keeps at most 4 KiB of
+  // each body (--journal-body-limit)"; running.md, Settings), and the
+  // boundary ledger's L54 asks for a body of exactly the limit, kept whole.
+  let _ = default.record(
+    "POST",
+    "/users",
+    body="x".repeat(4096),
+    session="exact",
+  )
+  guard default.query(Some("exact"))
+    is {
+      "entries": [
+        {
+          "request": {
+            "body": {
+              "data": String(data),
+              "size": size,
+              "truncated": truncated,
+              ..
+            },
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    } else {
+    fail("no body")
+  }
+  inspect(
+    "\{data.length()} of \{size.stringify()}, truncated: \{truncated.stringify()}",
+    content="4096 of 4096, truncated: false",
+  )
+  // The cut goes back to the start of the character it would split, when
+  // the body is UTF-8 (admin-api.md, The Journal: "cut at a character
+  // boundary when the body is UTF-8"), however far back that is: U+1F600
+  // takes four octets (RFC 3629, section 3), so after a letter, with a limit
+  // of 4, only the letter is kept, and alone, with a limit of 3, nothing.
+  let three = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(body_limit=3),
+  )
+  let _ = h.record("POST", "/users", body="a\u{1F600}", session="four")
+  let _ = three.record("POST", "/users", body="\u{1F600}", session="three")
+  let cut = []
+  for pair in [(h, "four"), (three, "three")] {
+    guard pair.0.query(Some(pair.1))
+      is { "entries": [{ "request": { "body": body, .. }, .. }], .. } else {
+      fail("no body")
+    }
+    cut.push(body.stringify())
+  }
+  inspect(
+    cut.join("\n"),
+    content=(
+      #|{"encoding":"utf-8","data":"a","size":5,"truncated":true}
+      #|{"encoding":"utf-8","data":"","size":4,"truncated":true}
     ),
   )
 }
@@ -741,6 +1006,41 @@ test "a query or a filter that does not have the shape of the Admin API document
       #|{ "filter": { "mock": 1 }, "limit": "10" }:
       #|  /filter/mock: must be a non-empty string
       #|  /limit: must be an integer from 1 to 10000
+    ),
+  )
+  // A filter read alone: JournalFilter::from_json's doc comment reads an
+  // object whose members are all optional, and raises InvalidQuery with
+  // every problem, each with a JSON Pointer into it (RFC 6901: "/mock" for
+  // the member mock). The JournalFilter schema of openapi/admin.json gives
+  // mock at least one character and allows no other member.
+  // No source states the order of the problems, so the pointers are
+  // sorted before they are shown: core's String order, shortest first,
+  // puts /mock before /extra whatever order they are found in.
+  let filters = [
+    "{}", "{ \"mock\": \"users\", \"method\": \"GET\" }", "{ \"mock\": \"\" }", "{ \"mock\": \"\", \"extra\": 1 }",
+  ]
+  let read = []
+  for filter in filters {
+    let shown = try {
+      @engine.JournalFilter::from_json(@json.parse(filter)) |> ignore
+      "valid"
+    } catch {
+      @engine.InvalidQuery(problems) => {
+        let pointers = problems.map(problem => problem.pointer)
+        pointers.sort()
+        "invalid at \{pointers.join(", ")}"
+      }
+      err => "unexpected: \{err}"
+    }
+    read.push("\{filter}: \{shown}")
+  }
+  inspect(
+    read.join("\n"),
+    content=(
+      #|{}: valid
+      #|{ "mock": "users", "method": "GET" }: valid
+      #|{ "mock": "" }: invalid at /mock
+      #|{ "mock": "", "extra": 1 }: invalid at /mock, /extra
     ),
   )
 }

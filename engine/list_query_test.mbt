@@ -251,6 +251,18 @@ test "$offset skips that many items and $limit keeps at most that many, after th
       #|?status=none&$offset=0: 200 3/0 []
     ),
   )
+  // Leading zeros count for nothing in `$limit` either, as in `$offset=01`
+  // above: crud-stubs.md, "List queries", Paging ("Both are decimal
+  // digits: `$offset` from 0 and `$limit` from 1"), so `01` is 1 and
+  // `0002` is 2, each a limit from 1, unlike the 400 of `$limit=00` in the
+  // next test.
+  inspect(
+    h.lists("/api/v1/orders", ["$limit=01", "$limit=0002"]),
+    content=(
+      #|?$limit=01: 200 3/3 [1001]
+      #|?$limit=0002: 200 3/3 [1001,1002]
+    ),
+  )
 }
 
 ///|
@@ -349,6 +361,36 @@ test "$sort orders by type first, null, false, true, numbers by value and string
       #|?$sort=-v: 200 21/21 [14,13,1,20,10,7,18,17,15,16,2,19,8,12,21,4,6,3,5,9,11]
     ),
   )
+  // Strings order by code point at the edges of the surrogates: U+D7FF,
+  // the last character before them; U+E000 and U+E001, the first after
+  // them; U+10000 and U+103FF, which UTF-16 writes as D800 DC00 and
+  // D800 DFFF (RFC 2781, section 2.1: W1 = 0xD800 and W2 = 0xDC00, each
+  // given 10 bits of U - 0x10000), so the first high surrogate with the
+  // first and the last low one. crud-stubs.md, "List queries", Sort:
+  // "Strings order by Unicode code point"; "Descending reverses that whole
+  // order". The Session `t` holds them in the reverse order, in a copy its
+  // list reads (data-buckets.md, "Data buckets through the Admin API").
+  let edges = mixed()
+  edges.engine.set_data(mock="mixed", session=Some("t"), bucket="mixed", [
+    { "id": 1, "v": "\u{103FF}" },
+    { "id": 2, "v": "\u{10000}" },
+    { "id": 3, "v": "\u{E001}" },
+    { "id": 4, "v": "\u{E000}" },
+    { "id": 5, "v": "\u{D7FF}" },
+  ])
+  |> ignore
+  inspect(
+    ["$sort=v", "$sort=-v"]
+    .map(query => {
+      let outcome = edges.send("GET", "/mixed?\{query}", session="t")
+      "?\{query}: \{listed(outcome)}"
+    })
+    .join("\n"),
+    content=(
+      #|?$sort=v: 200 5/5 [5,4,3,2,1]
+      #|?$sort=-v: 200 5/5 [1,2,3,4,5]
+    ),
+  )
 }
 
 ///|
@@ -378,6 +420,35 @@ test "$sort=a,-b sorts by each member in turn; ties keep the bucket's order, and
       #|?$sort=nothing,-id: 200 3/3 [1003,1002,1001]
       #|?$sort=v,-id&$offset=18: 200 21/21 [11,9,5]
       #|?$sort=-v,-id&$offset=18: 200 21/21 [11,9,5]
+    ),
+  )
+  // Items whose members are both null, both false or both true tie too,
+  // and keep the bucket's order in either direction: crud-stubs.md,
+  // "List queries", Sort ("Ascending, values order by type first: null,
+  // false, true, numbers, strings"; "Descending reverses that whole
+  // order"; "The sort is stable: items that tie keep the bucket's order").
+  // The Session `t` holds a copy with such items, which its list reads
+  // (data-buckets.md, "Data buckets through the Admin API").
+  let ties = mixed()
+  ties.engine.set_data(mock="mixed", session=Some("t"), bucket="mixed", [
+    { "id": 1, "v": true },
+    { "id": 2, "v": null },
+    { "id": 3, "v": false },
+    { "id": 4, "v": true },
+    { "id": 5, "v": null },
+    { "id": 6, "v": false },
+  ])
+  |> ignore
+  inspect(
+    ["$sort=v", "$sort=-v"]
+    .map(query => {
+      let outcome = ties.send("GET", "/mixed?\{query}", session="t")
+      "?\{query}: \{listed(outcome)}"
+    })
+    .join("\n"),
+    content=(
+      #|?$sort=v: 200 6/6 [2,5,3,6,1,4]
+      #|?$sort=-v: 200 6/6 [1,4,3,6,2,5]
     ),
   )
 }

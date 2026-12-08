@@ -142,6 +142,7 @@ test "the count follows each write without measuring the copy again: a first wri
       (
         #|  - { mock: shop, name: cart, json: [] }
         #|  - { mock: shop, name: profile, json: { name: ann } }
+        #|  - { mock: shop, name: prefs, json: {} }
       ),
       (
         #|  - id: add
@@ -158,6 +159,11 @@ test "the count follows each write without measuring the copy again: a first wri
         #|    mock: shop
         #|    request: { method: PATCH, path: /profile }
         #|    dataWrites: [{ op: merge, bucket: profile, value: "${body}" }]
+        #|    response: { status: 204 }
+        #|  - id: prefs
+        #|    mock: shop
+        #|    request: { method: PATCH, path: /prefs }
+        #|    dataWrites: [{ op: merge, bucket: prefs, value: "${body}" }]
         #|    response: { status: 204 }
       ),
     ),
@@ -230,6 +236,30 @@ test "the count follows each write without measuring the copy again: a first wri
     h.engine.set_data(mock="shop", session=Some("t"), bucket~, value) |> ignore
   }
   out.push("the same values set in t: \{h.engine.state_stats().bytes} bytes")
+  // A drop gives back the bytes the copy counted, and a space's bytes go
+  // when it holds nothing more (data-buckets.md, "Copies and the state
+  // bound"). s holds no Variable, since these Stubs write only dataWrites.
+  // cart's copy gives back 4 + 64, and 11 + 48 for [{"a":1.5}]; s still
+  // holds profile, so its space stays.
+  h.engine.drop_data(mock="shop", session=Some("s"), bucket="cart") |> ignore
+  out.push("drop cart in s: \{h.engine.state_stats().bytes} bytes")
+  // profile's copy gives back 7 + 64, and 57 + 96 for its six JSON values;
+  // then s holds nothing more, and its space gives back 4 + 1 + 64.
+  h.engine.drop_data(mock="shop", session=Some("s"), bucket="profile") |> ignore
+  out.push("drop profile in s: \{h.engine.state_stats().bytes} bytes")
+  // Without a Session: cart's copy, 4 + 64 and 14 + 48, then the space,
+  // 4 + 64. What is left is t's, set through the Admin API.
+  h.engine.drop_data(mock="shop", session=None, bucket="cart") |> ignore
+  out.push("drop cart without a Session: \{h.engine.state_stats().bytes} bytes")
+  // A merge into the initial {} of prefs, in t, whose space is counted
+  // already: the copy of prefs counts 5 + 64, and {"a":1}, 7 bytes and two
+  // JSON values (data-buckets.md, "Copies and the state bound": "its
+  // compact JSON as smock writes it, plus 16 bytes for each JSON value in
+  // it"). The first member of an empty object has no comma before it.
+  step(
+    "merge into an empty object",
+    h.send("PATCH", "/prefs", body="{\"a\":1}", session="t"),
+  )
   inspect(
     out.join("\n"),
     content=(
@@ -244,6 +274,10 @@ test "the count follows each write without measuring the copy again: a first wri
       #|merge a name that is escaped: 204, 420 bytes
       #|append without a Session: 204, 618 bytes
       #|the same values set in t: 1038 bytes
+      #|drop cart in s: 911 bytes
+      #|drop profile in s: 618 bytes
+      #|drop cart without a Session: 420 bytes
+      #|merge into an empty object: 204, 528 bytes
     ),
   )
 }
@@ -462,6 +496,21 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
         #|          as: i
         #|          do: { $each: "range(1, 1000)", as: j, do: 0 }
         #|    response: { status: 204 }
+        #|  - id: two-values
+        #|    mock: shop
+        #|    request: { method: POST, path: /two-values }
+        #|    dataWrites:
+        #|      - { op: set, bucket: log, value: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } } }
+        #|      - { op: append, bucket: log, value: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } } }
+        #|    response: { status: 204 }
+        #|  - id: variable-and-value
+        #|    mock: shop
+        #|    request: { method: POST, path: /variable-and-value }
+        #|    variables:
+        #|      many: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } }
+        #|    dataWrites:
+        #|      - { op: set, bucket: log, value: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } } }
+        #|    response: { status: 204 }
       ),
     ),
   ])
@@ -476,6 +525,20 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
   // 9 outer iterations and 9,000 inner ones fit; 10 and 10,000 do not.
   out.push("9,009 iterations: \{reply(h.send("POST", "/loops?n=9"))}")
   out.push("10,010 iterations: \{reply(h.send("POST", "/loops?n=10"))}")
+  // Each value is bounded on its own, apart from the other writes' values
+  // and from the values of the Stub's Variables: two writes of 9,009
+  // iterations each, 18,018 in all, are applied, and so are a Variable and
+  // a write of 9,009 each (data-buckets.md, "Writing buckets:
+  // `dataWrites`": "Each key and each value is bounded as a rendered body
+  // is: at most 1 MiB of output, and at most 10,000 loop iterations";
+  // variables.md, "When Variables are written": "Each value is bounded as
+  // a rendered body is").
+  out.push(
+    "two values of 9,009 iterations: \{reply(h.send("POST", "/two-values"))}",
+  )
+  out.push(
+    "a Variable and a value of 9,009 iterations: \{reply(h.send("POST", "/variable-and-value"))}",
+  )
   inspect(
     out.join("\n"),
     content=(
@@ -483,6 +546,8 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
       #|past 1 MiB: 500 {"error":"template failed","stub":"big","at":"/dataWrites/0/value","message":"the rendered value takes more than 1 MiB"}
       #|9,009 iterations: 204 
       #|10,010 iterations: 500 {"error":"template failed","stub":"loops","at":"/dataWrites/1/value/do/$each","message":"the loops of one value run at most 10000 iterations"}
+      #|two values of 9,009 iterations: 204 
+      #|a Variable and a value of 9,009 iterations: 204 
     ),
   )
 }

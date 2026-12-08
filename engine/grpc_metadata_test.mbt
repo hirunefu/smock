@@ -132,6 +132,89 @@ test "with template on, metadata values render as header values do, control char
       #|name-bin: AAAA
     ),
   )
+  // "~", 0x7E, and the space, 0x20, are the ends of what a value may hold:
+  // "A value holds only characters from 0x20 to 0x7E, space and printable
+  // ASCII", and "smock checks the rendered values as it checks values as
+  // written" (definition-files/grpc.md, gRPC reply metadata).
+  let edges = h.call(
+    "/helloworld.Greeter/SayHello",
+    "{\"name\":\"~ A~\"}",
+    octets=10,
+    headers=[
+      ("content-type", "application/grpc"),
+      ("x-case", "rendered"),
+      ("x-name-bin", "AAE="),
+    ],
+  )
+  inspect(
+    "\{plan_headers(edges)}\n\{grpc_part(edges)}",
+    content=(
+      #|x-name: ~ A~
+      #|Smock-Mock: greeter; via=default
+      #|OK
+      #|grpc-message: fine
+      #|x-greeted: ~ A~
+      #|name-bin: AAE
+      #|x-tag: a
+      #|x-tag: POST
+    ),
+  )
+  // "Trailer values render after the message" (definition-files/grpc.md,
+  // gRPC reply metadata), and the helpers draw from one generator per
+  // request "in render order" (template-helpers.md, The random source and
+  // the time of a request). Two Stubs with the same seed take the same one
+  // output on their first match (faults.md, Seeds), so a message and a
+  // trailer that each draw a value get the two values that one message
+  // drawing twice gets.
+  let seeded = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: greeter.binpb }
+          #|stubs:
+          #|  - id: message-then-trailer
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: apart } }
+          #|    response:
+          #|      template: true
+          #|      grpc: { status: NOT_FOUND, message: "${fake.uuid()}", trailers: { x-trace: "${fake.uuid()}" } }
+          #|    fault: { seed: 7 }
+          #|  - id: one-message
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: together } }
+          #|    response:
+          #|      template: true
+          #|      grpc: { status: NOT_FOUND, message: "${fake.uuid()} ${fake.uuid()}" }
+          #|    fault: { seed: 7 }
+        ),
+      ),
+    ],
+    body_files=greeter_body_files(),
+  )
+  let draw = (case_ : String) => {
+    let outcome = seeded.call(
+      "/helloworld.Greeter/SayHello",
+      "{\"name\":\"Ann\"}",
+      octets=5,
+      headers=[("content-type", "application/grpc"), ("x-case", case_)],
+    )
+    guard outcome.plan.grpc is Some(part) else { return "no gRPC part" }
+    let message = part.message.unwrap_or("")
+    match part.trailers.iter().find_first(field => field.0 == "x-trace") {
+      Some(field) => "\{message} \{field.1}"
+      None => message
+    }
+  }
+  let apart = draw("apart")
+  let together = draw("together")
+  let values = apart.split(" ").collect()
+  inspect(
+    "message, then trailer: two values, not the same: \{values.length() == 2 && values[0] != values[1]}; those of one message drawing twice: \{apart == together}",
+    content="message, then trailer: two values, not the same: true; those of one message drawing twice: true",
+  )
 }
 
 ///|

@@ -435,3 +435,70 @@ test "an Ephemeral gRPC Stub answers only a call whose :path is its exact path, 
     ),
   )
 }
+
+///|
+test "a call goes to the Stubs rather than to a built-in service when its Mock has a gRPC Stub on its path in the files, or its Session an Ephemeral one, whether or not one matches it; a Stub on another method, or of another Session, leaves it to the service" {
+  // "A call to a health method goes to the Stubs, not to the service, when
+  // the Mock has a gRPC Stub on that path. The Stub may be one in a
+  // Definition file, or an Ephemeral one of the call's Session." "The call
+  // goes to the Stubs even when none of them matches it". "A Stub on one
+  // method leaves the others to the service" (grpc/services-and-
+  // connections.md, Health, "A Stub wins"; Reflection's "A Stub wins": "As
+  // for health").
+  let h = harness(
+    greeter_with_set("greeter.binpb"),
+    body_files=ephemeral_body_files(),
+  )
+  let goes = (authority : String, path : String, session : String?) => {
+    let request : @engine.Request = {
+      meth: "POST",
+      target: path,
+      version: "HTTP/2",
+      headers: [],
+      body: b"",
+    }
+    guard h.engine.mock_for_call(request, authority~) is Some(mock) else {
+      return "no Mock"
+    }
+    let to = if h.engine.has_grpc_stub(mock, path, session~) {
+      "the Stubs"
+    } else {
+      "the service"
+    }
+    "\{mock.name} \{path}, \{session.unwrap_or("no Session")}: \{to}"
+  }
+  let say_hello = "/helloworld.Greeter/SayHello"
+  let count_items = "/catalog.Catalog/CountItems"
+  let get_item = "/catalog.Catalog/GetItem"
+  // greeter, the Default Mock, answers a Host no Mock lists. Its file Stub
+  // `hello` is on SayHello and matches a call for Tom alone.
+  let lines = [
+    goes("localhost", say_hello, None),
+    goes("localhost", say_hello, Some("test-a")),
+    goes("catalog.svc", count_items, None),
+  ]
+  let _ = h.add(
+    "catalog",
+    Some("test-a"),
+    (
+      #|{ "request": { "path": "/catalog.Catalog/CountItems", "body": { "json": { "shelf": "a" } } },
+      #|  "response": { "json": { "count": 3 } } }
+    ),
+  )
+  lines.push(goes("catalog.svc", count_items, Some("test-a")))
+  lines.push(goes("catalog.svc", get_item, Some("test-a")))
+  lines.push(goes("catalog.svc", count_items, None))
+  lines.push(goes("catalog.svc", count_items, Some("test-b")))
+  inspect(
+    lines.join("\n"),
+    content=(
+      #|greeter /helloworld.Greeter/SayHello, no Session: the Stubs
+      #|greeter /helloworld.Greeter/SayHello, test-a: the Stubs
+      #|catalog /catalog.Catalog/CountItems, no Session: the service
+      #|catalog /catalog.Catalog/CountItems, test-a: the Stubs
+      #|catalog /catalog.Catalog/GetItem, test-a: the service
+      #|catalog /catalog.Catalog/CountItems, no Session: the service
+      #|catalog /catalog.Catalog/CountItems, test-b: the service
+    ),
+  )
+}

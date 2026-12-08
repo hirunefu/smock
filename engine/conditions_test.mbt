@@ -321,6 +321,38 @@ test "each listed header must be present with its value, whatever the case of it
       #|GET /?X-Api-Key=s3cret&accept=application/json -> none
     ),
   )
+  // A header whose name differs from a listed one in a letter is another
+  // header, even in its first letter or its last, so the listed one is
+  // absent: matching.md, "for each listed header, its name compared
+  // case-insensitively, one of its values is exactly the given value [...]
+  // so an absent header fails".
+  inspect(
+    winners(h, [
+      (
+        "GET",
+        "/",
+        [("Y-Api-Key", "s3cret"), ("Accept", "application/json")],
+        "",
+      ),
+      (
+        "GET",
+        "/",
+        [("X-Api-Key", "s3cret"), ("bccept", "application/json")],
+        "",
+      ),
+      (
+        "GET",
+        "/",
+        [("X-Api-Kez", "s3cret"), ("Accept", "application/json")],
+        "",
+      ),
+    ]),
+    content=(
+      #|GET / [Y-Api-Key: s3cret] [Accept: application/json] -> none
+      #|GET / [X-Api-Key: s3cret] [bccept: application/json] -> none
+      #|GET / [X-Api-Kez: s3cret] [Accept: application/json] -> none
+    ),
+  )
 }
 
 ///|

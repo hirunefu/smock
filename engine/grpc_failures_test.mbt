@@ -174,4 +174,30 @@ test "a gRPC Stub that cannot serve its content gets HTTP status 200, no body, a
   )
   // Nothing was written.
   inspect(h.engine.state_stats().bytes, content="0")
+  // None of these Stubs has a `fault`, so smock's own failure goes out
+  // with no delay and no connection Fault: "A delay holds back whatever
+  // the call gets from its Stub: [...] or smock's own failure when the
+  // Stub cannot serve its content" (grpc/state-and-faults.md, Faults), and
+  // a Stub's delay is its `fault`'s ("Its `fault` has a delay, a
+  // connection Fault, or both", faults.md).
+  let decided = ["variables", "key", "value", "apply", "bounded", "reply"].map(case_ => {
+    let outcome = h.call(
+      "/helloworld.Greeter/SayHello",
+      "{\"name\":\"Tom\"}",
+      octets=5,
+      headers=[("x-case", case_)],
+    )
+    "\{case_}: delay \{outcome.plan.delay_ms} ms, fault \{@debug.to_string(outcome.plan.fault)}"
+  })
+  inspect(
+    decided.join("\n"),
+    content=(
+      #|variables: delay 0 ms, fault None
+      #|key: delay 0 ms, fault None
+      #|value: delay 0 ms, fault None
+      #|apply: delay 0 ms, fault None
+      #|bounded: delay 0 ms, fault None
+      #|reply: delay 0 ms, fault None
+    ),
+  )
 }

@@ -140,6 +140,33 @@ test "a delay or a connection Fault with a probability applies to that share of 
           #|{ "delay": { "fixed": 10 }, "connection": { "kind": "close" } }
         ),
       ),
+      // A share of 0 is no request at all, even one whose draw is the
+      // lowest there is, exactly 0 (faults.md: `probability`, "from 0 to
+      // 1, is the share of matched requests that are delayed", and "the
+      // share of matched requests that fail"). Seed 335443075452598,
+      // within faults.md's seeds "from 0 to 9007199254740991", is one
+      // whose first matched request draws exactly 0: the generator split
+      // off the Stub's own for that request has a first output below 2^11,
+      // so its first double, the top 53 bits scaled (prng's doc comment),
+      // is 0. It was found, and checked, with a separate implementation
+      // of SplitMix64 and xoshiro256** written from the published
+      // algorithms, by inverting their output functions, as prng's tests
+      // found their seeds. A delay alone, or a connection Fault alone,
+      // takes that first double.
+      fault_stub(
+        "/never-delayed",
+        (
+          #|{ "delay": { "fixed": 10, "probability": 0 },
+          #|  "seed": 335443075452598 }
+        ),
+      ),
+      fault_stub(
+        "/never-failed",
+        (
+          #|{ "connection": { "kind": "partial", "probability": 0 },
+          #|  "seed": 335443075452598 }
+        ),
+      ),
     ]),
   ])
   let n = 4000
@@ -150,12 +177,16 @@ test "a delay or a connection Fault with a probability applies to that share of 
       "never: \{@debug.to_string(shares(h, "/never", 1000))}",
       "always: \{@debug.to_string(shares(h, "/always", 1000))}",
       "without probability: \{@debug.to_string(shares(h, "/default", 1000))}",
+      "the first draw of seed 335443075452598: \{@prng.Generator(335443075452598).split().double()}",
+      "never, on a draw of 0: delay \{@debug.to_string(shares(h, "/never-delayed", 1))}, connection \{@debug.to_string(shares(h, "/never-failed", 1))}",
     ].join("\n"),
     content=(
       #|quarter: delays plausible for 0.25: true, closes plausible for 0.1: true
       #|never: (0, 0)
       #|always: (1000, 1000)
       #|without probability: (1000, 1000)
+      #|the first draw of seed 335443075452598: 0
+      #|never, on a draw of 0: delay (0, 0), connection (0, 0)
     ),
   )
 }

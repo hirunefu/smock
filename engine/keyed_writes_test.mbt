@@ -479,6 +479,12 @@ test "a key that fails to render writes nothing and gives the template failure a
       #|      - { op: append, bucket: orders, value: { status: new } }
       #|      - { op: merge, bucket: orders, key: "${body.id}", value: { paid: "${body.missing}" } }
       #|    response: { status: 200 }
+      #|  - id: note
+      #|    mock: shop
+      #|    request: { method: POST, path: /note }
+      #|    dataWrites:
+      #|      - { op: merge, bucket: orders, key: "${body.id}", value: { note: "${body.note}" } }
+      #|    response: { status: 200 }
     ),
   )
   let mib = 1024 * 1024
@@ -494,6 +500,20 @@ test "a key that fails to render writes nothing and gives the template failure a
   pay("1 MiB", "{\"id\":\"\{"a".repeat(mib)}\"}")
   pay("past 1 MiB", "{\"id\":\"\{"a".repeat(mib + 1)}\"}")
   out.push("orders: \{reply(h.send("GET", "/orders"))}")
+  // A key and its value are each bounded on its own: the key 1001, 4
+  // bytes, then the value {"note":"…"} with 1 MiB - 11 characters, exactly
+  // 1 MiB of output, 1 MiB + 4 bytes in all, is applied, in the Session s
+  // (data-buckets.md, "Writing buckets: `dataWrites`": "Each key and each
+  // value is bounded as a rendered body is: at most 1 MiB of output, and
+  // at most 10,000 loop iterations").
+  let noted = h.send(
+    "POST",
+    "/note",
+    body="{\"id\":\"1001\",\"note\":\"\{"a".repeat(mib - 11)}\"}",
+    session="s",
+  )
+  out.push("a key, then a value of 1 MiB: \{reply(noted)}")
+  out.push("a key, then a value of 1 MiB: \{data_journaled(noted)}")
   inspect(
     out.join("\n"),
     content=(
@@ -506,6 +526,8 @@ test "a key that fails to render writes nothing and gives the template failure a
       #|past 1 MiB: 500 {"error":"template failed","stub":"pay","at":"/dataWrites/1/key","message":"the rendered value takes more than 1 MiB"}
       #|past 1 MiB: status 500, responseIndex null, variablesWritten [], dataWritten [], dataError none, templateError /dataWrites/1/key: the rendered value takes more than 1 MiB
       #|orders: 200 [{"id":1001,"customerId":42,"status":"paid"},{"id":1002,"customerId":7,"status":"pending"},{"id":1003,"customerId":42,"status":"pending"}]
+      #|a key, then a value of 1 MiB: 200 
+      #|a key, then a value of 1 MiB: status 200, responseIndex null, variablesWritten [], dataWritten [orders], dataError none, templateError none
     ),
   )
 }
@@ -606,6 +628,11 @@ test "writes by key copy the bucket only at a Session's first write, move the co
       #|      - { op: append, bucket: orders, value: { status: new } }
       #|      - { op: merge, bucket: orders, key: "${body.last}", value: {} }
       #|    response: { status: 204 }
+      #|  - id: drop
+      #|    mock: shop
+      #|    request: { method: DELETE, path: { pattern: "/orders/[0-9]+" } }
+      #|    dataWrites: [{ op: remove, bucket: orders, key: "${path[1]}" }]
+      #|    response: { status: 204 }
     ),
   )
   let out = []
@@ -653,6 +680,32 @@ test "writes by key copy the bucket only at a Session's first write, move the co
       #|undone: true
       #|{"set":1001,"merge":1003,"note":"a longer note","remove":1002,"last":1004}: 204 , 419 bytes, measured whole 419
       #|200 [{"status":"set","id":1001},{"status":null,"id":1003,"note":"a longer note"},{"status":"new","id":1004}]
+    ),
+  )
+  // Each remove moves the count by what the item took, and the last one
+  // leaves `[]`, which counts as any copy does: data-buckets.md, "Copies
+  // and the state bound" ("Each copy counts its bucket's name, 64 bytes,
+  // and its value: its compact JSON as smock writes it, plus 16 bytes for
+  // each JSON value in it"; a space counts its Mock name, its Session key
+  // and 64 bytes), and "When data is written" ("Later writes change the
+  // copy in place, and the state bound counts what each adds or replaces,
+  // without measuring the copy again"). So with 69 bytes for the space and
+  // 70 for the bucket's name: without 1003, 55 bytes of JSON and seven
+  // values, 306; without 1001 too, 28 and four, 231; `[]` alone, 2 bytes
+  // and one value, 157, as the same value measured whole.
+  let removed = []
+  for key in ["1003", "1001", "1004"] {
+    let outcome = h.send("DELETE", "/orders/\{key}", session="s")
+    removed.push("remove \{key}: \{reply(outcome)}, \{counts()}")
+  }
+  removed.push(reply(h.send("GET", "/orders", session="s")))
+  inspect(
+    removed.join("\n"),
+    content=(
+      #|remove 1003: 204 , 306 bytes, measured whole 306
+      #|remove 1001: 204 , 231 bytes, measured whole 231
+      #|remove 1004: 204 , 157 bytes, measured whole 157
+      #|200 []
     ),
   )
 }

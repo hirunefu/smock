@@ -422,6 +422,13 @@ test "fault works on a CRUD Stub as on any Stub: every matched request takes its
           $|    mock: shop
           $|    crud: { bucket: orders, path: /partial, headers: { X-A: [one, two] } }
           $|    fault: { delay: { fixed: 250 }, connection: { kind: partial } }
+          $|  - id: plain
+          $|    mock: shop
+          $|    crud: { bucket: orders, path: /plain }
+          $|  - id: plain-twin
+          $|    mock: shop
+          $|    request: { path: /plain-twin }
+          $|    response: { status: 200 }
         ),
       ),
     ],
@@ -435,11 +442,26 @@ test "fault works on a CRUD Stub as on any Stub: every matched request takes its
     "\{outcome.plan.status} \{decision(outcome)}"
   })
   let twin_decisions = decisions(h, "/twin", crud.length())
+  // A CRUD Stub without `fault` has neither a delay nor a connection Fault,
+  // as an ordinary Stub without one: faults.md, "A Stub can inject Faults
+  // [...] Its `fault` has a delay, a connection Fault, or both", "A `delay`
+  // makes smock wait before it writes the status line"; crud-stubs.md,
+  // "Faults on a CRUD Stub": "`fault` works as on any Stub".
+  // A function, so that its requests go after all those above.
+  let plain = () => {
+    ["/plain", "/plain/1001", "/plain/404"]
+    .map(target => {
+      let outcome = h.send("GET", target)
+      "\{outcome.plan.status} \{decision(outcome)}"
+    })
+    .join(", ")
+  }
   inspect(
     [
       crud_decisions.join("\n"),
       "the same as an ordinary Stub's: \{crud_decisions.map(d => d[4:].to_owned()) == twin_decisions}",
       describe(h.send("GET", "/partial/1001")),
+      "without fault: \{plain()}; an ordinary Stub without fault: \{decision(h.send("GET", "/plain-twin"))}",
     ].join("\n"),
     content=(
       #|200 delay 189
@@ -472,6 +494,7 @@ test "fault works on a CRUD Stub as on any Stub: every matched request takes its
       #|  fault: Some(Partial)
       #|  received_at: 1791815405123
       #|near_miss: None
+      #|without fault: 200 delay 0, 200 delay 0, 404 delay 0; an ordinary Stub without fault: delay 0
     ),
   )
 }
@@ -582,6 +605,71 @@ test "an Ephemeral CRUD Stub that breaks the rules is 400 invalid_stub, with the
       #|/responses: is not allowed beside "crud": a CRUD Stub serves its bucket with no conditions, responses, Scenario clause or writes of its own
       #|/crud/bucket: the Mock has no Data bucket "nope"
       #|/crud/extra: is not a known field
+    ),
+  )
+}
+
+///|
+test "crud.headers goes on every answer of the CRUD Stub, lists, reads, writes and their errors alike, an array's values each as a field of its own, in order" {
+  // docs/definition-files/crud-stubs.md, "CRUD headers": "`crud.headers`
+  // adds static headers to every answer of the Stub, errors, 500 and 507
+  // included", with "the shape and rules of `noMatch.headers`: by name, a
+  // value or a non-empty array of values, each sent as its own field line,
+  // in order"; responses.md: "An array sends one field per value, in
+  // order, where the name stands". The statuses are those of the tables
+  // under "Reads" and "Writes" there, and of a list query that smock
+  // cannot read ("Errors"), in one Session.
+  let h = harness(
+    crud_shop(
+      stubs=(
+        #|  - id: many
+        #|    mock: shop
+        #|    crud:
+        #|      bucket: orders
+        #|      path: /many
+        #|      headers: { X-A: [one, two, three, four, five] }
+      ),
+    ),
+    body_files=data_body_files,
+  )
+  let out = []
+  for
+    request in [
+      ("GET", "/many", ""),
+      ("GET", "/many?$top=5", ""),
+      ("GET", "/many/1001", ""),
+      ("GET", "/many/9999", ""),
+      ("POST", "/many", "{\"total\":1}"),
+      ("POST", "/many", "{\"id\":1001}"),
+      ("POST", "/many", "[]"),
+      ("PUT", "/many/1002", "{\"total\":2}"),
+      ("PATCH", "/many/1003", "{\"total\":3}"),
+      ("DELETE", "/many/1001", ""),
+      ("DELETE", "/many/1001", ""),
+    ] {
+    let (meth, target, body) = request
+    let outcome = h.shop(meth, target, body~, session="s")
+    let fields = outcome.plan.headers
+      .filter(header => header.0 == "X-A")
+      .map(header => header.1)
+    out.push(
+      "\{meth} \{target} \{body}: \{outcome.plan.status}, X-A: \{fields.join(" | ")}",
+    )
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|GET /many : 200, X-A: one | two | three | four | five
+      #|GET /many?$top=5 : 400, X-A: one | two | three | four | five
+      #|GET /many/1001 : 200, X-A: one | two | three | four | five
+      #|GET /many/9999 : 404, X-A: one | two | three | four | five
+      #|POST /many {"total":1}: 201, X-A: one | two | three | four | five
+      #|POST /many {"id":1001}: 409, X-A: one | two | three | four | five
+      #|POST /many []: 400, X-A: one | two | three | four | five
+      #|PUT /many/1002 {"total":2}: 200, X-A: one | two | three | four | five
+      #|PATCH /many/1003 {"total":3}: 200, X-A: one | two | three | four | five
+      #|DELETE /many/1001 : 200, X-A: one | two | three | four | five
+      #|DELETE /many/1001 : 404, X-A: one | two | three | four | five
     ),
   )
 }
