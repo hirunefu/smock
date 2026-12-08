@@ -276,6 +276,36 @@ test "a delay Fault holds back the status line of a stream, before the stream's 
       #|JSON: status line after 250 ms, 200 application/json, a body with object "chat.completion"
     ),
   )
+  // Without `fault` nothing holds the status line back: "smock sends the
+  // head and every event before the first piece at once", "A JSON reply is
+  // written at once, whatever `timing` gives" (llm-responses.md, Streams
+  // and Timing), and a Stub's delay is its `fault`'s ("Its `fault` has a
+  // delay, a connection Fault, or both", faults.md).
+  let unfaulted = harness([
+    (
+      "openai.json",
+      (
+        #|{ "mocks": [{ "name": "openai", "hosts": ["api.openai.test"] }],
+        #|  "stubs": [{ "id": "chat", "mock": "openai",
+        #|    "request": { "method": "POST", "path": "/v1/chat/completions" },
+        #|    "response": { "status": 200,
+        #|      "llm": { "api": "openai-chat", "text": "Hello!",
+        #|        "timing": { "first": { "fixed": 400 }, "interval": { "fixed": 30 } } } } }] }
+      ),
+    ),
+  ])
+  let stream = unfaulted.chat(body=stream_body("true"))
+  let json = unfaulted.chat(body=stream_body("false"))
+  inspect(
+    [
+      "without fault, stream: status line after \{stream.plan.delay_ms} ms, fault \{@debug.to_string(stream.plan.fault)}",
+      "JSON: status line after \{json.plan.delay_ms} ms, fault \{@debug.to_string(json.plan.fault)}",
+    ].join("\n"),
+    content=(
+      #|without fault, stream: status line after 0 ms, fault None
+      #|JSON: status line after 0 ms, fault None
+    ),
+  )
 }
 
 ///|
