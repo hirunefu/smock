@@ -7900,3 +7900,113 @@ reason = "trimmed, for `trim(s)`, walks the text's code points once, counting `u
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-09, which proposed none of #512's entries and wrote none of its tests, on ticket/332-template after 8527b915 (trimmed's text f5b35fe4a8331e1c)", tests = ["read trimmed after template-helpers.md (trim: \"`s` without White_Space at either end\"; a result over 1 MiB is an error, found before it is built) and PropList.txt of Unicode 18.0.0: the mutant's `start == -1 && end == units` is never true there, `start` being at least 0 after the return before it, so when nothing is trimmed it returns `text[0:units].to_owned()`, a copy of the whole text, `units` being the text's length. No public function of template hands out the very string that trim returns: Text::render and Text::render_value write it into a StringBuilder, Structured::render writes bytes, and Structured::render_value reads those bytes back, so not even physical_equal tells the copy from the text, and no document or doc comment promises either. Probed with texts that need no trim, of each UTF-8 length, beyond the BMP at both ends, and of exactly 1 MiB and one byte more", "scratch tests (not committed; copied into template/ and engine/ only while they ran), on wasm-gc, whose expected values came from an oracle written apart from the code from template-helpers.md's Strings and \"How helpers read their arguments\", PropList.txt of Unicode 18.0.0 (the 25 White_Space code points) and RFC 3629, section 3 (a code point's octets), with code points taken one at a time by core's iterator, never by char_offset, substring, index_of, joined or trimmed; run with each mutant of #512's block by run.py --list (one worker, 4G; 110 tests of template, then the importers' 1389, the engine probe among them): trim, every render as the oracle gives it: 3584 texts, 16 ends (none, a space, a tab, LF then CR, VT then FF, U+0085, U+00A0, U+1680, U+2000, U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, and the 25 White_Space code points together) before and after 14 cores (the empty text, a, U+00E9, U+65E5, U+1F600, U+FFFF, U+10000, U+10FFFF, a space b, U+200B, U+FEFF x U+180E, U+1F600 space U+1F600, U+3000, U+D7FF U+E000); each White_Space code point alone, the 25 together, 5000 spaces and the empty text, the empty text for each; 13 texts at the bound (U+1F600, 1 MiB less 8 bytes of a, U+1F600; 349525 U+65E5 then a; 1 MiB of a; U+10000 then 1 MiB less 4 bytes of a: each exactly 1 MiB once trimmed, and one byte more, with White_Space of 1, 2 or 3 octets at neither end, one or both; and 1 MiB and a byte of spaces alone, the empty text)", "outside the contract, scratch tests with text that is not well-formed UTF-16, given directly through Input's query (built with StringBuilder::write_char of Int::unsafe_to_char), compared with a reading of a lone surrogate as one code point that is not White_Space, a differential check that no document backs: (A) a lone trailing surrogate after a code unit that is not a leading one (x U+DC00 y z; a b U+DFFF; U+DC00 twice), (B) a lone leading surrogate at the end (a U+D800; U+D800; U+DBFF; U+DC00 then U+D800), (C) a lone trailing surrogate at the start or after a pair (U+DC00; U+1F600 then U+DC00; U+DC00 then U+1F600), each with substr at every from and length and indexOf of six searches at every from as above, skipping the cuts before a lone trailing surrogate (core's exact_view aborts there in the code too); (D) join of one element, none and two with U+D800, U+DC00, U+DC00 U+D800 and a U+D800 tab as the separator, and trim of those texts alone and between a space and U+3000: trim gave each text without the White_Space at its ends (the tab after U+D800 too), with the code and with this mutant", "engine: one Stub whose json template calls join on a JSON body's arrays of x alone, none, null alone and x then null (with U+1F600 and two Japanese letters), trim of a space, a tab and U+3000 together, of U+3000 a U+1F600 space and of a U+1F600, substr of a U+1F600 from -1, from 1 for 5, from 2 and from 1e300, and indexOf of the empty text from 2 and 3 and of U+1F600 from 1 and 2: each value worked out by hand from template-helpers.md, and matched", "run.py --list of the 16 entries and 8 controls with all these present: this mutant survived, its compiler output differing, while the controls in the same run were killed by template's tests with the probes: joined's INT,1,2,0, char_offset's LCR,&&,||,1 and INT,1,2,0, trimmed's ROR,<,<=,1, INT,-1,0,0, AOR,-,+,0, INT,0,1,1 and LCR,&&,||,0"] }
 reviewer = ""
+
+# template/structured.mbt (#513, part 13 of 14 of template's triage for
+# #332): survivors of the weekly run on main at 1db27a17 (47934760578)
+# that no input through template's public interface, or engine's and
+# definitions' that call it, tells from the code. Of the ticket's 25
+# survivors, earlier tests of this branch killed five (#510's test of the
+# next rendering's loops: Structured::parse's ROR,>,>=,0,
+# least_iterations' INT,0L,1L,1, saturated_sum's INT,0L,1L,0; #502's test
+# of an empty literal range: saturated_sum's BODY and AOR,+=,-=,0), and
+# nine are killed by tests (template_test: Structured's equality;
+# template_errors_test: loop.index outside a $each in json, a $if without
+# else and without loops, a $if on the literal true, loops nested seven
+# deep; vars_test: a loop over 8,389 nests five deep; template_rules_test:
+# a condition that ends in a space, the json of two events against
+# 1 MiB). saturated's two INT mutants are left unexplained: they change
+# only the count that the load error's message gives for loops of 2^40
+# iterations or more, which no document gives. These nine remain, all
+# EQUIVALENT. Six in parse_directive: four that change only the node
+# returned for a directive whose expression failed, which
+# Structured::parse never returns (it returns the problems, the same
+# either way, whenever there is one); one in the check of a literal range
+# against 1000 values, which never holds, since the parser refuses such a
+# range first (a deletion candidate); one in the condition's starting
+# value, which is never read. Three in the count of the fewest loop
+# iterations, at an equality where both sides give the same value. Both
+# definitions run when a template is parsed: when the files are loaded
+# and when an Ephemeral Stub is added, not for each request. The
+# compiler's output differs for each. The definitions use no unchecked
+# access, so wasm-gc decides.
+
+[[exclusion]]
+mutant = "template/structured.mbt,parse_directive,BOOL,false,true,0"
+text = "a4deb1542300a16b"
+category = "EQUIVALENT"
+reason = "parse_directive parses an object with `$each` or `$if`. Its closure `expression` reads the directive's value: when the value is not a string, it adds the problem `\"$each\" must be a string` (or `\"$if\"`'s) and returns false, which `ok` holds; the mutant returns true. The code then parses `as` and `do` (or `then` and `else`), adding their problems, and returns `Static(null)` at `if !ok`. The mutant adds the same problems and goes on: for `$each`, `expr` is still its starting `Literal(null)`, which literal_range reads as no range, so it returns `Each(Literal(null), ...)`; for `$if`, `If(...)` with the condition's starting value. Nothing after `if !ok` adds a problem, so the problems are the same, in the same order. Structured::parse, the only caller of parse_node (and so of parse_directive), returns `Err(problems)` whenever a problem was added, and counts the loops with least_iterations only when none was, so the node built for a template with a problem is never returned, rendered or counted. Where it DOES differ: the node that parse_directive, a private function, returns when called alone for a directive whose value is not a string. The `ok` guards decide only that node: a deletion candidate for the maintainer, with #513's three other entries on `ok`. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: read parse_directive, parse_node, Structured::parse, least_iterations, saturated_sum, literal_range, conversion_helper, range_integer, Parser::call, Parser::cond and literal_only (template/structured.mbt, conversions.mbt, expr.mbt), and templates.md's Structured templates, Missing values and render errors, and Errors when loading", "a scratch black-box test of template (not committed; in template/ only while it ran), its snapshot filled on the code, a differential check only: 44 directives, each parsed at the root of a response's json, as a Variable's value, twice in an array, as a member and inside another loop's do, and beside loops of 10,001 iterations (220 parses, rendered when they parse): `$each` on 7, null and [1], with `as` and `do`, without `as`, with a bad `as` and with an unknown name in `do`; on `range(1, 5) x`, `range(1, 1000) x`, `range(1, 1001) x`, `range(1, 2000)`, `range(-9007199254740991, 9007199254740991)`, `range(1, 1000)`, `range(1000, 1)`, `range(1, 1000) ?? x`, `range(1, 1000)[0]`, `range(1, 2000) ?? body.items`, `${body.items}`, the empty text, two spaces, `body.items ??`, `body.items x` around a loop of 2000 values and around loops of 10,000, and `body.items` with a space after; `$if` on 7 and null, `body.a b`, the empty text, `!`, `body.a == 1 x` around loops of 2000 and of 10,000, `${body.a}`, `body.a ==`, and twelve conditions that parse, negated or not, compared or not; and 24 templates for the count, each at the root and as a value: a $if with equal branches of 5 at 10,000 and 10,001 iterations in all, and with branches of 5 and 6 either way; loops nested five deep (2^40 when counted) alone and beside a $if without else, one more loop or another nest, in an array and in an object; a loop of 512 over a template of exactly 2^31 - 1 iterations (a product of exactly 2^40), with one iteration more inside, of 511, beside a $if, beside 2 more and inside a loop of 2; 10 over a nest five deep. run.py --list with it present (102 tests of template, then the importers' 1388): #513's nine entries survived, their compiler output differing; the controls parse_directive's IFC,!ok,true,0 and ROR,>,>=,0, least_iterations' IFC,a < b,true,0 and saturated's INT,40,39,0 were killed by it, and saturated's INT,1L,2L,0 and INT,40,41,0 by it alone (the message's count)"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,parse_directive,BOOL,false,true,1"
+text = "a4deb1542300a16b"
+category = "EQUIVALENT"
+reason = "parse_directive's closure `expression` parses the directive's text; when that raises a Syntax (the text starts with `${`, does not parse, or does not end where the expression or condition does), it adds the problem at the column and returns false, which `ok` holds; the mutant returns true. The code returns `Static(null)` at `if !ok`, after parsing `as` and `do` (or `then` and `else`). The mutant goes on: for `$each`, `expr` is `Literal(null)`, or the expression that the parse returned before text that did not end it (as `range(1, 5)` in `range(1, 5) x`); the literal-range check after `if !ok` holds for no expression the parser returns (#513's entry on it), so it adds nothing, and the mutant returns `Each(...)`; for `$if`, `If(...)` with the condition parsed or its starting value. The problems are the same, in the same order. Structured::parse, the only caller of parse_node (and so of parse_directive), returns `Err(problems)` whenever a problem was added, and counts the loops only when none was, so that node is never returned, rendered or counted. Where it DOES differ: the node that parse_directive, a private function, returns when called alone for a directive whose text does not parse. A deletion candidate with the `ok` guards. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), with which this mutant survived"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,parse_directive,IFC,!ok,false,0"
+text = "a4deb1542300a16b"
+category = "EQUIVALENT"
+reason = "In the `$each` branch of parse_directive, `if !ok { return Static(Json::null()) }` made `if false`. `ok` is false only after the closure `expression` added a problem (the value is not a string, or its text does not parse). The mutant then goes on past the guard: the check of a literal range against 1000 values holds for no expression the parser returns (#513's entry on it), so it adds no problem, and it returns `Each(expr, name, body, ...)` with `expr` the starting `Literal(null)` or the expression parsed before the text that did not end it. The problems are the same, in the same order. Structured::parse, the only caller of parse_node (and so of parse_directive), returns `Err(problems)` whenever a problem was added, and counts the loops only when none was, so that node is never returned, rendered or counted. Where it DOES differ: the node that parse_directive, a private function, returns when called alone for such a `$each`. The guard decides only that node: a deletion candidate for the maintainer. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), with which this mutant survived"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,parse_directive,IFC,literal_range(expr) is Some(count) && count > max_range,false && (literal_range(expr) is Some(count) && count > max_range),0"
+text = "a4deb1542300a16b"
+category = "EQUIVALENT"
+reason = "In the `$each` branch of parse_directive, after `if !ok { return ... }`, `if literal_range(expr) is Some(count) && count > max_range` adds the problem `range gives at most 1000 values`; the mutant makes it `false && (...)`, never true. The check itself never holds. `ok` is true there, so `expr` is what Parser::expr returned. literal_range gives a count only for a call of `range` whose two arguments are number literals, and Parser::call builds every call through the helper families, where conversion_helper, for two literal bounds, takes each as an integer from -(2^53 - 1) to 2^53 - 1 (range_integer) and raises a Syntax when `b - a + 1 > 1000` in Int64: the expression then does not parse, and `ok` is false. For bounds it accepts, `b - a + 1` is at most 1000, and literal_range computes `b - a + 1.0` from the same integers, held exactly as doubles, with correctly rounded steps, which keep a value of at most 1000 at most 1000 (999 and 1000 are doubles), so `count > 1000` is false. A `range` inside a fallback or followed by a step is no such call, and literal_range gives None. So the code and the mutant add the same problems and return the same node for every template; parse_directive called alone parses its text the same way: it differs nowhere. The check decides nothing: a deletion candidate (structured.mbt lines 322 to 324), which would take this site and that of the killed ROR,>,>=,0 on the same line. Class: equivalent (redundant code)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), whose ranges of 1000, 1001, 2000 and 18014398509481983 values, with text after them, inside a fallback and followed by a step, are for this entry; this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,parse_directive,BOOL,false,true,2"
+text = "a4deb1542300a16b"
+category = "EQUIVALENT"
+reason = "The `$if` branch of parse_directive starts `cond` as `{ negated: false, expr: Literal(null), compare: None }` and assigns `parser.cond()` to it inside the closure `expression`. `ok` is true only when that parse returned, which assigned `cond`; with `ok` false, the code returns `Static(null)` before reading it. So the starting value, which `let mut` needs, is never read, and the mutant changes only that value (`negated: true`). parse_directive gives the same node and the same problems for every object, called alone too: it differs nowhere. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), whose conditions that parse, negated or not, rendered, and whose conditions that do not parse are for this entry; this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,parse_directive,IFC,!ok,false,1"
+text = "a4deb1542300a16b"
+category = "EQUIVALENT"
+reason = "In the `$if` branch of parse_directive, `if !ok { return Static(Json::null()) }` made `if false`. `ok` is false only after the closure `expression` added a problem (the value is not a string, or its text does not parse). The mutant then returns `If(cond, then, otherwise, ...)`, with `cond` its starting value or the condition parsed before text that did not end it; nothing after the guard adds a problem, so the problems are the same, in the same order. Structured::parse, the only caller of parse_node (and so of parse_directive), returns `Err(problems)` whenever a problem was added, and counts the loops only when none was, so that node is never returned, rendered or counted. Where it DOES differ: the node that parse_directive, a private function, returns when called alone for such a `$if`. The guard decides only that node: a deletion candidate for the maintainer. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), with which this mutant survived"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,least_iterations,ROR,>,>=,0"
+text = "fab9c9d8fd03a6fa"
+category = "EQUIVALENT"
+reason = "least_iterations counts the fewest loop iterations a structured template runs whatever the request, which Structured::parse compares with 10,000 when the template is parsed. For a `$each` over a literal range of `count` values it takes `product = count * (1 + least_iterations(body))` and returns `saturated` (2^40) when `product > saturated`, else `product`. The mutant tests `product >= saturated`: the two differ only when the product is exactly 2^40, where the code returns the product and the mutant `saturated`, both 2^40. least_iterations gives the same for every node, called alone too: it differs nowhere. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), whose loop of 512 over a template of exactly 2^31 - 1 iterations is a product of exactly 2^40; this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,least_iterations,ROR,<,<=,0"
+text = "fab9c9d8fd03a6fa"
+category = "EQUIVALENT"
+reason = "For a `$if` with `else`, least_iterations, the fewest loop iterations a template runs whatever the request, takes the fewer of its branches' counts: `if a < b { a } else { b }`. The mutant tests `a <= b`, which differs from the code only when `a == b`, where it returns `a` and the code `b`, the same number. least_iterations gives the same for every node, called alone too: it differs nowhere. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), whose $if with equal branches at 10,000 and 10,001 iterations in all are for this entry; this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/structured.mbt,saturated_sum,ROR,>,>=,0"
+text = "adee44e93f999e13"
+category = "EQUIVALENT"
+reason = "saturated_sum adds the loop counts of an object's members or an array's elements for least_iterations, and returns `saturated` (2^40) as soon as the sum is above it (`sum > saturated`). The mutant returns it as soon as the sum reaches 2^40. They differ only when the sum is exactly 2^40 before the last count: the mutant returns 2^40 at once, and the code adds the counts left, each 0 or more, so that the sum stays 2^40, which it returns, or passes it, and it returns 2^40 then too. least_iterations never gives a negative count: literal_range's counts are 0 to 1000, `1 + least_iterations(body)` is 1 or more, and products and sums stop at 2^40, so none can wrap. Where it DOES differ: saturated_sum, a private function, called alone with a negative count after a sum of 2^40, which no caller gives. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), whose nests of 2^40 beside a $if without else, one more loop or another nest, in arrays and objects, are for this entry; this mutant survived it"] }
+reviewer = ""
