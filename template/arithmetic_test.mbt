@@ -154,6 +154,12 @@ test "ceil and floor go toward +∞ and −∞, round goes half away from zero, 
       rendered(
         "${round(8.5)} ${round(9.5)} ${round(-99.5)} ${ceil(9.1)} ${floor(-9.1)}",
       ),
+      // Through 17 digits of 9 to 10^17, the 18th digit before the point,
+      // within the bounds: "Numbers have at most 18 digits before the
+      // point" (template-helpers.md, "Arithmetic").
+      rendered(
+        "${round('99999999999999999.5')} ${ceil('99999999999999999.1')} ${floor('-99999999999999999.1')}",
+      ),
     ].join("\n"),
     content=(
       #|2 -1 2 0 1
@@ -164,6 +170,7 @@ test "ceil and floor go toward +∞ and −∞, round goes half away from zero, 
       #|error at /response/body: round(): the result has more than 18 digits before the point
       #|999999999999999999 -999999999999999999
       #|9 10 -100 10 -10
+      #|100000000000000000 100000000000000000 -100000000000000000
     ),
   )
 }
