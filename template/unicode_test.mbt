@@ -172,6 +172,29 @@ test "uppercase, lowercase and trim take a number or a boolean as its text, and 
       #|problem at /response/body: template: column 3: uppercase() takes 1 argument, not 2
     ),
   )
+  // template-helpers.md, Strings: `lowercase(s)` takes one text.
+  // templates.md, Errors when loading: "the number of arguments of each
+  // call" is checked when the files are loaded, and for "a call that is
+  // wrong as a whole" the column "is the first character of the reference
+  // or the call". So one argument renders (template-helpers.md: digits,
+  // which have no case, "stay as they are"), and none or two are a
+  // problem at column 3. The words after the column are not pinned here.
+  // (#511)
+  let up_to_column = (line : String) => line.split(": ").take(3).join(": ")
+  inspect(
+    [
+      rendered("${lowercase('42')}", input=spaced),
+      rendered("${lowercase()}", input=spaced),
+      rendered("${lowercase('A', 'b')}", input=spaced),
+    ]
+    .map(up_to_column)
+    .join("\n"),
+    content=(
+      #|42
+      #|problem at /response/body: template: column 3
+      #|problem at /response/body: template: column 3
+    ),
+  )
 }
 
 ///|
