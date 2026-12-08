@@ -212,6 +212,22 @@ test "a query returns at most limit entries, the oldest, and says when more pass
       #|more: true, evicted: 0
     ),
   )
+  // Without a limit, a query returns at most 100 entries (admin-api.md,
+  // The Journal: "100 by default"; the Limit schema's default; the doc
+  // comment of JournalQuery::from_json): of 101, the oldest 100.
+  for i in 4..<=101 {
+    let _ = h.record("GET", "/users/\{i}", session="test-a")
+  }
+  let page = h.engine.query_journal(
+    @engine.JournalQuery::from_json(@json.parse("{}")),
+    session=Some("test-a"),
+  )
+  let first = page.entries[0].request.target
+  let last = page.entries[page.entries.length() - 1].request.target
+  inspect(
+    "\{page.entries.length()} entries, \{first} to \{last}, more: \{page.more}",
+    content="100 entries, /users/1 to /users/100, more: true",
+  )
 }
 
 ///|
