@@ -142,6 +142,7 @@ test "the count follows each write without measuring the copy again: a first wri
       (
         #|  - { mock: shop, name: cart, json: [] }
         #|  - { mock: shop, name: profile, json: { name: ann } }
+        #|  - { mock: shop, name: prefs, json: {} }
       ),
       (
         #|  - id: add
@@ -158,6 +159,11 @@ test "the count follows each write without measuring the copy again: a first wri
         #|    mock: shop
         #|    request: { method: PATCH, path: /profile }
         #|    dataWrites: [{ op: merge, bucket: profile, value: "${body}" }]
+        #|    response: { status: 204 }
+        #|  - id: prefs
+        #|    mock: shop
+        #|    request: { method: PATCH, path: /prefs }
+        #|    dataWrites: [{ op: merge, bucket: prefs, value: "${body}" }]
         #|    response: { status: 204 }
       ),
     ),
@@ -245,6 +251,15 @@ test "the count follows each write without measuring the copy again: a first wri
   // 4 + 64. What is left is t's, set through the Admin API.
   h.engine.drop_data(mock="shop", session=None, bucket="cart") |> ignore
   out.push("drop cart without a Session: \{h.engine.state_stats().bytes} bytes")
+  // A merge into the initial {} of prefs, in t, whose space is counted
+  // already: the copy of prefs counts 5 + 64, and {"a":1}, 7 bytes and two
+  // JSON values (data-buckets.md, "Copies and the state bound": "its
+  // compact JSON as smock writes it, plus 16 bytes for each JSON value in
+  // it"). The first member of an empty object has no comma before it.
+  step(
+    "merge into an empty object",
+    h.send("PATCH", "/prefs", body="{\"a\":1}", session="t"),
+  )
   inspect(
     out.join("\n"),
     content=(
@@ -262,6 +277,7 @@ test "the count follows each write without measuring the copy again: a first wri
       #|drop cart in s: 911 bytes
       #|drop profile in s: 618 bytes
       #|drop cart without a Session: 420 bytes
+      #|merge into an empty object: 204, 528 bytes
     ),
   )
 }
