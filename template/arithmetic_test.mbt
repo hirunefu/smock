@@ -369,6 +369,11 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       // A product of exactly 10^35, with no other digit: "A result beyond
       // them is an error too" (template-helpers.md, "Arithmetic").
       rendered("${multiply('500000000000000000', '200000000000000000')}"),
+      // Two factors with 18 digits after the point each, 2^18 × 10^-18
+      // and 5^18 × 10^-18, whose exact product, 10^18 × 10^-36, is
+      // 10^-18: within the bounds, so not an error (`multiply(a, b)` is
+      // "`a × b`, exact", template-helpers.md, "Arithmetic").
+      rendered("${multiply(0.000000000000262144, 0.000003814697265625)}"),
     ].join("\n"),
     content=(
       #|123456789012345679 999999998000000001 9007199254740993 9007199254740993
@@ -393,6 +398,7 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       #|900000000000000000 -50000000000000000
       #|900000000000000000 -50000000000000000
       #|error at /response/body: multiply(): the result has more than 18 digits before the point
+      #|0.000000000000000001
     ),
   )
 }
