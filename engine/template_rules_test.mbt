@@ -416,6 +416,20 @@ test "a condition is true when its value is present and neither null nor false; 
       #|[true,true,false,false,false,true,false,true,true,true,true,true,true,false,true,true,true,false,true,false,false,true]
     ),
   )
+  // templates.md, Structured templates: "A condition is an expression,
+  // optionally negated with `!` and compared with a literal with `==` or
+  // `!=`", and "Without `else`, a false condition leaves the member or the
+  // array element out". `!n==false` negates a loop variable of one letter
+  // written right against `==`: it holds for true and not for false,
+  // whether `!` negates `n` or `n==false`, so of true and false it keeps
+  // true, which "${n}" alone gives with its own type. (#508)
+  inspect(
+    json_body(
+      "{ \"$each\": \"body.bs\", \"as\": \"n\", \"do\": { \"$if\": \"!n==false\", \"then\": \"${n}\" } }",
+      body="{\"bs\": [true, false]}",
+    ),
+    content="[true]",
+  )
 }
 
 ///|
