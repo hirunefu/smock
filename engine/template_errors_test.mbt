@@ -539,6 +539,19 @@ test "a structured template that does not parse is reported at the JSON Pointer 
       #|m.yaml: /stubs/0/response/json/b/$if: template: column 1
     ),
   )
+  // A $if without else whose `then` holds no loop runs no loop iteration,
+  // whichever way its condition goes (templates.md, Structured templates:
+  // "Without `else`, a false condition leaves the member or the array
+  // element out"). So beside loops over literal ranges that always run
+  // 10,000 times in all, every response runs exactly 10,000, within "one
+  // response runs at most 10,000 loop iterations in all", and the file
+  // loads. (#513)
+  inspect(
+    template_problems(
+      templated(0, "json: [{ $if: body.a, then: 1 }, \{ten_thousand}]"),
+    ),
+    content="valid",
+  )
 }
 
 ///|
