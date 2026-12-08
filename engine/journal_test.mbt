@@ -982,6 +982,35 @@ test "a query or a filter that does not have the shape of the Admin API document
       #|  /limit: must be an integer from 1 to 10000
     ),
   )
+  // A filter read alone: JournalFilter::from_json's doc comment reads an
+  // object whose members are all optional, and raises InvalidQuery with
+  // every problem, each with a JSON Pointer into it (RFC 6901: "/mock" for
+  // the member mock). The JournalFilter schema of openapi/admin.json gives
+  // mock at least one character and allows no other member.
+  let filters = [
+    "{}", "{ \"mock\": \"users\", \"method\": \"GET\" }", "{ \"mock\": \"\" }", "{ \"mock\": \"\", \"extra\": 1 }",
+  ]
+  let read = []
+  for filter in filters {
+    let shown = try {
+      @engine.JournalFilter::from_json(@json.parse(filter)) |> ignore
+      "valid"
+    } catch {
+      @engine.InvalidQuery(problems) =>
+        "invalid at \{problems.map(problem => problem.pointer).join(", ")}"
+      err => "unexpected: \{err}"
+    }
+    read.push("\{filter}: \{shown}")
+  }
+  inspect(
+    read.join("\n"),
+    content=(
+      #|{}: valid
+      #|{ "mock": "users", "method": "GET" }: valid
+      #|{ "mock": "" }: invalid at /mock
+      #|{ "mock": "", "extra": 1 }: invalid at /mock, /extra
+    ),
+  )
 }
 
 ///|
