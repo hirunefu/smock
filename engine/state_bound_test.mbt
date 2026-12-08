@@ -79,6 +79,21 @@ test "the count: a space counts its Mock name, its Session key and 64 while it h
       #|last replaced in run-42: 201, 567 bytes
     ),
   )
+  // variables.md, The state bound: "A value counts its compact JSON as
+  // smock writes it, plus 16 bytes for each JSON value in it: each object,
+  // array, string, number, boolean and null". [true,false] takes 12 bytes,
+  // the literal names true and false as RFC 8259, section 3, writes them,
+  // and three JSON values: 12 + 48 = 60 in place of "é\n"'s 22. (#509)
+  let booleans = h.send(
+    "POST",
+    "/cart/items",
+    body="[true, false]",
+    session="run-42",
+  )
+  inspect(
+    "last replaced by [true,false] in run-42: \{booleans.plan.status}, \{h.state_bytes()} bytes",
+    content="last replaced by [true,false] in run-42: 201, 605 bytes",
+  )
 }
 
 ///|
