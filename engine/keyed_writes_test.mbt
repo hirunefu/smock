@@ -606,6 +606,11 @@ test "writes by key copy the bucket only at a Session's first write, move the co
       #|      - { op: append, bucket: orders, value: { status: new } }
       #|      - { op: merge, bucket: orders, key: "${body.last}", value: {} }
       #|    response: { status: 204 }
+      #|  - id: drop
+      #|    mock: shop
+      #|    request: { method: DELETE, path: { pattern: "/orders/[0-9]+" } }
+      #|    dataWrites: [{ op: remove, bucket: orders, key: "${path[1]}" }]
+      #|    response: { status: 204 }
     ),
   )
   let out = []
@@ -653,6 +658,32 @@ test "writes by key copy the bucket only at a Session's first write, move the co
       #|undone: true
       #|{"set":1001,"merge":1003,"note":"a longer note","remove":1002,"last":1004}: 204 , 419 bytes, measured whole 419
       #|200 [{"status":"set","id":1001},{"status":null,"id":1003,"note":"a longer note"},{"status":"new","id":1004}]
+    ),
+  )
+  // Each remove moves the count by what the item took, and the last one
+  // leaves `[]`, which counts as any copy does: data-buckets.md, "Copies
+  // and the state bound" ("Each copy counts its bucket's name, 64 bytes,
+  // and its value: its compact JSON as smock writes it, plus 16 bytes for
+  // each JSON value in it"; a space counts its Mock name, its Session key
+  // and 64 bytes), and "When data is written" ("Later writes change the
+  // copy in place, and the state bound counts what each adds or replaces,
+  // without measuring the copy again"). So with 69 bytes for the space and
+  // 70 for the bucket's name: without 1003, 55 bytes of JSON and seven
+  // values, 306; without 1001 too, 28 and four, 231; `[]` alone, 2 bytes
+  // and one value, 157, as the same value measured whole.
+  let removed = []
+  for key in ["1003", "1001", "1004"] {
+    let outcome = h.send("DELETE", "/orders/\{key}", session="s")
+    removed.push("remove \{key}: \{reply(outcome)}, \{counts()}")
+  }
+  removed.push(reply(h.send("GET", "/orders", session="s")))
+  inspect(
+    removed.join("\n"),
+    content=(
+      #|remove 1003: 204 , 306 bytes, measured whole 306
+      #|remove 1001: 204 , 231 bytes, measured whole 231
+      #|remove 1004: 204 , 157 bytes, measured whole 157
+      #|200 []
     ),
   )
 }
