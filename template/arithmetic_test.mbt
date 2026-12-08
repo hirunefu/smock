@@ -366,6 +366,9 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       rendered(
         "${multiply(9, 100000000000000000)} ${multiply(0.5, -100000000000000000)}",
       ),
+      // A product of exactly 10^35, with no other digit: "A result beyond
+      // them is an error too" (template-helpers.md, "Arithmetic").
+      rendered("${multiply('500000000000000000', '200000000000000000')}"),
     ].join("\n"),
     content=(
       #|123456789012345679 999999998000000001 9007199254740993 9007199254740993
@@ -389,6 +392,7 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       #|-100000000000000000 -99999999999999999
       #|900000000000000000 -50000000000000000
       #|900000000000000000 -50000000000000000
+      #|error at /response/body: multiply(): the result has more than 18 digits before the point
     ),
   )
 }
