@@ -45,6 +45,13 @@ test "base64 and base64url encode the UTF-8 bytes of a text; base64url writes no
       ),
       rendered("${base64(query.missing) ?? 'none'}", input=encoded),
       rendered_json("{ \"token\": \"${base64url(query.q)}\" }", input=encoded),
+      // Null, an object or an array from the request is an error when the
+      // template is rendered (template-helpers.md, "How helpers read their
+      // arguments"), named as the first argument in the words that
+      // migrating-from-mockoon.md gives: "uppercase(): argument 1 must be a
+      // string, a number or a boolean, not an array".
+      rendered("${base64(body.none)}", input=encoded),
+      rendered("${base64url(body.object)}", input=encoded),
     ].join("\n"),
     content=(
       #||Zg==|Zm8=|Zm9v|Zm9vYg==|Zm9vYmE=|Zm9vYmFy
@@ -54,6 +61,8 @@ test "base64 and base64url encode the UTF-8 bytes of a text; base64url writes no
       #|MS41 dHJ1ZQ== NDI
       #|none
       #|{"token":"YSBiJmM9ZC_DqQ"}
+      #|error at /response/body: base64(): argument 1 must be a string, a number or a boolean, not null
+      #|error at /response/body: base64url(): argument 1 must be a string, a number or a boolean, not an object
     ),
   )
 }
