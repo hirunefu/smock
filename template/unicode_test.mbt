@@ -121,6 +121,29 @@ test "trim removes White_Space at both ends, beyond ASCII too, and keeps what is
       #|[] [] [👍🏽] [a b]
     ),
   )
+  // template-helpers.md, Strings: `trim(s)` gives "`s` without
+  // White_Space at either end", so White_Space at one end alone goes as
+  // well: a space (0020) or a tab (0009) before the text, an ideographic
+  // space (3000) or a line feed (000A) after it, each White_Space in
+  // PropList.txt of Unicode 18.0.0. (#512)
+  let one_end = {
+    ..spaced,
+    query: [
+      ("before", " Ann"),
+      ("tab", "\tAnn Lee"),
+      ("after", "Ann\u{3000}"),
+      ("lf", "Ann Lee\n"),
+    ],
+  }
+  inspect(
+    rendered(
+      "[${trim(query.before)}] [${trim(query.tab)}] [${trim(query.after)}] [${trim(query.lf)}]",
+      input=one_end,
+    ),
+    content=(
+      #|[Ann] [Ann Lee] [Ann] [Ann Lee]
+    ),
+  )
 }
 
 ///|
