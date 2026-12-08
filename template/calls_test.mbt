@@ -209,6 +209,22 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
       #|error at /response/body
     ),
   )
+  // So is substr's: template-helpers.md, Strings: substr gives "The code
+  // points of `s` from `from`, `length` of them", by default the rest. Of
+  // a body of 1 MiB and one byte, those from 1 take 1 MiB, and those from
+  // 0 one byte more, an error. (#511)
+  inspect(
+    [
+      rendered("${len(substr(bodyText, 1))}", input=of_size(1024 * 1024 + 1)),
+      rendered("${len(substr(bodyText, 0))}", input=of_size(1024 * 1024 + 1)),
+    ]
+    .map(up_to_pointer)
+    .join("\n"),
+    content=(
+      #|1048576
+      #|error at /response/body
+    ),
+  )
 }
 
 ///|
