@@ -498,6 +498,28 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
       #|problem at /response/body: template: column 14: split(): argument 2 must be a string, a number or a boolean, not null
     ),
   )
+  // An empty separator splits into code points, and the array is bounded
+  // as its compact JSON (template-helpers.md, Strings, and "How helpers
+  // read their arguments": "an array or an object counted as its compact
+  // JSON"). RFC 8259, section 5: `array = begin-array [ value *(
+  // value-separator value ) ] end-array`; section 7: `string =
+  // quotation-mark *char quotation-mark`, a letter unescaped. So n
+  // letters a take 3n bytes of strings, n - 1 commas and two brackets,
+  // 4n + 1: 262,143 take 1,048,573, within 1 MiB, and 262,144 take
+  // 1,048,577, one byte more, an error. The words after the pointer are
+  // not pinned here. (#511)
+  inspect(
+    [
+      rendered("${len(split(padEnd('', 262143, 'a'), ''))}", input=texts),
+      rendered("${len(split(padEnd('', 262144, 'a'), ''))}", input=texts),
+    ]
+    .map(line => line.split(": ").take(1).join(""))
+    .join("\n"),
+    content=(
+      #|262143
+      #|error at /response/body
+    ),
+  )
 }
 
 ///|
