@@ -475,6 +475,34 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
     ),
   )
   inspect(run() == first_run, content="true")
+  // template-helpers.md, Fake data: fake.hex(n) gives "`n` lower-case hex
+  // digits", `n` from 1 to 64. 1 and 64 are its ends, and 15, 16 and 17
+  // stand on either side of 16 digits. (#509)
+  let widths = [1, 15, 16, 17, 64]
+  let calls = widths.map(n => "\"${fake.hex(\{n})}\"").join(", ")
+  let drawn = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": [\{calls}] }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  guard @json.parse(drawn) is Array(digits) else { fail("not an array") }
+  inspect(
+    widths
+    .mapi((i, n) => {
+      guard digits[i] is String(s) else {
+        return "fake.hex(\{n}): not a string"
+      }
+      let lower_hex = s.iter().all(c => c is ('0'..<='9' | 'a'..<='f'))
+      "fake.hex(\{n}): length \{s.length()}, all lower-case hex digits: \{lower_hex}"
+    })
+    .join("\n"),
+    content=(
+      #|fake.hex(1): length 1, all lower-case hex digits: true
+      #|fake.hex(15): length 15, all lower-case hex digits: true
+      #|fake.hex(16): length 16, all lower-case hex digits: true
+      #|fake.hex(17): length 17, all lower-case hex digits: true
+      #|fake.hex(64): length 64, all lower-case hex digits: true
+    ),
+  )
 }
 
 ///|
