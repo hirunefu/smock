@@ -225,6 +225,30 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
       #|error at /response/body
     ),
   )
+  // And so is the text that replace and replaceAll give back unchanged:
+  // template-helpers.md, Strings: "An empty search leaves `s` unchanged".
+  // A body of 1 MiB comes back whole; one of 1 MiB and one byte is an
+  // error. (#511)
+  inspect(
+    [
+      rendered("${len(replace(bodyText, '', 'y'))}", input=of_size(1024 * 1024)),
+      rendered(
+        "${len(replace(bodyText, '', 'y'))}",
+        input=of_size(1024 * 1024 + 1),
+      ),
+      rendered(
+        "${len(replaceAll(bodyText, '', 'y'))}",
+        input=of_size(1024 * 1024 + 1),
+      ),
+    ]
+    .map(up_to_pointer)
+    .join("\n"),
+    content=(
+      #|1048576
+      #|error at /response/body
+      #|error at /response/body
+    ),
+  )
 }
 
 ///|
