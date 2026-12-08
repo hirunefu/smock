@@ -99,6 +99,21 @@ test "baggage is parsed as W3C Baggage: headers combined, members split on comma
       #|with ~ in the value: Some("a~b~")
     ),
   )
+  // Percent-encoding takes hexadecimal digits in either case: W3C
+  // Baggage, 3.3.1.3, defines it by RFC 3986, 2.1, where "The uppercase
+  // hexadecimal digits 'A' through 'F' are equivalent to the lowercase
+  // digits 'a' through 'f'". %2f is "/" and %3a is ":".
+  inspect(
+    sessions([
+      (
+        "percent-encoded in lower case",
+        [("baggage", "smock-session=a%2fb%3ac")],
+      ),
+    ]),
+    content=(
+      #|percent-encoded in lower case: Some("a/b:c")
+    ),
+  )
 }
 
 ///|
