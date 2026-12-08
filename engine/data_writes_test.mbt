@@ -230,6 +230,21 @@ test "the count follows each write without measuring the copy again: a first wri
     h.engine.set_data(mock="shop", session=Some("t"), bucket~, value) |> ignore
   }
   out.push("the same values set in t: \{h.engine.state_stats().bytes} bytes")
+  // A drop gives back the bytes the copy counted, and a space's bytes go
+  // when it holds nothing more (data-buckets.md, "Copies and the state
+  // bound"). s holds no Variable, since these Stubs write only dataWrites.
+  // cart's copy gives back 4 + 64, and 11 + 48 for [{"a":1.5}]; s still
+  // holds profile, so its space stays.
+  h.engine.drop_data(mock="shop", session=Some("s"), bucket="cart") |> ignore
+  out.push("drop cart in s: \{h.engine.state_stats().bytes} bytes")
+  // profile's copy gives back 7 + 64, and 57 + 96 for its six JSON values;
+  // then s holds nothing more, and its space gives back 4 + 1 + 64.
+  h.engine.drop_data(mock="shop", session=Some("s"), bucket="profile") |> ignore
+  out.push("drop profile in s: \{h.engine.state_stats().bytes} bytes")
+  // Without a Session: cart's copy, 4 + 64 and 14 + 48, then the space,
+  // 4 + 64. What is left is t's, set through the Admin API.
+  h.engine.drop_data(mock="shop", session=None, bucket="cart") |> ignore
+  out.push("drop cart without a Session: \{h.engine.state_stats().bytes} bytes")
   inspect(
     out.join("\n"),
     content=(
@@ -244,6 +259,9 @@ test "the count follows each write without measuring the copy again: a first wri
       #|merge a name that is escaped: 204, 420 bytes
       #|append without a Session: 204, 618 bytes
       #|the same values set in t: 1038 bytes
+      #|drop cart in s: 911 bytes
+      #|drop profile in s: 618 bytes
+      #|drop cart without a Session: 420 bytes
     ),
   )
 }
