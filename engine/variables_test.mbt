@@ -365,6 +365,13 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
         #|        as: i
         #|        do: { $each: "range(1, 1000)", as: j, do: "${j}" }
         #|    response: { status: 200 }
+        #|  - id: two
+        #|    mock: m
+        #|    request: { method: POST, path: /two }
+        #|    variables:
+        #|      first: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } }
+        #|      second: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } }
+        #|    response: { status: 200 }
       ),
     ),
   ])
@@ -375,6 +382,12 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
     // 9 outer iterations and 9,000 inner ones fit; 10 and 10,000 do not.
     journaled(h.send("POST", "/loops?n=9")),
     journaled(h.send("POST", "/loops?n=10")),
+    // Two values of 9,009 iterations each, 18,018 in all: both are
+    // written, since each value is bounded on its own (variables.md,
+    // "When Variables are written": "Each value is bounded as a rendered
+    // body is: at most 1 MiB of compact JSON, and at most 10,000 loop
+    // iterations").
+    journaled(h.send("POST", "/two")),
   ]
   inspect(
     out.join("\n"),
@@ -383,6 +396,7 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
       #|status 500, responseIndex null, variablesWritten [], templateError /variables/big/do: the rendered value takes more than 1 MiB
       #|status 200, responseIndex null, variablesWritten [many], templateError none
       #|status 500, responseIndex null, variablesWritten [], templateError /variables/many/do/$each: the loops of one value run at most 10000 iterations
+      #|status 200, responseIndex null, variablesWritten [first, second], templateError none
     ),
   )
 }
