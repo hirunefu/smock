@@ -6994,13 +6994,13 @@ reviewer = ""
 # engine/near_miss.mbt and engine/range.mbt (#495, part 7 of 12 of
 # engine's triage for #333): survivors of the weekly run on main at
 # 1db27a17 (47934760578) in new_key, crud_list, ListQuery::passes,
-# ListQuery::sort, unordered, code_point_order, ListQuery::page, expected,
-# byte_range, is_below and position that no input through engine's public
-# interface, within the documented contract, tells from the code. 18 of
-# the ticket's 40 survivors are killed by tests of this ticket
-# (keyed_writes_test: removes down to an empty copy and its count;
-# list_query_test: ties on null, false and true, the code point order at
-# the edges of the surrogates, `$limit` with leading zeros;
+# ListQuery::sort, unordered, code_point_order, ListQuery::page,
+# expected, byte_range, is_below and position that no input through
+# engine's public interface, within the documented contract, tells from
+# the code. 18 of the ticket's 40 survivors are killed by tests of this
+# ticket (keyed_writes_test: removes down to an empty copy and its
+# count; list_query_test: ties on null, false and true, the code point
+# order at the edges of the surrogates, `$limit` with leading zeros;
 # conditions_test: a header named one letter apart; xml_test: an xml
 # condition with one path; range_test: a Stub without fault serving
 # ranges, a body file of one byte). These 22 are left, all EQUIVALENT,
@@ -7008,20 +7008,20 @@ reviewer = ""
 # (new_key's `>=`, sort's `< 2` and `width < n`, page's `<`, is_below's
 # two, position's `>=`, code_point_order's two that keep every
 # comparison's sign, unordered's 5); shortcuts that save work and change
-# nothing a caller sees (crud_list without a query, sort's early return,
-# page's `passed` itself, two each); guards whose other side no caller
-# reaches (passes' non-object item; expected's `Has(Any)`, which no
-# package but @definitions can make and it never does); byte_range's
-# start value of `spec_end`, its loop's last turn over an empty element,
-# and its guard after the loop, two, whose removal core's clamped
-# StringView slicing makes the same; page's `+ start`, which core's
-# clamped Array slicing makes the same. None is a deletion candidate.
-# Each runs on the request path (lists, byte ranges, appends, the Near
-# miss of unmatched requests). The compiler's output differs for each
-# mutant of a function; unordered's is not compared (a value). These
-# definitions use no unchecked access, so wasm-gc decides. engine is not
-# a protocol package: the maintainer reads one in five of its entries,
-# drawn after the batch is frozen.
+# nothing a caller sees (crud_list without a query, one; sort's early
+# return and page's `passed` itself, two each); guards whose other side
+# no caller reaches (passes' non-object item; expected's `Has(Any)`,
+# which no package but @definitions can make and it never does);
+# byte_range's start value of `spec_end`, its loop's last turn over an
+# empty element, and its guard after the loop, two, whose removal core's
+# clamped StringView slicing makes the same; page's `+ start`, which
+# core's clamped Array slicing makes the same. None is a deletion
+# candidate. Each runs on the request path (lists, byte ranges, appends,
+# the Near miss of unmatched requests). The compiler's output differs
+# for each mutant of a function; unordered's is not compared (a value).
+# These definitions use no unchecked access, so wasm-gc decides. engine
+# is not a protocol package: the maintainer reads one in five of its
+# entries, drawn after the batch is frozen.
 
 [[exclusion]]
 mutant = "engine/keyed.mbt,new_key,ROR,>=,>,0"
