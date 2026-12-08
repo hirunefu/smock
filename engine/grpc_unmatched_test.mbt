@@ -53,6 +53,13 @@ test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matche
         #|
       ),
     )
+    // "A call that no Stub matched gets UNIMPLEMENTED at once"
+    // (grpc/state-and-faults.md, Faults, "A delay first"): no delay and
+    // no connection Fault.
+    inspect(
+      "delay \{outcome.plan.delay_ms} ms, fault \{@debug.to_string(outcome.plan.fault)}",
+      content="delay 0 ms, fault None",
+    )
   }
 }
 
