@@ -565,6 +565,14 @@ test "a date, or what a helper writes, outside the years 0 to 9999 is a render e
         "${dateTimeShift('0000-02-01', '-P1M')} ${dateTimeShift('9998-12-31T23:59:59.999Z', 'P1Y')}",
       ),
       at("${dateTimeShift(body.last, 'P1M')}"),
+      // A shift of 584,560,000 years, an amount of 9 digits, from the year
+      // 0 to the year 584,560,000: an instant more than 2^64 milliseconds
+      // after 1970, and outside the years 0 to 9999 as the year 10000 is.
+      // template-helpers.md, "Dates": a duration's amount is "a whole
+      // number of at most 9 digits", and a time that a date helper writes
+      // "outside the years 0 to 9999 is an error when the template is
+      // rendered".
+      at("${dateTimeShift(body.first, 'P584560000Y')}"),
     ].join("\n"),
     content=(
       #|0000-01-01 9999-12-31
@@ -584,6 +592,7 @@ test "a date, or what a helper writes, outside the years 0 to 9999 is a render e
       #|error at /response/body: now(): the time is outside the years 0 to 9999
       #|error at /response/body: now(): the time is outside the years 0 to 9999
       #|0000-01-01T00:00:00.000Z 9999-12-31T23:59:59.999Z
+      #|error at /response/body: dateTimeShift(): the time is outside the years 0 to 9999
       #|error at /response/body: dateTimeShift(): the time is outside the years 0 to 9999
     ),
   )
