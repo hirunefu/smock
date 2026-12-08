@@ -97,6 +97,10 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       "${now('MMMMM')}", "${now('E')}", "${now('EE')}", "${now('SSSS')}", "${now('XXXX')}",
       "${now('xxxx')}", "${now('aa')}", "${now('tt')}", "${now('ddd')}", "${now(\"'at\")}",
       "${now(\"'it''s\")}",
+      // A quote opened as the format's last character is not closed:
+      // template-helpers.md, "Dates", "So is ... a quote that is not
+      // closed" (an error when the files are loaded).
+       "${now(\"yyyy '\")}",
     ]
     .map(source => rendered(source))
     .join("\n"),
@@ -121,6 +125,7 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       #|problem at /response/body: template: column 7: now(): the format "ddd" has ddd, but d is written d or dd
       #|problem at /response/body: template: column 7: now(): the format "'at" has a quote that is not closed; write '' for a quote
       #|problem at /response/body: template: column 7: now(): the format "'it''s" has a quote that is not closed; write '' for a quote
+      #|problem at /response/body: template: column 7: now(): the format "yyyy '" has a quote that is not closed; write '' for a quote
     ),
   )
 }
