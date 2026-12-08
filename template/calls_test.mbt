@@ -188,6 +188,27 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
       #|error at /response/body: padEnd(): the result takes more than 1 MiB
     ),
   )
+  // The pad's last copy, cut to fit, counts with the others.
+  // template-helpers.md, Strings: padStart and padEnd pad "to `length`
+  // code points, the pad repeated and cut to fit"; "How helpers read
+  // their arguments": "A helper's result may take at most 1 MiB of UTF-8
+  // ... A larger one is an error, found before it is built". abc 349,525
+  // times takes 1,048,575 bytes: with its a, 1 MiB, which len() counts in
+  // code points; with its ab, one byte more, an error. The words after
+  // the pointer are not pinned here. (#511)
+  let up_to_pointer = (line : String) => line.split(": ").take(1).join("")
+  inspect(
+    [
+      rendered("${len(padStart('', 1048576, 'abc'))}"),
+      rendered("${len(padEnd('', 1048577, 'abc'))}"),
+    ]
+    .map(up_to_pointer)
+    .join("\n"),
+    content=(
+      #|1048576
+      #|error at /response/body
+    ),
+  )
 }
 
 ///|
