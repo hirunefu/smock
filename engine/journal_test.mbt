@@ -202,6 +202,16 @@ test "a query returns at most limit entries, the oldest, and says when more pass
       #|more: false, evicted: 0
     ),
   )
+  // The smallest limit is 1 (the Limit schema of openapi/admin.json,
+  // minimum 1; JournalQuery::from_json's doc comment, an integer from 1 to
+  // 10,000): one entry, the oldest, and more passed.
+  inspect(
+    h.listed(Some("test-a"), query="{ \"limit\": 1 }"),
+    content=(
+      #|GET /users/1 (test-a)
+      #|more: true, evicted: 0
+    ),
+  )
 }
 
 ///|
