@@ -71,6 +71,18 @@ test "jwtPayload and jwtHeader decode a token without checking it, after a Beare
       #|anonymous
     ),
   )
+  // template-helpers.md, JWTs: "A leading `Bearer`, in any case, is
+  // removed when spaces or tabs follow it". A word of six letters that
+  // differs from Bearer in its first letter or in its last is not Bearer:
+  // it stays, so the value is no token, and "Anything else is missing, so
+  // `??` gives a fallback". (#510)
+  inspect(
+    [claim("Xearer \{token}"), claim("Bearex \{token}")].join("\n"),
+    content=(
+      #|anonymous
+      #|anonymous
+    ),
+  )
 }
 
 ///|
