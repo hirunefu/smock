@@ -107,6 +107,18 @@ test "a bound of range may be any expression giving an integer, checked when ren
       each("range(1, -9007199254740992)"),
       each("range(body.x ?? null, 3)"),
       each("range(1, 1001)"),
+      // Each bound at either end of its range, -(2^53 - 1) and 2^53 - 1
+      // (template-helpers.md, Conversions: `range(a, b)` takes "integers
+      // from -(2^53 - 1) to 2^53 - 1" and gives "The integers from `a` to
+      // `b`"), as literals, checked when loading, and from number(),
+      // checked when rendering: the boundary ledger's row L66b at the
+      // limit. Each is written as its integer (responses.md, JSON bodies:
+      // "the shortest form that reads back as the same 64-bit float").
+      // (#502)
+      each("range(9007199254740991, 9007199254740991)"),
+      each("range(-9007199254740991, -9007199254740991)"),
+      each("range(number('9007199254740991'), number('9007199254740991'))"),
+      each("range(number('-9007199254740991'), number('-9007199254740991'))"),
     ].join("\n"),
     content=(
       #|[2,3]
@@ -125,6 +137,10 @@ test "a bound of range may be any expression giving an integer, checked when ren
       #|problem at /response/json/$each: template: column 10: range() takes integers from -9007199254740991 to 9007199254740991, not -9007199254740992
       #|problem at /response/json/$each: template: column 7: range() takes integers from -9007199254740991 to 9007199254740991, not null
       #|problem at /response/json/$each: template: column 1: range(1, 1001) gives 1001 values; range gives at most 1000
+      #|[9007199254740991]
+      #|[-9007199254740991]
+      #|[9007199254740991]
+      #|[-9007199254740991]
     ),
   )
 }
