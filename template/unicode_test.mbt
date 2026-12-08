@@ -144,6 +144,20 @@ test "trim removes White_Space at both ends, beyond ASCII too, and keeps what is
       #|[Ann] [Ann Lee] [Ann] [Ann Lee]
     ),
   )
+  // What trim keeps stays whole on both sides of the edge between one
+  // and two UTF-16 code units (RFC 2781, section 2.1: "If U < 0x10000,
+  // encode U as a 16-bit unsigned integer"): FFFF, a noncharacter, and
+  // 10000 LINEAR B SYLLABLE B008 A are not White_Space (PropList.txt of
+  // Unicode 18.0.0 gives neither that property), so trim gives each alone
+  // from between the White_Space around it. (#512)
+  let edges = {
+    ..spaced,
+    query: [("ffff", " \u{FFFF} "), ("linear_b", "\t\u{10000}\u{3000}")],
+  }
+  inspect(
+    rendered("[${trim(query.ffff)}] [${trim(query.linear_b)}]", input=edges),
+    content="[\u{FFFF}] [\u{10000}]",
+  )
 }
 
 ///|
