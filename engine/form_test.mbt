@@ -470,6 +470,32 @@ test "the Near miss shows a failed form field as the Stub writes it, with every 
       ],
     },
   )
+  // An empty piece between two `&` is no field: the WHATWG URL Standard's
+  // application/x-www-form-urlencoded parser splits the body on `&` and,
+  // "If bytes is the empty byte sequence, then continue". So each value of
+  // the field is shown once, in order (matching.md, "When no Stub
+  // matches": "What the request sent is every value of the [...] form
+  // field [...] in order").
+  json_inspect(
+    explanation(
+      h,
+      "POST",
+      "/login?next=/",
+      headers=[("Content-Type", form_type), csrf],
+      body="username=bob&&username=carol&pass+word=12345678&%C3%A9",
+    ),
+    content={
+      "stub": "login",
+      "stubSource": "file",
+      "failed": [
+        {
+          "condition": "form:username",
+          "expected": "alice",
+          "actual": ["bob", "carol"],
+        },
+      ],
+    },
+  )
 }
 
 ///|
