@@ -73,6 +73,21 @@ test "each token writes what date-fns writes for it, in English, except that yyy
       #|2026 '
     ),
   )
+  // The last millisecond before noon, and noon, on 2026-10-13.
+  // template-helpers.md, "Dates", the token table: `h`, `hh`, `a` write
+  // "The hour from 1 to 12, and `AM` or `PM`". date-fns 4.4.0
+  // (_lib/format/lightFormatters.js) writes `a` as AM when the hour
+  // divided by 12 is below 1 and PM otherwise, and `h` as the hour
+  // modulo 12, or 12 for 0.
+  inspect(
+    [1_791_892_799_999L, 1_791_892_800_000L]
+    .map(now => rendered_at("${now('HH:mm:ss.SSS h hh a')}", now))
+    .join("\n"),
+    content=(
+      #|11:59:59.999 11 11 AM
+      #|12:00:00.000 12 12 PM
+    ),
+  )
 }
 
 ///|
