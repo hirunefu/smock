@@ -610,12 +610,18 @@ test "a literal date, or a literal alternative of a fallback, that is not a date
       // date that loads, as a date YYYY-MM-DD or an RFC 3339 date-time and
       // as epoch milliseconds, then the millisecond before the first and
       // the one after the last, each a load error. template-helpers.md,
-      // "Dates": a date is "a date `YYYY-MM-DD`, read as midnight in UTC;
-      // or a number without a fraction, read as milliseconds since the Unix
-      // epoch", "A literal that is not a date is an error when the files
-      // are loaded", and a date "outside the years 0 to 9999 is an error";
-      // "`yyyy` ... the year 0 is `0000`". The instants are those of the
-      // first test of this file.
+      // "Dates": "A date is an RFC 3339 date-time with an offset, ...; a
+      // date `YYYY-MM-DD`, read as midnight in UTC; or a number without a
+      // fraction, read as milliseconds since the Unix epoch", "A literal
+      // that is not a date is an error when the files are loaded", "A
+      // date, or a time that a date helper writes, outside the years 0 to
+      // 9999 is an error when the template is rendered", and "`yyyy` ...
+      // the year 0 is `0000`". A literal's bound is checked earlier, at
+      // load: templates.md, "Missing values and render errors": "Bounds
+      // that literals give are checked when the files are loaded", and
+      // "Errors when loading": "These are checked when the files are
+      // loaded: ... the kinds and bounds of its literal arguments". The
+      // instants are those of the first test of this file.
        "${dateFormat('0000-01-01', 'yyyy-MM-dd')}", "${dateFormat('9999-12-31T23:59:59.999Z', 'yyyy-MM-dd')}",
       "${dateFormat(-62167219200000, 'yyyy-MM-dd')}", "${dateFormat(253402300799999, 'yyyy-MM-dd')}",
       "${dateFormat(-62167219200001, 'yyyy')}", "${dateFormat(253402300800000, 'yyyy')}",
