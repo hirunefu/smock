@@ -95,6 +95,35 @@ test "a call's Mock is the Mock that lists its Host, or else the Default Mock, e
       #|other.svc: plain, set: false
     ),
   )
+  // An answer that no Stub gives, such as the health service's, carries
+  // `smock-mock` with the Mock's name and `via=default` when the Default
+  // Mock answers, and nothing when a Mock lists the Host: "The service
+  // answers on the plain and TLS ports alike, through the Default Mock
+  // too, with `smock-mock` in its answer" (grpc/services-and-connections.md,
+  // Health); `Smock-Mock: users; via=default`, and "A request for one of
+  // the Default Mock's own Hosts gets no header" (definition-files.md,
+  // "Hosts and the Default Mock").
+  let field = (authority : String) => {
+    let request : @engine.Request = {
+      meth: "POST",
+      target: "/grpc.health.v1.Health/Check",
+      version: "HTTP/2",
+      headers: [],
+      body: b"",
+    }
+    let value = h.engine.default_mock_field(request, authority~)
+    "\{authority}: \{value.unwrap_or("none")}"
+  }
+  inspect(
+    [field("greeter.svc"), field("GREETER.svc:8080"), field("other.svc")].join(
+      "\n",
+    ),
+    content=(
+      #|greeter.svc: none
+      #|GREETER.svc:8080: none
+      #|other.svc: plain; via=default
+    ),
+  )
   let no_default = harness(
     [
       (
@@ -119,6 +148,8 @@ test "a call's Mock is the Mock that lists its Host, or else the Default Mock, e
     body: b"",
   }
   inspect(no_default.engine.mock_for_call(request) is None, content="true")
+  // No Default Mock answers, so no answer carries the field.
+  inspect(no_default.engine.default_mock_field(request) is None, content="true")
   // Without :authority, the host field gives the Host, as for `handle`.
   inspect(
     no_default.engine
