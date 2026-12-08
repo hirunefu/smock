@@ -333,6 +333,33 @@ test "a sample's body that is not a message of the input type is refused, with e
       #|OK {"count":2,"shelf":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} failed=[]
     ),
   )
+  // An engine given no body limit, as `smock render` makes it, holds the
+  // message to the default, 10 MiB: "`smock render`, which takes no
+  // `--body-limit`, uses the default, 10 MiB" (rendering-and-journal.md,
+  // "The sample's message"), 10485760 bytes (running.md, Settings). With a
+  // shelf of 10,485,734 letters the JSON takes 10,485,761 octets, one more.
+  guard @definitions.load({
+      files: [("catalog.yaml", @utf8.encode(render_catalog))],
+      body_files: catalog_body_files(),
+    })
+    is Ok(snapshot) else {
+    fail("the catalog does not load")
+  }
+  let unlimited : Harness = {
+    engine: @engine.Engine(snapshot),
+    rand: @prng.Generator(1),
+    now: fixed_now,
+  }
+  inspect(
+    unlimited.catalog(
+      "count-in-stock",
+      "CountItems",
+      "{\"shelf\": \"\{"a".repeat(10485734)}\", \"inStock\": true}",
+    ),
+    content=(
+      #|refused: the sample request's body must be a catalog.CountRequest as JSON, the message that the method of the gRPC Stub "count-in-stock" takes: takes more than 10485760 octets as JSON once decoded, the body limit of a call's message (--body-limit)
+    ),
+  )
 }
 
 ///|
