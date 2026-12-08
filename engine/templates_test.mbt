@@ -205,6 +205,32 @@ test "worked example: templated Server-Sent Events, the same on every run from t
     response(second_run.send("GET", "/v1/prices/stream?symbol=ABC")) == stream,
     content="true",
   )
+  // template-helpers.md, The random source and the time of a request:
+  // "`now()`, `now(format)` and `nowMillis()` read the time smock received
+  // the request at, never the clock while rendering; in an event, they add
+  // the delays of the events up to and including it". The example shows
+  // now(); here each event writes all three: now(format) with the tokens
+  // HH, mm, ss and SSS of its Dates table, and nowMillis() as a number in
+  // text, "a number as in `json`" (templates.md, Escaping and line
+  // breaks), whose integers are written in digits (responses.md, JSON
+  // bodies: "`1e3` as `1000`"). (#514)
+  let clock = one_response(
+    (
+      #|{ "status": 200, "template": true, "events": [
+      #|  { "data": "${now()} ${now('HH:mm:ss.SSS')} ${nowMillis()}" },
+      #|  { "delay": 500, "data": "${now()} ${now('HH:mm:ss.SSS')} ${nowMillis()}" },
+      #|  { "delay": 250, "data": "${now()} ${now('HH:mm:ss.SSS')} ${nowMillis()}" } ] }
+    ),
+  )
+  clock.now = nine_o_clock
+  inspect(
+    clock.body("/"),
+    content=(
+      #|after 0 ms: event -, id -, data "2026-10-13T09:00:00.000Z 09:00:00.000 1791882000000"
+      #|after 500 ms: event -, id -, data "2026-10-13T09:00:00.500Z 09:00:00.500 1791882000500"
+      #|after 250 ms: event -, id -, data "2026-10-13T09:00:00.750Z 09:00:00.750 1791882000750"
+    ),
+  )
 }
 
 ///|
