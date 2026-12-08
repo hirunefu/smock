@@ -503,6 +503,45 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
       #|fake.hex(64): length 64, all lower-case hex digits: true
     ),
   )
+  // template-helpers.md, Fake data: fake.decimal(min, max, places) gives "A
+  // number from `min` to `max` in steps of 10^-places, written with exactly
+  // `places` decimals". The same document writes a zero with no minus:
+  // toFixed writes its numbers "as `fake.decimal` writes its numbers", and
+  // writes `toFixed(-0.001, 2)` as `0.00` (Arithmetic). So
+  // fake.decimal(0, 0, 1) is 0.0, and every draw of fake.decimal(-1, 0, 1)
+  // is one of the eleven steps from -1.0 to 0.0; 1000 draws show each of
+  // them. (#509)
+  let steps = [
+    "-1.0", "-0.9", "-0.8", "-0.7", "-0.6", "-0.5", "-0.4", "-0.3", "-0.2", "-0.1",
+    "0.0",
+  ]
+  let zero = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": \"${fake.decimal(0, 0, 1)}\" }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  let draws = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": { \"$each\": \"range(1, 1000)\", \"as\": \"i\", \"do\": \"${fake.decimal(-1, 0, 1)}\" } }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  // The body is a JSON array of numbers, so its texts lie between its
+  // brackets and commas.
+  let texts : Set[String] = Set([])
+  for text in draws[1:draws.length() - 1].split(",") {
+    texts.add(text.to_owned())
+  }
+  let others = texts.iter().filter(text => !steps.contains(text)).collect()
+  inspect(
+    [
+      "fake.decimal(0, 0, 1): \{zero}",
+      "steps drawn: \{steps.filter(step => texts.contains(step)).join(" ")}",
+      "other texts: \{if others.is_empty() { "none" } else { others.join(" ") }}",
+    ].join("\n"),
+    content=(
+      #|fake.decimal(0, 0, 1): 0.0
+      #|steps drawn: -1.0 -0.9 -0.8 -0.7 -0.6 -0.5 -0.4 -0.3 -0.2 -0.1 0.0
+      #|other texts: none
+    ),
+  )
 }
 
 ///|
