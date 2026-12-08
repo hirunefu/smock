@@ -548,6 +548,35 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
       #|"HTTP/1.0" {"encoding":"base64","data":"//4AAQ==","size":5,"truncated":true}
     ),
   )
+  // The default body limit is 4096 bytes (running.md, Settings,
+  // --journal-body-limit; JournalSettings' doc comment, 4 KiB): a body of
+  // 4097 bytes keeps 4096 of them.
+  let default = harness([("users.json", journal_users)])
+  let _ = default.record("POST", "/users", body="x".repeat(4097), session="s")
+  guard default.query(Some("s"))
+    is {
+      "entries": [
+        {
+          "request": {
+            "body": {
+              "data": String(data),
+              "size": size,
+              "truncated": truncated,
+              ..
+            },
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    } else {
+    fail("no body")
+  }
+  inspect(
+    "\{data.length()} of \{size.stringify()}, truncated: \{truncated.stringify()}",
+    content="4096 of 4097, truncated: true",
+  )
 }
 
 ///|
