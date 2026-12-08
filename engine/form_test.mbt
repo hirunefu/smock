@@ -194,6 +194,37 @@ test "a form condition holds for the fields of a form body, decoded as query par
       #|[application/x-www-form-urlencoded] "v=%ED%9F%BF" -> ud7ff
     ),
   )
+  // A `%` that starts no escape is itself. The WHATWG URL Standard's
+  // percent-decode (section 1.3) appends the `%` as it is "if byte is 0x25
+  // (%) and the next two bytes after byte in input are not" ASCII hex
+  // digits, then the bytes after it as they are; so `%4` at the end of a
+  // value, `%Z1` and `%1Z` are decoded to themselves (matching.md, "Form
+  // fields": "Fields are decoded as query parameters are").
+  let percent = stubs([
+    (
+      #|{ "id": "pct-4", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "%4" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "pct-z1", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "%Z1" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "pct-1z", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "%1Z" } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    posted(percent, [(form, "v=%4"), (form, "v=%Z1"), (form, "v=%1Z")]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%4" -> pct-4
+      #|[application/x-www-form-urlencoded] "v=%Z1" -> pct-z1
+      #|[application/x-www-form-urlencoded] "v=%1Z" -> pct-1z
+    ),
+  )
 }
 
 ///|
