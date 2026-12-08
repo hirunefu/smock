@@ -269,6 +269,13 @@ test "an offset is a string literal, Z or ±HH:MM with HH up to 23 and MM up to 
   let offsets = [
     "'+9'", "'+09'", "'+0900'", "'+24:00'", "'+09:60'", "'z'", "'UTC'", "'Asia/Tokyo'",
     "'+09:00 '", "''", "'09:00'", "9", "query.tz", "query.tz ?? 'Z'",
+    // A letter in place of each of the four digits. template-helpers.md,
+    // "Dates": an offset is "`+HH:MM` or `-HH:MM` ... as RFC 3339 writes
+    // one"; RFC 3339, section 5.6: "time-hour = 2DIGIT ; 00-23",
+    // "time-minute = 2DIGIT ; 00-59", and RFC 2234, section 6.1:
+    // "DIGIT = %x30-39 ; 0-9". templates.md, "Errors when loading":
+    // offsets are checked when the files are loaded.
+     "'+a9:00'", "'+0a:00'", "'+09:a0'", "'+09:0a'",
   ]
   inspect(
     offsets
@@ -291,6 +298,10 @@ test "an offset is a string literal, Z or ±HH:MM with HH up to 23 and MM up to 
       #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not 9
       #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59
       #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+a9:00"
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+0a:00"
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+09:a0"
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+09:0a"
     ),
   )
 }
