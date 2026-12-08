@@ -585,3 +585,68 @@ test "an Ephemeral CRUD Stub that breaks the rules is 400 invalid_stub, with the
     ),
   )
 }
+
+///|
+test "crud.headers goes on every answer of the CRUD Stub, lists, reads, writes and their errors alike, an array's values each as a field of its own, in order" {
+  // docs/definition-files/crud-stubs.md, "CRUD headers": "`crud.headers`
+  // adds static headers to every answer of the Stub, errors, 500 and 507
+  // included", with "the shape and rules of `noMatch.headers`: by name, a
+  // value or a non-empty array of values, each sent as its own field line,
+  // in order"; responses.md: "An array sends one field per value, in
+  // order, where the name stands". The statuses are those of the tables
+  // under "Reads" and "Writes" there, and of a list query that smock
+  // cannot read ("Errors"), in one Session.
+  let h = harness(
+    crud_shop(
+      stubs=(
+        #|  - id: many
+        #|    mock: shop
+        #|    crud:
+        #|      bucket: orders
+        #|      path: /many
+        #|      headers: { X-A: [one, two, three, four, five] }
+      ),
+    ),
+    body_files=data_body_files,
+  )
+  let out = []
+  for
+    request in [
+      ("GET", "/many", ""),
+      ("GET", "/many?$top=5", ""),
+      ("GET", "/many/1001", ""),
+      ("GET", "/many/9999", ""),
+      ("POST", "/many", "{\"total\":1}"),
+      ("POST", "/many", "{\"id\":1001}"),
+      ("POST", "/many", "[]"),
+      ("PUT", "/many/1002", "{\"total\":2}"),
+      ("PATCH", "/many/1003", "{\"total\":3}"),
+      ("DELETE", "/many/1001", ""),
+      ("DELETE", "/many/1001", ""),
+    ] {
+    let (meth, target, body) = request
+    let outcome = h.shop(meth, target, body~, session="s")
+    let fields = outcome.plan.headers
+      .filter(header => header.0 == "X-A")
+      .map(header => header.1)
+    out.push(
+      "\{meth} \{target} \{body}: \{outcome.plan.status}, X-A: \{fields.join(" | ")}",
+    )
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|GET /many : 200, X-A: one | two | three | four | five
+      #|GET /many?$top=5 : 400, X-A: one | two | three | four | five
+      #|GET /many/1001 : 200, X-A: one | two | three | four | five
+      #|GET /many/9999 : 404, X-A: one | two | three | four | five
+      #|POST /many {"total":1}: 201, X-A: one | two | three | four | five
+      #|POST /many {"id":1001}: 409, X-A: one | two | three | four | five
+      #|POST /many []: 400, X-A: one | two | three | four | five
+      #|PUT /many/1002 {"total":2}: 200, X-A: one | two | three | four | five
+      #|PATCH /many/1003 {"total":3}: 200, X-A: one | two | three | four | five
+      #|DELETE /many/1001 : 200, X-A: one | two | three | four | five
+      #|DELETE /many/1001 : 404, X-A: one | two | three | four | five
+    ),
+  )
+}
