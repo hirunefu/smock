@@ -657,4 +657,19 @@ test "a date written in more than 1 MiB of UTF-8 is a render error" {
       #|error at /response/body: now(): the result takes more than 1 MiB
     ),
   )
+  // A result of exactly 1 MiB, 1,048,576 bytes (`yyyy` writes 2026 at
+  // `nine`), is within the bound, and one byte more (`S` writes 0) is
+  // over it. template-helpers.md, "How helpers read their arguments": "A
+  // helper's result may take at most 1 MiB of UTF-8 ... A larger one is
+  // an error".
+  inspect(
+    [
+      rendered("${len(now('\{under}yyyy'))}"),
+      rendered("${len(now('\{under}yyyyS'))}"),
+    ].join("\n"),
+    content=(
+      #|1048576
+      #|error at /response/body: now(): the result takes more than 1 MiB
+    ),
+  )
 }
