@@ -24,6 +24,11 @@ test "add, subtract and multiply are exact in decimal" {
       rendered(
         "${add(5, 5)} ${add(0.5, 0.5)} ${add(9.99, 0.01)} ${add(-0.75, -0.25)}",
       ),
+      // Differences that borrow where a digit 0 takes away 1: `subtract(a,
+      // b)` is "`a - b` ... exact" (template-helpers.md, "Arithmetic").
+      rendered(
+        "${subtract(10, 1)} ${subtract(1, 0.01)} ${subtract(100, 0.5)} ${add(-10, 1)}",
+      ),
     ].join("\n"),
     content=(
       #|0.3 2.5 -5 0
@@ -32,6 +37,7 @@ test "add, subtract and multiply are exact in decimal" {
       #|121932631112635269
       #|{"total":5.5}
       #|10 1 10 -1
+      #|9 0.99 99.5 -9
     ),
   )
 }
