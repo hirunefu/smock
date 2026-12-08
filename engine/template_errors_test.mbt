@@ -146,6 +146,56 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/0/response/body: template: column 3: unknown helper "fake.x": not one of the helpers smock has
     ),
   )
+  // A fake helper called with one argument too many or too few is a load
+  // error: templates.md, Errors when loading, checks "the number of
+  // arguments of each call" when the files are loaded, at the call's first
+  // character by the sentence quoted above. template-helpers.md, Fake
+  // data, gives fake.uuid(), fake.bool(), fake.word(), fake.firstName(),
+  // fake.lastName(), fake.name() and fake.email() no argument, fake.hex(n)
+  // and fake.words(n) one, and fake.decimal(min, max, places) three. No
+  // document gives the words of these messages, so each line is cut after
+  // its column. (#509)
+  inspect(
+    up_to_column(
+      template_problems(
+        [
+          "${fake.uuid(1)}", "${fake.bool(true)}", "${fake.word(1)}", "${fake.firstName('a')}",
+          "${fake.lastName('a')}", "${fake.name(null)}", "${fake.email('a')}", "${fake.hex()}",
+          "${fake.hex(8, 9)}", "${fake.words()}", "${fake.words(2, 3)}", "${fake.decimal(1, 2)}",
+          "${fake.decimal(1, 2, 2, 4)}",
+        ]
+        .mapi((i, body) => {
+          templated(i, "body: \{Json::string(body).stringify()}")
+        })
+        .join(""),
+      ),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 3
+      #|m.yaml: /stubs/1/response/body: template: column 3
+      #|m.yaml: /stubs/2/response/body: template: column 3
+      #|m.yaml: /stubs/3/response/body: template: column 3
+      #|m.yaml: /stubs/4/response/body: template: column 3
+      #|m.yaml: /stubs/5/response/body: template: column 3
+      #|m.yaml: /stubs/6/response/body: template: column 3
+      #|m.yaml: /stubs/7/response/body: template: column 3
+      #|m.yaml: /stubs/8/response/body: template: column 3
+      #|m.yaml: /stubs/9/response/body: template: column 3
+      #|m.yaml: /stubs/10/response/body: template: column 3
+      #|m.yaml: /stubs/11/response/body: template: column 3
+      #|m.yaml: /stubs/12/response/body: template: column 3
+    ),
+  )
+}
+
+///|
+/// Each line of `problems` cut after its column, as `<file>: <pointer>:
+/// template: column <n>`, for a problem whose words no document gives.
+fn up_to_column(problems : String) -> String {
+  problems
+  .split("\n")
+  .map(line => line.split(": ").take(4).join(": "))
+  .join("\n")
 }
 
 ///|
