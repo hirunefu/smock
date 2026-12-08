@@ -515,6 +515,19 @@ test "a literal date, or a literal alternative of a fallback, that is not a date
       "${dateFormat(null, 'yyyy')}", "${dateFormat(1e300, 'yyyy')}", "${dateFormat('1769853600000', 'yyyy')}",
       "${dateFormat(query.d ?? 'soon', 'yyyy')}", "${dateTimeShift('yesterday', 'P1D')}",
       "${dateFormat(query.d ?? '2026-01-01', 'yyyy')}", "${dateFormat(1769853600000, 'yyyy')}",
+      // The first and last instants of the years 0 to 9999, each a literal
+      // date that loads, as a date YYYY-MM-DD or an RFC 3339 date-time and
+      // as epoch milliseconds, then the millisecond before the first and
+      // the one after the last, each a load error. template-helpers.md,
+      // "Dates": a date is "a date `YYYY-MM-DD`, read as midnight in UTC;
+      // or a number without a fraction, read as milliseconds since the Unix
+      // epoch", "A literal that is not a date is an error when the files
+      // are loaded", and a date "outside the years 0 to 9999 is an error";
+      // "`yyyy` ... the year 0 is `0000`". The instants are those of the
+      // first test of this file.
+       "${dateFormat('0000-01-01', 'yyyy-MM-dd')}", "${dateFormat('9999-12-31T23:59:59.999Z', 'yyyy-MM-dd')}",
+      "${dateFormat(-62167219200000, 'yyyy-MM-dd')}", "${dateFormat(253402300799999, 'yyyy-MM-dd')}",
+      "${dateFormat(-62167219200001, 'yyyy')}", "${dateFormat(253402300800000, 'yyyy')}",
     ]
     .map(source => rendered(source, input=dated))
     .join("\n"),
@@ -529,6 +542,12 @@ test "a literal date, or a literal alternative of a fallback, that is not a date
       #|problem at /response/body: template: column 17: dateTimeShift(): argument 1 must be a date: an RFC 3339 date-time with an offset, a date YYYY-MM-DD or epoch milliseconds, in the years 0 to 9999, not "yesterday"
       #|2026
       #|2026
+      #|0000-01-01
+      #|9999-12-31
+      #|0000-01-01
+      #|9999-12-31
+      #|problem at /response/body: template: column 14: dateFormat(): argument 1 must be a date: an RFC 3339 date-time with an offset, a date YYYY-MM-DD or epoch milliseconds, in the years 0 to 9999, not -62167219200001
+      #|problem at /response/body: template: column 14: dateFormat(): argument 1 must be a date: an RFC 3339 date-time with an offset, a date YYYY-MM-DD or epoch milliseconds, in the years 0 to 9999, not 253402300800000
     ),
   )
 }
