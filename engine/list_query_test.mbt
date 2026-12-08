@@ -251,6 +251,18 @@ test "$offset skips that many items and $limit keeps at most that many, after th
       #|?status=none&$offset=0: 200 3/0 []
     ),
   )
+  // Leading zeros count for nothing in `$limit` either, as in `$offset=01`
+  // above: crud-stubs.md, "List queries", Paging ("Both are decimal
+  // digits: `$offset` from 0 and `$limit` from 1"), so `01` is 1 and
+  // `0002` is 2, each a limit from 1, unlike the 400 of `$limit=00` in the
+  // next test.
+  inspect(
+    h.lists("/api/v1/orders", ["$limit=01", "$limit=0002"]),
+    content=(
+      #|?$limit=01: 200 3/3 [1001]
+      #|?$limit=0002: 200 3/3 [1001,1002]
+    ),
+  )
 }
 
 ///|
