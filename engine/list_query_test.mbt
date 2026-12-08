@@ -380,6 +380,35 @@ test "$sort=a,-b sorts by each member in turn; ties keep the bucket's order, and
       #|?$sort=-v,-id&$offset=18: 200 21/21 [11,9,5]
     ),
   )
+  // Items whose members are both null, both false or both true tie too,
+  // and keep the bucket's order in either direction: crud-stubs.md,
+  // "List queries", Sort ("Ascending, values order by type first: null,
+  // false, true, numbers, strings"; "Descending reverses that whole
+  // order"; "The sort is stable: items that tie keep the bucket's order").
+  // The Session `t` holds a copy with such items, which its list reads
+  // (data-buckets.md, "Data buckets through the Admin API").
+  let ties = mixed()
+  ties.engine.set_data(mock="mixed", session=Some("t"), bucket="mixed", [
+    { "id": 1, "v": true },
+    { "id": 2, "v": null },
+    { "id": 3, "v": false },
+    { "id": 4, "v": true },
+    { "id": 5, "v": null },
+    { "id": 6, "v": false },
+  ])
+  |> ignore
+  inspect(
+    ["$sort=v", "$sort=-v"]
+    .map(query => {
+      let outcome = ties.send("GET", "/mixed?\{query}", session="t")
+      "?\{query}: \{listed(outcome)}"
+    })
+    .join("\n"),
+    content=(
+      #|?$sort=v: 200 6/6 [2,5,3,6,1,4]
+      #|?$sort=-v: 200 6/6 [1,4,3,6,2,5]
+    ),
+  )
 }
 
 ///|
