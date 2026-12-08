@@ -167,6 +167,18 @@ test "the value of a Variable is rendered as JSON, its numbers keeping their tex
       #|[false,"bob",false] (Array([False, String("bob"), False]))
     ),
   )
+  // A string of U+0010 and U+0019, control characters that RFC 8259,
+  // section 7, says "MUST be escaped" and gives no two-character escape:
+  // each is written as "a reverse solidus, followed by the lowercase
+  // letter u, followed by four hexadecimal digits that encode the
+  // character's code point", \u0010 and \u0019, digits only. The value
+  // read back is the same string. (#509)
+  inspect(
+    value("\"\\u0010\\u0019\""),
+    content=(
+      #|"\u0010\u0019" (String("\u{10}\u{19}"))
+    ),
+  )
 }
 
 ///|
