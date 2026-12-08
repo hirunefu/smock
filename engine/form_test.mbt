@@ -70,26 +70,28 @@ test "a form condition holds for the fields of a form body, decoded as query par
   // F0 90 90 80, U+1F600 F0 9F 98 80 and U+1F601 F0 9F 98 81. Names and
   // values are compared exactly (matching.md, "Form fields": "Names are
   // compared exactly, case and all"; "an exact value"), so another
-  // character is no match, nor is a name with one more character.
+  // character is no match, nor is a name with one more character. The
+  // Stubs write the characters as JSON escapes, a character outside the
+  // BMP as its UTF-16 surrogate pair (RFC 8259, section 7).
   let wide = stubs([
     (
       #|{ "id": "u10000", "mock": "m",
-      #|  "request": { "body": { "form": { "v": "𐀀" } } },
+      #|  "request": { "body": { "form": { "v": "\ud800\udc00" } } },
       #|  "response": { "status": 200 } }
     ),
     (
       #|{ "id": "uffff", "mock": "m",
-      #|  "request": { "body": { "form": { "v": "￿" } } },
+      #|  "request": { "body": { "form": { "v": "\uffff" } } },
       #|  "response": { "status": 200 } }
     ),
     (
       #|{ "id": "u1f600", "mock": "m",
-      #|  "request": { "body": { "form": { "v": "😀" } } },
+      #|  "request": { "body": { "form": { "v": "\ud83d\ude00" } } },
       #|  "response": { "status": 200 } }
     ),
     (
       #|{ "id": "named", "mock": "m",
-      #|  "request": { "body": { "form": { "😀": "x" } } },
+      #|  "request": { "body": { "form": { "\ud83d\ude00": "x" } } },
       #|  "response": { "status": 200 } }
     ),
   ])
