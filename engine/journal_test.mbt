@@ -536,6 +536,25 @@ test "when the byte bound is reached, the oldest entries are evicted; an entry o
       #|1 entries, 320 bytes, 1 evicted
     ),
   )
+  // Entries that take the bound exactly together are all kept: only beyond
+  // it are the oldest evicted (running.md, Settings, --journal-max-bytes).
+  // Two entries of 320 bytes fill a bound of 640; a third evicts the first.
+  let full = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(max_bytes=640),
+  )
+  let _ = full.record("GET", "/users/1")
+  let _ = full.record("GET", "/users/1")
+  let together = [full.stats()]
+  let _ = full.record("GET", "/users/1")
+  together.push(full.stats())
+  inspect(
+    together.join("\n"),
+    content=(
+      #|2 entries, 640 bytes, 0 evicted
+      #|2 entries, 640 bytes, 1 evicted
+    ),
+  )
 }
 
 ///|
