@@ -121,7 +121,8 @@ test "a form condition holds for the fields of a form body, decoded as query par
   // which pushes U+FFFD for each error (section 4.1, "process an item"). A
   // byte that starts no sequence, as 80 or C0, is an error alone
   // ("Otherwise, return error"). After E0 the next byte must be from A0,
-  // after ED up to 9F, after F4 up to 8F, and any other one from 80 to BF;
+  // after F0 from 90, after ED up to 9F, after F4 up to 8F, and any other
+  // continuation byte from 80 to BF;
   // a byte out of that range is an error and is read again ("Restore byte
   // to ioQueue"). So E0 80 80, an overlong U+0000, and ED A0 80, the
   // surrogate U+D800, are three U+FFFD, F4 90 80 80, above U+10FFFF, is
