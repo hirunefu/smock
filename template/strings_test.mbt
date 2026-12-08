@@ -237,6 +237,50 @@ test "substr gives the code points from a position, a negative one counting from
       #|problem at /response/body: template: column 20: substr(): argument 3 must be an integer, or a string that is one, not 1.5
     ),
   )
+  // Positions from a body's numbers beyond a 64-bit float's range, which
+  // keep their text and are the values they write, as matching.md reads
+  // them: "A number beyond a 64-bit float's range is compared exactly
+  // too, by its value". template-helpers.md, "How helpers read their
+  // arguments": "An integer argument is a numeric one without a fraction"
+  // and "An integer too large to hold, such as `1e300`, is out of range,
+  // so as a position it clamps as other positions do". So each integer
+  // among them clamps, past the end or, when negative, to the start, and
+  // each with a fraction is an error. Each exponent moves the point to
+  // just past a 5, or one place short of it. The message quotes the
+  // number's text, shown here as x.
+  let zeros = (n : Int32) => "0".repeat(n)
+  let beyond = [
+    ("1.(308 zeros)5e309 = 10^309 + 5", "1.\{zeros(308)}5e309"),
+    ("1.(309 zeros)5e309 = 10^309 + 0.5", "1.\{zeros(309)}5e309"),
+    ("-1.(308 zeros)5e309 = -(10^309 + 5)", "-1.\{zeros(308)}5e309"),
+    ("1(500 zeros).0e-100 = 10^400", "1\{zeros(500)}.0e-100"),
+    (
+      "1(399 zeros)5(100 zeros)e-100 = 10^400 + 5",
+      "1\{zeros(399)}5\{zeros(100)}e-100",
+    ),
+    (
+      "1(400 zeros)5(99 zeros)e-100 = 10^400 + 0.5",
+      "1\{zeros(400)}5\{zeros(99)}e-100",
+    ),
+  ]
+  inspect(
+    beyond
+    .map(entry => {
+      let (label, x) = entry
+      let input = { ..texts, body: @utf8.encode("{ \"x\": \{x} }"), }
+      let out = rendered("[${substr('abc', body.x)}]", input~)
+      "\{label}: \{out.replace(old=x, new="x")}"
+    })
+    .join("\n"),
+    content=(
+      #|1.(308 zeros)5e309 = 10^309 + 5: []
+      #|1.(309 zeros)5e309 = 10^309 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not x
+      #|-1.(308 zeros)5e309 = -(10^309 + 5): [abc]
+      #|1(500 zeros).0e-100 = 10^400: []
+      #|1(399 zeros)5(100 zeros)e-100 = 10^400 + 5: []
+      #|1(400 zeros)5(99 zeros)e-100 = 10^400 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not x
+    ),
+  )
 }
 
 ///|
