@@ -430,6 +430,18 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true]",
   )
+  // templates.md, Structured templates: in a condition "strings compare
+  // exactly and numbers by value". The literal 9007199254740993.0, written
+  // with a fraction, has the value of the integer 9007199254740993 that the
+  // body writes in digits (matching.md, of json conditions: "`1` and `1.0`
+  // are equal"), so == holds and != does not. (#508)
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.id == 9007199254740993.0\", \"then\": true, \"else\": false }, { \"$if\": \"body.id != 9007199254740993.0\", \"then\": true, \"else\": false }]",
+      body="{\"id\": 9007199254740993}",
+    ),
+    content="[true,false]",
+  )
 }
 
 ///|
