@@ -574,6 +574,16 @@ test "a json condition compares numbers by their exact value, even integers abov
       #|  "request": { "body": { "json": { "v": 1e400 } } },
       #|  "response": { "status": 200 } }
     ),
+    (
+      #|{ "id": "e18", "mock": "m",
+      #|  "request": { "body": { "json": { "e18": 1e999999999999999999 } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "e19", "mock": "m",
+      #|  "request": { "body": { "json": { "e19": 1e1000000000000000000 } } },
+      #|  "response": { "status": 200 } }
+    ),
   ])
   // matching.md: "Integers are compared exactly however many digits they
   // have, so a 64-bit ID such as `9007199254740993` matches only itself. A
@@ -631,6 +641,28 @@ test "a json condition compares numbers by their exact value, even integers abov
       #|1e0000000000000000000401 -> none
       #|1 and 500 zeros, e-100 -> huge
       #|1 and 500 zeros, e-101 -> none
+    ),
+  )
+  // Exponents of 18 digits, below 10^18, and the exponent 10^18 itself.
+  // matching.md: a number beyond a 64-bit float's range "is compared
+  // exactly too, by its value ... The one exception is an exponent of
+  // 10^18 or more: a number with such an exponent matches only a number
+  // with the same exponent." So 10e999999999999999998 matches
+  // 1e999999999999999999, the same value, and 1e999999999999999998 does
+  // not; 1e1000000000000000000 matches itself, and 10e999999999999999999,
+  // the same value with an exponent below 10^18, does not.
+  inspect(
+    winners(h, [
+      ("POST", "/", [], "{\"e18\":10e999999999999999998}"),
+      ("POST", "/", [], "{\"e18\":1e999999999999999998}"),
+      ("POST", "/", [], "{\"e19\":1e1000000000000000000}"),
+      ("POST", "/", [], "{\"e19\":10e999999999999999999}"),
+    ]),
+    content=(
+      #|POST / "{\"e18\":10e999999999999999998}" -> e18
+      #|POST / "{\"e18\":1e999999999999999998}" -> none
+      #|POST / "{\"e19\":1e1000000000000000000}" -> e19
+      #|POST / "{\"e19\":10e999999999999999999}" -> none
     ),
   )
 }
