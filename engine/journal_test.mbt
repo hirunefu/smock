@@ -421,6 +421,22 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
   )
   lines.push(form.kept_values())
   lines.push(form.stats())
+  // U+10FFFF, the last character of RFC 3629's range of four octets,
+  // takes four, as U+10000 does, and two such characters in one value take
+  // eight: UTF-16 data is first decoded to characters, which are then
+  // encoded (RFC 3629, section 3). The two values take 12 bytes and 64
+  // more, so the last value is cut to the 924 bytes left. The body is cut
+  // to 1000 bytes; the values kept hold 930 UTF-16 code units, which count
+  // two bytes each, as the 60 of the rest do: 256 + 1980 + 1000 + 32 * 3 =
+  // 3332 more bytes.
+  let _ = form.record(
+    "POST",
+    "/",
+    headers~,
+    body="a=\u{10FFFF}&a=\u{10000}\u{10FFFF}&a=" + "v".repeat(1000),
+  )
+  lines.push(form.kept_values())
+  lines.push(form.stats())
   inspect(
     lines.join("\n"),
     content=(
@@ -442,6 +458,9 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
       #|form:a: 7 kept [1, 2, 2, 3, 3, 4, 793]
       #|form:b: 0 kept []
       #|4 entries, 11013 bytes, 0 evicted
+      #|form:a: 3 kept [4, 8, 924]
+      #|form:b: 0 kept []
+      #|5 entries, 14345 bytes, 0 evicted
     ),
   )
 }
