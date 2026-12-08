@@ -71,6 +71,12 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       // decimal places" (template-helpers.md, "Arithmetic"), and
       // 3 × 10^17 ÷ 1.5 × 10^17 is 2.
       rendered("${divide(300000000000000000, 150000000000000000)}"),
+      // A quotient below 1 by such a divisor: all of 10^17, with its digit
+      // at 10^17, is left over for the decimal places, and
+      // 10^17 ÷ (1.5 × 10^17) is 2/3, so 0.6666666667 at 10 decimal
+      // places, half to even (`divide`, template-helpers.md,
+      // "Arithmetic").
+      rendered("${divide(100000000000000000, 150000000000000000)}"),
     ].join("\n"),
     content=(
       #|3.3333333333 0.6666666667 0.25 -2.5 0
@@ -83,6 +89,7 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|2
+      #|0.6666666667
     ),
   )
 }
