@@ -52,6 +52,15 @@ test "worked example: a JSON body built from the request, with a templated heade
       #|{"id":"42","lang":"en","requestId":"none"}
     ),
   )
+  // The Stub has no `fault`, so its rendered response has no delay and no
+  // connection Fault: "A Stub can inject Faults [...] Its `fault` has a
+  // delay, a connection Fault, or both", and "A `delay` makes smock wait
+  // before it writes the status line" (faults.md).
+  let plain = h.send("GET", "/users/42")
+  inspect(
+    "delay \{plain.plan.delay_ms} ms, fault \{@debug.to_string(plain.plan.fault)}",
+    content="delay 0 ms, fault None",
+  )
 }
 
 ///|
