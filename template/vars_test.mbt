@@ -254,6 +254,51 @@ test "the next rendering for a request reads its own Variables, draws on from th
       #|["55c4f5c9-13b3-4f99-8767-9344f82c6c97 ann 7","487e8d42-6941-41db-9afa-a56527c48a1f none 7"]
     ),
   )
+  // Context::next starts a rendering that "has bounds of its own", and
+  // templates.md, Missing values and render errors, says "one response
+  // runs at most 10,000 loop iterations in all". So after a rendering that
+  // ran 10,000 iterations, the next one runs 10,000 too, and one more is a
+  // render error. The 1,000 iterations of the outer loop and the 9 of the
+  // inner one in each make 10,000, and each value of the query parameter
+  // `more` adds one. The error's words are not pinned. (#510)
+  let loops = parsed(
+    (
+      #|[{ "$each": "range(1, 1000)", "as": "i",
+      #|   "do": { "$each": "range(1, 9)", "as": "j", "do": 1 } },
+      #| { "$each": "query.more", "as": "m", "do": 1 }]
+    ),
+    variable=false,
+  ).unwrap()
+  let iterations = (context : @template.Context) => {
+    ignore(
+      loops.render(context) catch {
+        RenderError(..) => return "a render error"
+      },
+    )
+    "rendered"
+  }
+  let counted = @template.Context::new(
+    with_body,
+    now=0,
+    rand=@template.helper_generator(1),
+  )
+  let before_next = iterations(counted)
+  let after_next = iterations(counted.next())
+  let one_more = iterations(
+    @template.Context::new(
+      { ..with_body, query: [("more", "x")], },
+      now=0,
+      rand=@template.helper_generator(1),
+    ).next(),
+  )
+  inspect(
+    [before_next, after_next, one_more].join("\n"),
+    content=(
+      #|rendered
+      #|rendered
+      #|a render error
+    ),
+  )
 }
 
 ///|
