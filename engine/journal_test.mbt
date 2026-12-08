@@ -282,6 +282,15 @@ test "an entry counts 256 bytes, two for each UTF-16 code unit of its text and t
   // Host users.example.com, the Mock users and the Stub get-user hold 71
   // code units.
   inspect(h.stats(), content="1 entries, 401 bytes, 0 evicted")
+  // Why a template failed is text the entry holds too (JournalSettings'
+  // max_bytes): the worked example of templates.md, "Missing values and
+  // render errors", fails at /response/json/customer with "body.customer.name
+  // is missing", 23 and 29 code units. With POST, /orders, HTTP/1.1, the
+  // Mock orders and the Stub create-order, 89 code units, and the body
+  // {"items":[]}, 12 bytes.
+  let failed = harness([create_order_example])
+  let _ = failed.record("POST", "/orders", body="{\"items\":[]}")
+  inspect(failed.stats(), content="1 entries, 446 bytes, 0 evicted")
 }
 
 ///|
