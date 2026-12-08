@@ -392,6 +392,13 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
     "'P2W'", "'P1W2D'", "'PT1.5H'", "'P0,5D'", "'P1234567890D'", "'P999999999D'",
     "'P'", "'PT'", "'P1DT'", "'P1'", "'p1d'", "'P1D1M'", "'P1Y1Y'", "'PT1M1H'", "'PT2W'",
     "'1 month'", "'--P1D'", "'P-1D'", "1", "query.p", "query.p ?? 'P1D'",
+    // The empty text, a sign alone, and days without the `P`.
+    // template-helpers.md, "Dates": a duration is "an ISO 8601 duration
+    // with an optional sign ...: `P`, then years `Y`, months `M` and days
+    // `D`, ..."; RFC 3339, appendix A: "duration = "P" (dur-date /
+    // dur-time / dur-week)". templates.md, "Errors when loading":
+    // durations are checked when the files are loaded.
+     "''", "'-'", "'14D'",
   ]
   inspect(
     durations
@@ -421,6 +428,9 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not 1
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M'
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M'
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not ""
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "-"
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "14D"
     ),
   )
   inspect(
