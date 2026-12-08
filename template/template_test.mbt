@@ -118,6 +118,31 @@ test "structured templates are equal when they are written the same, for the sam
 }
 
 ///|
+test "text templates are equal when they are written the same, for the same field and kind" {
+  // The doc comment of Text's Eq: "Text templates are equal when they are
+  // written the same, for the same field and kind." So the same template
+  // for another field (a body file's, whose pointer is bodyFile's), another
+  // template for the same field, and the same template of another kind
+  // each differ. (#514)
+  let parse = (source : String, pointer : String, kind : @template.TextKind) => {
+    @template.Text::parse(source, pointer~, kind~).unwrap()
+  }
+  let hello = "Hello, ${query.lang}"
+  let template = parse(hello, "/response/body", Body(Plain))
+  inspect(
+    [
+      template == parse(hello, "/response/body", Body(Plain)),
+      template == parse(hello, "/response/bodyFile", Body(Plain)),
+      template == parse("Bye, ${query.lang}", "/response/body", Body(Plain)),
+      template == parse(hello, "/response/body", Body(JsonString)),
+    ]
+    .map(equal => equal.to_string())
+    .join(" "),
+    content="true false false false",
+  )
+}
+
+///|
 test "the renderings for one request share its helper generator: each draws on from where the one before stopped, as one rendering of both would" {
   let parse = (source : String) => {
     @template.Text::parse(source, pointer="/response/body", kind=Body(Plain))
