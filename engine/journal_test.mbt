@@ -513,6 +513,29 @@ test "when the byte bound is reached, the oldest entries are evicted; an entry o
       #|0 entries, 0 bytes, 1 evicted
     ),
   )
+  // An entry that takes the bound exactly is kept: the Journal evicts at
+  // once only an entry that takes more than the bound (grpc/unmatched-and-
+  // refused-calls.md, "The values a message may print"), its entries take
+  // at most the bound (JournalSettings' max_bytes), and the boundary
+  // ledger's L55 asks for an entry that takes the bound exactly, kept. Each
+  // GET /users/1 counts 320 bytes, 256 and two for each of the 32 code units
+  // of GET, /users/1, HTTP/1.1, the Mock users and the Stub get-user; the
+  // second evicts the first.
+  let exact = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(max_bytes=320),
+  )
+  let _ = exact.record("GET", "/users/1")
+  let alone = [exact.stats()]
+  let _ = exact.record("GET", "/users/1")
+  alone.push(exact.stats())
+  inspect(
+    alone.join("\n"),
+    content=(
+      #|1 entries, 320 bytes, 0 evicted
+      #|1 entries, 320 bytes, 1 evicted
+    ),
+  )
 }
 
 ///|
