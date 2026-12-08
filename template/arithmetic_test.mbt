@@ -413,6 +413,12 @@ test "a result whose kept text has a fraction is not an integer, though its floa
       rendered("${substr('abcdef', toFixed(1, 2))}"),
       rendered("${json(range(1, toFixed(3, 1)))}"),
       rendered("${substr('abcdef', '1.0000000000000000001')}"),
+      // A fraction in the first place after the point: 4503599627370496.5,
+      // whose float is an integer, since a 64-bit float holds no fraction
+      // from 2^52 = 4503599627370496 on. template-helpers.md, "Arithmetic":
+      // "Where an integer is taken, a result is the decimal it writes, so
+      // one with a fraction is not an integer, however small".
+      rendered("${substr('abcdef', add(4503599627370496, '0.5'))}"),
     ].join("\n"),
     content=(
       #|error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not 1.000000000000000001
@@ -421,6 +427,7 @@ test "a result whose kept text has a fraction is not an integer, though its floa
       #|bcdef
       #|[1,2,3]
       #|bcdef
+      #|error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not 4503599627370496.5
     ),
   )
 }
