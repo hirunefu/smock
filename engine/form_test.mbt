@@ -60,6 +60,59 @@ test "a form condition holds for the fields of a form body, decoded as query par
       #|[application/x-www-form-urlencoded] "username=alice&note=a%2Bb%3Dc%26d" -> none
     ),
   )
+  // Characters outside the BMP, and U+FFFF, the last one inside it, in a
+  // name or a value. The WHATWG URL Standard's
+  // application/x-www-form-urlencoded parser percent-decodes the name and
+  // the value and runs "UTF-8 decode without BOM" on them, and RFC 3629,
+  // section 3, gives each character's octets ("0000 0800-0000 FFFF |
+  // 1110xxxx 10xxxxxx 10xxxxxx", "0001 0000-0010 FFFF | 11110xxx 10xxxxxx
+  // 10xxxxxx 10xxxxxx"): U+FFFF is EF BF BF, U+10000 F0 90 80 80, U+10400
+  // F0 90 90 80, U+1F600 F0 9F 98 80 and U+1F601 F0 9F 98 81. Names and
+  // values are compared exactly (matching.md, "Form fields": "Names are
+  // compared exactly, case and all"; "an exact value"), so another
+  // character is no match, nor is a name with one more character.
+  let wide = stubs([
+    (
+      #|{ "id": "u10000", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "𐀀" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "uffff", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "￿" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "u1f600", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "😀" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "named", "mock": "m",
+      #|  "request": { "body": { "form": { "😀": "x" } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    posted(wide, [
+      (form, "v=%F0%90%80%80"),
+      (form, "v=%EF%BF%BF"),
+      (form, "v=%F0%9F%98%80"),
+      (form, "%F0%9F%98%80=x"),
+      (form, "v=%F0%9F%98%81"),
+      (form, "v=%F0%90%90%80"),
+      (form, "v%F0%9F%98%80=x"),
+    ]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%F0%90%80%80" -> u10000
+      #|[application/x-www-form-urlencoded] "v=%EF%BF%BF" -> uffff
+      #|[application/x-www-form-urlencoded] "v=%F0%9F%98%80" -> u1f600
+      #|[application/x-www-form-urlencoded] "%F0%9F%98%80=x" -> named
+      #|[application/x-www-form-urlencoded] "v=%F0%9F%98%81" -> none
+      #|[application/x-www-form-urlencoded] "v=%F0%90%90%80" -> none
+      #|[application/x-www-form-urlencoded] "v%F0%9F%98%80=x" -> none
+    ),
+  )
 }
 
 ///|
