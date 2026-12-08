@@ -330,6 +330,15 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       rendered("${add(0, 0.0000000000000000001)}"),
       rendered("${round(query.page ?? '1e-19')}"),
       rendered("${add('1e-99999999999999999999', 0)}"),
+      // The 18th digit before the point, 10^17, in a difference:
+      // template-helpers.md, "Arithmetic": `subtract(a, b)` is "`a - b`
+      // ... exact", and "Numbers have at most 18 digits before the point
+      // and 18 after. ... Within the bounds, integers keep every digit".
+      // So 0 - 10^17 is -100000000000000000 and 1 - 10^17 is
+      // -99999999999999999.
+      rendered(
+        "${subtract(0, 100000000000000000)} ${subtract(1, 100000000000000000)}",
+      ),
     ].join("\n"),
     content=(
       #|123456789012345679 999999998000000001 9007199254740993 9007199254740993
@@ -350,6 +359,7 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       #|problem at /response/body: template: column 10: add(): argument 2 must have at most 18 digits before the point and 18 after, not 0.0000000000000000001
       #|problem at /response/body: template: column 9: round(): argument 1 must have at most 18 digits before the point and 18 after, not "1e-19"
       #|problem at /response/body: template: column 7: add(): argument 1 must have at most 18 digits before the point and 18 after, not "1e-99999999999999999999"
+      #|-100000000000000000 -99999999999999999
     ),
   )
 }
