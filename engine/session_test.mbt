@@ -91,6 +91,14 @@ test "baggage is parsed as W3C Baggage: headers combined, members split on comma
       #|beside keys of the first and last letters and digits: Some("test-g")
     ),
   )
+  // "~" is the last character a value may hold: W3C Baggage, 3.3.1,
+  // "baggage-octet = %x21 / %x23-2B / %x2D-3A / %x3C-5B / %x5D-7E".
+  inspect(
+    sessions([("with ~ in the value", [("baggage", "smock-session=a~b~")])]),
+    content=(
+      #|with ~ in the value: Some("a~b~")
+    ),
+  )
 }
 
 ///|
