@@ -100,9 +100,12 @@ test "a call's Mock is the Mock that lists its Host, or else the Default Mock, e
   // Mock answers, and nothing when a Mock lists the Host: "The service
   // answers on the plain and TLS ports alike, through the Default Mock
   // too, with `smock-mock` in its answer" (grpc/services-and-connections.md,
-  // Health); `Smock-Mock: users; via=default`, and "A request for one of
-  // the Default Mock's own Hosts gets no header" (definition-files.md,
-  // "Hosts and the Default Mock").
+  // Health); "When no Mock lists the Host, the Default Mock answers the
+  // call, ..., and the answer carries `smock-mock` with the Mock's name and
+  // `via=default`, as on HTTP" (grpc.md, "The call's Mock"); "Every
+  // response the Default Mock sends because no Host matched ... carries a
+  // header that says so", `Smock-Mock: users; via=default`
+  // (definition-files.md, "Hosts and the Default Mock").
   let field = (authority : String) => {
     let request : @engine.Request = {
       meth: "POST",
