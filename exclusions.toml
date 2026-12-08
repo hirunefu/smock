@@ -6167,3 +6167,93 @@ reason = "In has_method_form, which tells whether an HTTP Stub's exact path has 
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-02, which proposed neither of #472's entries and wrote none of its tests, on ticket/334-definitions after 61cb38ca", tests = ["a scratch copy of the tree (git archive of 61cb38ca, not committed) with the 2 mutants of #472's pending entries, 2 probes (the guard asks only that the path is not empty; the guard's `/` read as the empty text) and 5 controls (the guard asks for `//`; the guard refuses a path that starts with `/h`; `path[0:]`, has_method_form's INT 1 -> 0, which the weekly run killed; the body `{ false }`; the reader keeps an exact path that does not start with `/`) behind one switch that turns several on at once, each mutant its key's one-line change, and two scratch tests of definitions on wasm-gc. A black-box one: 617 records of what load, validate with ValidSet::snapshot, ephemeral_stub and request_conditions give: each Stub's kind and the warnings of one set with 49 HTTP Stubs whose exact paths start with `/` on a Mock with greeter's Descriptor set (with the form: one-letter names, `_`, digits after a name's first character, five names; near misses: a name that starts with a digit, an empty name, `//` first, one name before the method, an empty method, three segments, a `.` first, last or doubled, a space, `-`, `%20`, `?`, U+00E9, U+1F600, U+0000, the characters just outside the letter ranges, a backslash, and `/`, `//` and `///` alone) and the same 49 on a Mock without a set, beside a gRPC Stub, through load, through validate and as YAML, and each of the 49 alone; 21 paths that do not start with `/` (the empty text, `a.B/C`, `xa.B/C`, `helloworld.Greeter/SayHello`, `helloworld.Greeter/SayHelo`, `x/a.B/C`, `./a.B/C`, `%2Fa.B/C`, `a.B/C/`, a space, a tab, U+FEFF, U+0000, a backslash, U+FF0F or U+2215 first, and others), each alone in a set, beside a Stub with the form, and through validate; 20 raw YAML values of `path` (plain and quoted, the escapes `\\x2F`, `\\u002F` and `\\/`, folded and literal block scalars, a tag, an anchor, a comment, the empty text, `~`, null) and 9 raw JSON values (`\\u002F`, `\\u002f`, `\\/`, `\\\\/`, `\\u0078`, a lone surrogate, `\\u0000` first, the empty text); and all 70 paths as Ephemeral Stubs on greeter's set and as a Journal filter's conditions. A white-box one: every text of up to 7 characters over `/`, `.`, `a`, `B`, `1`, `_` and `-` (960,800 texts, 137,257 of them starting with `/`): has_method_form's own answer with each setting, and, for the 137,257 texts of up to 6 characters, what request_conditions keeps as the path. With this mutant on, the 617 records were the code's, and has_method_form's own answer differed on no text that starts with `/` and on every one of the 823,543 others, the empty text included. The reader kept 19,608 texts as an exact path: every one that starts with `/` and no other, each unchanged. Controls: the `//` guard, `path[0:]` and `{ false }` each changed 518 records and has_method_form's answer on 351 texts that start with `/`; the `/h` guard changed 518 records; the reader's control changed 119 records, and with this mutant on top of it 77 records differed from the control's alone (each path without a leading `/` that names no method then gets the warning, the empty text included): the inputs without a leading `/` reach has_method_form once the reader lets them, and only the reader's check keeps this mutant from them. Not run natively: these definitions use no unchecked access."] }
 reviewer = ""
+
+# engine/admin.mbt, engine/cookies.mbt and engine/crud.mbt (#489, part 1
+# of 12 of engine's triage for #333): survivors of the weekly run on main
+# at 1db27a17 (47934760578) that no input through engine's public
+# interface tells from the code. 3 of the ticket's 11 survivors are killed
+# by tests (replica_test: two replicas get the per_replica_state warning;
+# crud_test: a CRUD Stub whose crud.headers gives five fields answers
+# every request with them, where crud_plan's `1 + headers - given + 1`
+# went below 0 and trapped, and a CRUD Stub without fault has no delay);
+# these 8 are left, each argument in its reason: 4 EQUIVALENT and 4 ARID.
+# has_cookie's two move the loop's test to a value that @cookies.find
+# never gives. crud_apply's `if` only saves the parse of a body that a
+# delete ignores: not a deletion candidate (the twenty-seventh round's
+# cost-only shortcuts). location's loop skips a turn that writes nothing
+# for any path a CRUD Stub can have. crud_plan's four are capacity hints
+# that stay 0 or more. Each runs for each request that reaches a cookie
+# condition or a CRUD Stub's answer (the request path). The compiler's
+# output differs for each. These definitions use no unchecked access, so
+# wasm-gc decides. The implementer's scratch black-box test (6,338
+# outcomes: cookie conditions against 42 Cookie fields, CRUD Stubs on 12
+# paths with 0 to 7 fields of crud.headers answering 25 requests each,
+# with and without a Session, and 13 paths of Ephemeral CRUD Stubs) gave
+# the code's lines with each of the 8 mutants applied by hand, while four
+# controls in the same definitions changed them (a scratch test, not
+# committed). engine is not a protocol package: the maintainer reads one
+# in five of its entries, drawn after the batch is frozen.
+
+[[exclusion]]
+mutant = "engine/cookies.mbt,has_cookie,INT,0,1,0"
+text = "c17e3d37159fc609"
+category = "EQUIVALENT"
+reason = "In has_cookie, which tells whether a `Cookie` field holds a cookie named `name` whose value passes a cookie condition, the loop's test `start >= 0` becomes `start >= 1`. `start` is what @cookies.find gives: -1 when the field holds no further cookie of that name, and otherwise the index where the cookie's value starts, just after the `=` that ends its name (find returns `equals + 1`, and `equals` is an index into the field, 0 or more). So `start` is never 0, and the two tests hold for the same values: every cookie condition gives the same result for every field and name, and so does has_cookie itself. The mutant would differ only if find gave 0, which it never does. Not a deletion candidate: the test ends the loop when find gives -1. It runs for each request that reaches a Stub with a cookie condition (the request path)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #489's triage", tests = ["none yet; #489's own check: a scratch black-box test of engine (not committed) printed, through Engine::handle, the matched Stub, Near miss, status, header fields and Journal entry of 1,512 requests: nine cookie conditions (on `a`, `session` and `A`: exact values, the empty value, `$exists` true and false, a pattern, `$not`) against 42 Cookie fields (the empty field, `=`, parts without `=`, an empty name, blanks around names and values, repeated and empty parts, names that start or end like `a`, quotes, non-ASCII names and values), each alone, after another Cookie field, before one, and as X-Cookie; with this mutant applied by hand its lines were the code's on wasm-gc, while the control `start >= 3` changed them", "by key (run.py --list, one worker, 4G, the runner's work directory in the implementer's scratch folder) on #489's tests: it survives engine's 685 tests and the importers' 63 on wasm-gc; the compiler's output differs"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/cookies.mbt,has_cookie,ROR,>=,>,0"
+text = "c17e3d37159fc609"
+category = "EQUIVALENT"
+reason = "In has_cookie, which tells whether a `Cookie` field holds a cookie named `name` whose value passes a cookie condition, the loop's test `start >= 0` becomes `start > 0`. `start` is what @cookies.find gives: -1 when the field holds no further cookie of that name, and otherwise the index where the cookie's value starts, just after the `=` that ends its name (find returns `equals + 1`, and `equals` is an index into the field, 0 or more). So `start` is never 0, and the two tests hold for the same values: every cookie condition gives the same result for every field and name, and so does has_cookie itself. The mutant would differ only if find gave 0, which it never does. Not a deletion candidate: the test ends the loop when find gives -1. It runs for each request that reaches a Stub with a cookie condition (the request path)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #489's triage", tests = ["none yet; #489's own check: a scratch black-box test of engine (not committed) printed, through Engine::handle, the matched Stub, Near miss, status, header fields and Journal entry of 1,512 requests: nine cookie conditions (on `a`, `session` and `A`: exact values, the empty value, `$exists` true and false, a pattern, `$not`) against 42 Cookie fields (the empty field, `=`, parts without `=`, an empty name, blanks around names and values, repeated and empty parts, names that start or end like `a`, quotes, non-ASCII names and values), each alone, after another Cookie field, before one, and as X-Cookie; with this mutant applied by hand its lines were the code's on wasm-gc, while the control `start >= 3` changed them", "by key (run.py --list, one worker, 4G, the runner's work directory in the implementer's scratch folder) on #489's tests: it survives engine's 685 tests and the importers' 63 on wasm-gc; the compiler's output differs"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/crud.mbt,crud_apply,IFC,call.op is Delete,false,0"
+text = "1e49cbb55eedb4d2"
+category = "EQUIVALENT"
+reason = "In crud_apply, which applies a CRUD Stub's create, replace, update or delete to a working copy, `if call.op is Delete` becomes `if false`, so a delete parses the request body as JSON (Incoming::body_json), as a create, replace or update does, instead of taking null. The delete's arm, `working.remove_item(i, bucket, key_member, key)`, takes no body, and the parse is kept only in the request's Incoming, which nothing reads after the CRUD Stub's answer: the Journal records the body's bytes, not the parse. A body that is not UTF-8, not JSON, or nested deeper than the 1,024 levels of core's parser is caught as not JSON, and raises nothing. So every answer, write and Journal entry is the same, as crud-stubs.md has it (\"A delete ignores any body\"). It differs only in cost: a delete parses its body, up to `--body-limit`, for nothing. The `if` only saves that parse, and code that only saves cost is not a deletion candidate (the twenty-seventh round). It runs for each DELETE that a CRUD Stub answers (the request path); `smock render` parses the sample's body before it anyway."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #489's triage", tests = ["none yet; #489's own check: a scratch black-box test of engine (not committed) printed, through Engine::handle, the status, header fields, body, delay, Fault, Near miss and Journal entry of 4,800 CRUD answers: CRUD Stubs on 12 paths (`/a`, `/ab`, `/a/b`, `/api/v1/orders`, `/a b`, `/` and one non-ASCII letter, `/` and one emoji, `/a%2Fb`, four segments, `/-`, `/a.b`, `/1`) with 0 to 7 fields in crud.headers, each answering 25 requests with a Session and without: lists with and without a query, reads, creates with a new, a string, a negative, a taken, a null and no key, a body that is an array or empty, replaces, updates, and deletes with no body, a JSON object that holds the key, a body that is not JSON, 3,001 unclosed brackets, an array and a string, of items that are there and items that are not; then the state's bytes; with this mutant applied by hand its lines were the code's on wasm-gc, while the control `if true` (every write takes null) changed them", "by key (run.py --list, one worker, 4G, the runner's work directory in the implementer's scratch folder) on #489's tests: it survives engine's 685 tests and the importers' 63 on wasm-gc; the compiler's output differs"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/crud.mbt,location,INT,1,2,1"
+text = "cf8013ff3bcc232c"
+category = "EQUIVALENT"
+reason = "In location, which writes the `Location` of the item a create stored, the loop over the Stub's path `for i in 1..<=path.length()` starts at 2. Its turn at i = 1 writes nothing for any path a CRUD Stub can have: a path starts with `/`, does not end with `/` and has no empty segment, so `/` alone is not one (crud-stubs.md, \"CRUD paths\"); definitions checks it (is_crud_path) when a Definition file or an Ephemeral Stub is read, and a Stub whose path breaks it does not load. So a path has two characters or more and its second is not `/`: at i = 1 neither `i == path.length()` nor `path[i] == '/'` holds, and every `Location` is the same. It differs only for location called alone with a path that breaks the rules, a private function's own result: `/` gives `//<key>` for the code and `/<key>` for the mutant, and `//a` gives `//a/<key>` and `/%2Fa/<key>`. Not a deletion candidate: the loop starts at the first character after the leading `/`, and only the path rules make the next one the same. It runs for each create that a CRUD Stub answers with 201 (the request path), and in `smock render`."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #489's triage", tests = ["none yet; #489's own check: a scratch black-box test of engine (not committed) printed, through Engine::handle, the status, header fields (`Location` among them), body, delay, Fault, Near miss and Journal entry of 4,800 CRUD answers: CRUD Stubs on 12 paths (`/a`, `/ab`, `/a/b`, `/api/v1/orders`, `/a b`, `/` and one non-ASCII letter, `/` and one emoji, `/a%2Fb`, four segments, `/-`, `/a.b`, `/1`) with 0 to 7 fields in crud.headers, each answering 25 requests with a Session and without, creates with a new key, a string key with a space, `/`, `?`, `#` and non-ASCII characters, the key `%` and a negative key among them; and 13 paths given to Ephemeral CRUD Stubs, of which `/`, `//`, `//a`, `/a/`, `/a//b`, `a`, the empty path, ` /a` and `\\a` are refused and `/a`, `/ab`, `/a/b` and `/ a` serve a create; with this mutant applied by hand its lines were the code's on wasm-gc, while the control that starts the loop at 3 changed them", "by key (run.py --list, one worker, 4G, the runner's work directory in the implementer's scratch folder) on #489's tests: it survives engine's 685 tests and the importers' 63 on wasm-gc; the compiler's output differs"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/crud.mbt,crud_plan,AOR,+,-,0"
+text = "a641573866b0fb71"
+category = "ARID"
+reason = "A capacity hint: the array that collects the header fields of a CRUD Stub's answer is made with room for `1 - headers.length() + given.length() + 1` fields instead of `1 + headers.length() + given.length() + 1`, where `headers` are smock's own fields after Content-Type, at most two (`Location` on a create's 201; `X-Total-Count` and `X-Filtered-Count` on a list's 200), and `given` the fields of the Stub's crud.headers. So the hint stays 0 or more, which core's Array takes (0 as an empty array). The array grows as the fields are pushed and holds the fields pushed, so every answer's fields are the same."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/crud.mbt,crud_plan,AOR,+,-,2"
+text = "a641573866b0fb71"
+category = "ARID"
+reason = "A capacity hint: the array that collects the header fields of a CRUD Stub's answer is made with room for `1 + headers.length() + given.length() - 1` fields instead of `1 + headers.length() + given.length() + 1`, where `headers` are smock's own fields after Content-Type and `given` the fields of the Stub's crud.headers. So the hint stays 0 or more, which core's Array takes (0 as an empty array). The array grows as the fields are pushed, the Smock-Mock field that the Default Mock adds included, and holds the fields pushed, so every answer's fields are the same."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/crud.mbt,crud_plan,INT,1,2,0"
+text = "a641573866b0fb71"
+category = "ARID"
+reason = "A capacity hint: the array that collects the header fields of a CRUD Stub's answer is made with room for `2 + headers.length() + given.length() + 1` fields instead of `1 + headers.length() + given.length() + 1`, one more. The array holds the fields pushed, whatever its room, so every answer's fields are the same."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/crud.mbt,crud_plan,INT,1,2,1"
+text = "a641573866b0fb71"
+category = "ARID"
+reason = "A capacity hint: the array that collects the header fields of a CRUD Stub's answer is made with room for `1 + headers.length() + given.length() + 2` fields instead of `1 + headers.length() + given.length() + 1`, one more. The array holds the fields pushed, whatever its room, so every answer's fields are the same."
+reviewer = ""
