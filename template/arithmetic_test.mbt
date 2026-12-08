@@ -62,6 +62,10 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       rendered("${divide(5, '0.00')}"),
       rendered("${divide(100000000000000000, 0.1)}"),
       rendered("${divide('999999999999999999.99999999995', 1)}"),
+      // A quotient of exactly 10^35, with no other digit: "Numbers have at
+      // most 18 digits before the point" and "A result beyond them is an
+      // error too" (template-helpers.md, "Arithmetic").
+      rendered("${divide(100000000000000000, 0.000000000000000001)}"),
     ].join("\n"),
     content=(
       #|3.3333333333 0.6666666667 0.25 -2.5 0
@@ -70,6 +74,7 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       #|0.9999999999 100000000000000000
       #|error at /response/body: divide(): argument 2, the divisor, is zero
       #|error at /response/body: divide(): argument 2, the divisor, is zero
+      #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|error at /response/body: divide(): the result has more than 18 digits before the point
     ),
