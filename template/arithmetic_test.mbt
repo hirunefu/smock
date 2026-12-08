@@ -17,6 +17,13 @@ test "add, subtract and multiply are exact in decimal" {
       rendered_json(
         "{ \"total\": \"${add(multiply(2, 3), subtract(0, 0.5))}\" }",
       ),
+      // Sums that carry into the digit before: template-helpers.md,
+      // "Arithmetic": `add(a, b)` is "`a + b` ... exact", and "A result
+      // is a number, written as a plain decimal with no exponent and no
+      // trailing zeros".
+      rendered(
+        "${add(5, 5)} ${add(0.5, 0.5)} ${add(9.99, 0.01)} ${add(-0.75, -0.25)}",
+      ),
     ].join("\n"),
     content=(
       #|0.3 2.5 -5 0
@@ -24,6 +31,7 @@ test "add, subtract and multiply are exact in decimal" {
       #|59.97 -0.25 1.21 0
       #|121932631112635269
       #|{"total":5.5}
+      #|10 1 10 -1
     ),
   )
 }
