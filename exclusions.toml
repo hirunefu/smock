@@ -7476,3 +7476,54 @@ reason = "state_limit_reached's parameter `grpc~ : Bool = false` has a default. 
 compiler_output = "not compared"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #496's entries and wrote none of its tests, on ticket/333-engine at 711397e1", tests = ["read state_limit_reached's two callers (engine.mbt and render.mbt): each passes `grpc=grpc is Some(_)`, and it is private to engine, so nothing reaches the default", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test f: writes of a 300-character value and a 300-character Variable over a state bound of 100 bytes, over HTTP with and without a Session (507 state limit reached) and over gRPC (RESOURCE_EXHAUSTED), and their renderings, which apply no bound", "run.py --list of #496's 17 EQUIVALENT entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch file copied into engine/ while it ran: 694 tests of engine (its 686 and the 8 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
 reviewer = ""
+
+# engine/store.mbt (#497, part 9 of 12 of engine's triage for #333):
+# survivors of the weekly run on main at 1db27a17 (47934760578) in
+# SessionStore::variables_of, copies_of and drop_copies_where that no
+# input through engine's public interface, within the documented
+# contract, tells from the code. 4 of the ticket's 7 survivors are
+# killed by tests of this ticket (data_writes_test: dropping the last
+# copy of a space that only dataWrites wrote gives the space's bytes
+# back, which write_variables' two survivors kept counted;
+# session_store_wbtest: a Mock whose last copy is dropped keeps no map
+# of Sessions, by #118's acceptance criteria, which drop_copy's two
+# survivors broke). These 3 are left, all EQUIVALENT, each argument in
+# its reason: two shortcuts that look nothing up while nothing is
+# stored (variables_of's and copies_of's `is_empty()`), and
+# drop_copies_where's record of what `drop` answered for a Mock and
+# bucket. Each only saves cost, so none is a deletion candidate. The
+# compiler's output differs for each mutant. These
+# definitions use no unchecked access, so wasm-gc decides. This
+# context's scratch tests (reads of Variables and copies through
+# requests and the Admin API with nothing stored, with state and after
+# each reset scope; reloads that change buckets of which four spaces
+# hold copies) gave the code's answers with each of the 3. engine is not
+# a protocol package: the maintainer reads one in five of its entries,
+# drawn after the batch is frozen.
+
+[[exclusion]]
+mutant = "engine/store.mbt,SessionStore::variables_of,IFC,self.variables.is_empty(),false,0"
+text = "871ad3957b4ab8ba"
+category = "EQUIVALENT"
+reason = "SessionStore::variables_of gives the Variables of a Mock for a Session: `if self.variables.is_empty() { return None }`, then the Mock's map of Sessions from `self.variables.get(mock)` and the Session's map from it. Here the condition becomes `false`, so the lookup is made also while no Variable is stored, where they differ in cost only: a lookup in an empty map gives None, the shortcut's value. So every caller (the request path's reads of Variables, write_state, the Admin API's list and set, SessionStore::holds and the count of per-Session state) gets the same answer. The doc comment says what the shortcut is for: \"While no Variable is stored, as when no Stub writes any, it looks nothing up.\" A shortcut that only saves cost."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #497's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its snapshots filled on the code and read by hand, copied into engine/ while run.py --list ran #497's 3 entries (688 tests: engine's 686 and the 2 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: test a, requests that read `vars` and `data` in two Mocks and the Admin API's lists of Variables and of buckets, for the no-Session space and three Sessions, with nothing stored, after Variable and data writes, after each reset scope, and after Admin API sets, deletes and drops that leave nothing stored, with the count after each step."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/store.mbt,SessionStore::copies_of,IFC,self.copies.is_empty(),false,0"
+text = "78b271fc47d569d2"
+category = "EQUIVALENT"
+reason = "SessionStore::copies_of gives the copies of Data buckets of a Mock that a Session holds: `if self.copies.is_empty() { return None }`, then the Mock's map of Sessions from `self.copies.get(mock)` and the Session's copies from it. Here the condition becomes `false`, so the lookup is made also while no copy is stored, where they differ in cost only: a lookup in an empty map gives None, the shortcut's value. So every caller (copy_values for templates and the Admin API's list, read, set and drop, a CRUD Stub's read and its working copies, write_state's working copies, SessionStore::holds, copy_growth and remove_where's count of a space's bytes) gets the same answer. The doc comment says what the shortcut is for: \"While no copy is stored, it looks nothing up.\" A shortcut that only saves cost."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #497's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its snapshots filled on the code and read by hand, copied into engine/ while run.py --list ran #497's 3 entries (688 tests: engine's 686 and the 2 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: test a, requests that read `vars` and `data` in two Mocks and the Admin API's lists of Variables and of buckets, for the no-Session space and three Sessions, with nothing stored, after Variable and data writes, after each reset scope, and after Admin API sets, deletes and drops that leave nothing stored, with the count after each step."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/store.mbt,SessionStore::drop_copies_where,DEL,judged[bucket] = drops,,0"
+text = "eba435f34337a6d6"
+category = "EQUIVALENT"
+reason = "SessionStore::drop_copies_where collects the copies for which `drop(mock, bucket)` holds, then drops each with drop_copy. For each Mock it keeps what `drop` answered for each bucket in `judged`, so that `drop` is asked once for each Mock and bucket, however many Sessions hold a copy of it. Here `judged[bucket] = drops` is deleted, so `judged` stays empty and `drop` is asked again for each Session that holds a copy of the bucket; they differ in cost only. Its one caller, Engine::reload, passes `bucket_changed(old_mocks.get(mock), mocks.get(mock), bucket)`, which compares the bucket's `key` and its initial value as compact JSON in the snapshot before and after the reload, neither of which changes while drop_copies_where runs, and reads or writes nothing else: it gives the same answer each time it is asked. So the same copies are collected, in the same order, the same bytes given back, and the same count returned in the reload's `data_buckets_reset`."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #497's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its snapshots filled on the code and read by hand, copied into engine/ while run.py --list ran #497's 3 entries (688 tests: engine's 686 and the 2 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: test b, copies of two buckets in each of two Mocks for the no-Session space and three Sessions, then reloads that change one bucket, two buckets of two Mocks, nothing, a bucket of which one Session had dropped its copy, and remove a Mock: what each reload dropped, what each space reads and lists, and the count after each."] }
+reviewer = ""
