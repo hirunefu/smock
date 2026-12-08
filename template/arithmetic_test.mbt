@@ -274,6 +274,10 @@ test "a wrong argument count, or a literal that is not numeric, is a load error"
       rendered("${floor(null)}"),
       rendered("${divide(query.page ?? 'x', 1)}"),
       rendered("${modulo(1, ' 2')}"),
+      // The number of toFixed, its first argument, as any other helper's:
+      // template-helpers.md, "How helpers read their arguments": "A literal
+      // of the wrong kind ... is an error when the files are loaded".
+      rendered("${toFixed('abc', 2)}"),
     ].join("\n"),
     content=(
       #|problem at /response/body: template: column 3: add() takes 2 arguments, not 1
@@ -285,6 +289,7 @@ test "a wrong argument count, or a literal that is not numeric, is a load error"
       #|problem at /response/body: template: column 9: floor(): argument 1 must be a number, or a string that is one, not null
       #|problem at /response/body: template: column 10: divide(): argument 1 must be a number, or a string that is one, not "x"
       #|problem at /response/body: template: column 13: modulo(): argument 2 must be a number, or a string that is one, not " 2"
+      #|problem at /response/body: template: column 11: toFixed(): argument 1 must be a number, or a string that is one, not "abc"
     ),
   )
 }
