@@ -422,6 +422,13 @@ test "fault works on a CRUD Stub as on any Stub: every matched request takes its
           $|    mock: shop
           $|    crud: { bucket: orders, path: /partial, headers: { X-A: [one, two] } }
           $|    fault: { delay: { fixed: 250 }, connection: { kind: partial } }
+          $|  - id: plain
+          $|    mock: shop
+          $|    crud: { bucket: orders, path: /plain }
+          $|  - id: plain-twin
+          $|    mock: shop
+          $|    request: { path: /plain-twin }
+          $|    response: { status: 200 }
         ),
       ),
     ],
@@ -435,11 +442,26 @@ test "fault works on a CRUD Stub as on any Stub: every matched request takes its
     "\{outcome.plan.status} \{decision(outcome)}"
   })
   let twin_decisions = decisions(h, "/twin", crud.length())
+  // A CRUD Stub without `fault` has neither a delay nor a connection Fault,
+  // as an ordinary Stub without one: faults.md, "A Stub can inject Faults
+  // [...] Its `fault` has a delay, a connection Fault, or both", "A `delay`
+  // makes smock wait before it writes the status line"; crud-stubs.md,
+  // "Faults on a CRUD Stub": "`fault` works as on any Stub".
+  // A function, so that its requests go after all those above.
+  let plain = () => {
+    ["/plain", "/plain/1001", "/plain/404"]
+    .map(target => {
+      let outcome = h.send("GET", target)
+      "\{outcome.plan.status} \{decision(outcome)}"
+    })
+    .join(", ")
+  }
   inspect(
     [
       crud_decisions.join("\n"),
       "the same as an ordinary Stub's: \{crud_decisions.map(d => d[4:].to_owned()) == twin_decisions}",
       describe(h.send("GET", "/partial/1001")),
+      "without fault: \{plain()}; an ordinary Stub without fault: \{decision(h.send("GET", "/plain-twin"))}",
     ].join("\n"),
     content=(
       #|200 delay 189
@@ -472,6 +494,7 @@ test "fault works on a CRUD Stub as on any Stub: every matched request takes its
       #|  fault: Some(Partial)
       #|  received_at: 1791815405123
       #|near_miss: None
+      #|without fault: 200 delay 0, 200 delay 0, 404 delay 0; an ordinary Stub without fault: delay 0
     ),
   )
 }
