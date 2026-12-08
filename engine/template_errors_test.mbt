@@ -552,6 +552,21 @@ test "a structured template that does not parse is reported at the JSON Pointer 
     ),
     content="valid",
   )
+  // A condition "is true when the value is present and neither `null` nor
+  // `false`" (templates.md, Structured templates), so the literal `true`
+  // always is, and a $if on it always gives `then`. With `then` holding no
+  // loop, every response runs no loop iteration, though `else` holds loops
+  // over literal ranges of 10,001 iterations in all: no response passes
+  // "at most 10,000 loop iterations in all", and the file loads. (#513)
+  inspect(
+    template_problems(
+      templated(
+        0,
+        "json: { $if: \"true\", then: 1, else: [\{ten_thousand}, \{one}] }",
+      ),
+    ),
+    content="valid",
+  )
 }
 
 ///|
