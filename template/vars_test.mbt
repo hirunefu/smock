@@ -157,6 +157,16 @@ test "the value of a Variable is rendered as JSON, its numbers keeping their tex
       #|[1,true,null] (Array([Number(1), True, Null]))
     ),
   )
+  // variables.md: "A value is any JSON. It is always a structured
+  // template", and templates.md, Structured templates: "A string that is
+  // exactly one `${expr}` gives the value with its own type". So false
+  // before and after another value stays false. (#509)
+  inspect(
+    value("[false, \"${body.user}\", false]"),
+    content=(
+      #|[false,"bob",false] (Array([False, String("bob"), False]))
+    ),
+  )
 }
 
 ///|
