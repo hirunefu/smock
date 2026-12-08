@@ -510,6 +510,35 @@ test "a structured template that does not parse is reported at the JSON Pointer 
       #|m.yaml: /stubs/0/response/json: template: its loops run at least 10001 times; one response runs at most 10000 loop iterations
     ),
   )
+  // templates.md: `loop.index` is "The position in the innermost `$each`",
+  // so outside every `$each` it names nothing, in a value as in a `$if`'s
+  // condition. Errors when loading: "These are checked when the files are
+  // loaded: every name, loop variable and helper", at "the first character
+  // of the reference": column 3 of "${loop.index}", and column 1 of a
+  // condition, written without ${ }. Each line is cut after its column:
+  // the words of the message are the code's. (#513)
+  let through_column = (problems : String) => {
+    problems
+    .split("\n")
+    .map(line => {
+      line.split(": ").take(4).map(part => part.to_owned()).collect().join(": ")
+    })
+    .collect()
+    .join("\n")
+  }
+  inspect(
+    through_column(
+      template_problems(
+        templated(
+          0, "json: { a: \"${loop.index}\", b: { $if: \"loop.index == 0\", then: 1 } }",
+        ),
+      ),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/json/a: template: column 3
+      #|m.yaml: /stubs/0/response/json/b/$if: template: column 1
+    ),
+  )
 }
 
 ///|
