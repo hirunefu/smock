@@ -186,6 +186,28 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/12/response/body: template: column 3
     ),
   )
+  // fake.decimal(min, max, places) gives "A number from `min` to `max`"
+  // (template-helpers.md, Fake data), so a minimum above the maximum is a
+  // load error, as `${fake.int(5, 1)}` is above, at the call's first
+  // character: the call is wrong as a whole. A minimum equal to the
+  // maximum loads. templates.md, Errors when loading, checks "the kinds
+  // and bounds of its literal arguments" when the files are loaded. No
+  // document gives the message's words, so the line is cut after its
+  // column. (#509)
+  inspect(
+    up_to_column(
+      template_problems(
+        ["${fake.decimal(1, 1, 2)}", "${fake.decimal(5, 1, 2)}"]
+        .mapi((i, body) => {
+          templated(i, "body: \{Json::string(body).stringify()}")
+        })
+        .join(""),
+      ),
+    ),
+    content=(
+      #|m.yaml: /stubs/1/response/body: template: column 3
+    ),
+  )
 }
 
 ///|
