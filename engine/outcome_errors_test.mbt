@@ -161,4 +161,44 @@ test "an outcome carries its template error or its data error, with the Stub's p
       #|the same with the Journal off globally, with no entry: true
     ),
   )
+  // The failure's message is the one the 500's body gives: `{"error":
+  // "template failed","stub":"<id>","at":"<JSON Pointer within the Stub>",
+  // "message":"<what>"}`, such as "body.customer.name is missing"
+  // (templates.md, "Missing values and render errors"), and `{"error":
+  // "data write failed",...,"message":"the Data bucket \"visits\" holds a
+  // number, and \"merge\" needs an object"}` (data-buckets.md, "When a
+  // write fails"). The mockoon log format's error line carries it too.
+  let h = harness([content_failures("shop", journal=true)])
+  h.add("shop", Some("s"), failing_ephemeral) |> ignore
+  let messages = []
+  for request in failing_requests {
+    let (meth, target, body) = request
+    let outcome = h.send(
+      meth,
+      target,
+      headers=[("Host", "shop.test")],
+      body~,
+      session="s",
+    )
+    guard outcome.content_error is Some(error) else { continue }
+    guard outcome.plan.body is Bytes(sent) &&
+      @json.parse(@utf8.decode_lossy(sent)) is { "message": String(given), .. } else {
+      fail("\{meth} \{target}: no message in the 500's body")
+    }
+    let message = error.failure.message()
+    messages.push(
+      "\{meth} \{target}: \{message}; the 500's message: \{message == given}",
+    )
+  }
+  inspect(
+    messages.join("\n"),
+    content=(
+      #|POST /orders: body.customer.name is missing; the 500's message: true
+      #|GET /orders/7: query.page is missing; the 500's message: true
+      #|DELETE /anything: query.reason is missing; the 500's message: true
+      #|POST /count: body.count is missing; the 500's message: true
+      #|POST /visits: the Data bucket "visits" holds a number, and "merge" needs an object; the 500's message: true
+      #|GET /ephemeral: query.id is missing; the 500's message: true
+    ),
+  )
 }
