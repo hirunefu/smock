@@ -60,6 +60,12 @@ test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matche
       "delay \{outcome.plan.delay_ms} ms, fault \{@debug.to_string(outcome.plan.fault)}",
       content="delay 0 ms, fault None",
     )
+    // It is smock's own answer, sent as it is, never replaced by the
+    // INTERNAL of a reply whose metadata is too large: "smock's own
+    // answers, such as UNIMPLEMENTED with its Near miss trailer, are sent
+    // as they are" (grpc/metadata-and-status.md, "Metadata size").
+    guard outcome.plan.grpc is Some(part) else { fail("no gRPC part") }
+    inspect("smock's own: \{part.own}", content="smock's own: true")
   }
 }
 
