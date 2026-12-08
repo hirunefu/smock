@@ -437,6 +437,21 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
   )
   lines.push(form.kept_values())
   lines.push(form.stats())
+  // The value that reaches the limit is cut there (matching.md, "When no
+  // Stub matches"), whatever its characters: after a value of 962 bytes,
+  // which costs 994, six bytes are left, so three characters of three
+  // bytes each (U+0800, RFC 3629, section 3) keep two. The body, 976
+  // bytes, is whole; the values kept hold 964 UTF-16 code units, which
+  // count two bytes each, as the 60 of the rest do: 256 + 2048 + 976 +
+  // 32 * 2 = 3344 more bytes.
+  let _ = form.record(
+    "POST",
+    "/",
+    headers~,
+    body="a=" + "v".repeat(962) + "&a=\u{800}\u{800}\u{800}",
+  )
+  lines.push(form.kept_values())
+  lines.push(form.stats())
   inspect(
     lines.join("\n"),
     content=(
@@ -461,6 +476,9 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
       #|form:a: 3 kept [4, 8, 924]
       #|form:b: 0 kept []
       #|5 entries, 14345 bytes, 0 evicted
+      #|form:a: 2 kept [962, 6]
+      #|form:b: 0 kept []
+      #|6 entries, 17689 bytes, 0 evicted
     ),
   )
 }
