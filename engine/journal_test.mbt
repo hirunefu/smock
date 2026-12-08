@@ -238,6 +238,18 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
   out.push(h.listed(Some("test-b")))
   out.push(h.listed(None))
   out.push(h.stats())
+  // The default bound is 10000 entries (running.md, Settings,
+  // --journal-max-entries; JournalSettings' doc comment): the 10001st
+  // entry evicts the oldest. Each entry counts 320 bytes, 256 and two for
+  // each of the 32 code units of GET, /users/1, HTTP/1.1, the Mock users
+  // and the Stub get-user, far below the default byte bound.
+  let default = harness([("users.json", journal_users)])
+  for _ in 0..<10000 {
+    let _ = default.record("GET", "/users/1")
+  }
+  out.push(default.stats())
+  let _ = default.record("GET", "/users/1")
+  out.push(default.stats())
   inspect(
     out.join("\n--\n"),
     content=(
@@ -264,6 +276,10 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
       #|more: false, evicted: 2
       #|--
       #|3 entries, 996 bytes, 6 evicted
+      #|--
+      #|10000 entries, 3200000 bytes, 0 evicted
+      #|--
+      #|10000 entries, 3200000 bytes, 1 evicted
     ),
   )
 }
