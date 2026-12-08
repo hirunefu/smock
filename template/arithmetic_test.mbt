@@ -246,6 +246,12 @@ test "a number literal is taken as written, with every digit a float would lose,
       rendered("${add(0.12345678901234567891, 0)}"),
       rendered("${add(1, query.missing ?? 1234567890123456789.5)}"),
       rendered("${toFixed(1, 2.0000000000000000001)}"),
+      // 10^-400 taken as written is no integer, though its float is 0:
+      // template-helpers.md, "Arithmetic", gives `places` as "an integer
+      // literal from 0 to 18", and "A number literal in an argument is
+      // taken as written, with every digit, even those a 64-bit float
+      // would lose".
+      rendered("${toFixed(1, 1e-400)}"),
     ].join("\n"),
     content=(
       #|0.123456789012345678 0.123456789012345678 0.123456789012345678
@@ -256,6 +262,7 @@ test "a number literal is taken as written, with every digit a float would lose,
       #|{"sum":0.123456789012345678,"literal":0.12345678901234568}
       #|problem at /response/body: template: column 7: add(): argument 1 must have at most 18 digits before the point and 18 after, not 0.12345678901234567891
       #|problem at /response/body: template: column 10: add(): argument 2 must have at most 18 digits before the point and 18 after, not 1234567890123456789.5
+      #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
       #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
     ),
   )
