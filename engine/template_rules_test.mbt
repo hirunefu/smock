@@ -1001,8 +1001,11 @@ test "bounds from the request are checked when rendering:range gives at most 100
   // templates.md, Missing values and render errors: "a rendered body, or
   // all the events of a response together, takes at most 1 MiB". Two
   // events whose `json` is the request's text as one string take its
-  // length and two quotes each (RFC 8259, section 7: `x` is written
-  // unescaped): for 500,000 x, 1,000,004 bytes together, within 1 MiB
+  // length and two quotes each (RFC 8259, section 7: `string =
+  // quotation-mark *char quotation-mark`, and `x` is among the characters
+  // `unescaped`; templates.md writes request text as it is, as in
+  // `{"id":"42","lang":"ja","requestId":"req-7"}`): for 500,000 x,
+  // 1,000,004 bytes together, within 1 MiB
   // (1,048,576 bytes); for 600,000 x, 1,200,004, past it, though each
   // event alone is within it, at the second event's `json`. The 500's
   // body is cut before its message, whose words are the code's. (#513)
