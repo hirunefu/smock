@@ -342,6 +342,24 @@ test "indexOf gives the code-point index of the first occurrence at or after a p
       #|problem at /response/body: template: column 19: includes(): argument 2 must be a string, a number or a boolean, not null
     ),
   )
+  // An argument of the wrong kind is named by its position, counted from
+  // 1, as in migrating-from-mockoon.md's example of a template failure's
+  // message: "uppercase(): argument 1 must be a string, a number or a
+  // boolean, not an array". template-helpers.md, "How helpers read their
+  // arguments": "A text argument is a string. ... Null, an object or an
+  // array is an error", and "A value of the wrong kind from the request
+  // is an error when the template is rendered"; Strings: the search is
+  // indexOf's second argument, the text includes's first. (#511)
+  inspect(
+    [
+      rendered("${indexOf('abc', body.list)}", input=texts),
+      rendered("${includes(body.list, 'a')}", input=texts),
+    ].join("\n"),
+    content=(
+      #|error at /response/body: indexOf(): argument 2 must be a string, a number or a boolean, not an array
+      #|error at /response/body: includes(): argument 1 must be a string, a number or a boolean, not an array
+    ),
+  )
 }
 
 ///|
