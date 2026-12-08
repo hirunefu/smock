@@ -281,6 +281,22 @@ test "substr gives the code points from a position, a negative one counting from
       #|1(400 zeros)5(99 zeros)e-100 = 10^400 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not x
     ),
   )
+  // A code point beyond the BMP at the end of the text counts as one, as
+  // every code point does (template-helpers.md, Strings: "Lengths count
+  // Unicode code points, so an emoji or a Japanese character counts as
+  // one"): substr gives "The code points of `s` from `from`, `length` of
+  // them", by default the rest, and "A negative `from` counts from the
+  // end". So 👍 (U+1F44D) is the third code point of 東京👍 and the second
+  // of a👍, and nothing follows it. (#512)
+  inspect(
+    rendered(
+      "${substr('東京👍', 2)} ${substr('a👍', -1)} ${substr('a👍', 1, 1)} [${substr('a👍', 2)}]",
+      input=texts,
+    ),
+    content=(
+      #|👍 👍 👍 []
+    ),
+  )
 }
 
 ///|
