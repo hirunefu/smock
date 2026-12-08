@@ -66,6 +66,11 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       // most 18 digits before the point" and "A result beyond them is an
       // error too" (template-helpers.md, "Arithmetic").
       rendered("${divide(100000000000000000, 0.000000000000000001)}"),
+      // A divisor with a digit at 10^17, the first of the 18 before the
+      // point: `divide(a, b)` is "`a ÷ b`, rounded half to even at 10
+      // decimal places" (template-helpers.md, "Arithmetic"), and
+      // 3 × 10^17 ÷ 1.5 × 10^17 is 2.
+      rendered("${divide(300000000000000000, 150000000000000000)}"),
     ].join("\n"),
     content=(
       #|3.3333333333 0.6666666667 0.25 -2.5 0
@@ -77,6 +82,7 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|error at /response/body: divide(): the result has more than 18 digits before the point
+      #|2
     ),
   )
 }
@@ -95,12 +101,18 @@ test "modulo is the remainder of division truncated toward zero, with the sign o
         "${modulo(6, 3)} ${modulo(-6, 3)} ${modulo(2, 5)} ${modulo(-2, 5)}",
       ),
       rendered("${modulo(5, 0)}"),
+      // A divisor with a digit at 10^17, the first of the 18 before the
+      // point: `modulo(a, b)` is "The remainder of `a ÷ b` truncated
+      // toward zero" (template-helpers.md, "Arithmetic"), and
+      // 3.5 × 10^17 = 2 × 1.5 × 10^17 + 5 × 10^16.
+      rendered("${modulo(350000000000000000, 150000000000000000)}"),
     ].join("\n"),
     content=(
       #|1 -1 1 -1
       #|1.5 -1.5 0 0.1
       #|0 0 2 -2
       #|error at /response/body: modulo(): argument 2, the divisor, is zero
+      #|50000000000000000
     ),
   )
 }
