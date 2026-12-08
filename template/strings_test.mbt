@@ -360,6 +360,16 @@ test "indexOf gives the code-point index of the first occurrence at or after a p
       #|error at /response/body: includes(): argument 1 must be a string, a number or a boolean, not an array
     ),
   )
+  // template-helpers.md, Strings, indexOf: "A negative `from` counts as
+  // 0", so a `from` of -1 finds the first occurrence from the start, as
+  // the first line's indexOf without a `from` does. (#511)
+  inspect(
+    rendered(
+      "${indexOf('abc', 'b', -1)} ${indexOf('東京タワー', 'タ', -1)} ${indexOf('abc', 'x', -1)}",
+      input=texts,
+    ),
+    content="1 2 -1",
+  )
 }
 
 ///|
