@@ -358,6 +358,15 @@ test "a form pattern matches the decoded value, with U+FFFD for each byte that i
       #|[Some("s"), None, Some("s")]
     ),
   )
+  // An escape that is the value's first byte, with no other escape or `+`
+  // after it, is decoded too: the WHATWG URL Standard's percent-decode
+  // turns `%78` into the byte 0x78, `x`, so the value is `xzy`.
+  inspect(
+    posted(h, [(form, "v=%78zy")]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%78zy" -> s
+    ),
+  )
 }
 
 ///|
