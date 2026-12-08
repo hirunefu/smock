@@ -60,6 +60,19 @@ test "each token writes what date-fns writes for it, in English, except that yyy
       #|9999 99 12 12 Dec December 31 31 23 23 11 11 PM 59 59 59 59 9 99 999 Fri Friday Z Z Z +00 +0000 +00:00 253402300799 253402300799999 o'clock ' —
     ),
   )
+  // Quoted text, and `''`, as the last characters of a format.
+  // template-helpers.md, "Dates", the token table's last row: `'…'` and
+  // `''` write "The text between the quotes as it is, and one quote".
+  // date-fns 4.4.0 writes `9 o'clock` and `2026 '` at 2026-10-13T09:00Z.
+  inspect(
+    [rendered("${now(\"h 'o''clock'\")}"), rendered("${now(\"yyyy ''\")}")].join(
+      "\n",
+    ),
+    content=(
+      #|9 o'clock
+      #|2026 '
+    ),
+  )
 }
 
 ///|
