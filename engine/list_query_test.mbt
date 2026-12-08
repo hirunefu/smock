@@ -470,6 +470,12 @@ test "numbers order by value as json conditions compare them: exactly when a Dou
           #|  - id: written
           #|    mock: numbers
           #|    crud: { bucket: written, path: /written }
+          #|  - id: write-small
+          #|    mock: numbers
+          #|    request: { method: POST, path: /write-small }
+          #|    dataWrites:
+          #|      - { op: append, bucket: written, value: { id: 4, v: "${toFixed(0.05, 3)}" } }
+          #|    response: { status: 204 }
         ),
       ),
     ],
@@ -565,6 +571,25 @@ test "numbers order by value as json conditions compare them: exactly when a Dou
       #|POST /write-zero: 204
       #|?$sort=v: 200 3/3 [2,3,1]
       #|?$sort=-v: 200 3/3 [1,3,2]
+    ),
+  )
+  // A positive number below 1 that a template writes: `toFixed(0.05, 3)` is
+  // `0.050` (template-helpers.md: "`x` rounded half away from zero to
+  // `places` decimals, and written with exactly that many"), appended as
+  // item 4. It keeps that text, as the zero keeps `0.00` (variables.md: a
+  // Stub's `variables` "keep the text a value renders with ..., such as
+  // `19.990` from `toFixed(x, 3)`"), so the sort compares the two as exact
+  // decimals. By value the zero (item 3) orders before it, and it before
+  // 12345678901234567890 (item 1): crud-stubs.md, "Numbers order by value".
+  // No two items tie.
+  let wrote_small = h.send("POST", "/write-small").plan.status
+  inspect(
+    "POST /write-small: \{wrote_small}\n" +
+    h.lists("/written", ["$sort=v", "$sort=-v"]),
+    content=(
+      #|POST /write-small: 204
+      #|?$sort=v: 200 4/4 [2,3,4,1]
+      #|?$sort=-v: 200 4/4 [1,4,3,2]
     ),
   )
 }
