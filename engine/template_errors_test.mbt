@@ -208,6 +208,29 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/1/response/body: template: column 3
     ),
   )
+  // fake.pick takes "1 to 100 literals" (template-helpers.md, Fake data):
+  // a call of 100 loads, and one of 101 is a load error at the call's
+  // first character, as `${fake.pick()}` is above; templates.md, Errors
+  // when loading, checks "the number of arguments of each call" when the
+  // files are loaded. The boundary ledger's L65d. No document gives the
+  // message's words, so the line is cut after its column. (#509)
+  let pick = (n : Int32) => {
+    "${fake.pick(\{Array::makei(n, i => i.to_string()).join(", ")})}"
+  }
+  inspect(
+    up_to_column(
+      template_problems(
+        [pick(100), pick(101)]
+        .mapi((i, body) => {
+          templated(i, "body: \{Json::string(body).stringify()}")
+        })
+        .join(""),
+      ),
+    ),
+    content=(
+      #|m.yaml: /stubs/1/response/body: template: column 3
+    ),
+  )
 }
 
 ///|
