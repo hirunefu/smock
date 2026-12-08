@@ -423,6 +423,11 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
     // dur-time / dur-week)". templates.md, "Errors when loading":
     // durations are checked when the files are loaded.
      "''", "'-'", "'14D'",
+    // A unit without its amount, of the date and of the time. RFC 3339,
+    // appendix A: "dur-day = 1*DIGIT "D"", "dur-hour = 1*DIGIT "H"
+    // [dur-minute]"; template-helpers.md, "Dates": each amount is "a
+    // whole number of at most 9 digits".
+     "'PD'", "'PTH'",
   ]
   inspect(
     durations
@@ -455,6 +460,8 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not ""
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "-"
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "14D"
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "PD"
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "PTH"
     ),
   )
   inspect(
