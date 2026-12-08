@@ -249,6 +249,14 @@ test "dateFormat writes the date at an offset, by default Z: X forms give Z at a
   let offsets = [
     "", ", 'Z'", ", '+09:00'", ", '+05:30'", ", '-03:00'", ", '+23:59'", ", '-23:59'",
     ", '-00:00'",
+    // One minute west of UTC: zero hours, written with its minus sign.
+    // RFC 3339, section 4.2: "Numeric offsets are calculated as "local
+    // time minus UTC""; section 5.6: "time-numoffset = ("+" / "-")
+    // time-hour ":" time-minute". template-helpers.md, "Dates", the
+    // token table: X writes "+0530 when the minutes are not zero", XX
+    // "+0900" and XXX "+09:00". date-fns 4.4.0's formatTimezone writes
+    // "-" for an offset west of UTC.
+     ", '-00:01'",
   ]
   inspect(
     offsets
@@ -268,6 +276,7 @@ test "dateFormat writes the date at an offset, by default Z: X forms give Z at a
       #|2026-02-01 09:59 Sun +2359 +2359 +23:59 +2359 +2359 +23:59 1769853600 1769853600000
       #|2026-01-30 10:01 Fri -2359 -2359 -23:59 -2359 -2359 -23:59 1769853600 1769853600000
       #|2026-01-31 10:00 Sat Z Z Z +00 +0000 +00:00 1769853600 1769853600000
+      #|2026-01-31 09:59 Sat -0001 -0001 -00:01 -0001 -0001 -00:01 1769853600 1769853600000
     ),
   )
   inspect(
