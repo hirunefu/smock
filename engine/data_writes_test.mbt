@@ -480,6 +480,21 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
         #|          as: i
         #|          do: { $each: "range(1, 1000)", as: j, do: 0 }
         #|    response: { status: 204 }
+        #|  - id: two-values
+        #|    mock: shop
+        #|    request: { method: POST, path: /two-values }
+        #|    dataWrites:
+        #|      - { op: set, bucket: log, value: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } } }
+        #|      - { op: append, bucket: log, value: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } } }
+        #|    response: { status: 204 }
+        #|  - id: variable-and-value
+        #|    mock: shop
+        #|    request: { method: POST, path: /variable-and-value }
+        #|    variables:
+        #|      many: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } }
+        #|    dataWrites:
+        #|      - { op: set, bucket: log, value: { $each: "range(1, 9)", as: i, do: { $each: "range(1, 1000)", as: j, do: 0 } } }
+        #|    response: { status: 204 }
       ),
     ),
   ])
@@ -494,6 +509,20 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
   // 9 outer iterations and 9,000 inner ones fit; 10 and 10,000 do not.
   out.push("9,009 iterations: \{reply(h.send("POST", "/loops?n=9"))}")
   out.push("10,010 iterations: \{reply(h.send("POST", "/loops?n=10"))}")
+  // Each value is bounded on its own, apart from the other writes' values
+  // and from the values of the Stub's Variables: two writes of 9,009
+  // iterations each, 18,018 in all, are applied, and so are a Variable and
+  // a write of 9,009 each (data-buckets.md, "Writing buckets:
+  // `dataWrites`": "Each key and each value is bounded as a rendered body
+  // is: at most 1 MiB of output, and at most 10,000 loop iterations";
+  // variables.md, "When Variables are written": "Each value is bounded as
+  // a rendered body is").
+  out.push(
+    "two values of 9,009 iterations: \{reply(h.send("POST", "/two-values"))}",
+  )
+  out.push(
+    "a Variable and a value of 9,009 iterations: \{reply(h.send("POST", "/variable-and-value"))}",
+  )
   inspect(
     out.join("\n"),
     content=(
@@ -501,6 +530,8 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
       #|past 1 MiB: 500 {"error":"template failed","stub":"big","at":"/dataWrites/0/value","message":"the rendered value takes more than 1 MiB"}
       #|9,009 iterations: 204 
       #|10,010 iterations: 500 {"error":"template failed","stub":"loops","at":"/dataWrites/1/value/do/$each","message":"the loops of one value run at most 10000 iterations"}
+      #|two values of 9,009 iterations: 204 
+      #|a Variable and a value of 9,009 iterations: 204 
     ),
   )
 }
