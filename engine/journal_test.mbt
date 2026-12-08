@@ -614,6 +614,40 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
     "\{data.length()} of \{size.stringify()}, truncated: \{truncated.stringify()}",
     content="4096 of 4097, truncated: true",
   )
+  // A body of exactly the body limit is kept whole: an entry keeps at most
+  // that much of a body (admin-api.md, The Journal: "keeps at most 4 KiB of
+  // each body (--journal-body-limit)"; running.md, Settings), and the
+  // boundary ledger's L54 asks for a body of exactly the limit, kept whole.
+  let _ = default.record(
+    "POST",
+    "/users",
+    body="x".repeat(4096),
+    session="exact",
+  )
+  guard default.query(Some("exact"))
+    is {
+      "entries": [
+        {
+          "request": {
+            "body": {
+              "data": String(data),
+              "size": size,
+              "truncated": truncated,
+              ..
+            },
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    } else {
+    fail("no body")
+  }
+  inspect(
+    "\{data.length()} of \{size.stringify()}, truncated: \{truncated.stringify()}",
+    content="4096 of 4096, truncated: false",
+  )
 }
 
 ///|
