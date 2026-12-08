@@ -104,6 +104,15 @@ test "a committed entry records the request, its Session, Host and Mock, the Stu
     "more": false,
     "evicted": 0,
   })
+  // A clock set back between the request and its last byte gives no
+  // duration below 0: the Admin API document's JournalEntry schema gives
+  // durationMs a minimum of 0 (openapi/admin.json).
+  let _ = h.record("GET", "/users/1", session="test-b", duration_ms=-1)
+  guard h.query(Some("test-b"))
+    is { "entries": [{ "durationMs": Number(duration, ..), .. }], .. } else {
+    fail("no duration")
+  }
+  inspect(duration >= 0.0, content="true")
 }
 
 ///|
