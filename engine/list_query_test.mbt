@@ -349,6 +349,36 @@ test "$sort orders by type first, null, false, true, numbers by value and string
       #|?$sort=-v: 200 21/21 [14,13,1,20,10,7,18,17,15,16,2,19,8,12,21,4,6,3,5,9,11]
     ),
   )
+  // Strings order by code point at the edges of the surrogates: U+D7FF,
+  // the last character before them; U+E000 and U+E001, the first after
+  // them; U+10000 and U+103FF, which UTF-16 writes as D800 DC00 and
+  // D800 DFFF (RFC 2781, section 2.1: W1 = 0xD800 and W2 = 0xDC00, each
+  // given 10 bits of U - 0x10000), so the first high surrogate with the
+  // first and the last low one. crud-stubs.md, "List queries", Sort:
+  // "Strings order by Unicode code point"; "Descending reverses that whole
+  // order". The Session `t` holds them in the reverse order, in a copy its
+  // list reads (data-buckets.md, "Data buckets through the Admin API").
+  let edges = mixed()
+  edges.engine.set_data(mock="mixed", session=Some("t"), bucket="mixed", [
+    { "id": 1, "v": "\u{103FF}" },
+    { "id": 2, "v": "\u{10000}" },
+    { "id": 3, "v": "\u{E001}" },
+    { "id": 4, "v": "\u{E000}" },
+    { "id": 5, "v": "\u{D7FF}" },
+  ])
+  |> ignore
+  inspect(
+    ["$sort=v", "$sort=-v"]
+    .map(query => {
+      let outcome = edges.send("GET", "/mixed?\{query}", session="t")
+      "?\{query}: \{listed(outcome)}"
+    })
+    .join("\n"),
+    content=(
+      #|?$sort=v: 200 5/5 [5,4,3,2,1]
+      #|?$sort=-v: 200 5/5 [1,2,3,4,5]
+    ),
+  )
 }
 
 ///|
