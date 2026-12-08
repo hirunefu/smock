@@ -339,6 +339,25 @@ test "a template of several lines is reported with the line and the column of th
       #|m.yaml: /stubs/2/response/bodyFile: template: the body file is not UTF-8, so it cannot be a template
     ),
   )
+  // templates.md, Errors when loading: the message "gives the column of
+  // the problem in a one-line string, or its line and column in a text of
+  // several lines"; for an unknown helper the column "is the first
+  // character of ... the call", as in its example `template: column 3:
+  // unknown helper "fake.phone": not one of the helpers smock has`. A
+  // text of two lines, written with \n in a YAML string, is not a
+  // one-line string, whichever of its lines the problem is on. (#514)
+  inspect(
+    template_problems(
+      (
+        #|  - { id: s0, mock: m, response: { status: 200, template: true, body: "Hello,\n${fake.phone()}" } }
+        #|  - { id: s1, mock: m, response: { status: 200, template: true, body: "${fake.phone()}\nHello," } }
+      ),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: line 2, column 3: unknown helper "fake.phone": not one of the helpers smock has
+      #|m.yaml: /stubs/1/response/body: template: line 1, column 3: unknown helper "fake.phone": not one of the helpers smock has
+    ),
+  )
 }
 
 ///|
