@@ -456,6 +456,19 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true,false,true]",
   )
+  // templates.md writes an expression with white space around it, "`${
+  // expr }` inserts a value" (Inserting values), and a condition with white
+  // space between its parts, `$if: item.qty == 0` (Structured templates).
+  // So a condition may end in white space after the literal it is compared
+  // with, as an expression may before `}`: it holds as it does without the
+  // space. (#513)
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.s == 'a' \", \"then\": true, \"else\": false }, { \"$if\": \"body.s != 'b' \", \"then\": true, \"else\": false }]",
+      body="{\"s\": \"a\"}",
+    ),
+    content="[true,true]",
+  )
 }
 
 ///|
