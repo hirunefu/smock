@@ -114,6 +114,23 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/46/response/body: template: column 4: expected the number to end, found "x"
     ),
   )
+  // range() with one argument and with three, as number() with none and
+  // json() with two above: templates.md, Errors when loading, checks "the
+  // number of arguments of each call" when the files are loaded, and
+  // template-helpers.md, Conversions, gives range two, `range(a, b)`. The
+  // column is the call's first character, by the sentence quoted above.
+  // (#502)
+  inspect(
+    template_problems(
+      ["${range(1)}", "${range(1, 2, 3)}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 3: range() takes 2 arguments, not 1
+      #|m.yaml: /stubs/1/response/body: template: column 3: range() takes 2 arguments, not 3
+    ),
+  )
 }
 
 ///|
