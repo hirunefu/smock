@@ -132,6 +132,33 @@ test "with template on, metadata values render as header values do, control char
       #|name-bin: AAAA
     ),
   )
+  // "~", 0x7E, and the space, 0x20, are the ends of what a value may hold:
+  // "A value holds only characters from 0x20 to 0x7E, space and printable
+  // ASCII", and "smock checks the rendered values as it checks values as
+  // written" (definition-files/grpc.md, gRPC reply metadata).
+  let edges = h.call(
+    "/helloworld.Greeter/SayHello",
+    "{\"name\":\"~ A~\"}",
+    octets=10,
+    headers=[
+      ("content-type", "application/grpc"),
+      ("x-case", "rendered"),
+      ("x-name-bin", "AAE="),
+    ],
+  )
+  inspect(
+    "\{plan_headers(edges)}\n\{grpc_part(edges)}",
+    content=(
+      #|x-name: ~ A~
+      #|Smock-Mock: greeter; via=default
+      #|OK
+      #|grpc-message: fine
+      #|x-greeted: ~ A~
+      #|name-bin: AAE
+      #|x-tag: a
+      #|x-tag: POST
+    ),
+  )
 }
 
 ///|
