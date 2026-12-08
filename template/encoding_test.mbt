@@ -281,6 +281,13 @@ test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render
       // "Encodings": "Padding may be left out").
       length("${base64Decode(bodyText)}", repeated_then("AAAA", 349525, "AA==")),
       length("${base64Decode(bodyText)}", repeated_then("AAAA", 349525, "AAA")),
+      // An encoded result of exactly 1 MiB with escapes, and one byte
+      // more: 349525 spaces, each "%20" (template-helpers.md, "Encodings":
+      // "a space becomes `%20`"; RFC 3986, §2.1: "a character triplet"),
+      // take 1048575 bytes, and an x or two stay as they are ("Only
+      // `A-Z a-z 0-9 - . _ ~` stay as they are").
+      length("${urlEncode(bodyText)}", repeated_then(" ", 349525, "x")),
+      length("${urlEncode(bodyText)}", repeated_then(" ", 349525, "xx")),
     ].join("\n"),
     content=(
       #|1048576 bytes
@@ -301,6 +308,8 @@ test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render
       #|error at /response/body: urlDecode(): the result takes more than 1 MiB
       #|1048576 bytes
       #|error at /response/body: base64Decode(): the result takes more than 1 MiB
+      #|1048576 bytes
+      #|error at /response/body: urlEncode(): the result takes more than 1 MiB
     ),
   )
 }
