@@ -230,6 +230,12 @@ fn repeated(s : String, n : Int32) -> @template.Input {
 }
 
 ///|
+/// A request whose body is `s` repeated `n` times, then `last`.
+fn repeated_then(s : String, n : Int32, last : String) -> @template.Input {
+  { ..request, body: @utf8.encode(s.repeat(n) + last), }
+}
+
+///|
 test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render error" {
   let length = (source : String, input : @template.Input) => {
     let out = rendered(source, input~)
@@ -264,6 +270,17 @@ test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render
       length("${urlDecode(bodyText)}", repeated("x", 1048577)),
       length("${urlDecode(bodyText)}", repeated("%FF", 349525)),
       length("${urlDecode(bodyText)}", repeated("%FF", 349526)),
+      // A decoded result of exactly 1 MiB, 2^20 bytes, and one byte more:
+      // "A helper's result may take at most 1 MiB of UTF-8"
+      // (template-helpers.md, "How helpers read their arguments"). 2^20 is
+      // 3 × 349525 + 1, so 349525 groups of AAAA give 1048575 zero bytes,
+      // and a last group gives the rest: AA== one byte and AAA two (RFC
+      // 4648, §4: a final quantum of "exactly 8 bits" is encoded as "two
+      // characters followed by two "=" padding characters", one of
+      // "exactly 16 bits" as three and one; template-helpers.md,
+      // "Encodings": "Padding may be left out").
+      length("${base64Decode(bodyText)}", repeated_then("AAAA", 349525, "AA==")),
+      length("${base64Decode(bodyText)}", repeated_then("AAAA", 349525, "AAA")),
     ].join("\n"),
     content=(
       #|1048576 bytes
@@ -282,6 +299,8 @@ test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render
       #|error at /response/body: urlDecode(): the result takes more than 1 MiB
       #|1048575 bytes
       #|error at /response/body: urlDecode(): the result takes more than 1 MiB
+      #|1048576 bytes
+      #|error at /response/body: base64Decode(): the result takes more than 1 MiB
     ),
   )
 }
