@@ -468,6 +468,10 @@ test "a delay and a partial Fault apply to a 206 and a 416 as usual, and the Jou
           #|      headers: { Content-Type: video/mp4 }
           #|      bodyFile: letters.txt
           #|    fault: { delay: { fixed: 250 }, connection: { kind: partial } }
+          #|  - id: plain
+          #|    mock: media
+          #|    request: { path: /plain }
+          #|    response: { status: 200, bodyFile: letters.txt }
         ),
       ),
     ],
@@ -523,6 +527,25 @@ test "a delay and a partial Fault apply to a 206 and a 416 as usual, and the Jou
       #|  received_at: 1791815405123
       #|near_miss: None
     ),
+  )
+  // A Stub without `fault` has neither a delay nor a connection Fault, on
+  // a 206, a 416 and a 200 alike, and on its answer to another method:
+  // faults.md ("A Stub can inject Faults [...] Its `fault` has a delay, a
+  // connection Fault, or both"; "A `delay` makes smock wait before it
+  // writes the status line"); responses.md, "Range requests" ("A delay
+  // applies to a 206 or a 416 as to any response"; "Other methods get the
+  // response as written").
+  let plain = [
+    h.send("GET", "/plain", headers=[("Range", "bytes=10-19")]),
+    h.send("GET", "/plain", headers=[("Range", "bytes=26-")]),
+    h.send("GET", "/plain"),
+    h.send("POST", "/plain", headers=[("Range", "bytes=10-19")]),
+  ]
+  inspect(
+    plain
+    .map(outcome => "\{outcome.plan.status} \{decision(outcome)}")
+    .join(", "),
+    content="206 delay 0, 416 delay 0, 200 delay 0, 200 delay 0",
   )
 }
 
