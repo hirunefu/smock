@@ -94,6 +94,30 @@ test "a structured template keeps the types of single values, loops and branches
 }
 
 ///|
+test "structured templates are equal when they are written the same, for the same field" {
+  // The doc comment of Structured's Eq: "Structured templates are equal
+  // when they are written the same, for the same field." So the same
+  // template for another field differs, and so does another template for
+  // the same field. (#513)
+  let parse = (source : String, pointer : String) => {
+    let json = @json.parse(source) catch { _ => panic() }
+    @template.Structured::parse(json, pointer~).unwrap()
+  }
+  let id = "{ \"id\": \"${path[1]}\" }"
+  let template = parse(id, "/response/json")
+  inspect(
+    [
+      template == parse(id, "/response/json"),
+      template == parse(id, "/response/events/0/json"),
+      template == parse("{ \"id\": \"${path[2]}\" }", "/response/json"),
+    ]
+    .map(equal => equal.to_string())
+    .join(" "),
+    content="true false false",
+  )
+}
+
+///|
 test "the renderings for one request share its helper generator: each draws on from where the one before stopped, as one rendering of both would" {
   let parse = (source : String) => {
     @template.Text::parse(source, pointer="/response/body", kind=Body(Plain))
