@@ -465,6 +465,10 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
           #|    mock: greeter
           #|    request: { path: /helloworld.Greeter/SayHello }
           #|    response: { template: true, headers: { x-name: "${body.name}" } }
+          #|  - id: digit
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response: { template: true, json: 7 }
         ),
       ),
     ],
@@ -495,6 +499,18 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
   inspect(
     status("no-json"),
     content="no-json: OK, message null, templateError at none",
+  )
+  // A reply rendered as `7`, a body of one byte, is no message: "A
+  // message | An object" (grpc/messages.md, The reply). It shows "the
+  // Trailers-Only INTERNAL a call gets, with the message `template
+  // failed`" (grpc/rendering-and-journal.md, What the rendering shows),
+  // its templateError "at the JSON Pointer of the value at fault within
+  // the Stub" (grpc/messages.md, The reply): the whole reply, its `json`.
+  inspect(
+    status("digit"),
+    content=(
+      #|digit: INTERNAL, message "template failed", templateError at /response/json
+    ),
   )
 }
 
