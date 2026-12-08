@@ -159,6 +159,62 @@ test "with template on, metadata values render as header values do, control char
       #|x-tag: POST
     ),
   )
+  // "Trailer values render after the message" (definition-files/grpc.md,
+  // gRPC reply metadata), and the helpers draw from one generator per
+  // request "in render order" (template-helpers.md, The random source and
+  // the time of a request). Two Stubs with the same seed take the same one
+  // output on their first match (faults.md, Seeds), so a message and a
+  // trailer that each draw a value get the two values that one message
+  // drawing twice gets.
+  let seeded = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: greeter.binpb }
+          #|stubs:
+          #|  - id: message-then-trailer
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: apart } }
+          #|    response:
+          #|      template: true
+          #|      grpc: { status: NOT_FOUND, message: "${fake.uuid()}", trailers: { x-trace: "${fake.uuid()}" } }
+          #|    fault: { seed: 7 }
+          #|  - id: one-message
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: together } }
+          #|    response:
+          #|      template: true
+          #|      grpc: { status: NOT_FOUND, message: "${fake.uuid()} ${fake.uuid()}" }
+          #|    fault: { seed: 7 }
+        ),
+      ),
+    ],
+    body_files=greeter_body_files(),
+  )
+  let draw = (case_ : String) => {
+    let outcome = seeded.call(
+      "/helloworld.Greeter/SayHello",
+      "{\"name\":\"Ann\"}",
+      octets=5,
+      headers=[("content-type", "application/grpc"), ("x-case", case_)],
+    )
+    guard outcome.plan.grpc is Some(part) else { return "no gRPC part" }
+    let message = part.message.unwrap_or("")
+    match part.trailers.iter().find_first(field => field.0 == "x-trace") {
+      Some(field) => "\{message} \{field.1}"
+      None => message
+    }
+  }
+  let apart = draw("apart")
+  let together = draw("together")
+  let values = apart.split(" ").collect()
+  inspect(
+    "message, then trailer: two values, not the same: \{values.length() == 2 && values[0] != values[1]}; those of one message drawing twice: \{apart == together}",
+    content="message, then trailer: two values, not the same: true; those of one message drawing twice: true",
+  )
 }
 
 ///|
