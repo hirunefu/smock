@@ -240,6 +240,41 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
     ),
     content="error at /variables/v/do",
   )
+  // Loops over literal ranges that always run are counted when the value
+  // is parsed, as the third line above shows (templates.md, Missing values
+  // and render errors: "Bounds that literals give are checked when the
+  // files are loaded"). A loop of 1000 iterations over an array of 8,389
+  // loops nested five deep, each over 1000 values, runs more than 10^21
+  // iterations in all, past "at most 10,000 loop iterations" (variables.md:
+  // "Each value is bounded as a rendered body is"), so it is a problem of
+  // the value. The line is cut after `template`: the count the message
+  // gives is the code's. (#513)
+  let mut nest : Json = Json::number(1)
+  for name in ["e", "d", "c", "b", "a"] {
+    nest = Json::object({
+      "$each": Json::string("range(1, 1000)"),
+      "as": Json::string(name),
+      "do": nest,
+    })
+  }
+  let many = Json::object({
+    "$each": Json::string("range(1, 1000)"),
+    "as": Json::string("i"),
+    "do": Json::array(Array::make(8389, nest)),
+  })
+  let problems = match
+    @template.Structured::parse(
+      many,
+      pointer="/variables/v",
+      role="a Variable's value",
+    ) {
+    Ok(_) => "valid"
+    Err(problems) =>
+      problems
+      .map(p => "\{p.pointer}: \{p.message}".split(": ").take(2).join(": "))
+      .join("\n")
+  }
+  inspect(problems, content="/variables/v: template")
 }
 
 ///|
