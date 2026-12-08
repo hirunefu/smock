@@ -113,6 +113,9 @@ test "modulo is the remainder of division truncated toward zero, with the sign o
       // toward zero" (template-helpers.md, "Arithmetic"), and
       // 3.5 × 10^17 = 2 × 1.5 × 10^17 + 5 × 10^16.
       rendered("${modulo(350000000000000000, 150000000000000000)}"),
+      // A remainder with its digit at 10^17: 2.5 × 10^17 =
+      // 1 × 1.5 × 10^17 + 10^17, so the remainder is 100000000000000000.
+      rendered("${modulo(250000000000000000, 150000000000000000)}"),
     ].join("\n"),
     content=(
       #|1 -1 1 -1
@@ -120,6 +123,7 @@ test "modulo is the remainder of division truncated toward zero, with the sign o
       #|0 0 2 -2
       #|error at /response/body: modulo(): argument 2, the divisor, is zero
       #|50000000000000000
+      #|100000000000000000
     ),
   )
 }
