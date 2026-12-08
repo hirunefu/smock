@@ -8010,3 +8010,118 @@ reason = "saturated_sum adds the loop counts of an object's members or an array'
 compiler_output = "differs"
 adversarial = { context = "pending: a separate agent context, after #513's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #513's first entry (parse_directive,BOOL,false,true,0), whose nests of 2^40 beside a $if without else, one more loop or another nest, in arrays and objects, are for this entry; this mutant survived it"] }
 reviewer = ""
+
+# template/text.mbt and template/time.mbt (#514, part 14 of 14 of
+# template's triage for #332): survivors of the weekly run on main at
+# 1db27a17 (47934760578) that no input through template's public
+# interface, or engine's and definitions' that call it, tells from the
+# code. Of the ticket's 18 survivors, 5 are killed by tests
+# (template_test: Text's equality; engine's template_errors_test: a
+# problem in a text of two lines; engine's templates_test: now(format)
+# and nowMillis() in events after their delays), and 3 are left for the
+# maintainer, since no document states what they change (where a
+# problem at a line feed is, and the hint of the message for an object
+# or an array in a body escaped as JSON or markup). These 10 remain, all
+# EQUIVALENT: two in escaping_for's subtype, whose start does not matter
+# to a suffix without a `/`; one in position's count of lines, read only
+# as more than one; parse_parts' skip_space right after an expression,
+# which never moves (a deletion candidate put to the maintainer with
+# #508's two); three in written's arms for raw() and json(), whose
+# values are never an object or an array; two in without_controls and
+# one in markup_escaped, which only make a copy of a text that is the
+# same. written, without_controls and markup_escaped run for each
+# request; escaping_for, position and parse_parts when a template is
+# parsed (at load, for an Ephemeral Stub that is added), and
+# escaping_for in smock import-openapi too. The compiler's output
+# differs for each. The definitions use no unchecked access, so wasm-gc
+# decides.
+
+[[exclusion]]
+mutant = "template/text.mbt,escaping_for,AOR,+,-,0"
+text = "d01ea4b4436da02f"
+category = "EQUIVALENT"
+reason = "escaping_for takes the media type of a response's Content-Type (before any `;`, trimmed of spaces and tabs, in lower case), returns Plain when it has no `/`, and reads the subtype, `media_type[slash + 1:]`, only to ask whether it ends with `+json` or with `+xml`; the comparisons with `application/json`, `text/html`, `text/xml` and `application/xml` read the whole media type. The mutant reads `media_type[slash - 1:]`: the subtype with the `/` and the character before it in front, or the whole media type when the `/` is its first character, since a String's slice clamps a negative start to 0 (String::clamped_view), or from the `/` itself when the character before it is the second half of a surrogate pair, past which the slice moves its start. That text ends with the subtype, after a `/`, and neither suffix holds a `/`, so a suffix of five or four code units ends it exactly when it ends the subtype: `has_suffix` gives the same answer, and escaping_for the same Escaping for every Content-Type, `/+json` and `/+xml` included (JsonString and Markup either way), called alone too. It differs nowhere. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: read escaping_for, core's String::clamped_view (the `_[_:_]` of a String: a start at or below 0 is 0, a start on a pair's second half moves past it) and StringView::has_suffix, and templates.md's Escaping and line breaks; a scratch black-box test of template (not committed; in template/ only while it ran), its snapshot filled on the code, a differential check only: escaping_for on 51 Content-Types (none, the empty text, `/`, `//`, `/+json`, `/+xml`, ` /+json `, a tab before `/+XML;q=1`, `x/+json`, `x/json`, `/json`, `+json`, `json/`, `a+json/b`, `x/y/+json`, `x//+json`, `x/+jso`, `x/a+jsonx`, `x/a+JSON`, `x/n` to `x/son`, `/n`, `/l`, `+/json`, an emoji or a lone surrogate before `/+json`, a lone surrogate after the `/`, `a/b+json+xml` and the documented types), 42 template sources whose problems give a position, 318 renders (53 sources, six kinds) and 31 sources with white space before the closing brace; run.py --list (one worker, 4G) of this block's 10 mutants, the 3 survivors left unexplained and 7 controls with that test present: this mutant survived it, and escaping_for's INT,1,2,0 (the subtype one character short) was killed by it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,escaping_for,INT,1,0,0"
+text = "d01ea4b4436da02f"
+category = "EQUIVALENT"
+reason = "escaping_for takes the media type of a response's Content-Type (before any `;`, trimmed of spaces and tabs, in lower case), returns Plain when it has no `/`, and reads the subtype, `media_type[slash + 1:]`, only to ask whether it ends with `+json` or with `+xml`; the comparisons with `application/json`, `text/html`, `text/xml` and `application/xml` read the whole media type. The mutant reads `media_type[slash + 0:]`, the subtype with its `/` in front. Neither suffix holds a `/`, so a suffix of five or four code units ends that text exactly when it ends the subtype: `has_suffix` gives the same answer, and escaping_for the same Escaping for every Content-Type, called alone too. It differs nowhere. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose 51 Content-Types are for this entry too; this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,position,INT,1,2,3"
+text = "65d0c1f177dbcc0c"
+category = "EQUIVALENT"
+reason = "position writes where a problem found when a template is parsed is: `line L, column C: ` when the text has several lines, otherwise `column C: ` (in the messages of Text::parse, and of parse_node and parse_directive for a structured template's strings and directives). It counts the text's lines in `lines`, from 1, adding 1 at each line feed, and reads it only in `if lines > 1`; `line` and `column` are counted apart. The mutant adds 2: after k line feeds `lines` is 1 + 2k where the code has 1 + k, and both are more than 1 exactly when k is 1 or more, so the same form is written with the same numbers. Where it DOES differ: a text of 2^30 line feeds or more, where 1 + 2k passes 2^31 - 1 and wraps to a negative number, so the message would give the column alone; the code's 1 + k cannot wrap, since a String holds fewer than 2^31 code units and a problem needs a `${` beside its line feeds. Such a template is at least 1 GiB of text (2 GiB as a String, 4 GiB as the array of characters that Text::parse makes), which no test may allocate; no document bounds a template's size. Class: equivalent; a `lines` that is a Bool, which would take the wrap and this site away, is put to the maintainer with #514's triage."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: read position and its callers, Text::parse, and parse_node and parse_directive (structured.mbt, for a structured template's strings and directives); the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose 42 sources, of one to five lines, with LF, CR LF, a line feed at the end or at the start, and problems on every line, are each parsed as a text and as a structured template's string; this mutant survived it, and position's IFC,lines > 1,false,0 was killed by it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,parse_parts,DEL,parser.skip_space(),,1"
+text = "598062cff229b11f"
+category = "EQUIVALENT"
+reason = "parse_parts, when a text template or a string of a structured template is parsed, reads `${`, skips white space, reads the expression with `let expr = parser.expr()`, then `parser.skip_space()`, then expects `}`. The mutant deletes that second skip_space. It never moves `i`: Parser::expr returns normally only from its loop, `self.skip_space(); if !self.eat(\"??\") { break }`, and Parser::eat leaves `i` where it was when it gives false (it adds `s.length()` only after every character matched), so when expr returns the character at `i` is never a space, a tab, a line feed or a carriage return, the four that skip_space steps over; when expr raises, the statement is not reached. So every template parses as in the code, with the same positions in its messages (`expected } to end the ${, found ...` at the same character), called alone too: it differs nowhere. Class: redundant code (code that decides nothing, the nineteenth round): a deletion candidate put to the maintainer with #508's two, Parser::cond's and Parser::call's skip_space after an expression; until the maintainer decides, EQUIVALENT."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: read parse_parts, Parser::expr, Parser::eat and Parser::skip_space, and #508's two entries of the same kind; the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose 31 sources put white space of each kind (a space, a tab, LF, CR LF, a vertical tab, a form feed, U+00A0, U+3000) before the closing brace after a reference, a literal, a call, a fallback and steps, and before text that is not `}`; this mutant survived it, and parse_parts' DEL,parser.skip_space(),,0 (the one after `${`) was killed by it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,written,BOOL,true,false,0"
+text = "490f7754bf4b8fd5"
+category = "EQUIVALENT"
+reason = "written writes a value that a text template inserts. For a value of `raw(x)`, of form RawText, it calls `as_text(value.json, at, text=true)`; the mutant passes `text=false`. as_text reads `text` only for an object or an array, to choose the hint of the error it raises then (`; write it with json(…)` or `; give the value alone in its string to keep it`). A RawText value is never one: convert's Raw raises its own error for an object or an array (`raw() takes a string, a number, true, false or null, not an object or an array`) and gives any other value as RawText; eval passes a call's value on through a fallback as it is, and a step after a call gives an Ordinary value. So as_text returns the same text. Where it DOES differ: written, a private function, called alone with a RawText value that is an object or an array, which no expression makes. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: read written, as_text, convert's Raw and JsonText arms and Context::eval (render.mbt), and templates.md's Escaping and line breaks; the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose renders put raw() and json() of objects, arrays, strings with markup, control characters and lone surrogates, null and numbers, alone and in fallbacks, into each of the six kinds; this mutant survived it, and written's BOOL,true,false,3 (the arm of an ordinary value in a plain body) was killed by it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,written,BOOL,true,false,1"
+text = "490f7754bf4b8fd5"
+category = "EQUIVALENT"
+reason = "written writes a value that a text template inserts. For a value of `json(x)`, of form JsonOutput, in a body escaped as Markup, it calls `markup_escaped(as_text(value.json, at, text=true))`; the mutant passes `text=false`. as_text reads `text` only for an object or an array, to choose the hint of the error it raises then. A JsonOutput value is always a string: convert's JsonText gives `Json::string(compact_json(...))` with form JsonOutput, eval passes a call's value on through a fallback as it is, and a step after a call gives an Ordinary value. So as_text returns the string as it is. Where it DOES differ: written, a private function, called alone with a JsonOutput value that is an object or an array, which no expression makes. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: the same reading as #514's entry written,BOOL,true,false,0 and the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose json() of objects, arrays and strings in a Markup body are for this entry; this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,written,BOOL,true,false,2"
+text = "490f7754bf4b8fd5"
+category = "EQUIVALENT"
+reason = "written writes a value that a text template inserts. For a value of `json(x)`, of form JsonOutput, in any text but a body escaped as Markup, it calls `as_text(value.json, at, text=true)`; the mutant passes `text=false`. as_text reads `text` only for an object or an array, to choose the hint of the error it raises then. A JsonOutput value is always a string: convert's JsonText gives `Json::string(compact_json(...))` with form JsonOutput, eval passes a call's value on through a fallback as it is, and a step after a call gives an Ordinary value. So as_text returns the string as it is. Where it DOES differ: written, a private function, called alone with a JsonOutput value that is an object or an array, which no expression makes. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: the same reading as #514's entry written,BOOL,true,false,0 and the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose json() of objects, arrays and strings in plain and JSON bodies, header values and events are for this entry; this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,without_controls,ROR,<,<=,0"
+text = "02553b2bf7038718"
+category = "EQUIVALENT"
+reason = "without_controls, for a header value (keep_tab true) and an event's `id` and `event` (keep_tab false), takes a character as a control when `(c < ' ' && !(keep_tab && c == '\\t')) || c == '\\u{7f}'`, returns the text as it is when it has none, and otherwise copies it, writing a space for each control. The mutant tests `c <= ' '`, which adds the space, U+0020, to the controls: a space is then written as a space, and a text whose only such character is a space is copied in place of being returned as it is. The copy writes every other character as it was (StringBuilder::write_char writes a lone surrogate back as its one code unit, on wasm-gc and natively), so it is the same text. without_controls gives the same text for every text and either keep_tab, called alone too: it differs nowhere. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: read without_controls, Text::render, core's String::iter and StringBuilder::write_char (stringbuilder_buffer.mbt, for every backend but js: a code point up to U+FFFF as one code unit); the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose renders as header values, event lines and event data of texts with spaces, tabs, U+0001, U+001F, U+007F, U+0080, U+009F, U+00A0, U+2028, line feeds, an emoji and lone surrogates of either half, alone and in pairs, print each result's code units; this mutant survived it, and without_controls' NOT,!,,0 was killed by it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,without_controls,IFC,!s.iter().any(control),false,0"
+text = "02553b2bf7038718"
+category = "EQUIVALENT"
+reason = "without_controls, for a header value and an event's `id` and `event`, returns the text as it is when it has no control character (`if !s.iter().any(control) { return s }`), and otherwise copies it, writing a space for each control. The mutant never takes that shortcut: such a text is then copied, and the copy writes each of its characters as it was (StringBuilder::write_char writes a lone surrogate back as its one code unit, on wasm-gc and natively), so it is the same text. Nothing compares the result by identity: Text::render counts it and writes it into its own builder. It differs nowhere, called alone too. Only cost changes, a copy of each header value or event line without a control character, so the shortcut stays and is not a deletion candidate. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: the same reading as #514's entry without_controls,ROR,<,<=,0 and the same scratch test as #514's first entry (escaping_for,AOR,+,-,0); this mutant survived it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "template/text.mbt,markup_escaped,IFC,!s.contains_any(chars=\"&<>\\\\\"'\"),false,0"
+text = "c18943f12767adbd"
+category = "EQUIVALENT"
+reason = "markup_escaped, for a value inserted into a body escaped as Markup (`text/html`, `text/xml`, `application/xml` and `*/*+xml`, and the output of `json(x)` there), returns the text as it is when it holds none of `&`, `<`, `>`, `\"` and `'`, and otherwise copies it, writing each of them as its character reference and every other character as it was. The mutant never takes that shortcut: such a text is then copied with no character replaced, and the copy writes each character as it was (StringBuilder::write_char writes a lone surrogate back as its one code unit, on wasm-gc and natively), so it is the same text. Nothing compares the result by identity: Text::render counts it and writes it into its own builder. It differs nowhere, called alone too. Only cost changes, a copy of each such value, so the shortcut stays and is not a deletion candidate. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #514's triage", tests = ["none yet; the implementer's own check: read markup_escaped, written and Text::render, core's String::contains_any, String::iter and StringBuilder::write_char; the same scratch test as #514's first entry (escaping_for,AOR,+,-,0), whose Markup renders of texts with and without the five characters, with control characters, an emoji and lone surrogates print each result's code units; this mutant survived it, and markup_escaped's NOT,!,,0 was killed by it"] }
+reviewer = ""
