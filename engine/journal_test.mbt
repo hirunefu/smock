@@ -648,6 +648,32 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
     "\{data.length()} of \{size.stringify()}, truncated: \{truncated.stringify()}",
     content="4096 of 4096, truncated: false",
   )
+  // The cut goes back to the start of the character it would split, when
+  // the body is UTF-8 (admin-api.md, The Journal: "cut at a character
+  // boundary when the body is UTF-8"), however far back that is: U+1F600
+  // takes four octets (RFC 3629, section 3), so after a letter, with a limit
+  // of 4, only the letter is kept, and alone, with a limit of 3, nothing.
+  let three = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(body_limit=3),
+  )
+  let _ = h.record("POST", "/users", body="a\u{1F600}", session="four")
+  let _ = three.record("POST", "/users", body="\u{1F600}", session="three")
+  let cut = []
+  for pair in [(h, "four"), (three, "three")] {
+    guard pair.0.query(Some(pair.1))
+      is { "entries": [{ "request": { "body": body, .. }, .. }], .. } else {
+      fail("no body")
+    }
+    cut.push(body.stringify())
+  }
+  inspect(
+    cut.join("\n"),
+    content=(
+      #|{"encoding":"utf-8","data":"a","size":5,"truncated":true}
+      #|{"encoding":"utf-8","data":"","size":4,"truncated":true}
+    ),
+  )
 }
 
 ///|
