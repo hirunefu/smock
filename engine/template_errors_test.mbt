@@ -131,6 +131,21 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/1/response/body: template: column 3: range() takes 2 arguments, not 3
     ),
   )
+  // A call of a fake helper that smock does not have, whose name after the
+  // dot is one letter, is an unknown helper as `${fake.phone()}` is above:
+  // templates.md, Errors when loading, checks "every name, loop variable
+  // and helper" when the files are loaded, and gives the line
+  // `template: column 3: unknown helper "fake.phone": not one of the
+  // helpers smock has`, at the call's first character by the sentence
+  // quoted above. template-helpers.md, Fake data, has no `fake.x`. (#508)
+  inspect(
+    template_problems(
+      templated(0, "body: \{Json::string("${fake.x()}").stringify()}"),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 3: unknown helper "fake.x": not one of the helpers smock has
+    ),
+  )
 }
 
 ///|
