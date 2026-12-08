@@ -115,6 +115,85 @@ test "a form condition holds for the fields of a form body, decoded as query par
       #|[application/x-www-form-urlencoded] "v%F0%9F%98%80=x" -> none
     ),
   )
+  // Sequences that are not UTF-8, and characters at the edges of what UTF-8
+  // allows. The parser's "UTF-8 decode without BOM" runs the WHATWG
+  // Encoding Standard's UTF-8 decoder (section 8.1.1) in replacement mode,
+  // which pushes U+FFFD for each error (section 4.1, "process an item"). A
+  // byte that starts no sequence, as 80 or C0, is an error alone
+  // ("Otherwise, return error"). After E0 the next byte must be from A0,
+  // after ED up to 9F, after F4 up to 8F, and any other one from 80 to BF;
+  // a byte out of that range is an error and is read again ("Restore byte
+  // to ioQueue"). So E0 80 80, an overlong U+0000, and ED A0 80, the
+  // surrogate U+D800, are three U+FFFD, F4 90 80 80, above U+10FFFF, is
+  // four, C2 C0 and E2 82 C0 are two, and C3 41 is U+FFFD and `A`. A
+  // sequence cut short at the end of the value is one ("If byte is
+  // end-of-queue and UTF-8 bytes needed is not 0, then set UTF-8 bytes
+  // needed to 0 and return error"). E0 A0 80 is U+0800 and ED 9F BF is
+  // U+D7FF (RFC 3629, section 4: "%xE0 %xA0-BF UTF8-tail", "%xED %x80-9F
+  // UTF8-tail").
+  let ill = stubs([
+    (
+      #|{ "id": "fffd1", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd2", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd3", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd\ufffd\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd4", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd\ufffd\ufffd\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd-a", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffdA" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "u0800", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\u0800" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "ud7ff", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ud7ff" } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    posted(ill, [
+      (form, "v=%80"),
+      (form, "v=%C3"),
+      (form, "v=%C3A"),
+      (form, "v=%C2%C0"),
+      (form, "v=%E2%82%C0"),
+      (form, "v=%E0%80%80"),
+      (form, "v=%ED%A0%80"),
+      (form, "v=%F4%90%80%80"),
+      (form, "v=%E0%A0%80"),
+      (form, "v=%ED%9F%BF"),
+    ]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%80" -> fffd1
+      #|[application/x-www-form-urlencoded] "v=%C3" -> fffd1
+      #|[application/x-www-form-urlencoded] "v=%C3A" -> fffd-a
+      #|[application/x-www-form-urlencoded] "v=%C2%C0" -> fffd2
+      #|[application/x-www-form-urlencoded] "v=%E2%82%C0" -> fffd2
+      #|[application/x-www-form-urlencoded] "v=%E0%80%80" -> fffd3
+      #|[application/x-www-form-urlencoded] "v=%ED%A0%80" -> fffd3
+      #|[application/x-www-form-urlencoded] "v=%F4%90%80%80" -> fffd4
+      #|[application/x-www-form-urlencoded] "v=%E0%A0%80" -> u0800
+      #|[application/x-www-form-urlencoded] "v=%ED%9F%BF" -> ud7ff
+    ),
+  )
 }
 
 ///|
