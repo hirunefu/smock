@@ -147,6 +147,13 @@ test "ceil and floor go toward +∞ and −∞, round goes half away from zero, 
       rendered(
         "${floor('999999999999999999.5')} ${parseInt('-999999999999999999.9')}",
       ),
+      // Away from zero at a last digit of 8, and through digits of 9:
+      // `round(x)` is "The nearest integer, half away from zero", and
+      // `ceil(x)`, `floor(x)` are "The nearest integer toward +∞, or toward
+      // −∞" (template-helpers.md, "Arithmetic").
+      rendered(
+        "${round(8.5)} ${round(9.5)} ${round(-99.5)} ${ceil(9.1)} ${floor(-9.1)}",
+      ),
     ].join("\n"),
     content=(
       #|2 -1 2 0 1
@@ -156,6 +163,7 @@ test "ceil and floor go toward +∞ and −∞, round goes half away from zero, 
       #|error at /response/body: ceil(): the result has more than 18 digits before the point
       #|error at /response/body: round(): the result has more than 18 digits before the point
       #|999999999999999999 -999999999999999999
+      #|9 10 -100 10 -10
     ),
   )
 }
@@ -180,6 +188,11 @@ test "toFixed rounds half away from zero and writes exactly the places asked for
       rendered("${toFixed(1, 2.5)}"),
       rendered("${toFixed(1, query.lang)}"),
       rendered("${toFixed(1)}"),
+      // Away from zero through digits of 9, across the point: `toFixed(x,
+      // places)` is "`x` rounded half away from zero to `places`
+      // decimals, and written with exactly that many" (template-helpers.md,
+      // "Arithmetic").
+      rendered("${toFixed(9.995, 2)} ${toFixed(-0.95, 1)}"),
     ].join("\n"),
     content=(
       #|1.01 19.990 3 -3
@@ -192,6 +205,7 @@ test "toFixed rounds half away from zero and writes exactly the places asked for
       #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
       #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
       #|problem at /response/body: template: column 3: toFixed() takes 2 arguments, not 1
+      #|10.00 -1.0
     ),
   )
 }
