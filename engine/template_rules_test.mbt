@@ -442,6 +442,20 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true,false]",
   )
+  // templates.md: "A condition is an expression" (Structured templates),
+  // and an expression may be "a helper call" (Inserting values).
+  // fake.decimal(1, 1, 2) is the number 1 written with two decimals, 1.00,
+  // and fake.decimal(-2, -2, 1) is -2.0 (template-helpers.md, Fake data: "A
+  // number from `min` to `max` in steps of 10^-places, written with exactly
+  // `places` decimals"). In a condition "strings compare exactly and
+  // numbers by value" (Structured templates), so each equals the literal
+  // of its integer, and != does not hold. (#509)
+  inspect(
+    json_body(
+      "[{ \"$if\": \"fake.decimal(1, 1, 2) == 1\", \"then\": true, \"else\": false }, { \"$if\": \"fake.decimal(1, 1, 2) != 1\", \"then\": true, \"else\": false }, { \"$if\": \"fake.decimal(-2, -2, 1) == -2\", \"then\": true, \"else\": false }]",
+    ),
+    content="[true,false,true]",
+  )
 }
 
 ///|
