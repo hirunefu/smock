@@ -77,6 +77,10 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       // places, half to even (`divide`, template-helpers.md,
       // "Arithmetic").
       rendered("${divide(100000000000000000, 150000000000000000)}"),
+      // A divisor whose one digit is at 10^17 is not 0: `divide(a, b)`
+      // takes "numbers; `b` not 0", and 3 × 10^17 ÷ (2 × 10^17) is 1.5
+      // (template-helpers.md, "Arithmetic").
+      rendered("${divide(300000000000000000, 200000000000000000)}"),
     ].join("\n"),
     content=(
       #|3.3333333333 0.6666666667 0.25 -2.5 0
@@ -90,6 +94,7 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|2
       #|0.6666666667
+      #|1.5
     ),
   )
 }
