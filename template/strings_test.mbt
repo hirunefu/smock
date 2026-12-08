@@ -520,6 +520,18 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
       #|error at /response/body
     ),
   )
+  // And at exactly 1 MiB: ß takes two bytes in UTF-8 (RFC 3629, section 3:
+  // 0080 to 07FF take two octets) and is written as it is (RFC 8259,
+  // section 7: `unescaped = %x20-21 / %x23-5B / %x5D-10FFFF`;
+  // templates.md: "The output is compact JSON in UTF-8", and
+  // template-helpers.md's example writes `"STRAßE-Ç"`). So three ß and
+  // then 262,140 letters a, 262,143 code points, split into strings of
+  // 6 + 262,140 bytes, with 2 x 262,143 quotes, 262,142 commas and two
+  // brackets: 1,048,576 bytes, within 1 MiB. (#512)
+  inspect(
+    rendered("${len(split(padEnd('ßßß', 262143, 'a'), ''))}", input=texts),
+    content="262143",
+  )
   // The same bound where the separator occurs: split gives "the texts
   // between the occurrences of `separator`" (template-helpers.md,
   // Strings), and `split('a,,b,', ',')` above ends with an empty text.
