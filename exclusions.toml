@@ -7239,3 +7239,229 @@ reason = "position reads decimal digits into an Int64 and returns `length` as so
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #495's entries and wrote none of its tests, on ticket/333-engine at ffabafb0", tests = ["a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test k: body files of 1, 2, 9, 10, 26 and 100 bytes, each asked with 80 Range values (an empty set and sets of empty elements with spaces and tabs; leading, trailing and doubled commas around one range; `-` alone, after and before a comma; first-last with leading zeros, of equal and unequal lengths, and with the last below the first; first, last and suffix at, just below and just past each length; 20-digit numbers; two ranges; another unit, a space before `=`, spaces inside a range and letters): status, Content-Range and body; position is also read by `$offset` and `$limit`", "test i: Session copies of 0 to 6 items, each listed with every `$offset` from 0 to n + 2 alone and with every `$limit` from 1 to n + 3, with and without `$sort=v`, every `$limit` alone, and `$offset` and `$limit` of 2147483647, 99999999999, 2147483646, n, 00 and 0001: the ids in order and both counts", "run.py --list of #495's 22 entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch files copied into engine/ while it ran: 700 tests of engine (its 686 and the 14 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
 reviewer = ""
+
+# engine/render.mbt, engine/respond.mbt, engine/session.mbt and
+# engine/state.mbt (#496, part 8 of 12 of engine's triage for #333):
+# survivors of the weekly run on main at 1db27a17 (47934760578) in
+# Engine::render, call_answer, render_crud, preview_writes,
+# plan_response, sent_metadata, draw_waits, sse_events,
+# add_unless_given, template_failed, grpc_failure, session_of and
+# state_limit_reached that no input through engine's public interface,
+# within the documented contract, tells from the code. 16 of the
+# ticket's 38 survivors are killed by tests of this ticket
+# (session_test: Baggage keys of the first and last letters and digits,
+# and one that starts with a character that is not a token; a value
+# with `~`; lower-case percent-encoding; grpc_metadata_test: a metadata
+# value with `~`; grpc_render_test: a templated reply without `json`,
+# a reply of one byte; templates_test, llm_timing_test and
+# grpc_failures_test: the delay 0 of a templated body, of an LLM reply
+# and of smock's own gRPC failure without a Fault). These 22 are left.
+# 5 are ARID: the capacity hints of plan_response's `room` (four) and
+# of grpc_failure's headers. 17 are EQUIVALENT, each argument in its
+# reason: shortcuts that change nothing a caller sees (Engine::render's
+# `None` for a sample without data, sent_metadata's value without
+# padding, draw_waits' no waits); bounds where both sides give the same
+# (draw_waits' and add_unless_given's first index, sse_events' `> 0`,
+# session_of's `<=`); call_answer's `&&`, whose other cases cannot
+# raise; defaults no call uses (template_failed's and
+# state_limit_reached's `grpc~ = false`); and code that decides nothing,
+# the deletion candidates (render_crud's key of a create,
+# preview_writes' check_write_buckets and its branch without writes,
+# three of plan_response's four `context = Some(rendering)`, and the two
+# defaults). The compiler's output differs for each mutant but the two
+# defaults' (not compared). These definitions use no unchecked access,
+# so wasm-gc decides. This context's scratch tests (renders with and
+# without sample data, gRPC renders and calls of every templated part,
+# CRUD renders of every operation, LLM replies of the three APIs with
+# and without timing, failures over HTTP and gRPC, Session values with
+# empty members) gave the code's answers with each of the 22. engine is
+# not a protocol package: the maintainer reads one in five of its
+# entries, drawn after the batch is frozen.
+
+[[exclusion]]
+mutant = "engine/render.mbt,Engine::render,IFC,sample.data.is_empty(),false,0"
+text = "be907505b941e4e9"
+category = "EQUIVALENT"
+reason = "Engine::render passes the sample's `data` on as the copies of a Session: `copies = if sample.data.is_empty() { None } else { Some(sample.data) }`. Here the condition becomes `false`, so a sample without data gives `Some` of an empty map in place of `None`; they differ only for such a sample. The copies go only to the template package's Context (first_context, the Variables' rendering and plan_response), whose `data.NAME` read takes the copy named NAME when `copies` holds one and else the bucket's initial value (template/render.mbt, the `Data(name)` arm). An empty map holds no name, so every read gives the initial value, as with `None`; Context::next keeps the copies unless given new ones, and preview_writes and render_crud read `sample.data` itself. So every rendering reads the same values: a shortcut that changes nothing a caller sees."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: renders of Stubs whose Variables, writes and response read `data` and `vars`, for samples without data, with `data: {}` and with data."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/render.mbt,call_answer,LCR,&&,||,0"
+text = "2b1d574ffa2a19a3"
+category = "EQUIVALENT"
+reason = "For a rendered gRPC error, call_answer checks that the details fit google.rpc.Status: `else if !part.details.is_empty() && part.encoded_status is None`, it calls set.encode_status and discards the bytes, answering INTERNAL `template failed` only on an EncodeError. Here `&&` becomes `||`, so encode_status also runs for an error without details, and for details as written that were encoded when the files loaded (plan_response sets encoded_status only from `Written(details, encoded)`). encode_status raises only in its loop over the details (protobuf/status.mbt: the code is a varint, the message goes through lossy_utf8), so without details it cannot raise; written details with an encoded status were encoded at load by the same function with the same descriptor set (definitions/grpc_details.mbt, read_details), and what can raise depends only on the details and the set, so it succeeds again. The plan and the template error are the same."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: gRPC renders and calls of written and templated errors with no details, empty details, written details and templated ones of a known and an unknown type."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/render.mbt,render_crud,IFC,op is Create,false,0"
+text = "fc3dc0cac698596e"
+category = "EQUIVALENT"
+reason = "render_crud shows a CRUD write in `dataWrites` with `key: if op is Create { None } else { call.key }`. Here `op is Create` becomes `false`, so a create shows `call.key`. call is crud_call(crud, incoming), which gives `key: None` for a List or a Create (engine/crud.mbt), op being the operation crud.operation gives for the same method and path. So a create shows no key either way. Redundant code: the branch decides nothing, a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: CRUD renders of creates with and without an `id` in the body, replaces, updates, deletes, lists and reads, without sample data, with an empty bucket and with items."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/render.mbt,preview_writes,DEL,check_write_buckets(writes\\, buckets),,0"
+text = "cfdda6e520903c5d"
+category = "EQUIVALENT"
+reason = "preview_writes is called only by Engine::render (`smock render` and the Admin render operation), for a Stub that file_stub found among the Definition files' Mocks, with that Mock's buckets. It starts with check_write_buckets(writes, buckets), which raises ApplyFailed when a write names a bucket the Mock no longer has, writes with `key` to a bucket without `key`, or merges without `key` into a keyed bucket: cases that only an Ephemeral Stub after a reload can reach. Here the call is deleted. The load refuses each of those writes in a Definition file, and both check_write_buckets' and preview_writes' doc comments say a Stub from the Definition files always passes. So the call never raises, and nothing else depends on it. Redundant code here: a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: renders of Stubs with `merge` and `append` writes to plain, object, array and keyed buckets."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/render.mbt,preview_writes,IFC,writes.length() == 0,false,0"
+text = "cfdda6e520903c5d"
+category = "EQUIVALENT"
+reason = "preview_writes is called only by Engine::render (`smock render` and the Admin render operation), for a Stub that file_stub found among the Definition files' Mocks, with that Mock's buckets. It ends with `context: if writes.length() == 0 { last.next(vars=after) } else { last.next(vars=after, copies~) }`, where `copies` is a deep copy of the sample's data with the buckets the writes reached put back. With no write nothing is reached, so `copies` holds the sample's data as it was, and `last` derives from the first rendering, whose copies are `Some(sample.data)`, or `None` for a sample without data. A template reads the same values from either (a read takes a bucket's copy when the map holds one, else its initial value, and an empty map holds none), and no template writes to the copies. Here the condition becomes `false`, so a Stub with Variables and no writes continues with the copies passed again. The response reads the same values. Redundant code: the branch decides nothing, a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: renders of a Stub with Variables and no writes, for samples without data, with `data: {}` and with data and `vars`."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/render.mbt,preview_writes,INT,0,-1,1"
+text = "cfdda6e520903c5d"
+category = "EQUIVALENT"
+reason = "preview_writes is called only by Engine::render (`smock render` and the Admin render operation), for a Stub that file_stub found among the Definition files' Mocks, with that Mock's buckets. It ends with `context: if writes.length() == 0 { last.next(vars=after) } else { last.next(vars=after, copies~) }`, where `copies` is a deep copy of the sample's data with the buckets the writes reached put back. With no write nothing is reached, so `copies` holds the sample's data as it was, and `last` derives from the first rendering, whose copies are `Some(sample.data)`, or `None` for a sample without data. A template reads the same values from either (a read takes a bucket's copy when the map holds one, else its initial value, and an empty map holds none), and no template writes to the copies. Here the 0 becomes -1, so the condition, a length compared with -1, is never true, as when it becomes `false`: a Stub with Variables and no writes continues with the copies passed again, and the response reads the same values. Redundant code: the branch decides nothing, a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: renders of a Stub with Variables and no writes, for samples without data, with `data: {}` and with data and `vars`."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,plan_response,IFC,response.serves_ranges || response.body is Llm(_),false,0"
+text = "b23016bca5fda76d"
+category = "ARID"
+reason = "plan_response's `room` is only the capacity hint of the headers array: `let room = if response.serves_ranges || response.body is Llm(_) { 3 } else { 2 }`, then `Array(capacity=fields.length() + room)`, in the room for the fields that byte ranges or an LLM reply add and for Smock-Mock. Nothing else reads it, and an array grows past its capacity, so a different capacity gives the same headers. Here the condition becomes `false`, so the room is always 2."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,plan_response,LCR,||,&&,0"
+text = "b23016bca5fda76d"
+category = "ARID"
+reason = "plan_response's `room` is only the capacity hint of the headers array: `let room = if response.serves_ranges || response.body is Llm(_) { 3 } else { 2 }`, then `Array(capacity=fields.length() + room)`, in the room for the fields that byte ranges or an LLM reply add and for Smock-Mock. Nothing else reads it, and an array grows past its capacity, so a different capacity gives the same headers. Here `||` becomes `&&`, so the room is 3 only for a reply that is both, which none is."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,plan_response,INT,3,4,0"
+text = "b23016bca5fda76d"
+category = "ARID"
+reason = "plan_response's `room` is only the capacity hint of the headers array: `let room = if response.serves_ranges || response.body is Llm(_) { 3 } else { 2 }`, then `Array(capacity=fields.length() + room)`, in the room for the fields that byte ranges or an LLM reply add and for Smock-Mock. Nothing else reads it, and an array grows past its capacity, so a different capacity gives the same headers. Here the 3 becomes 4."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,plan_response,INT,2,3,0"
+text = "b23016bca5fda76d"
+category = "ARID"
+reason = "plan_response's `room` is only the capacity hint of the headers array: `let room = if response.serves_ranges || response.body is Llm(_) { 3 } else { 2 }`, then `Array(capacity=fields.length() + room)`, in the room for the fields that byte ranges or an LLM reply add and for Smock-Mock. Nothing else reads it, and an array grows past its capacity, so a different capacity gives the same headers. Here the 2 becomes 3."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,plan_response,DEL,context = Some(rendering),,1"
+text = "b23016bca5fda76d"
+category = "EQUIVALENT"
+reason = "plan_response renders a response's templated parts in order, in one Context: each part takes `rendering_for(incoming, context, ...)`, which gives `context` when it is Some and else a new first_context, whose helper generator starts again from the draw. With `template` on, a Response's headers are always `Templated`, even when empty (definitions/response.mbt, the `if template` branch of the response's reading: `ResponseHeaders::Templated(headers)`, and `Templated([])` when a template fails to parse); they are `Written` only with `template` off, when no part is templated. So the headers' arm always runs first and sets `context = Some(rendering)`, and each later part's rendering_for gives back that same Context. Here the `context = Some(rendering)` after a templated body is deleted. `context` already holds that very Context, so the message, trailers and details render in it all the same, and draw on from where the body stopped. (The LLM arm sets nothing either.) Redundant code: a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: gRPC renders and calls of a Stub whose templated headers, reply, message and trailers each draw a uuid, and of one whose reply and message draw."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,plan_response,DEL,context = Some(rendering),,2"
+text = "b23016bca5fda76d"
+category = "EQUIVALENT"
+reason = "plan_response renders a response's templated parts in order, in one Context: each part takes `rendering_for(incoming, context, ...)`, which gives `context` when it is Some and else a new first_context, whose helper generator starts again from the draw. With `template` on, a Response's headers are always `Templated`, even when empty (definitions/response.mbt, the `if template` branch of the response's reading: `ResponseHeaders::Templated(headers)`, and `Templated([])` when a template fails to parse); they are `Written` only with `template` off, when no part is templated. So the headers' arm always runs first and sets `context = Some(rendering)`, and each later part's rendering_for gives back that same Context. Here the `context = Some(rendering)` after a templated gRPC message is deleted. `context` already holds that very Context, so the trailers and details render in it all the same, and draw on from where the message stopped. Redundant code: a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: gRPC renders and calls of errors whose templated message, trailers and details each draw a uuid."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,plan_response,DEL,context = Some(rendering),,3"
+text = "b23016bca5fda76d"
+category = "EQUIVALENT"
+reason = "plan_response renders a response's templated parts in order, in one Context: each part takes `rendering_for(incoming, context, ...)`, which gives `context` when it is Some and else a new first_context, whose helper generator starts again from the draw. With `template` on, a Response's headers are always `Templated`, even when empty (definitions/response.mbt, the `if template` branch of the response's reading: `ResponseHeaders::Templated(headers)`, and `Templated([])` when a template fails to parse); they are `Written` only with `template` off, when no part is templated. So the headers' arm always runs first and sets `context = Some(rendering)`, and each later part's rendering_for gives back that same Context. Here the `context = Some(rendering)` after templated trailers is deleted. `context` already holds that very Context, so the details render in it all the same, and draw on from where the trailers stopped. Redundant code: a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: gRPC renders and calls of errors whose templated message, trailers and details each draw a uuid."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,sent_metadata,IFC,unpadded.length() == value.length(),false,0"
+text = "c831105a4a8578df"
+category = "EQUIVALENT"
+reason = "sent_metadata gives a rendered binary metadata value without its padding: `return if unpadded.length() == value.length() { value } else { unpadded.to_owned() }`, where unpadded is @grpc.unpadded_base64(value), the view `value[0:end]` before the trailing `=` (grpc/metadata.mbt). Here the condition becomes `false`, so a value without padding is returned as `unpadded.to_owned()`. Of the same length, that view is the whole value, so it is a String of the same characters. A shortcut that saves an allocation."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: gRPC renders and calls whose templated `-bin` header and trailer render `AAE=`, `AAE`, `AA==`, `AAAA`, empty, `A` and `AAE=,AAE=`."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,draw_waits,IFC,timing.first is None && timing.interval is None,false,0"
+text = "d1e3ebab743e6d88"
+category = "EQUIVALENT"
+reason = "draw_waits gives the waits of an LLM stream's events: `no_waits`, an empty array, when the Stub's `timing` gives neither `first` nor `interval`; else one wait per event, drawn from the event's slot's distribution, and 0 when the slot has none. Here the condition becomes `false`, so a Stub without timing gets one wait of 0 per event (no slot has a distribution, so nothing is drawn). The two uses agree: Reply::complete sums the waits, 0 both ways, and leaves the closing event as written when the sum moves no second (llm/llm.mbt); sse_events gives each event `waits[i]` when there are waits and else 0, 0 both ways. A shortcut that saves an array."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: LLM replies of the three APIs without timing, streamed, not streamed and rendered, with text, no text, toolCalls and errors."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,draw_waits,INT,0,1,1"
+text = "d1e3ebab743e6d88"
+category = "EQUIVALENT"
+reason = "draw_waits draws the wait of each event of an LLM stream in order, `for i in 0..<events.length()`, and leaves 0 for an event whose slot has no distribution, drawing nothing for it. Here the loop starts at 1, so the first event is never looked at. Its wait is 0 both ways: each of the three stream builders pushes its opening event first, with `NoWait` (llm/llm.mbt: chat_stream's opening chunk, responses_stream's `response.created`, messages_stream's `message_start`; the WaitSlot doc: the events that open the reply take it), so the code draws nothing for it either, and the later draws come from the generator in the same order."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: LLM streams of the three APIs with `first`, `interval`, both, and a uniform `first`, with text, no text, empty chunks, toolCalls and errors."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,sse_events,INT,0,1,0"
+text = "1fa2875ba8028249"
+category = "EQUIVALENT"
+reason = "sse_events gives an LLM stream's events their delays: `let waited = waits.length() > 0`, then each event's delay is `waits[i]` when waited and else 0. Here `> 0` becomes `> 1`. waits is draw_waits' result, either empty or one wait per event, so they differ only for a stream of one event, where the mutant gives 0 in place of `waits[0]`. That one event would be the opening event, which every stream builder pushes first with `NoWait`, so its wait is 0 too (and every stream has more events: an opening and closing ones)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: LLM streams of the three APIs with and without timing, with text, no text and errors."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,add_unless_given,INT,0,1,0"
+text = "25543f0e9100dfc6"
+category = "EQUIVALENT"
+reason = "add_unless_given adds an LLM reply's request-id field unless the headers already have one of its name: `for i in 0..<headers.length() { if is_name(headers[i].0, field.0) { return } }`. Here the loop starts at 1, so the first header is never compared. Its one caller, plan_response's LLM arm, calls it right after set_content_type, which puts `Content-Type` at index 0, and the field is `x-request-id` or `request-id` (llm/llm.mbt). `Content-Type` is never that name, so skipping it changes nothing."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: LLM replies of the three APIs with no headers, with `x-request-id`, `request-id` and `Request-Id` given in any case, and with a `Content-Type` given."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,template_failed,BOOL,false,true,0"
+text = "6138352eb03ab21a"
+category = "EQUIVALENT"
+reason = "template_failed's parameter `grpc~ : Bool = false` has a default. Here the default becomes `true`. template_failed is private to engine, and each of its four callers (engine.mbt and render.mbt, two each) passes `grpc=grpc is Some(_)`, so the default is never used. The compiler's output has no function of its own for it. Code no call uses: the default is a deletion candidate."
+compiler_output = "not compared"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: template failures of HTTP and gRPC Stubs, served and rendered."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/respond.mbt,grpc_failure,INT,1,2,0"
+text = "13d73359d0dfc5f1"
+category = "ARID"
+reason = "grpc_failure's `headers: Array(capacity=1)` is only a capacity hint, the room for the Smock-Mock field the Default Mock adds. An array grows past its capacity, and nothing reads the capacity, so 2 in place of 1 gives the same headers."
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/session.mbt,session_of,ROR,<=,<,0"
+text = "7ad4926f7a0ed7a7"
+category = "EQUIVALENT"
+reason = "session_of reads each list member of a Baggage field `s` of length n with `while start <= n`, a member being s[start:end] up to the next comma, `start = end + 1` after it. Here `<=` becomes `<`, which differs only for the turn with `start == n`: an empty field, or the empty member after a trailing comma. That turn's member is s[n:n], empty, so is_ows_only is true and it is skipped, as empty members are (the doc comment: \"Empty members are skipped, as in any HTTP list\"); the turn changes nothing, and the loop ends after it either way."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: Session values of every pair of 17 Baggage fields, among them empty ones, `,`, `,,`, a space, members with a trailing comma, comma and space, and two commas."] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "engine/state.mbt,state_limit_reached,BOOL,false,true,0"
+text = "a9fb3cd140da1e71"
+category = "EQUIVALENT"
+reason = "state_limit_reached's parameter `grpc~ : Bool = false` has a default. Here the default becomes `true`. state_limit_reached is private to engine, and each of its two callers (engine.mbt and render.mbt) passes `grpc=grpc is Some(_)`, so the default is never used. The compiler's output has no function of its own for it. Code no call uses: the default is a deletion candidate."
+compiler_output = "not compared"
+adversarial = { context = "pending: a separate agent context, after #496's triage", tests = ["none yet; this context's own check: a scratch black-box test of engine (not committed), its output digests filled on the code, copied into engine/ while run.py --list ran #496's 22 entries (692 tests: engine's 686 and the 6 scratch ones), then the importers' 63 (settings): survived. Its group for this mutant: the state bound of 100 bytes over HTTP and gRPC, served and rendered."] }
+reviewer = ""
