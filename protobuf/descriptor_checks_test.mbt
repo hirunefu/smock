@@ -273,6 +273,27 @@ test "a field number used twice in a message, or a oneof the message lacks, is a
       #|the field shop.Order.name is in oneof 1, which shop.Order does not have
     ),
   )
+  // A negative index names no oneof either. descriptor.proto's
+  // `oneof_index` is an int32 that, "If set, gives the index of a oneof in
+  // the containing type's oneof_decl list"; -1 is written in ten octets,
+  // as the encoding guide writes a negative int32 ("all ten bytes must be
+  // used"). read_descriptor_set raises Invalid when "a field names a oneof
+  // its message does not have".
+  let negative = file_proto("b.proto", package_name="shop", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Order", body=w => {
+        message_field(
+          w,
+          2,
+          field_proto("name", 1, 9, oneof_index=0xFFFFFFFFFFFFFFFFUL),
+        )
+        message_field(w, 8, nested(w => string_field(w, 1, "payer")))
+      }),
+    )
+  })
+  inspect(set_outcome(set_of([negative])[:]), content="invalid")
 }
 
 ///|
