@@ -402,6 +402,34 @@ test "a file without syntax is proto2, a field without a type takes the kind of 
       #|
     ),
   )
+  // A field without a type that names a message is a message field, as the
+  // one above that names an enum is an enum field. descriptor.proto's
+  // FieldDescriptorProto `type`: "If type_name is set, this need not be
+  // set"; FieldDescriptor's `type_`: "When the set gives none, it is
+  // `Message` or `Enum`, as the type that `type_name` names is".
+  let cart = nested(w => {
+    string_field(w, 1, "shop/cart.proto")
+    string_field(w, 2, "shop")
+    message_field(
+      w,
+      4,
+      nested(w => {
+        string_field(w, 1, "Cart")
+        message_field(w, 2, field("lines", 1, 3, 0, ".shop.Line"))
+      }),
+    )
+    message_field(w, 4, nested(w => string_field(w, 1, "Line")))
+  })
+  inspect(
+    read(nested(w => message_field(w, 1, cart))),
+    content=(
+      #|file shop/cart.proto, package shop, proto2, dependencies []
+      #|  message shop.Cart
+      #|    1 shop.Cart.lines, json lines: repeated message .shop.Line
+      #|  message shop.Line
+      #|
+    ),
+  )
 }
 
 ///|
