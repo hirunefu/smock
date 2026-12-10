@@ -293,6 +293,73 @@ let names_of_16_mib : Bytes = names_set(0)
 let names_past_16_mib : Bytes = names_set(1)
 
 ///|
+/// A set of one file in no package, holding one message named by 65530
+/// letters `M`, with 255 fields of type int32 numbered 1 to 255 and named
+/// `aa` to `po`, the first with `extra` more letters `a`, and a service
+/// named by 33146 letters `S` with one method `Get`, which takes and returns
+/// the message. Counted as docs/grpc.md counts them under "What smock
+/// checks", the message and the service count nothing, having nothing
+/// before them; each field counts 65533 characters, 16,710,915 in all; and
+/// the method counts its full name, 33150 characters, and its path, 33151.
+/// So its full names take 16,777,216 characters, 16 MiB, and `extra` more.
+fn method_set(extra : Int32) -> Bytes {
+  let letter = (n : Int32) => ('a'.to_int() + n).unsafe_to_char()
+  let message_name = String::make(65530, 'M')
+  nested(w => {
+    message_field(
+      w,
+      1,
+      nested(w => {
+        string_field(w, 1, "a.proto")
+        message_field(
+          w,
+          4,
+          nested(w => {
+            string_field(w, 1, message_name)
+            for i in 0..<255 {
+              let name = String::from_array([letter(i / 16), letter(i % 16)])
+              message_field(
+                w,
+                2,
+                nested(w => {
+                  string_field(
+                    w,
+                    1,
+                    if i == 0 {
+                      name + String::make(extra, 'a')
+                    } else {
+                      name
+                    },
+                  )
+                  varint_field(w, 3, (i + 1).to_uint64())
+                  varint_field(w, 5, 5)
+                }),
+              )
+            }
+          }),
+        )
+        message_field(
+          w,
+          6,
+          nested(w => {
+            string_field(w, 1, String::make(33146, 'S'))
+            message_field(
+              w,
+              2,
+              nested(w => {
+                string_field(w, 1, "Get")
+                string_field(w, 2, "." + message_name)
+                string_field(w, 3, "." + message_name)
+              }),
+            )
+          }),
+        )
+      }),
+    )
+  })
+}
+
+///|
 test "a set whose full names would take more than 16 MiB is refused as soon as they do" {
   // docs/grpc.md, "What smock checks": smock refuses a set when "the full
   // names of the set take more than 16 MiB", and "The 16 MiB of full names
@@ -433,6 +500,24 @@ test "a set whose full names would take more than 16 MiB is refused as soon as t
   })
   inspect(
     read(package_of(4096) + underscore),
+    content=(
+      #|error: the full names of the set take more than 16 MiB
+    ),
+  )
+  // "A method also counts its path: `shop.Orders.Get` counts 15, and
+  // `/shop.Orders/Get` 16 more." With a method whose full name and path
+  // take 66,301 characters, the set of 16 MiB exactly is read, and the one
+  // of a character more is refused. As above, only the problem is shown.
+  inspect(set_outcome(method_set(0)[:]), content="read")
+  let method_problem = try
+    @protobuf.read_descriptor_set(method_set(1)[:])
+  catch {
+    err => "error: \{err}"
+  } noraise {
+    _ => "read"
+  }
+  inspect(
+    method_problem,
     content=(
       #|error: the full names of the set take more than 16 MiB
     ),
