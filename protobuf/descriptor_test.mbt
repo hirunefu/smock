@@ -405,6 +405,126 @@ test "a file without syntax is proto2, a field without a type takes the kind of 
 }
 
 ///|
+test "a definition that leaves out its name, its number, a type name or a range's bounds takes descriptor.proto's default, the empty string or 0" {
+  // descriptor.proto is a proto2 file, and each of these is an `optional
+  // string` or an `optional int32` without a default of its own: the
+  // `name` of a FileDescriptorProto, a DescriptorProto, a
+  // FieldDescriptorProto, a OneofDescriptorProto, an EnumDescriptorProto,
+  // an EnumValueDescriptorProto, a ServiceDescriptorProto and a
+  // MethodDescriptorProto, the `number` of a field and of an enum value,
+  // a method's `input_type` and `output_type`, and an ExtensionRange's
+  // `start` and `end`. The proto2 Language Guide, "Default Field Values":
+  // "When a message is parsed, if the encoded message bytes do not
+  // contain a particular field, accessing that field in the parsed object
+  // returns the default value for that field." "For strings, the default
+  // value is the empty string." "For numeric types, the default value is
+  // zero." read_descriptor_set's doc comment names no problem for a
+  // definition without a name or a number, so the set is read. A full name
+  // is still the full name of the package or message that holds the
+  // definition, a dot and its name, as the model's doc comments give them
+  // (`helloworld.HelloRequest.name`), or its name alone in no package.
+  //
+  // A file without a name or a package: its message without a name has
+  // the empty full name, which its method without a name, an input type
+  // or an output type names as both.
+  let first = nested(w => {
+    message_field(w, 4, b"")
+    message_field(
+      w,
+      6,
+      nested(w => {
+        string_field(w, 1, "S")
+        message_field(w, 2, b"")
+      }),
+    )
+  })
+  let second = nested(w => {
+    string_field(w, 1, "p.proto")
+    string_field(w, 2, "p")
+    // A field without a name or a number, whose JSON name, without a
+    // `json_name`, is the lowerCamelCase of the empty name; and an
+    // extension range without its bounds (shown as its first number to
+    // its last, `end` - 1).
+    message_field(
+      w,
+      4,
+      nested(w => {
+        string_field(w, 1, "M")
+        message_field(
+          w,
+          2,
+          nested(w => {
+            varint_field(w, 4, 1)
+            varint_field(w, 5, 5)
+          }),
+        )
+        message_field(w, 5, b"")
+      }),
+    )
+    // A oneof without a name.
+    message_field(
+      w,
+      4,
+      nested(w => {
+        string_field(w, 1, "N")
+        message_field(w, 8, b"")
+      }),
+    )
+    // An enum value without a name or a number.
+    message_field(
+      w,
+      4,
+      nested(w => {
+        string_field(w, 1, "V")
+        message_field(
+          w,
+          4,
+          nested(w => {
+            string_field(w, 1, "E")
+            message_field(w, 2, b"")
+          }),
+        )
+      }),
+    )
+    // An enum without a name.
+    message_field(w, 5, b"")
+  })
+  // A service without a name.
+  let third = nested(w => {
+    string_field(w, 1, "q.proto")
+    string_field(w, 2, "q")
+    message_field(w, 6, b"")
+  })
+  inspect(
+    read(
+      nested(w => {
+        message_field(w, 1, first)
+        message_field(w, 1, second)
+        message_field(w, 1, third)
+      }),
+    ),
+    content=(
+      #|file , package , proto2, dependencies []
+      #|  message 
+      #|  service S
+      #|    () returns ()
+      #|file p.proto, package p, proto2, dependencies []
+      #|  message p.M
+      #|    0 p.M., json : optional int32
+      #|    extensions 0 to -1
+      #|  message p.N
+      #|    oneofs []
+      #|  message p.V
+      #|    enum p.V.E:  = 0
+      #|  enum p.: 
+      #|file q.proto, package q, proto2, dependencies []
+      #|  service q.
+      #|
+    ),
+  )
+}
+
+///|
 test "a field without json_name gets protoc's lowerCamelCase name, and one with json_name keeps it" {
   let field = (name : String, number : UInt64) => {
     nested(w => {
