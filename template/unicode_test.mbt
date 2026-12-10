@@ -58,6 +58,17 @@ test "uppercase and lowercase map each code point to its simple case, one to one
     rendered("${uppercase('`azAZ{')} ${lowercase('@AZaz[')}", input=spaced),
     content="`AZAZ{ @azaz[",
   )
+  // On both sides of the end of ASCII, 007F DELETE and 0080, controls,
+  // have neither mapping (UnicodeData.txt of Unicode 18.0.0, lines 128
+  // and 129), so they stay as they are. (#338)
+  let ascii_end = { ..spaced, query: [("edge", "\u{7F}\u{80}")], }
+  inspect(
+    rendered(
+      "${uppercase(query.edge)} ${lowercase(query.edge)}",
+      input=ascii_end,
+    ),
+    content="\u{7F}\u{80} \u{7F}\u{80}",
+  )
 }
 
 ///|
