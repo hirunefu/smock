@@ -173,6 +173,83 @@ test "a full name defined twice is a problem that names both definitions, packag
       #|the name shop.Line.sku is defined twice, as a field in d.proto and as a field in d.proto
     ),
   )
+  // The other kinds of definition have full names too: read_descriptor_set
+  // raises Invalid when "a full name is defined twice: a package, message,
+  // enum, enum value (...), field, oneof, extension, service or method".
+  // Each set below defines one full name twice, and has no other problem,
+  // so each is refused.
+  // A service in two files, each without a method.
+  let orders = (name : String) => {
+    file_proto(name, package_name="shop", body=w => {
+      message_field(w, 6, nested(w => string_field(w, 1, "Orders")))
+    })
+  }
+  inspect(
+    set_outcome(set_of([orders("e.proto"), orders("f.proto")])[:]),
+    content="invalid",
+  )
+  // Two methods of one name in a service.
+  let methods = file_proto("e.proto", package_name="shop", body=w => {
+    message_field(w, 4, message_proto("Order"))
+    message_field(
+      w,
+      6,
+      nested(w => {
+        string_field(w, 1, "Orders")
+        for _ in 0..<2 {
+          message_field(
+            w,
+            2,
+            nested(w => {
+              string_field(w, 1, "Get")
+              string_field(w, 2, ".shop.Order")
+              string_field(w, 3, ".shop.Order")
+            }),
+          )
+        }
+      }),
+    )
+  })
+  inspect(set_outcome(set_of([methods])[:]), content="invalid")
+  // A oneof named as a field of its message.
+  let oneof = file_proto("e.proto", package_name="shop", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Order", body=w => {
+        message_field(w, 2, field_proto("kind", 1, 9))
+        message_field(w, 8, nested(w => string_field(w, 1, "kind")))
+      }),
+    )
+  })
+  inspect(set_outcome(set_of([oneof])[:]), content="invalid")
+  // An enum named as a message.
+  let enum_ = file_proto("e.proto", package_name="shop", body=w => {
+    message_field(w, 4, message_proto("Status"))
+    message_field(w, 5, enum_proto("Status", [("UNKNOWN", 0)]))
+  })
+  inspect(set_outcome(set_of([enum_])[:]), content="invalid")
+  // An extension named as a message, which extends a message with a number
+  // that it declares for extensions.
+  let extension = file_proto("e.proto", package_name="shop", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Money", body=w => {
+        message_field(
+          w,
+          5,
+          nested(w => {
+            varint_field(w, 1, 100)
+            varint_field(w, 2, 200)
+          }),
+        )
+      }),
+    )
+    message_field(w, 4, message_proto("priority"))
+    message_field(w, 7, field_proto("priority", 100, 5, extendee=".shop.Money"))
+  })
+  inspect(set_outcome(set_of([extension])[:]), content="invalid")
 }
 
 ///|
