@@ -375,4 +375,41 @@ test "a set whose full names would take more than 16 MiB is refused as soon as t
       #|error: the full names of the set take more than 16 MiB
     ),
   )
+  // At the bound while the set is read, and then octets that do not decode:
+  // the 256 fields again, then the tag of a file whose length runs past the
+  // end. The full names take 16 MiB, not more, so the set is not refused
+  // for them; it is refused as bytes that "are not a FileDescriptorSet in
+  // protobuf's binary encoding", NotDecoded's doc comment.
+  inspect(set_outcome((fields(256) + b"\x0a\x05")[:]), content="not decoded")
+  // One character past the bound while the set is read: the 256 fields
+  // again, the last named `a`, so that its full name takes 65537
+  // characters. The set decodes, so it is refused for its full names, as
+  // above: Invalid, whose doc comment is "The set decodes, but is not
+  // self-contained, or not consistent".
+  let one_past = nested(w => {
+    message_field(
+      w,
+      1,
+      nested(w => {
+        string_field(w, 1, "a.proto")
+        message_field(
+          w,
+          4,
+          nested(w => {
+            string_field(w, 1, String::make(65535, 'M'))
+            for _ in 0..<255 {
+              message_field(w, 2, b"")
+            }
+            message_field(w, 2, nested(w => string_field(w, 1, "a")))
+          }),
+        )
+      }),
+    )
+  })
+  inspect(
+    read(one_past),
+    content=(
+      #|error: the full names of the set take more than 16 MiB
+    ),
+  )
 }
