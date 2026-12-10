@@ -216,6 +216,55 @@ test "a set with proto2, proto3 and an edition gives nested types, enums with al
 }
 
 ///|
+test "the set protoc builds from scalars.proto gives each field's type as the .proto file spells it, every scalar type included" {
+  // fixtures/protobuf/scalars/scalars.proto's message Every has a field of
+  // each scalar type, numbered as FieldDescriptorProto.Type numbers them
+  // in descriptor.proto (TYPE_FIXED64 = 6 to TYPE_SINT64 = 18). FieldType's
+  // Show shows a type as a .proto file spells it, which scalars.proto does
+  // as the Protocol Buffers Version 3 Language Specification's "Fields"
+  // gives the types: `type = "double" | "float" | "int32"
+  // | "int64" | "uint32" | "uint64" | "sint32" | "sint64" | "fixed32" |
+  // "fixed64" | "sfixed32" | "sfixed64" | "bool" | "string" | "bytes" |
+  // messageType | enumType`. The JSON names and the synthetic oneofs of the
+  // two proto3 `optional` fields are protoc's, as the set holds them.
+  let set = @protobuf.read_descriptor_set(
+    @hex.decode(scalars_set.replace_all(old="\n", new=""))[:],
+  )
+  guard set.find_message("scalars.Every") is Some(every) else {
+    fail("no scalars.Every")
+  }
+  let out = StringBuilder()
+  render_message(out, every, "")
+  inspect(
+    out.to_string(),
+    content=(
+      #|message scalars.Every
+      #|  1 scalars.Every.a_double, json aDouble: optional double
+      #|  2 scalars.Every.a_float, json aFloat: optional float
+      #|  3 scalars.Every.an_int64, json anInt64: optional int64
+      #|  4 scalars.Every.a_uint64, json aUint64: optional uint64
+      #|  5 scalars.Every.an_int32, json anInt32: optional int32
+      #|  6 scalars.Every.a_fixed64, json aFixed64: optional fixed64
+      #|  7 scalars.Every.a_fixed32, json aFixed32: optional fixed32
+      #|  8 scalars.Every.a_bool, json aBool: optional bool
+      #|  9 scalars.Every.a_string, json aString: optional string
+      #|  12 scalars.Every.a_bytes, json aBytes: optional bytes
+      #|  13 scalars.Every.a_uint32, json aUint32: optional uint32
+      #|  15 scalars.Every.an_sfixed32, json anSfixed32: optional sfixed32
+      #|  16 scalars.Every.an_sfixed64, json anSfixed64: optional sfixed64
+      #|  17 scalars.Every.an_sint32, json anSint32: optional sint32
+      #|  18 scalars.Every.an_sint64, json anSint64: optional sint64
+      #|  20 scalars.Every.a_status, json aStatus: optional enum .scalars.Status
+      #|  21 scalars.Every.an_address, json anAddress: optional message .scalars.Address
+      #|  22 scalars.Every.maybe_count, json maybeCount: optional int32, oneof 0, proto3 optional
+      #|  23 scalars.Every.maybe_name, json maybeName: optional string, oneof 1, proto3 optional
+      #|  oneofs [_maybe_count, _maybe_name]
+      #|
+    ),
+  )
+}
+
+///|
 /// A message whose fields `write` writes, as a length-delimited value.
 fn nested(write : (@protobuf.Writer) -> Unit) -> Bytes {
   let writer = @protobuf.Writer()
