@@ -17,6 +17,18 @@ test "add, subtract and multiply are exact in decimal" {
       rendered_json(
         "{ \"total\": \"${add(multiply(2, 3), subtract(0, 0.5))}\" }",
       ),
+      // Sums that carry into the digit before: template-helpers.md,
+      // "Arithmetic": `add(a, b)` is "`a + b` ... exact", and "A result
+      // is a number, written as a plain decimal with no exponent and no
+      // trailing zeros".
+      rendered(
+        "${add(5, 5)} ${add(0.5, 0.5)} ${add(9.99, 0.01)} ${add(-0.75, -0.25)}",
+      ),
+      // Differences that borrow where a digit 0 takes away 1: `subtract(a,
+      // b)` is "`a - b` ... exact" (template-helpers.md, "Arithmetic").
+      rendered(
+        "${subtract(10, 1)} ${subtract(1, 0.01)} ${subtract(100, 0.5)} ${add(-10, 1)}",
+      ),
     ].join("\n"),
     content=(
       #|0.3 2.5 -5 0
@@ -24,6 +36,8 @@ test "add, subtract and multiply are exact in decimal" {
       #|59.97 -0.25 1.21 0
       #|121932631112635269
       #|{"total":5.5}
+      #|10 1 10 -1
+      #|9 0.99 99.5 -9
     ),
   )
 }
@@ -48,6 +62,25 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       rendered("${divide(5, '0.00')}"),
       rendered("${divide(100000000000000000, 0.1)}"),
       rendered("${divide('999999999999999999.99999999995', 1)}"),
+      // A quotient of exactly 10^35, with no other digit: "Numbers have at
+      // most 18 digits before the point" and "A result beyond them is an
+      // error too" (template-helpers.md, "Arithmetic").
+      rendered("${divide(100000000000000000, 0.000000000000000001)}"),
+      // A divisor with a digit at 10^17, the first of the 18 before the
+      // point: `divide(a, b)` is "`a ÷ b`, rounded half to even at 10
+      // decimal places" (template-helpers.md, "Arithmetic"), and
+      // 3 × 10^17 ÷ 1.5 × 10^17 is 2.
+      rendered("${divide(300000000000000000, 150000000000000000)}"),
+      // A quotient below 1 by such a divisor: all of 10^17, with its digit
+      // at 10^17, is left over for the decimal places, and
+      // 10^17 ÷ (1.5 × 10^17) is 2/3, so 0.6666666667 at 10 decimal
+      // places, half to even (`divide`, template-helpers.md,
+      // "Arithmetic").
+      rendered("${divide(100000000000000000, 150000000000000000)}"),
+      // A divisor whose one digit is at 10^17 is not 0: `divide(a, b)`
+      // takes "numbers; `b` not 0", and 3 × 10^17 ÷ (2 × 10^17) is 1.5
+      // (template-helpers.md, "Arithmetic").
+      rendered("${divide(300000000000000000, 200000000000000000)}"),
     ].join("\n"),
     content=(
       #|3.3333333333 0.6666666667 0.25 -2.5 0
@@ -58,6 +91,10 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       #|error at /response/body: divide(): argument 2, the divisor, is zero
       #|error at /response/body: divide(): the result has more than 18 digits before the point
       #|error at /response/body: divide(): the result has more than 18 digits before the point
+      #|error at /response/body: divide(): the result has more than 18 digits before the point
+      #|2
+      #|0.6666666667
+      #|1.5
     ),
   )
 }
@@ -76,12 +113,22 @@ test "modulo is the remainder of division truncated toward zero, with the sign o
         "${modulo(6, 3)} ${modulo(-6, 3)} ${modulo(2, 5)} ${modulo(-2, 5)}",
       ),
       rendered("${modulo(5, 0)}"),
+      // A divisor with a digit at 10^17, the first of the 18 before the
+      // point: `modulo(a, b)` is "The remainder of `a ÷ b` truncated
+      // toward zero" (template-helpers.md, "Arithmetic"), and
+      // 3.5 × 10^17 = 2 × 1.5 × 10^17 + 5 × 10^16.
+      rendered("${modulo(350000000000000000, 150000000000000000)}"),
+      // A remainder with its digit at 10^17: 2.5 × 10^17 =
+      // 1 × 1.5 × 10^17 + 10^17, so the remainder is 100000000000000000.
+      rendered("${modulo(250000000000000000, 150000000000000000)}"),
     ].join("\n"),
     content=(
       #|1 -1 1 -1
       #|1.5 -1.5 0 0.1
       #|0 0 2 -2
       #|error at /response/body: modulo(): argument 2, the divisor, is zero
+      #|50000000000000000
+      #|100000000000000000
     ),
   )
 }
@@ -105,6 +152,19 @@ test "ceil and floor go toward +∞ and −∞, round goes half away from zero, 
       rendered(
         "${floor('999999999999999999.5')} ${parseInt('-999999999999999999.9')}",
       ),
+      // Away from zero at a last digit of 8, and through digits of 9:
+      // `round(x)` is "The nearest integer, half away from zero", and
+      // `ceil(x)`, `floor(x)` are "The nearest integer toward +∞, or toward
+      // −∞" (template-helpers.md, "Arithmetic").
+      rendered(
+        "${round(8.5)} ${round(9.5)} ${round(-99.5)} ${ceil(9.1)} ${floor(-9.1)}",
+      ),
+      // Through 17 digits of 9 to 10^17, the 18th digit before the point,
+      // within the bounds: "Numbers have at most 18 digits before the
+      // point" (template-helpers.md, "Arithmetic").
+      rendered(
+        "${round('99999999999999999.5')} ${ceil('99999999999999999.1')} ${floor('-99999999999999999.1')}",
+      ),
     ].join("\n"),
     content=(
       #|2 -1 2 0 1
@@ -114,6 +174,8 @@ test "ceil and floor go toward +∞ and −∞, round goes half away from zero, 
       #|error at /response/body: ceil(): the result has more than 18 digits before the point
       #|error at /response/body: round(): the result has more than 18 digits before the point
       #|999999999999999999 -999999999999999999
+      #|9 10 -100 10 -10
+      #|100000000000000000 100000000000000000 -100000000000000000
     ),
   )
 }
@@ -138,6 +200,11 @@ test "toFixed rounds half away from zero and writes exactly the places asked for
       rendered("${toFixed(1, 2.5)}"),
       rendered("${toFixed(1, query.lang)}"),
       rendered("${toFixed(1)}"),
+      // Away from zero through digits of 9, across the point: `toFixed(x,
+      // places)` is "`x` rounded half away from zero to `places`
+      // decimals, and written with exactly that many" (template-helpers.md,
+      // "Arithmetic").
+      rendered("${toFixed(9.995, 2)} ${toFixed(-0.95, 1)}"),
     ].join("\n"),
     content=(
       #|1.01 19.990 3 -3
@@ -150,6 +217,7 @@ test "toFixed rounds half away from zero and writes exactly the places asked for
       #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
       #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
       #|problem at /response/body: template: column 3: toFixed() takes 2 arguments, not 1
+      #|10.00 -1.0
     ),
   )
 }
@@ -246,6 +314,12 @@ test "a number literal is taken as written, with every digit a float would lose,
       rendered("${add(0.12345678901234567891, 0)}"),
       rendered("${add(1, query.missing ?? 1234567890123456789.5)}"),
       rendered("${toFixed(1, 2.0000000000000000001)}"),
+      // 10^-400 taken as written is no integer, though its float is 0:
+      // template-helpers.md, "Arithmetic", gives `places` as "an integer
+      // literal from 0 to 18", and "A number literal in an argument is
+      // taken as written, with every digit, even those a 64-bit float
+      // would lose".
+      rendered("${toFixed(1, 1e-400)}"),
     ].join("\n"),
     content=(
       #|0.123456789012345678 0.123456789012345678 0.123456789012345678
@@ -256,6 +330,7 @@ test "a number literal is taken as written, with every digit a float would lose,
       #|{"sum":0.123456789012345678,"literal":0.12345678901234568}
       #|problem at /response/body: template: column 7: add(): argument 1 must have at most 18 digits before the point and 18 after, not 0.12345678901234567891
       #|problem at /response/body: template: column 10: add(): argument 2 must have at most 18 digits before the point and 18 after, not 1234567890123456789.5
+      #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
       #|problem at /response/body: template: column 14: toFixed(): argument 2 must be an integer literal from 0 to 18
     ),
   )
@@ -274,6 +349,10 @@ test "a wrong argument count, or a literal that is not numeric, is a load error"
       rendered("${floor(null)}"),
       rendered("${divide(query.page ?? 'x', 1)}"),
       rendered("${modulo(1, ' 2')}"),
+      // The number of toFixed, its first argument, as any other helper's:
+      // template-helpers.md, "How helpers read their arguments": "A literal
+      // of the wrong kind ... is an error when the files are loaded".
+      rendered("${toFixed('abc', 2)}"),
     ].join("\n"),
     content=(
       #|problem at /response/body: template: column 3: add() takes 2 arguments, not 1
@@ -285,6 +364,7 @@ test "a wrong argument count, or a literal that is not numeric, is a load error"
       #|problem at /response/body: template: column 9: floor(): argument 1 must be a number, or a string that is one, not null
       #|problem at /response/body: template: column 10: divide(): argument 1 must be a number, or a string that is one, not "x"
       #|problem at /response/body: template: column 13: modulo(): argument 2 must be a number, or a string that is one, not " 2"
+      #|problem at /response/body: template: column 11: toFixed(): argument 1 must be a number, or a string that is one, not "abc"
     ),
   )
 }
@@ -318,6 +398,36 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       rendered("${add(0, 0.0000000000000000001)}"),
       rendered("${round(query.page ?? '1e-19')}"),
       rendered("${add('1e-99999999999999999999', 0)}"),
+      // The 18th digit before the point, 10^17, in a difference:
+      // template-helpers.md, "Arithmetic": `subtract(a, b)` is "`a - b`
+      // ... exact", and "Numbers have at most 18 digits before the point
+      // and 18 after. ... Within the bounds, integers keep every digit".
+      // So 0 - 10^17 is -100000000000000000 and 1 - 10^17 is
+      // -99999999999999999.
+      rendered(
+        "${subtract(0, 100000000000000000)} ${subtract(1, 100000000000000000)}",
+      ),
+      // The same digit in the first factor of a product: `multiply(a, b)`
+      // is "`a × b`, exact" (template-helpers.md, "Arithmetic"), so
+      // 10^17 × 9 is 900000000000000000 and -10^17 × 0.5 is
+      // -50000000000000000.
+      rendered(
+        "${multiply(100000000000000000, 9)} ${multiply(-100000000000000000, 0.5)}",
+      ),
+      // And in the second factor: 9 × 10^17 is 900000000000000000 and
+      // 0.5 × -10^17 is -50000000000000000 (template-helpers.md,
+      // "Arithmetic": `multiply(a, b)` is "`a × b`, exact").
+      rendered(
+        "${multiply(9, 100000000000000000)} ${multiply(0.5, -100000000000000000)}",
+      ),
+      // A product of exactly 10^35, with no other digit: "A result beyond
+      // them is an error too" (template-helpers.md, "Arithmetic").
+      rendered("${multiply('500000000000000000', '200000000000000000')}"),
+      // Two factors with 18 digits after the point each, 2^18 × 10^-18
+      // and 5^18 × 10^-18, whose exact product, 10^18 × 10^-36, is
+      // 10^-18: within the bounds, so not an error (`multiply(a, b)` is
+      // "`a × b`, exact", template-helpers.md, "Arithmetic").
+      rendered("${multiply(0.000000000000262144, 0.000003814697265625)}"),
     ].join("\n"),
     content=(
       #|123456789012345679 999999998000000001 9007199254740993 9007199254740993
@@ -338,6 +448,11 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       #|problem at /response/body: template: column 10: add(): argument 2 must have at most 18 digits before the point and 18 after, not 0.0000000000000000001
       #|problem at /response/body: template: column 9: round(): argument 1 must have at most 18 digits before the point and 18 after, not "1e-19"
       #|problem at /response/body: template: column 7: add(): argument 1 must have at most 18 digits before the point and 18 after, not "1e-99999999999999999999"
+      #|-100000000000000000 -99999999999999999
+      #|900000000000000000 -50000000000000000
+      #|900000000000000000 -50000000000000000
+      #|error at /response/body: multiply(): the result has more than 18 digits before the point
+      #|0.000000000000000001
     ),
   )
 }
@@ -401,6 +516,12 @@ test "a result whose kept text has a fraction is not an integer, though its floa
       rendered("${substr('abcdef', toFixed(1, 2))}"),
       rendered("${json(range(1, toFixed(3, 1)))}"),
       rendered("${substr('abcdef', '1.0000000000000000001')}"),
+      // A fraction in the first place after the point: 4503599627370496.5,
+      // whose float is an integer, since a 64-bit float holds no fraction
+      // from 2^52 = 4503599627370496 on. template-helpers.md, "Arithmetic":
+      // "Where an integer is taken, a result is the decimal it writes, so
+      // one with a fraction is not an integer, however small".
+      rendered("${substr('abcdef', add(4503599627370496, '0.5'))}"),
     ].join("\n"),
     content=(
       #|error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not 1.000000000000000001
@@ -409,6 +530,7 @@ test "a result whose kept text has a fraction is not an integer, though its floa
       #|bcdef
       #|[1,2,3]
       #|bcdef
+      #|error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not 4503599627370496.5
     ),
   )
 }

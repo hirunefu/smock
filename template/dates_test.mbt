@@ -60,6 +60,34 @@ test "each token writes what date-fns writes for it, in English, except that yyy
       #|9999 99 12 12 Dec December 31 31 23 23 11 11 PM 59 59 59 59 9 99 999 Fri Friday Z Z Z +00 +0000 +00:00 253402300799 253402300799999 o'clock ' —
     ),
   )
+  // Quoted text, and `''`, as the last characters of a format.
+  // template-helpers.md, "Dates", the token table's last row: `'…'` and
+  // `''` write "The text between the quotes as it is, and one quote".
+  // date-fns 4.4.0 writes `9 o'clock` and `2026 '` at 2026-10-13T09:00Z.
+  inspect(
+    [rendered("${now(\"h 'o''clock'\")}"), rendered("${now(\"yyyy ''\")}")].join(
+      "\n",
+    ),
+    content=(
+      #|9 o'clock
+      #|2026 '
+    ),
+  )
+  // The last millisecond before noon, and noon, on 2026-10-13.
+  // template-helpers.md, "Dates", the token table: `h`, `hh`, `a` write
+  // "The hour from 1 to 12, and `AM` or `PM`". date-fns 4.4.0
+  // (_lib/format/lightFormatters.js) writes `a` as AM when the hour
+  // divided by 12 is below 1 and PM otherwise, and `h` as the hour
+  // modulo 12, or 12 for 0.
+  inspect(
+    [1_791_892_799_999L, 1_791_892_800_000L]
+    .map(now => rendered_at("${now('HH:mm:ss.SSS h hh a')}", now))
+    .join("\n"),
+    content=(
+      #|11:59:59.999 11 11 AM
+      #|12:00:00.000 12 12 PM
+    ),
+  )
 }
 
 ///|
@@ -84,6 +112,10 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       "${now('MMMMM')}", "${now('E')}", "${now('EE')}", "${now('SSSS')}", "${now('XXXX')}",
       "${now('xxxx')}", "${now('aa')}", "${now('tt')}", "${now('ddd')}", "${now(\"'at\")}",
       "${now(\"'it''s\")}",
+      // A quote opened as the format's last character is not closed:
+      // template-helpers.md, "Dates", "So is ... a quote that is not
+      // closed" (an error when the files are loaded).
+       "${now(\"yyyy '\")}",
     ]
     .map(source => rendered(source))
     .join("\n"),
@@ -108,6 +140,7 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       #|problem at /response/body: template: column 7: now(): the format "ddd" has ddd, but d is written d or dd
       #|problem at /response/body: template: column 7: now(): the format "'at" has a quote that is not closed; write '' for a quote
       #|problem at /response/body: template: column 7: now(): the format "'it''s" has a quote that is not closed; write '' for a quote
+      #|problem at /response/body: template: column 7: now(): the format "yyyy '" has a quote that is not closed; write '' for a quote
     ),
   )
 }
@@ -216,6 +249,14 @@ test "dateFormat writes the date at an offset, by default Z: X forms give Z at a
   let offsets = [
     "", ", 'Z'", ", '+09:00'", ", '+05:30'", ", '-03:00'", ", '+23:59'", ", '-23:59'",
     ", '-00:00'",
+    // One minute west of UTC: zero hours, written with its minus sign.
+    // RFC 3339, section 4.2: "Numeric offsets are calculated as "local
+    // time minus UTC""; section 5.6: "time-numoffset = ("+" / "-")
+    // time-hour ":" time-minute". template-helpers.md, "Dates", the
+    // token table: X writes "+0530 when the minutes are not zero", XX
+    // "+0900" and XXX "+09:00". date-fns 4.4.0's formatTimezone writes
+    // "-" for an offset west of UTC.
+     ", '-00:01'",
   ]
   inspect(
     offsets
@@ -235,6 +276,7 @@ test "dateFormat writes the date at an offset, by default Z: X forms give Z at a
       #|2026-02-01 09:59 Sun +2359 +2359 +23:59 +2359 +2359 +23:59 1769853600 1769853600000
       #|2026-01-30 10:01 Fri -2359 -2359 -23:59 -2359 -2359 -23:59 1769853600 1769853600000
       #|2026-01-31 10:00 Sat Z Z Z +00 +0000 +00:00 1769853600 1769853600000
+      #|2026-01-31 09:59 Sat -0001 -0001 -00:01 -0001 -0001 -00:01 1769853600 1769853600000
     ),
   )
   inspect(
@@ -251,6 +293,13 @@ test "an offset is a string literal, Z or ±HH:MM with HH up to 23 and MM up to 
   let offsets = [
     "'+9'", "'+09'", "'+0900'", "'+24:00'", "'+09:60'", "'z'", "'UTC'", "'Asia/Tokyo'",
     "'+09:00 '", "''", "'09:00'", "9", "query.tz", "query.tz ?? 'Z'",
+    // A letter in place of each of the four digits. template-helpers.md,
+    // "Dates": an offset is "`+HH:MM` or `-HH:MM` ... as RFC 3339 writes
+    // one"; RFC 3339, section 5.6: "time-hour = 2DIGIT ; 00-23",
+    // "time-minute = 2DIGIT ; 00-59", and RFC 2234, section 6.1:
+    // "DIGIT = %x30-39 ; 0-9". templates.md, "Errors when loading":
+    // offsets are checked when the files are loaded.
+     "'+a9:00'", "'+0a:00'", "'+09:a0'", "'+09:0a'",
   ]
   inspect(
     offsets
@@ -273,6 +322,10 @@ test "an offset is a string literal, Z or ±HH:MM with HH up to 23 and MM up to 
       #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not 9
       #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59
       #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+a9:00"
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+0a:00"
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+09:a0"
+      #|problem at /response/body: template: column 30: dateFormat(): argument 3 must be an offset, a string literal: 'Z', or '+HH:MM' or '-HH:MM' with HH up to 23 and MM up to 59, not "+09:0a"
     ),
   )
 }
@@ -363,6 +416,18 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
     "'P2W'", "'P1W2D'", "'PT1.5H'", "'P0,5D'", "'P1234567890D'", "'P999999999D'",
     "'P'", "'PT'", "'P1DT'", "'P1'", "'p1d'", "'P1D1M'", "'P1Y1Y'", "'PT1M1H'", "'PT2W'",
     "'1 month'", "'--P1D'", "'P-1D'", "1", "query.p", "query.p ?? 'P1D'",
+    // The empty text, a sign alone, and days without the `P`.
+    // template-helpers.md, "Dates": a duration is "an ISO 8601 duration
+    // with an optional sign ...: `P`, then years `Y`, months `M` and days
+    // `D`, ..."; RFC 3339, appendix A: "duration = "P" (dur-date /
+    // dur-time / dur-week)". templates.md, "Errors when loading":
+    // durations are checked when the files are loaded.
+     "''", "'-'", "'14D'",
+    // A unit without its amount, of the date and of the time. RFC 3339,
+    // appendix A: "dur-day = 1*DIGIT "D"", "dur-hour = 1*DIGIT "H"
+    // [dur-minute]"; template-helpers.md, "Dates": each amount is "a
+    // whole number of at most 9 digits".
+     "'PD'", "'PTH'",
   ]
   inspect(
     durations
@@ -392,6 +457,11 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not 1
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M'
       #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M'
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not ""
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "-"
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "14D"
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "PD"
+      #|problem at /response/body: template: column 27: dateTimeShift(): argument 2 must be a duration, a string literal such as 'P1M', '-P2D' or 'PT90M', not "PTH"
     ),
   )
   inspect(
@@ -485,6 +555,24 @@ test "a date, or what a helper writes, outside the years 0 to 9999 is a render e
       at("${dateTimeShift(body.after, '-P1D')}"),
       rendered_at("${now('yyyy')}", 253_402_300_800_000L),
       rendered_at("${now('yyyy')}", -62_167_219_200_001L),
+      // The first and last instants of the years 0 to 9999 reached by a
+      // shift of months or years, then a month past the last.
+      // template-helpers.md, "Dates": "A shift applies years and months
+      // first, on the UTC calendar", and a time that a date helper writes
+      // "outside the years 0 to 9999 is an error when the template is
+      // rendered".
+      at(
+        "${dateTimeShift('0000-02-01', '-P1M')} ${dateTimeShift('9998-12-31T23:59:59.999Z', 'P1Y')}",
+      ),
+      at("${dateTimeShift(body.last, 'P1M')}"),
+      // A shift of 584,560,000 years, an amount of 9 digits, from the year
+      // 0 to the year 584,560,000: an instant more than 2^64 milliseconds
+      // after 1970, and outside the years 0 to 9999 as the year 10000 is.
+      // template-helpers.md, "Dates": a duration's amount is "a whole
+      // number of at most 9 digits", and a time that a date helper writes
+      // "outside the years 0 to 9999 is an error when the template is
+      // rendered".
+      at("${dateTimeShift(body.first, 'P584560000Y')}"),
     ].join("\n"),
     content=(
       #|0000-01-01 9999-12-31
@@ -503,6 +591,9 @@ test "a date, or what a helper writes, outside the years 0 to 9999 is a render e
       #|error at /response/body: dateTimeShift(): the time is outside the years 0 to 9999
       #|error at /response/body: now(): the time is outside the years 0 to 9999
       #|error at /response/body: now(): the time is outside the years 0 to 9999
+      #|0000-01-01T00:00:00.000Z 9999-12-31T23:59:59.999Z
+      #|error at /response/body: dateTimeShift(): the time is outside the years 0 to 9999
+      #|error at /response/body: dateTimeShift(): the time is outside the years 0 to 9999
     ),
   )
 }
@@ -515,6 +606,25 @@ test "a literal date, or a literal alternative of a fallback, that is not a date
       "${dateFormat(null, 'yyyy')}", "${dateFormat(1e300, 'yyyy')}", "${dateFormat('1769853600000', 'yyyy')}",
       "${dateFormat(query.d ?? 'soon', 'yyyy')}", "${dateTimeShift('yesterday', 'P1D')}",
       "${dateFormat(query.d ?? '2026-01-01', 'yyyy')}", "${dateFormat(1769853600000, 'yyyy')}",
+      // The first and last instants of the years 0 to 9999, each a literal
+      // date that loads, as a date YYYY-MM-DD or an RFC 3339 date-time and
+      // as epoch milliseconds, then the millisecond before the first and
+      // the one after the last, each a load error. template-helpers.md,
+      // "Dates": "A date is an RFC 3339 date-time with an offset, ...; a
+      // date `YYYY-MM-DD`, read as midnight in UTC; or a number without a
+      // fraction, read as milliseconds since the Unix epoch", "A literal
+      // that is not a date is an error when the files are loaded", "A
+      // date, or a time that a date helper writes, outside the years 0 to
+      // 9999 is an error when the template is rendered", and "`yyyy` ...
+      // the year 0 is `0000`". A literal's bound is checked earlier, at
+      // load: templates.md, "Missing values and render errors": "Bounds
+      // that literals give are checked when the files are loaded", and
+      // "Errors when loading": "These are checked when the files are
+      // loaded: ... the kinds and bounds of its literal arguments". The
+      // instants are those of the first test of this file.
+       "${dateFormat('0000-01-01', 'yyyy-MM-dd')}", "${dateFormat('9999-12-31T23:59:59.999Z', 'yyyy-MM-dd')}",
+      "${dateFormat(-62167219200000, 'yyyy-MM-dd')}", "${dateFormat(253402300799999, 'yyyy-MM-dd')}",
+      "${dateFormat(-62167219200001, 'yyyy')}", "${dateFormat(253402300800000, 'yyyy')}",
     ]
     .map(source => rendered(source, input=dated))
     .join("\n"),
@@ -529,6 +639,12 @@ test "a literal date, or a literal alternative of a fallback, that is not a date
       #|problem at /response/body: template: column 17: dateTimeShift(): argument 1 must be a date: an RFC 3339 date-time with an offset, a date YYYY-MM-DD or epoch milliseconds, in the years 0 to 9999, not "yesterday"
       #|2026
       #|2026
+      #|0000-01-01
+      #|9999-12-31
+      #|0000-01-01
+      #|9999-12-31
+      #|problem at /response/body: template: column 14: dateFormat(): argument 1 must be a date: an RFC 3339 date-time with an offset, a date YYYY-MM-DD or epoch milliseconds, in the years 0 to 9999, not -62167219200001
+      #|problem at /response/body: template: column 14: dateFormat(): argument 1 must be a date: an RFC 3339 date-time with an offset, a date YYYY-MM-DD or epoch milliseconds, in the years 0 to 9999, not 253402300800000
     ),
   )
 }
@@ -544,6 +660,21 @@ test "a date written in more than 1 MiB of UTF-8 is a render error" {
     ),
     content=(
       #|1048572
+      #|error at /response/body: now(): the result takes more than 1 MiB
+    ),
+  )
+  // A result of exactly 1 MiB, 1,048,576 bytes (`yyyy` writes 2026 at
+  // `nine`), is within the bound, and one byte more (`S` writes 0) is
+  // over it. template-helpers.md, "How helpers read their arguments": "A
+  // helper's result may take at most 1 MiB of UTF-8 ... A larger one is
+  // an error".
+  inspect(
+    [
+      rendered("${len(now('\{under}yyyy'))}"),
+      rendered("${len(now('\{under}yyyyS'))}"),
+    ].join("\n"),
+    content=(
+      #|1048576
       #|error at /response/body: now(): the result takes more than 1 MiB
     ),
   )

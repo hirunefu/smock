@@ -121,6 +121,43 @@ test "trim removes White_Space at both ends, beyond ASCII too, and keeps what is
       #|[] [] [👍🏽] [a b]
     ),
   )
+  // template-helpers.md, Strings: `trim(s)` gives "`s` without
+  // White_Space at either end", so White_Space at one end alone goes as
+  // well: a space (0020) or a tab (0009) before the text, an ideographic
+  // space (3000) or a line feed (000A) after it, each White_Space in
+  // PropList.txt of Unicode 18.0.0. (#512)
+  let one_end = {
+    ..spaced,
+    query: [
+      ("before", " Ann"),
+      ("tab", "\tAnn Lee"),
+      ("after", "Ann\u{3000}"),
+      ("lf", "Ann Lee\n"),
+    ],
+  }
+  inspect(
+    rendered(
+      "[${trim(query.before)}] [${trim(query.tab)}] [${trim(query.after)}] [${trim(query.lf)}]",
+      input=one_end,
+    ),
+    content=(
+      #|[Ann] [Ann Lee] [Ann] [Ann Lee]
+    ),
+  )
+  // What trim keeps stays whole on both sides of the edge between one
+  // and two UTF-16 code units (RFC 2781, section 2.1: "If U < 0x10000,
+  // encode U as a 16-bit unsigned integer"): FFFF, a noncharacter, and
+  // 10000 LINEAR B SYLLABLE B008 A are not White_Space (PropList.txt of
+  // Unicode 18.0.0 gives neither that property), so trim gives each alone
+  // from between the White_Space around it. (#512)
+  let edges = {
+    ..spaced,
+    query: [("ffff", " \u{FFFF} "), ("linear_b", "\t\u{10000}\u{3000}")],
+  }
+  inspect(
+    rendered("[${trim(query.ffff)}] [${trim(query.linear_b)}]", input=edges),
+    content="[\u{FFFF}] [\u{10000}]",
+  )
 }
 
 ///|
@@ -172,6 +209,29 @@ test "uppercase, lowercase and trim take a number or a boolean as its text, and 
       #|problem at /response/body: template: column 3: uppercase() takes 1 argument, not 2
     ),
   )
+  // template-helpers.md, Strings: `lowercase(s)` takes one text.
+  // templates.md, Errors when loading: "the number of arguments of each
+  // call" is checked when the files are loaded, and for "a call that is
+  // wrong as a whole" the column "is the first character of the reference
+  // or the call". So one argument renders (template-helpers.md: digits,
+  // which have no case, "stay as they are"), and none or two are a
+  // problem at column 3. The words after the column are not pinned here.
+  // (#511)
+  let up_to_column = (line : String) => line.split(": ").take(3).join(": ")
+  inspect(
+    [
+      rendered("${lowercase('42')}", input=spaced),
+      rendered("${lowercase()}", input=spaced),
+      rendered("${lowercase('A', 'b')}", input=spaced),
+    ]
+    .map(up_to_column)
+    .join("\n"),
+    content=(
+      #|42
+      #|problem at /response/body: template: column 3
+      #|problem at /response/body: template: column 3
+    ),
+  )
 }
 
 ///|
@@ -208,6 +268,27 @@ test "a case mapping that takes more bytes of UTF-8 than its text, and a trimmed
       #|1048576
       #|error at /response/body: trim(): the result takes more than 1 MiB
       #|error at /response/body: trim(): the result takes more than 1 MiB
+    ),
+  )
+  // At exactly 1 MiB: in UnicodeData.txt of Unicode 18.0.0, 0250 LATIN
+  // SMALL LETTER TURNED A has the simple uppercase 2C6F, and 0061 has
+  // 0041; by RFC 3629, section 3, 0250 takes two octets, 2C6F three and
+  // 0041 one. So 349,525 ɐ and then a take 699,051 bytes, and in upper
+  // case 349,525 x 3 + 1 = 1,048,576, within 1 MiB; with one a more,
+  // 1,048,577, an error. The words after the pointer are not pinned here.
+  // (#512)
+  let exact = holding("ɐ".repeat(349525) + "a")
+  let over = holding("ɐ".repeat(349525) + "aa")
+  inspect(
+    [
+      rendered("${len(uppercase(body.s))}", input=exact),
+      rendered("${len(uppercase(body.s))}", input=over),
+    ]
+    .map(line => line.split(": ").take(1).join(""))
+    .join("\n"),
+    content=(
+      #|349526
+      #|error at /response/body
     ),
   )
 }

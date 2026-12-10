@@ -45,6 +45,13 @@ test "base64 and base64url encode the UTF-8 bytes of a text; base64url writes no
       ),
       rendered("${base64(query.missing) ?? 'none'}", input=encoded),
       rendered_json("{ \"token\": \"${base64url(query.q)}\" }", input=encoded),
+      // Null, an object or an array from the request is an error when the
+      // template is rendered (template-helpers.md, "How helpers read their
+      // arguments"), named as the first argument in the words that
+      // migrating-from-mockoon.md gives: "uppercase(): argument 1 must be a
+      // string, a number or a boolean, not an array".
+      rendered("${base64(body.none)}", input=encoded),
+      rendered("${base64url(body.object)}", input=encoded),
     ].join("\n"),
     content=(
       #||Zg==|Zm8=|Zm9v|Zm9vYg==|Zm9vYmE=|Zm9vYmFy
@@ -54,6 +61,8 @@ test "base64 and base64url encode the UTF-8 bytes of a text; base64url writes no
       #|MS41 dHJ1ZQ== NDI
       #|none
       #|{"token":"YSBiJmM9ZC_DqQ"}
+      #|error at /response/body: base64(): argument 1 must be a string, a number or a boolean, not null
+      #|error at /response/body: base64url(): argument 1 must be a string, a number or a boolean, not an object
     ),
   )
 }
@@ -221,6 +230,12 @@ fn repeated(s : String, n : Int32) -> @template.Input {
 }
 
 ///|
+/// A request whose body is `s` repeated `n` times, then `last`.
+fn repeated_then(s : String, n : Int32, last : String) -> @template.Input {
+  { ..request, body: @utf8.encode(s.repeat(n) + last), }
+}
+
+///|
 test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render error" {
   let length = (source : String, input : @template.Input) => {
     let out = rendered(source, input~)
@@ -255,6 +270,24 @@ test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render
       length("${urlDecode(bodyText)}", repeated("x", 1048577)),
       length("${urlDecode(bodyText)}", repeated("%FF", 349525)),
       length("${urlDecode(bodyText)}", repeated("%FF", 349526)),
+      // A decoded result of exactly 1 MiB, 2^20 bytes, and one byte more:
+      // "A helper's result may take at most 1 MiB of UTF-8"
+      // (template-helpers.md, "How helpers read their arguments"). 2^20 is
+      // 3 × 349525 + 1, so 349525 groups of AAAA give 1048575 zero bytes,
+      // and a last group gives the rest: AA== one byte and AAA two (RFC
+      // 4648, §4: a final quantum of "exactly 8 bits" is encoded as "two
+      // characters followed by two "=" padding characters", one of
+      // "exactly 16 bits" as three and one; template-helpers.md,
+      // "Encodings": "Padding may be left out").
+      length("${base64Decode(bodyText)}", repeated_then("AAAA", 349525, "AA==")),
+      length("${base64Decode(bodyText)}", repeated_then("AAAA", 349525, "AAA")),
+      // An encoded result of exactly 1 MiB with escapes, and one byte
+      // more: 349525 spaces, each "%20" (template-helpers.md, "Encodings":
+      // "a space becomes `%20`"; RFC 3986, §2.1: "a character triplet"),
+      // take 1048575 bytes, and an x or two stay as they are ("Only
+      // `A-Z a-z 0-9 - . _ ~` stay as they are").
+      length("${urlEncode(bodyText)}", repeated_then(" ", 349525, "x")),
+      length("${urlEncode(bodyText)}", repeated_then(" ", 349525, "xx")),
     ].join("\n"),
     content=(
       #|1048576 bytes
@@ -273,6 +306,10 @@ test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render
       #|error at /response/body: urlDecode(): the result takes more than 1 MiB
       #|1048575 bytes
       #|error at /response/body: urlDecode(): the result takes more than 1 MiB
+      #|1048576 bytes
+      #|error at /response/body: base64Decode(): the result takes more than 1 MiB
+      #|1048576 bytes
+      #|error at /response/body: urlEncode(): the result takes more than 1 MiB
     ),
   )
 }

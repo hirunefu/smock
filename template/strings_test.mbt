@@ -237,6 +237,66 @@ test "substr gives the code points from a position, a negative one counting from
       #|problem at /response/body: template: column 20: substr(): argument 3 must be an integer, or a string that is one, not 1.5
     ),
   )
+  // Positions from a body's numbers beyond a 64-bit float's range, which
+  // keep their text and are the values they write, as matching.md reads
+  // them: "A number beyond a 64-bit float's range is compared exactly
+  // too, by its value". template-helpers.md, "How helpers read their
+  // arguments": "An integer argument is a numeric one without a fraction"
+  // and "An integer too large to hold, such as `1e300`, is out of range,
+  // so as a position it clamps as other positions do". So each integer
+  // among them clamps, past the end or, when negative, to the start, and
+  // each with a fraction is an error. Each exponent moves the point to
+  // just past a 5, or one place short of it. The message quotes the
+  // number's text, shown here as x.
+  let zeros = (n : Int32) => "0".repeat(n)
+  let beyond = [
+    ("1.(308 zeros)5e309 = 10^309 + 5", "1.\{zeros(308)}5e309"),
+    ("1.(309 zeros)5e309 = 10^309 + 0.5", "1.\{zeros(309)}5e309"),
+    ("-1.(308 zeros)5e309 = -(10^309 + 5)", "-1.\{zeros(308)}5e309"),
+    ("1(500 zeros).0e-100 = 10^400", "1\{zeros(500)}.0e-100"),
+    (
+      "1(399 zeros)5(100 zeros)e-100 = 10^400 + 5",
+      "1\{zeros(399)}5\{zeros(100)}e-100",
+    ),
+    (
+      "1(400 zeros)5(99 zeros)e-100 = 10^400 + 0.5",
+      "1\{zeros(400)}5\{zeros(99)}e-100",
+    ),
+  ]
+  inspect(
+    beyond
+    .map(entry => {
+      let (label, x) = entry
+      let input = { ..texts, body: @utf8.encode("{ \"x\": \{x} }"), }
+      let out = rendered("[${substr('abc', body.x)}]", input~)
+      "\{label}: \{out.replace(old=x, new="x")}"
+    })
+    .join("\n"),
+    content=(
+      #|1.(308 zeros)5e309 = 10^309 + 5: []
+      #|1.(309 zeros)5e309 = 10^309 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not x
+      #|-1.(308 zeros)5e309 = -(10^309 + 5): [abc]
+      #|1(500 zeros).0e-100 = 10^400: []
+      #|1(399 zeros)5(100 zeros)e-100 = 10^400 + 5: []
+      #|1(400 zeros)5(99 zeros)e-100 = 10^400 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not x
+    ),
+  )
+  // A code point beyond the BMP at the end of the text counts as one, as
+  // every code point does (template-helpers.md, Strings: "Lengths count
+  // Unicode code points, so an emoji or a Japanese character counts as
+  // one"): substr gives "The code points of `s` from `from`, `length` of
+  // them", by default the rest, and "A negative `from` counts from the
+  // end". So 👍 (U+1F44D) is the third code point of 東京👍 and the second
+  // of a👍, and nothing follows it. (#512)
+  inspect(
+    rendered(
+      "${substr('東京👍', 2)} ${substr('a👍', -1)} ${substr('a👍', 1, 1)} [${substr('a👍', 2)}]",
+      input=texts,
+    ),
+    content=(
+      #|👍 👍 👍 []
+    ),
+  )
 }
 
 ///|
@@ -297,6 +357,34 @@ test "indexOf gives the code-point index of the first occurrence at or after a p
       #|problem at /response/body: template: column 3: includes() takes 2 arguments, not 1
       #|problem at /response/body: template: column 19: includes(): argument 2 must be a string, a number or a boolean, not null
     ),
+  )
+  // An argument of the wrong kind is named by its position, counted from
+  // 1, as in migrating-from-mockoon.md's example of a template failure's
+  // message: "uppercase(): argument 1 must be a string, a number or a
+  // boolean, not an array". template-helpers.md, "How helpers read their
+  // arguments": "A text argument is a string. ... Null, an object or an
+  // array is an error", and "A value of the wrong kind from the request
+  // is an error when the template is rendered"; Strings: the search is
+  // indexOf's second argument, the text includes's first. (#511)
+  inspect(
+    [
+      rendered("${indexOf('abc', body.list)}", input=texts),
+      rendered("${includes(body.list, 'a')}", input=texts),
+    ].join("\n"),
+    content=(
+      #|error at /response/body: indexOf(): argument 2 must be a string, a number or a boolean, not an array
+      #|error at /response/body: includes(): argument 1 must be a string, a number or a boolean, not an array
+    ),
+  )
+  // template-helpers.md, Strings, indexOf: "A negative `from` counts as
+  // 0", so a `from` of -1 finds the first occurrence from the start, as
+  // the first line's indexOf without a `from` does. (#511)
+  inspect(
+    rendered(
+      "${indexOf('abc', 'b', -1)} ${indexOf('東京タワー', 'タ', -1)} ${indexOf('abc', 'x', -1)}",
+      input=texts,
+    ),
+    content="1 2 -1",
   )
 }
 
@@ -424,6 +512,62 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
       #|error at /response/body: split(): the result takes more than 1 MiB
       #|problem at /response/body: template: column 3: split() takes 2 arguments, not 1
       #|problem at /response/body: template: column 14: split(): argument 2 must be a string, a number or a boolean, not null
+    ),
+  )
+  // An empty separator splits into code points, and the array is bounded
+  // as its compact JSON (template-helpers.md, Strings, and "How helpers
+  // read their arguments": "an array or an object counted as its compact
+  // JSON"). RFC 8259, section 5: `array = begin-array [ value *(
+  // value-separator value ) ] end-array`; section 7: `string =
+  // quotation-mark *char quotation-mark`, a letter unescaped. So n
+  // letters a take 3n bytes of strings, n - 1 commas and two brackets,
+  // 4n + 1: 262,143 take 1,048,573, within 1 MiB, and 262,144 take
+  // 1,048,577, one byte more, an error. The words after the pointer are
+  // not pinned here. (#511)
+  inspect(
+    [
+      rendered("${len(split(padEnd('', 262143, 'a'), ''))}", input=texts),
+      rendered("${len(split(padEnd('', 262144, 'a'), ''))}", input=texts),
+    ]
+    .map(line => line.split(": ").take(1).join(""))
+    .join("\n"),
+    content=(
+      #|262143
+      #|error at /response/body
+    ),
+  )
+  // And at exactly 1 MiB: ß takes two bytes in UTF-8 (RFC 3629, section 3:
+  // 0080 to 07FF take two octets) and is written as it is (RFC 8259,
+  // section 7: `unescaped = %x20-21 / %x23-5B / %x5D-10FFFF`;
+  // templates.md: "The output is compact JSON in UTF-8", and
+  // template-helpers.md's example writes `"STRAßE-Ç"`). So three ß and
+  // then 262,140 letters a, 262,143 code points, split into strings of
+  // 6 + 262,140 bytes, with 2 x 262,143 quotes, 262,142 commas and two
+  // brackets: 1,048,576 bytes, within 1 MiB. (#512)
+  inspect(
+    rendered("${len(split(padEnd('ßßß', 262143, 'a'), ''))}", input=texts),
+    content="262143",
+  )
+  // The same bound where the separator occurs: split gives "the texts
+  // between the occurrences of `separator`" (template-helpers.md,
+  // Strings), and `split('a,,b,', ',')` above ends with an empty text.
+  // `padStart('::', 1048571, 'a')`, `::` padded at its start to 1,048,571
+  // code points, is 1,048,569 letters a and then `::`, so it splits into
+  // those letters and an empty text: `["a…a",""]`,
+  // by RFC 8259's sections 5 and 7 as above, takes 1 + (1,048,569 + 2) +
+  // 1 + 2 + 1 = 1,048,576 bytes, within 1 MiB; with one letter more it
+  // takes 1,048,577, an error. The words after the pointer are not pinned
+  // here. (#512)
+  inspect(
+    [
+      rendered("${len(split(padStart('::', 1048571, 'a'), '::'))}", input=texts),
+      rendered("${len(split(padStart('::', 1048572, 'a'), '::'))}", input=texts),
+    ]
+    .map(line => line.split(": ").take(1).join(""))
+    .join("\n"),
+    content=(
+      #|2
+      #|error at /response/body
     ),
   )
 }

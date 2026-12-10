@@ -71,6 +71,18 @@ test "jwtPayload and jwtHeader decode a token without checking it, after a Beare
       #|anonymous
     ),
   )
+  // template-helpers.md, JWTs: "A leading `Bearer`, in any case, is
+  // removed when spaces or tabs follow it". A word of six letters that
+  // differs from Bearer in its first letter or in its last is not Bearer:
+  // it stays, so the value is no token, and "Anything else is missing, so
+  // `??` gives a fallback". (#510)
+  inspect(
+    [claim("Xearer \{token}"), claim("Bearex \{token}")].join("\n"),
+    content=(
+      #|anonymous
+      #|anonymous
+    ),
+  )
 }
 
 ///|
@@ -133,6 +145,22 @@ test "a token is three base64url parts, padding optional, the first two JSON obj
       #|{"p":"missing"}
       #|missing missing missing missing
     ),
+  )
+  // RFC 7515, section 2: base64url is "Base64 encoding using the URL- and
+  // filename-safe character set defined in Section 5 of RFC 4648", whose
+  // Table 2 gives the values 62 and 63 as "-" and "_", where base64's
+  // Table 1 has "+" and "/". The payload {"sub":"???~"}, encoded apart
+  // from smock, is eyJzdWIiOiI_Pz9-In0 in base64url and
+  // eyJzdWIiOiI/Pz9+In0 in base64: the first is a part of a token, the
+  // second is not ("Anything else is missing"). The claim is read into a
+  // text, where templates.md writes a string "as it is". (#510)
+  let parts = "{ \"url\": \"\{jwt_header}.eyJzdWIiOiI_Pz9-In0.c2ln\", \"base64\": \"\{jwt_header}.eyJzdWIiOiI/Pz9+In0.c2ln\" }"
+  inspect(
+    rendered(
+      "${jwtPayload(body.url).sub ?? 'missing'} ${jwtPayload(body.base64).sub ?? 'missing'}",
+      input={ ..encoded, body: @utf8.encode(parts), },
+    ),
+    content="???~ missing",
   )
 }
 

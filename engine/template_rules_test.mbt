@@ -416,6 +416,59 @@ test "a condition is true when its value is present and neither null nor false; 
       #|[true,true,false,false,false,true,false,true,true,true,true,true,true,false,true,true,true,false,true,false,false,true]
     ),
   )
+  // templates.md, Structured templates: "A condition is an expression,
+  // optionally negated with `!` and compared with a literal with `==` or
+  // `!=`", and "Without `else`, a false condition leaves the member or the
+  // array element out". `!n==false` negates a loop variable of one letter
+  // written right against `==`: it holds for true and not for false,
+  // whether `!` negates `n` or `n==false`, so of true and false it keeps
+  // true, which "${n}" alone gives with its own type. (#508)
+  inspect(
+    json_body(
+      "{ \"$each\": \"body.bs\", \"as\": \"n\", \"do\": { \"$if\": \"!n==false\", \"then\": \"${n}\" } }",
+      body="{\"bs\": [true, false]}",
+    ),
+    content="[true]",
+  )
+  // templates.md, Structured templates: in a condition "strings compare
+  // exactly and numbers by value". The literal 9007199254740993.0, written
+  // with a fraction, has the value of the integer 9007199254740993 that the
+  // body writes in digits (matching.md, of json conditions: "`1` and `1.0`
+  // are equal"), so == holds and != does not. (#508)
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.id == 9007199254740993.0\", \"then\": true, \"else\": false }, { \"$if\": \"body.id != 9007199254740993.0\", \"then\": true, \"else\": false }]",
+      body="{\"id\": 9007199254740993}",
+    ),
+    content="[true,false]",
+  )
+  // templates.md: "A condition is an expression" (Structured templates),
+  // and an expression may be "a helper call" (Inserting values).
+  // fake.decimal(1, 1, 2) is the number 1 written with two decimals, 1.00,
+  // and fake.decimal(-2, -2, 1) is -2.0 (template-helpers.md, Fake data: "A
+  // number from `min` to `max` in steps of 10^-places, written with exactly
+  // `places` decimals"). In a condition "strings compare exactly and
+  // numbers by value" (Structured templates), so each equals the literal
+  // of its integer, and != does not hold. (#509)
+  inspect(
+    json_body(
+      "[{ \"$if\": \"fake.decimal(1, 1, 2) == 1\", \"then\": true, \"else\": false }, { \"$if\": \"fake.decimal(1, 1, 2) != 1\", \"then\": true, \"else\": false }, { \"$if\": \"fake.decimal(-2, -2, 1) == -2\", \"then\": true, \"else\": false }]",
+    ),
+    content="[true,false,true]",
+  )
+  // templates.md writes an expression with white space around it, "`${
+  // expr }` inserts a value" (Inserting values), and a condition with white
+  // space between its parts, `$if: item.qty == 0` (Structured templates).
+  // So a condition may end in white space after the literal it is compared
+  // with, as an expression may before `}`: it holds as it does without the
+  // space. (#513)
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.s == 'a' \", \"then\": true, \"else\": false }, { \"$if\": \"body.s != 'b' \", \"then\": true, \"else\": false }]",
+      body="{\"s\": \"a\"}",
+    ),
+    content="[true,true]",
+  )
 }
 
 ///|
@@ -449,6 +502,73 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
     ),
   )
   inspect(run() == first_run, content="true")
+  // template-helpers.md, Fake data: fake.hex(n) gives "`n` lower-case hex
+  // digits", `n` from 1 to 64. 1 and 64 are its ends, and 15, 16 and 17
+  // stand on either side of 16 digits. (#509)
+  let widths = [1, 15, 16, 17, 64]
+  let calls = widths.map(n => "\"${fake.hex(\{n})}\"").join(", ")
+  let drawn = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": [\{calls}] }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  guard @json.parse(drawn) is Array(digits) else { fail("not an array") }
+  inspect(
+    widths
+    .mapi((i, n) => {
+      guard digits[i] is String(s) else {
+        return "fake.hex(\{n}): not a string"
+      }
+      let lower_hex = s.iter().all(c => c is ('0'..<='9' | 'a'..<='f'))
+      "fake.hex(\{n}): length \{s.length()}, all lower-case hex digits: \{lower_hex}"
+    })
+    .join("\n"),
+    content=(
+      #|fake.hex(1): length 1, all lower-case hex digits: true
+      #|fake.hex(15): length 15, all lower-case hex digits: true
+      #|fake.hex(16): length 16, all lower-case hex digits: true
+      #|fake.hex(17): length 17, all lower-case hex digits: true
+      #|fake.hex(64): length 64, all lower-case hex digits: true
+    ),
+  )
+  // template-helpers.md, Fake data: fake.decimal(min, max, places) gives "A
+  // number from `min` to `max` in steps of 10^-places, written with exactly
+  // `places` decimals". The same document writes a zero with no minus:
+  // toFixed writes its numbers "as `fake.decimal` writes its numbers", and
+  // writes `toFixed(-0.001, 2)` as `0.00` (Arithmetic). So
+  // fake.decimal(0, 0, 1) is 0.0, and every draw of fake.decimal(-1, 0, 1)
+  // is one of the eleven steps from -1.0 to 0.0; 1000 draws show each of
+  // them. (#509)
+  let steps = [
+    "-1.0", "-0.9", "-0.8", "-0.7", "-0.6", "-0.5", "-0.4", "-0.3", "-0.2", "-0.1",
+    "0.0",
+  ]
+  let zero = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": \"${fake.decimal(0, 0, 1)}\" }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  let draws = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": { \"$each\": \"range(1, 1000)\", \"as\": \"i\", \"do\": \"${fake.decimal(-1, 0, 1)}\" } }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  // The body is a JSON array of numbers, so its texts lie between its
+  // brackets and commas.
+  let texts : Set[String] = Set([])
+  for text in draws[1:draws.length() - 1].split(",") {
+    texts.add(text.to_owned())
+  }
+  let others = texts.iter().filter(text => !steps.contains(text)).collect()
+  inspect(
+    [
+      "fake.decimal(0, 0, 1): \{zero}",
+      "steps drawn: \{steps.filter(step => texts.contains(step)).join(" ")}",
+      "other texts: \{if others.is_empty() { "none" } else { others.join(" ") }}",
+    ].join("\n"),
+    content=(
+      #|fake.decimal(0, 0, 1): 0.0
+      #|steps drawn: -1.0 -0.9 -0.8 -0.7 -0.6 -0.5 -0.4 -0.3 -0.2 -0.1 0.0
+      #|other texts: none
+    ),
+  )
 }
 
 ///|
@@ -876,6 +996,37 @@ test "bounds from the request are checked when rendering:range gives at most 100
       #|500 {"error":"template failed","stub":"s","at":"/response/json/do","message":"the rendered body or events take more than 1 MiB"}
       #|500 {"error":"template failed","stub":"s","at":"/response/body","message":"the rendered body or events take more than 1 MiB"}
       #|500 {"error":"template failed","stub":"s","at":"/response/events/1/id","message":"the rendered body or events take more than 1 MiB"}
+    ),
+  )
+  // templates.md, Missing values and render errors: "a rendered body, or
+  // all the events of a response together, takes at most 1 MiB". Two
+  // events whose `json` is the request's text as one string take its
+  // length and two quotes each (RFC 8259, section 7: `string =
+  // quotation-mark *char quotation-mark`, and `x` is among the characters
+  // `unescaped`; templates.md writes request text as it is, as in
+  // `{"id":"42","lang":"ja","requestId":"req-7"}`): for 500,000 x,
+  // 1,000,004 bytes together, within 1 MiB
+  // (1,048,576 bytes); for 600,000 x, 1,200,004, past it, though each
+  // event alone is within it, at the second event's `json`. The 500's
+  // body is cut before its message, whose words are the code's. (#513)
+  let events = one_response(
+    (
+      #|{ "status": 200, "template": true,
+      #|  "events": [{ "json": "${bodyText}" }, { "json": "${bodyText}" }] }
+    ),
+  )
+  let outcome = (text : String) => {
+    let body = events.body("/", body=text)
+    match body.find(",\"message\"") {
+      Some(i) if body.has_prefix("500") => body[:i].to_owned()
+      _ => "\{body.split("\n").count()} events"
+    }
+  }
+  inspect(
+    [outcome("x".repeat(500_000)), outcome("x".repeat(600_000))].join("\n"),
+    content=(
+      #|2 events
+      #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json"
     ),
   )
 }

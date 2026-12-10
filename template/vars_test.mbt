@@ -157,6 +157,28 @@ test "the value of a Variable is rendered as JSON, its numbers keeping their tex
       #|[1,true,null] (Array([Number(1), True, Null]))
     ),
   )
+  // variables.md: "A value is any JSON. It is always a structured
+  // template", and templates.md, Structured templates: "A string that is
+  // exactly one `${expr}` gives the value with its own type". So false
+  // before and after another value stays false. (#509)
+  inspect(
+    value("[false, \"${body.user}\", false]"),
+    content=(
+      #|[false,"bob",false] (Array([False, String("bob"), False]))
+    ),
+  )
+  // A string of U+0010 and U+0019, control characters that RFC 8259,
+  // section 7, says "MUST be escaped" and gives no two-character escape:
+  // each is written as "a reverse solidus, followed by the lowercase
+  // letter u, followed by four hexadecimal digits that encode the
+  // character's code point", \u0010 and \u0019, digits only. The value
+  // read back is the same string. (#509)
+  inspect(
+    value("\"\\u0010\\u0019\""),
+    content=(
+      #|"\u0010\u0019" (String("\u{10}\u{19}"))
+    ),
+  )
 }
 
 ///|
@@ -197,6 +219,62 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
       #|/variables/v: template: its loops run at least 12000 times; one value runs at most 10000 loop iterations
     ),
   )
+  // variables.md: "Each value is bounded as a rendered body is: at most
+  // 1 MiB of compact JSON". A string with text beside its ${...} gives a
+  // string too (templates.md, Structured templates: "Any other string
+  // gives a string, each value written as text"), which counts as any
+  // string does: 1,000 strings of x and the 1,100 x of query.text take
+  // more than 1 MiB. The error is at the same field as the first line's;
+  // its words are not pinned here. (#510)
+  let field = (line : String) => {
+    match line.find(": ") {
+      Some(i) => line[:i].to_owned()
+      None => line
+    }
+  }
+  inspect(
+    field(
+      value(
+        "{ \"$each\": \"range(1, 1000)\", \"as\": \"i\", \"do\": \"x${query.text}\" }",
+      ),
+    ),
+    content="error at /variables/v/do",
+  )
+  // Loops over literal ranges that always run are counted when the value
+  // is parsed, as the third line above shows (templates.md, Missing values
+  // and render errors: "Bounds that literals give are checked when the
+  // files are loaded"). A loop of 1000 iterations over an array of 8,389
+  // loops nested five deep, each over 1000 values, runs more than 10^21
+  // iterations in all, past "at most 10,000 loop iterations" (variables.md:
+  // "Each value is bounded as a rendered body is"), so it is a problem of
+  // the value. The line is cut after `template`: the count the message
+  // gives is the code's. (#513)
+  let mut nest : Json = Json::number(1)
+  for name in ["e", "d", "c", "b", "a"] {
+    nest = Json::object({
+      "$each": Json::string("range(1, 1000)"),
+      "as": Json::string(name),
+      "do": nest,
+    })
+  }
+  let many = Json::object({
+    "$each": Json::string("range(1, 1000)"),
+    "as": Json::string("i"),
+    "do": Json::array(Array::make(8389, nest)),
+  })
+  let problems = match
+    @template.Structured::parse(
+      many,
+      pointer="/variables/v",
+      role="a Variable's value",
+    ) {
+    Ok(_) => "valid"
+    Err(problems) =>
+      problems
+      .map(p => "\{p.pointer}: \{p.message}".split(": ").take(2).join(": "))
+      .join("\n")
+  }
+  inspect(problems, content="/variables/v: template")
 }
 
 ///|
@@ -230,6 +308,51 @@ test "the next rendering for a request reads its own Variables, draws on from th
       #|["55c4f5c9-13b3-4f99-8767-9344f82c6c97 ann 7","487e8d42-6941-41db-9afa-a56527c48a1f ann 7"]
       #|"5794799f-26b1-4a04-be6e-abe069f6d1c0 ann 7"
       #|["55c4f5c9-13b3-4f99-8767-9344f82c6c97 ann 7","487e8d42-6941-41db-9afa-a56527c48a1f none 7"]
+    ),
+  )
+  // Context::next starts a rendering that "has bounds of its own", and
+  // templates.md, Missing values and render errors, says "one response
+  // runs at most 10,000 loop iterations in all". So after a rendering that
+  // ran 10,000 iterations, the next one runs 10,000 too, and one more is a
+  // render error. The 1,000 iterations of the outer loop and the 9 of the
+  // inner one in each make 10,000, and each value of the query parameter
+  // `more` adds one. The error's words are not pinned. (#510)
+  let loops = parsed(
+    (
+      #|[{ "$each": "range(1, 1000)", "as": "i",
+      #|   "do": { "$each": "range(1, 9)", "as": "j", "do": 1 } },
+      #| { "$each": "query.more", "as": "m", "do": 1 }]
+    ),
+    variable=false,
+  ).unwrap()
+  let iterations = (context : @template.Context) => {
+    ignore(
+      loops.render(context) catch {
+        RenderError(..) => return "a render error"
+      },
+    )
+    "rendered"
+  }
+  let counted = @template.Context::new(
+    with_body,
+    now=0,
+    rand=@template.helper_generator(1),
+  )
+  let before_next = iterations(counted)
+  let after_next = iterations(counted.next())
+  let one_more = iterations(
+    @template.Context::new(
+      { ..with_body, query: [("more", "x")], },
+      now=0,
+      rand=@template.helper_generator(1),
+    ).next(),
+  )
+  inspect(
+    [before_next, after_next, one_more].join("\n"),
+    content=(
+      #|rendered
+      #|rendered
+      #|a render error
     ),
   )
 }
