@@ -412,4 +412,29 @@ test "a set whose full names would take more than 16 MiB is refused as soon as t
       #|error: the full names of the set take more than 16 MiB
     ),
   )
+  // "A package counts itself and each prefix of it that ends before a dot,
+  // once for each file that declares it." A package of 4096 one-letter
+  // names counts 1, 3, 5 and so on up to 8191 characters, 4096 times 4096
+  // in all, which is 16 MiB exactly: the set is read. A second file whose
+  // package is `_`, one character, counts 1 more, and the set is refused.
+  // The two sets are joined by concatenation, which the encoding guide
+  // says parses as the two merged ("Last One Wins"), so that the set holds
+  // both files.
+  inspect(set_outcome(package_of(4096)[:]), content="read")
+  let underscore = nested(w => {
+    message_field(
+      w,
+      1,
+      nested(w => {
+        string_field(w, 1, "b.proto")
+        string_field(w, 2, "_")
+      }),
+    )
+  })
+  inspect(
+    read(package_of(4096) + underscore),
+    content=(
+      #|error: the full names of the set take more than 16 MiB
+    ),
+  )
 }
