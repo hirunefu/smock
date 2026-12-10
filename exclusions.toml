@@ -9904,3 +9904,60 @@ reason = "read_method starts a method's private `output_index`, the index of its
 compiler_output = "differs"
 adversarial = { context = "pending: a separate agent context, after #515's triage", tests = ["none yet; the implementer's own check: the same reading and the same scratch test as #515's entry for read_method,INT,-1,0,0, whose methods' Debug shows both indexes; this mutant survived it"] }
 reviewer = ""
+
+# protobuf/descriptor_set.mbt (#516, part 2 of 21 of protobuf's triage
+# for #331): survivors of the weekly run on main at 1db27a17
+# (47934760578) that no input through protobuf's public interface, or
+# through the packages that import it, tells from the code within its
+# documented contract. Of the ticket's 25 survivors, 16 are killed by
+# tests (descriptor_adversarial_test: the 16 MiB bound of full names
+# while a set is read, for a package of one character and for a method's
+# path; descriptor_checks_test: a service, a method, a oneof, an enum or
+# an extension defined twice, and a field in oneof -1; descriptor_test: a
+# field without a type that names a message), and the 5 STR survivors on
+# the words of the problem of a name defined twice wait for the
+# maintainer's review of those words. These 4 remain: the read past a
+# package's end that define_file's loop makes with `<=` (UB-NATIVE); the
+# assignment of `Message` to a field without a type, which already holds
+# it; the fill value of index_extensions' array, which every element
+# overwrites; and the order of a field and an extension of one number,
+# which only a set that protoc refuses holds (EQUIVALENT, 3). They run
+# when a Descriptor set is read: a Mock's set, when Definition files load
+# or reload and in smock check, and the embedded health.proto once; none
+# runs for each request. The compiler's output differs for each
+# EQUIVALENT one. define_file reads with unsafe_get, so its mutants are
+# judged natively too; the other definitions use no unchecked access.
+
+[[exclusion]]
+mutant = "protobuf/descriptor_set.mbt,Checker::define_file,ROR,<,<=,0"
+text = "758861e8b98f7b05"
+category = "UB-NATIVE"
+reason = "Checker::define_file walks a file's package one character at a time, `while end < length`, to define and count the package and each prefix of it that ends before a dot, and reads each character with unsafe_get, which checks no bound. The mutant loops while `end <= length`: after the last character it steps to `end = length + 1` and reads `package_name.unsafe_get(length + 1)`, two code units past the package's last character. It does so for every file that has a package, which any caller can give: helloworld.proto's `helloworld`, of 10 characters, is read at index 11. On wasm-gc that read traps, and protobuf's own tests kill the mutant. Natively it reads memory past the string, whose content is undefined; the mutant then counts more characters and defines one more name only when that content happens to be a dot. No test can pin what the native binary does there. Class: UB-NATIVE."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/descriptor_set.mbt,Checker::resolve_type,DEL,field.type_ = Message,,0"
+text = "1b0b038d9d438fff"
+category = "EQUIVALENT"
+reason = "Checker::resolve_type gives a field or an extension for which the set gives no type the kind of the type that its type name names: `Message` when the set defines a message of that name, `Enum` when it defines an enum (FieldDescriptor's doc comment on `type_`: \"When the set gives none, it is `Message` or `Enum`, as the type that `type_name` names is\"). The mutant deletes the assignment of `Message`. read_field already gives every field without a type the type `Message` (`type_.unwrap_or(Message)`); nothing writes `type_` between read_field and resolve_type; and resolve_type runs once for each field and extension of the set (Checker::check defines each file once, and each message and extension of it once). So the field keeps `Message`, and its type index is still set: the set, its lookups, encoding, printing and the derived Debug and Eq are the same. It differs nowhere, called alone too. Class: redundant code. The statement decides nothing, and is a deletion candidate for the maintainer; read_field's default would then carry the type alone."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #516's triage", tests = ["none yet; the implementer's own check: read read_field and Checker::check, define_file, define_message, define_extension, resolve and resolve_type; git grep for writes of `type_` in protobuf finds read_field's default (`type_.unwrap_or(Message)`) and resolve_type's two assignments only, and FieldDescriptor is `pub`, so no other package builds one; descriptor_test's \"a file without syntax is proto2, a field without a type takes the kind of the type it names, ...\", whose second set holds a repeated field without a type that names a message, passes this mutant (it shows `repeated message .shop.Line`) and kills resolve_type's IFC on the same arm"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/descriptor_set.mbt,MessageDescriptor::index_extensions,INT,0,1,0"
+text = "5d26fd7f945a7528"
+category = "EQUIVALENT"
+reason = "MessageDescriptor::index_extensions builds `numbered`, the indexes of a message's fields and of the extensions that extend it merged in field-number order, in an array made by `FixedArray::make(length, 0)`; the mutant fills it with 1. Its loop `for n in 0..<numbered.length()` writes `numbered[n]` in every turn, in its field branch or in its extension branch, and the array is stored in the message only after the loop. So no element keeps the fill, and its readers (encode_json, which writes a message's fields and extensions in field-number order, and the printing of a message) see the same indexes. It differs nowhere, called alone too. FixedArray::make needs a fill value, so this is no deletion candidate. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #516's triage", tests = ["none yet; the implementer's own check: read the loop (each turn takes one field or one extension, so `f + e = n` at each turn and every index from 0 to the length is written once), and git grep for `numbered` in protobuf (written only here and, as `by_number`, for a message that no extension extends; read by encode.mbt's write_message and message.mbt's printing); this mutant survived protobuf's 194 tests and the importers' 1216 in this triage's run, among them extensions_test's encoding and printing of messages of protoc's extensions set"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/descriptor_set.mbt,MessageDescriptor::index_extensions,ROR,<,<=,1"
+text = "5d26fd7f945a7528"
+category = "EQUIVALENT"
+reason = "MessageDescriptor::index_extensions merges a message's fields, in number order, with the extensions of the set that extend it, in number order, into `numbered`, which encode_json reads to write a message's fields and extensions in field-number order, and the printing of a message to print them. At each step it takes the next field when its number is below the next extension's (`<`); the mutant takes it also when the two numbers are equal (`<=`). So they differ only for a field and an extension of one message with the same number. An extension's number must be one that its message declares for extensions (read_descriptor_set refuses it otherwise), so such a field has a number in an extension range, which protoc refuses (`Extension range 100 to 199 includes field \"x\" (100).`; the proto2 Language Guide: \"Field numbers allocated to extension fields cannot be reused for standard fields\"). No set that protoc or buf writes holds such a pair, and those are the sets read_descriptor_set's doc comment says it reads (\"as `protoc --include_imports -o` and `buf build -o` write it\"). Where it DOES differ: a set put together by hand with a field and an extension of number N in one message, which read_descriptor_set reads, since its list of problems does not name this one. encode_json of a message that sets both writes the extension's record first with the code (`a00602a00601` for the extension set to 2 and the field set to 1 at number 100) and the field's first with the mutant; and when both are declared in editions files, the decoding error that says smock does not decode them names the extension with the code and the field with the mutant. No document orders two records of one number: the encoding guide's \"Field Order\" says \"there is no guaranteed order for how its known or unknown fields will be written\", and smock's guide says \"Fields go in field-number order, and extensions among them\", which both orders keep. Printing reads a record of that number as the field, so the extension prints nothing either way. Class: equivalent within the documented contract."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #516's triage", tests = ["none yet; the implementer's own check: read index_extensions, its readers (encode.mbt's write_message and message.mbt's printing, which also checks each field and extension in this order for one that smock does not decode) and field_or_extension_index (a record's number finds the field before an extension), and Checker::resolve (an extension's number must be in a range its message declares); protoc 36.1 refuses `optional int32 x = 100;` beside `extensions 100 to 199;` with `Extension range 100 to 199 includes field \"x\" (100).`; a scratch black-box test (not committed; in protobuf/ only while it ran) read a set put together by hand, a field `units` and an extension `priority`, both of number 100, in shop.Money, with no problem, and encoded {\"units\": 1, \"[shop.priority]\": 2} as a00602a00601, the extension's record first: the difference this reason gives"] }
+reviewer = ""
