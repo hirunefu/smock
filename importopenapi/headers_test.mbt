@@ -363,6 +363,11 @@ test "a Header Object and a header's Example Object reached through a Reference 
 
 ///|
 test "a Header Object that is not an object, or whose $ref cannot be followed, is an error at its pointer" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     responses_of(
       (
@@ -394,6 +399,11 @@ test "a Header Object that is not an object, or whose $ref cannot be followed, i
 
 ///|
 test "a header described with content takes its value the same way from its media type, after following its $ref in 3.2: its example, else the first of its examples, else a sample of its schema" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     responses_of(
       (

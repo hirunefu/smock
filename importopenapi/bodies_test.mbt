@@ -410,6 +410,11 @@ test "204, 205 and 304 responses, and responses to HEAD, get no body and no Cont
 
 ///|
 test "a Media Type Object that is not an object, or a schema that is neither an object nor a boolean, is an error at its pointer; the other media types are not read" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     responses_of(
       (

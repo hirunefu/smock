@@ -87,6 +87,11 @@ test "a reference to another file is followed: its path is relative to the docum
 
 ///|
 test "a problem in another document is reported where it is written, in that document, named by --ref-dir joined with its name under --ref-dir" {
+  // Its problems `must be true or false` are worded as
+  // docs/importing-openapi.md's "Problems and exit codes" gives them (the
+  // use-case ledger's row M155). The maintainer confirmed their words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #335).
   let documents = [
     (
       "openapi.yaml",
@@ -367,6 +372,11 @@ test "the converter asks for the documents it needs, in rounds, each once howeve
 
 ///|
 test "a document that cannot be read is an error at every $ref that names it, and one that cannot be parsed is reported once, in it; both come with the document-level problems" {
+  // Its problems `not valid JSON: ` followed by the JSON parser's own words
+  // and `must be true or false` are worded as docs/importing-openapi.md's
+  // "Problems and exit codes" gives them (the use-case ledger's rows M153
+  // and M155). The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (the fifty-seventh round of #275's answers, point 14, #335).
   let options = @importopenapi.Options(
     root="openapi.yaml",
     root_label="api/openapi.yaml",

@@ -730,6 +730,16 @@ pointer, as in a Definition file. `openapi` must be a string
 ignored. A Swagger 2.0 document is an error: convert it to OpenAPI 3.0
 first.
 
+These errors are about the whole file, with no pointer:
+`not valid UTF-8`, for a document that is not UTF-8; `not valid JSON: `,
+then the JSON parser's own words, such as `Unexpected end of file`, for a
+JSON document that the parser cannot read; and `must be an object`, for
+the document given when it is not an object. A field of the wrong type
+is an error at its pointer, worded alike for many fields:
+`must be an object` at a value that is not an object, such as a Path
+Item, an Operation or its `responses`. A `deprecated` that is neither
+true nor false is the error `must be true or false`.
+
 Before it writes, the command loads its own output with the loader
 `smock check` uses, as a set of its own. With `--declare-mock off`, a
 stand-in file declares the Mock, as the hand-written one would. The output

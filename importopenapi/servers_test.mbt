@@ -192,6 +192,11 @@ test "the prefix is percent-decoded once, then the path key is appended as it is
 
 ///|
 test "variables are replaced by their default; a variable that the URL uses but that has no string default is an error, at the URL or at the variable" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   // A URL without a variable reads no `variables`, so a mistake there gives
   // no problem (the guide's Variables item): the maintainer confirmed this
   // as the code has it on 2026-12-05 (the fifty-fourth round of #275's
@@ -256,6 +261,11 @@ test "variables are replaced by their default; a variable that the URL uses but 
 
 ///|
 test "a server URL with a query or a fragment is an error, as are servers, a server and a URL of the wrong type" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   let servers = [
     "[{ \"url\": \"/v1?x=1\" }]", "[{ \"url\": \"https://api.example.com/v1#top\" }]",
     "[{ \"url\": \"/{v}\", \"variables\": { \"v\": { \"default\": \"v1?x\" } } }]",
@@ -287,6 +297,11 @@ test "a server URL with a query or a fragment is an error, as are servers, a ser
 
 ///|
 test "when the servers in one list have different paths, a warning names the one used; every server of the list is read" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   let servers = [
     "[{ \"url\": \"https://api.example.com/v1\" }, { \"url\": \"https://staging.example.com/v1/\" }, { \"url\": \"/v1\" }]",
     "[{ \"url\": \"https://api.example.com/v1\" }, { \"url\": \"http://localhost:8080\" }, { \"url\": \"/v2\" }]",

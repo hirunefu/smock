@@ -588,6 +588,11 @@ test "an Example Object with only externalValue, which is not read, or with no v
 
 ///|
 test "an Example Object that is not an object, a serializedValue that is not a string, and examples that is not an object are errors at their pointers" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     selectors_of(
       (

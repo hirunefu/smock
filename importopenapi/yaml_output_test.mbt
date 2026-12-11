@@ -335,6 +335,11 @@ test "a wrong-typed info, info.title or info.version is a warning at its pointer
 
 ///|
 test "the fields the Stub comments use are read for every format: an operation's summary and deprecated are errors at their pointer when of the wrong type" {
+  // Its problems `must be true or false` are worded as
+  // docs/importing-openapi.md's "Problems and exit codes" gives them (the
+  // use-case ledger's row M155). The maintainer confirmed their words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #335).
   let documents = [
     (
       #|{
