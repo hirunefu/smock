@@ -293,6 +293,23 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
       #|{"name":"top","inner":{"name":"inner","rooms":{}},"layer":{"inner":{"name":"layer","rooms":{}}},"rooms":{"room":{"name":"room","rooms":{}}}}
     ),
   )
+  // The map entry is the level past 100, whatever it holds. smock's gRPC
+  // guide (docs/grpc/unmatched-and-refused-calls.md, "The decoder's
+  // limits", "Nesting"): "Each nested message is a level, and so is each
+  // group, each map entry and the message an Any holds." DecodeError's doc
+  // comment: its position is the offset "where the problem is". An entry
+  // that holds a Burrow, `12 00`, after the last Burrow at depth 100, is
+  // refused at the entry, which starts at octet 240 of the 242, the last
+  // two; the Burrow it holds, which starts at the end, is a level deeper.
+  inspect(
+    bounded(
+      limits_set,
+      "limits.Burrow",
+      burrows(50, 4, b"\x22\x02\x12\x00"),
+      limit=no_limit,
+    ),
+    content="error: octet 240: messages nest deeper than 100",
+  )
 }
 
 ///|
