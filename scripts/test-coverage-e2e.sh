@@ -316,6 +316,42 @@ else
   echo "skip listed: moonc is not installed, and the exclusion list's definitions need it"
 fi
 
+# --- The points only another process reaches ------------------------------------
+
+# The tree's coverage/e2e-only.txt, as the README lists its lines: for
+# each, its count in the e2e tests' report, or why it has none.
+says fixture "## The points only another process reaches"
+says fixture "| \`prng/prng.mbt:4:3\` | \`next\` | 1 |"
+says fixture "| \`server/serve.mbt:22:5\` | \`Server::serve\` | 2 |"
+says fixture "| \`watch/watch.mbt:5:5\` | \`changed\` | **not reached by e2e** |"
+says fixture "| \`watch/watch.mbt:7:5\` | \`changed\` | **reached in-process now** |"
+says fixture "| \`watch/watch.mbt:6:5\` | \`changed\` | **names no point** |"
+says fixture "| \`watch/watch.mbt:5:5\` | \`next\` | **names no point** |"
+says fixture "| \`watch/watch.mbt:5 changed\` | | **names no point** |"
+# Its comments are no points.
+lacks fixture "the tests of"
+
+# A tree without the list, and one whose list names no point.
+cp -R "$fixtures/tree" "$tmp/no-list-tree"
+rm "$tmp/no-list-tree/coverage/e2e-only.txt"
+status=0
+python3 scripts/coverage-e2e.py report --root "$tmp/no-list-tree" --trees "$fixtures/trees" \
+  --in-process "$fixtures/in-process.bisect" --e2e "$fixtures/e2e.bisect" --out "$tmp/no-list" \
+  >"$tmp/no-list.out" 2>&1 || status=$?
+echo "$status" >"$tmp/no-list.status"
+exits no-list 0
+says no-list "There is no \`coverage/e2e-only.txt\`, so no point is listed as one that only another process reaches."
+cp -R "$fixtures/tree" "$tmp/empty-list-tree"
+printf '%s\n' "# No point yet." "" >"$tmp/empty-list-tree/coverage/e2e-only.txt"
+status=0
+python3 scripts/coverage-e2e.py report --root "$tmp/empty-list-tree" --trees "$fixtures/trees" \
+  --in-process "$fixtures/in-process.bisect" --e2e "$fixtures/e2e.bisect" --out "$tmp/empty-list" \
+  >"$tmp/empty-list.out" 2>&1 || status=$?
+echo "$status" >"$tmp/empty-list.status"
+exits empty-list 0
+says empty-list "The list names no point."
+lacks empty-list "| point | definition | e2e |"
+
 # --- The triage tickets ---------------------------------------------------------
 
 # triage <name> [option]...: cuts the unreached points of the report

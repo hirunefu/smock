@@ -1,0 +1,11 @@
+# The points that only another process reaches, in the tests of
+# scripts/coverage-e2e.py: what scripts/coverage-tests/e2e/README.md says
+# of each line.
+
+prng/prng.mbt:4:3 next
+server/serve.mbt:22:5 Server::serve
+watch/watch.mbt:5:5 changed
+watch/watch.mbt:7:5 changed
+watch/watch.mbt:6:5 changed
+watch/watch.mbt:5:5 next
+watch/watch.mbt:5 changed
