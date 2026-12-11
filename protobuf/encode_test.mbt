@@ -572,9 +572,12 @@ test "a value of the wrong type or out of its type's range is an error" {
     ),
   )
   // Strings that hold no number. protobuf's conformance suite refuses
-  // "3x3", "12 34" and "12,34" for an int32 (Int32FieldNotNumber, and
-  // Int32FieldStringValuePartiallyNumericSpace and ...Comma), as "String
-  // values must follow the same syntax rule" as numbers. A JSON number
+  // "12 34" and "12,34" for an int32 under "Parser reject non-numeric
+  // string values." (Int32FieldStringValuePartiallyNumericSpace and
+  // ...Comma), and "3x3" under "Parser reject non-numeric values."
+  // (Int32FieldNotNumber). Over " 1" and "1 " (Int32FieldLeadingSpace and
+  // ...TrailingSpace) it says "String values must follow the same syntax
+  // rule", the rule of the JSON numbers just before them. A JSON number
   // "contains an integer component that may be prefixed with an optional
   // minus sign", and in its exponent "The E and optional sign are followed
   // by one or more digits" (RFC 8259, section 6): "-" has no integer
