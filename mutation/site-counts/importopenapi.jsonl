@@ -78,7 +78,7 @@
 {"file":"importopenapi/operations.mbt","definition":"Conversion::operation","text":"84914f3cc58e8317","pinned":{"BODY":1,"IFC":11,"NOT":4,"DEL":15,"BOOL":6},"full":{"BODY":1,"IFC":18,"NOT":4,"DEL":15,"BOOL":6}}
 {"file":"importopenapi/operations.mbt","definition":"Conversion::stub","text":"f380774678f6b94a","pinned":{"IFC":1,"NOT":1},"full":{"IFC":2,"NOT":1}}
 {"file":"importopenapi/output.mbt","definition":"max_file_bytes","text":"8e52e8a85bf67c45","pinned":{"AOR":2,"INT":3},"full":{"AOR":2,"INT":9}}
-{"file":"importopenapi/output.mbt","definition":"Conversion::file","text":"09a8e4bb8d300d10","pinned":{"ROR":1,"IFC":4,"NOT":1,"DEL":3,"INT":3},"full":{"ROR":1,"IFC":9,"NOT":1,"DEL":3,"INT":4}}
+{"file":"importopenapi/output.mbt","definition":"Conversion::file","text":"bac72df85a97f23a","pinned":{"ROR":1,"IFC":4,"NOT":1,"DEL":3,"INT":3},"full":{"ROR":1,"IFC":9,"NOT":1,"DEL":3,"INT":4}}
 {"file":"importopenapi/output.mbt","definition":"Conversion::mock","text":"f49e665a886df351","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":1},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":1}}
 {"file":"importopenapi/output.mbt","definition":"Conversion::yaml_file","text":"7e40f1e2166b7291","pinned":{"BODY":1,"DEL":3,"AOR":1,"INT":2},"full":{"BODY":1,"DEL":3,"AOR":1,"INT":4}}
 {"file":"importopenapi/output.mbt","definition":"Conversion::header","text":"ffede6919f4a927b","pinned":{"BODY":1,"IFC":2,"NOT":1,"DEL":1},"full":{"BODY":1,"IFC":4,"NOT":1,"DEL":1}}
