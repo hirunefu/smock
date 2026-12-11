@@ -114,6 +114,29 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|712 octets
     ),
   )
+  // The same at any depth. smock's gRPC guide
+  // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits",
+  // "What smock holds to print it"): "It notes each place where the
+  // records of a list do not follow the list's last ones", and "It counts
+  // 48 octets for a note". An Item in a Lists' items, whose 200 sizes,
+  // each an unpacked record of 0, come together, takes no note, so the
+  // Lists prints at the limit of its JSON, 550 octets; whose sizes come
+  // each after a name, takes 199 notes, 9,552 octets.
+  let in_items = (item : Bytes) => nested(w => message_field(w, 10, item))
+  let sizes_together = in_items(repeated(b"\x10\x00", 200))
+  let sizes_apart = in_items(repeated(b"\x0a\x00\x10\x00", 200))
+  inspect(
+    [
+      filled(sizes_together, 550),
+      filled(sizes_apart, 9552),
+      filled(sizes_apart, 9551),
+    ].join("\n"),
+    content=(
+      #|550 octets
+      #|550 octets
+      #|error: the decoded message passes the limit of 9551 octets
+    ),
+  )
 }
 
 ///|
