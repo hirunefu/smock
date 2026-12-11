@@ -692,12 +692,13 @@ test "a key that names a field is a condition on that field, never a pattern or 
 
 ///|
 test "each literal must be a value of its field's type as smock prints it: one that can never match is a problem at its pointer, and one that ProtoJSON reads but smock never prints suggests the printed form" {
-  // A literal of a `string` field that is not a string, as `[Tom]` for
-  // display_name and 7 for a value of labels are, gets `must be a string
-  // of Unicode text`, then what it is a value of (docs/grpc/messages.md,
-  // "Conditions on the message"; the use-case ledger's row M150). The
-  // maintainer confirmed these words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // A literal for a value of a `string` field, a map's value included,
+  // that is not a string, as `[Tom]` for display_name and 7 for a value of
+  // labels are, gets `must be a string of Unicode text`, then what it is a
+  // value of (docs/grpc/messages.md, "Conditions on the message"; the
+  // use-case ledger's row M150). The maintainer confirmed these words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     conditions(
       (
