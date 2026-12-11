@@ -141,6 +141,24 @@ test "every signed scalar type at its smallest value, and the smallest positive 
     ),
     @hex.encode(fixture(everything_minima)),
   )
+  // Every integer as a string with an exponent that has a sign: "An
+  // exponent part begins with the letter E in uppercase or lowercase,
+  // which may be followed by a plus or minus sign" (RFC 8259, section 6),
+  // so -214748364800e-2 is -2147483648 and -2.147483648e+9 is too. "An
+  // exponent or a fraction of zeros is fine", and a 64-bit integer is
+  // "The same, exact at any size" (docs/grpc/messages.md, "The reply").
+  assert_eq(
+    reply_text(
+      "Everything",
+      (
+        #|{"aDouble": 5e-324, "aFloat": 1e-45,
+        #| "anInt32": "-214748364800e-2", "anInt64": "-922337203685477580800e-2",
+        #| "aSint32": "-2.147483648e+9", "aSint64": "-9.223372036854775808e+18",
+        #| "anSfixed32": "-21474836480e-1", "anSfixed64": "-92233720368547758080E-1"}
+      ),
+    ),
+    @hex.encode(fixture(everything_minima)),
+  )
 }
 
 ///|
