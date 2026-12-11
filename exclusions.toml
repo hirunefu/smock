@@ -418,6 +418,24 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a plain decimal parses as a double\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of the third arm of Sampler::number's `nearest`, `_ => zero`.
+# The match runs only when 0 does not fit the bounds: then the lower bound
+# leaves 0 out, which the first arm takes, or the upper bound does, which
+# the second arm takes, since it matches any lower bound beside an upper
+# one. So nothing reaches the arm (UNREACHABLE), as nothing reaches
+# Decimal::to_json's above. importopenapi is outside the scope of STR, so
+# the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/numbers.mbt"
+definition = "Sampler::number"
+position = "17:10"
+text = "9760ae8739e8edce"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"0 does not fit the bounds, so one of them leaves it out\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
