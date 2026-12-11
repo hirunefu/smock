@@ -85,6 +85,30 @@ test "every scalar type at its largest value, in either spelling and either form
     ),
     expected,
   )
+  // A code point above U+FFFF, which a String holds as a surrogate pair,
+  // then one of U+E000 to U+FFFF: U+10000, U+E000, U+10FFFF and U+FFFF,
+  // each its own UTF-8 (RFC 3629, section 3): f0 90 80 80, ee 80 80,
+  // f4 8f bf bf and ef bf bf, 14 (0x0e) octets in a LEN record of
+  // a_string, field 14.
+  inspect(
+    reply("Everything", { "aString": "\u{10000}\u{E000}\u{10FFFF}\u{FFFF}" }),
+    content="720ef0908080ee8080f48fbfbfefbfbf",
+  )
+  // A string of the first and the last code point of each length of UTF-8,
+  // and U+D7FF and U+E000 on either side of the surrogates: U+007F, U+0080,
+  // U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000 and U+10FFFF. A string
+  // is a LEN record: the tag, "(field_number << 3) | wire_type", here 0x72
+  // for a_string, field 14; then "the int32 varint" of its length in
+  // octets, and "the UTF-8 encoding" of the string (the encoding guide,
+  // "Message Structure" and "Length-Delimited Records"). Each code point's
+  // octets are RFC 3629's, section 3: 7f, c2 80, df bf, e0 a0 80, ed 9f bf,
+  // ee 80 80, ef bf bf, f0 90 80 80 and f4 8f bf bf, 25 (0x19) in all.
+  inspect(
+    reply("Everything", {
+      "aString": "\u{7F}\u{80}\u{7FF}\u{800}\u{D7FF}\u{E000}\u{FFFF}\u{10000}\u{10FFFF}",
+    }),
+    content="72197fc280dfbfe0a080ed9fbfee8080efbfbff0908080f48fbfbf",
+  )
 }
 
 ///|
@@ -97,6 +121,40 @@ test "every signed scalar type at its smallest value, and the smallest positive 
         #| "anInt32": -2147483648, "anInt64": -9223372036854775808,
         #| "aSint32": "-2147483648", "aSint64": "-9223372036854775808",
         #| "anSfixed32": -2.147483648e9, "anSfixed64": "-9.223372036854775808e18"}
+      ),
+    ),
+    @hex.encode(fixture(everything_minima)),
+  )
+  // Every integer as a number, the 64-bit ones as -9.223372036854775808e18,
+  // which is -2^63, a number that a double holds: "Either numbers or
+  // strings are accepted", and "Exponent notation (such as `1e2`) is
+  // accepted in both quoted and unquoted forms" (ProtoJSON, int64).
+  assert_eq(
+    reply_text(
+      "Everything",
+      (
+        #|{"aDouble": 5e-324, "aFloat": 1e-45,
+        #| "anInt32": -2147483648, "anInt64": -9.223372036854775808e18,
+        #| "aSint32": -2147483648, "aSint64": -9.223372036854775808e18,
+        #| "anSfixed32": -2147483648, "anSfixed64": -9.223372036854775808e18}
+      ),
+    ),
+    @hex.encode(fixture(everything_minima)),
+  )
+  // Every integer as a string with an exponent that has a sign: "An
+  // exponent part begins with the letter E in uppercase or lowercase,
+  // which may be followed by a plus or minus sign" (RFC 8259, section 6),
+  // so -214748364800e-2 is -2147483648 and -2.147483648e+9 is too. "An
+  // exponent or a fraction of zeros is fine", and a 64-bit integer is
+  // "The same, exact at any size" (docs/grpc/messages.md, "The reply").
+  assert_eq(
+    reply_text(
+      "Everything",
+      (
+        #|{"aDouble": 5e-324, "aFloat": 1e-45,
+        #| "anInt32": "-214748364800e-2", "anInt64": "-922337203685477580800e-2",
+        #| "aSint32": "-2.147483648e+9", "aSint64": "-9.223372036854775808e+18",
+        #| "anSfixed32": "-21474836480e-1", "anSfixed64": "-92233720368547758080E-1"}
       ),
     ),
     @hex.encode(fixture(everything_minima)),
@@ -157,6 +215,41 @@ test "map entries are sorted by key, each with its key and its value, as protoc 
       ),
     ),
     @hex.encode(fixture(everything_maps)),
+  )
+  // Four entries of names, the keys 0 to 3 given in no order, go in key
+  // order ("Map entries are sorted by key, each with its key and its
+  // value", docs/grpc/messages.md): each a record of field 41 that holds
+  // the key, then the value, as protoc writes `names {key: 2 value: ""}`
+  // in the fixture above, ca0204 0802 1200.
+  inspect(
+    reply("Everything", { "names": { "1": "a", "0": "", "3": "c", "2": "b" } }),
+    content="ca020408001200ca02050801120161ca02050802120162ca02050803120163",
+  )
+  // String keys go in the order of their code points. A reply's map
+  // entries "are sorted by key" (docs/grpc/messages.md, "The reply"), and
+  // the same guide puts string keys "by their text, in the order of
+  // Unicode code points" in a message's text ("The request message as
+  // JSON"; protobuf/README.mbt.md: "by their octets"), one order: "The
+  // byte-value lexicographic sorting order of UTF-8 strings is the same as
+  // if ordered by character numbers" (RFC 3629, section 1). So U+E000 to
+  // U+FFFF go before U+10000 and up, whose first UTF-16 code unit, a
+  // surrogate from 0xD800, is the lower. Six keys of counts, given in no
+  // order: U+D7FF, U+E000, U+FFFF, U+10000, U+103FF and U+10FFFF, valued 1
+  // to 6 in that order. Each is a record of field 40 that holds the key,
+  // its UTF-8 (RFC 3629, section 3), then the value, as protoc writes
+  // `counts {key: "a" value: 1}` in the fixture above, c202 05 0a0161 1001.
+  inspect(
+    reply("Everything", {
+      "counts": {
+        "\u{10FFFF}": 6,
+        "\u{E000}": 2,
+        "\u{103FF}": 5,
+        "\u{FFFF}": 3,
+        "\u{10000}": 4,
+        "\u{D7FF}": 1,
+      },
+    }),
+    content="c202070a03ed9fbf1001c202070a03ee80801002c202070a03efbfbf1003c202080a04f09080801004c202080a04f0908fbf1005c202080a04f48fbfbf1006",
   )
   inspect(reply("Everything", { "counts": {} }), content="")
 }
@@ -221,6 +314,21 @@ fn encoded(hex : String, name : String, json : Json) -> String {
 }
 
 ///|
+/// Where encoding `json` as a message of `name`, a type of `set`, is
+/// stopped: `error at` and the JSON Pointer of its error, or `encoded`.
+/// The error's words are left out.
+fn fault(set : @protobuf.DescriptorSet, name : String, json : Json) -> String {
+  guard set.find_message(name) is Some(message) else {
+    abort("no message \{name}")
+  }
+  try set.encode_json(message, json) catch {
+    @protobuf.EncodeError(pointer~, ..) => "error at \{pointer}"
+  } noraise {
+    _ => "encoded"
+  }
+}
+
+///|
 test "messages of other sets have protoc's bytes, whatever the order of their keys" {
   assert_eq(
     encoded(greeter_set, "helloworld.HelloReply", { "message": "Hello Tom" }),
@@ -266,6 +374,17 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
       #|error: /userid: is not a field of replies.User
     ),
   )
+  // A key's `~` and `/` are escaped in its JSON Pointer, as RFC 6901,
+  // section 3, says: "'~' needs to be encoded as '~0' and '/' needs to be
+  // encoded as '~1' when these characters appear in a reference token".
+  // The key a~1/b reads back from a~01~1b: RFC 6901, section 4, turns
+  // `~1` into `/`, then `~0` into `~`.
+  inspect(
+    reply("User", { "a~1/b": 1 }),
+    content=(
+      #|error: /a~01~1b: is not a field of replies.User
+    ),
+  )
   inspect(
     reply("User", { "user_id": 1, "userId": 2 }),
     content=(
@@ -277,6 +396,72 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
     content=(
       #|error: /number: sets the oneof choice of replies.Everything, as "word" does: give one member of a oneof at most
     ),
+  )
+  // The same where the oneof's first member is the message's first field:
+  // a set written field by field for `message Pick { oneof choice { string
+  // word = 1; int32 number = 2; } }` in package p. Two members of a oneof
+  // are a problem (docs/grpc/messages.md, "A oneof": "Two members in one
+  // object are a problem"), at the second, the first value at fault; one
+  // member is not.
+  let pick = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("pick.proto", package_name="p", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("Pick", body=w => {
+            message_field(w, 2, field_proto("word", 1, 9, oneof_index=0))
+            message_field(w, 2, field_proto("number", 2, 5, oneof_index=0))
+            message_field(w, 8, nested(w => string_field(w, 1, "choice")))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  inspect(
+    fault(pick, "p.Pick", { "word": "a", "number": 1 }),
+    content="error at /number",
+  )
+  inspect(fault(pick, "p.Pick", { "number": 1 }), content="encoded")
+  // A map whose entry type, marked map_entry, has a key and no value: a
+  // set written field by field for message M of package p with the field
+  // `repeated CountsEntry counts = 1`, which protoc never writes, since
+  // its entry types hold `key = 1` and `value = 2` (descriptor.proto,
+  // MessageOptions' map_entry). The map's value cannot be written as such
+  // a map: the error is at its JSON Pointer, as EncodeError's `pointer`
+  // is "the JSON Pointer of the value at fault".
+  let counts = nested(w => {
+    string_field(w, 1, "counts")
+    varint_field(w, 3, 1)
+    varint_field(w, 4, 3)
+    varint_field(w, 5, 11)
+    string_field(w, 6, ".p.M.CountsEntry")
+  })
+  let entry = message_proto("CountsEntry", body=w => {
+    message_field(w, 2, field_proto("key", 1, 9))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let keyed = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("m.proto", package_name="p", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("M", body=w => {
+            message_field(w, 2, counts)
+            message_field(w, 3, entry)
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  inspect(
+    fault(keyed, "p.M", { "counts": { "a": 1 } }),
+    content="error at /counts",
   )
   inspect(
     reply("User", { "tags": ["a", null] }),
@@ -370,10 +555,66 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /aUint32: must be an integer from 0 to 4294967295: the field a_uint32 of replies.Everything has the type uint32
     ),
   )
+  // One past the largest uint32 and fixed32, 4294967295 in protoc's
+  // fixtures/protobuf/replies/maxima.txtpb ("Every singular scalar type at
+  // its largest value"), as a number and as a string: a number that
+  // "doesn't fit in the corresponding type" fails (ProtoJSON), and an
+  // integer is "in its type's range" (docs/grpc/messages.md, "The reply").
+  // Only the pointer.
+  inspect(
+    [
+      fault(replies(), "replies.Everything", { "aUint32": 4294967296 }),
+      fault(replies(), "replies.Everything", { "aFixed32": "4294967296" }),
+    ].join("\n"),
+    content=(
+      #|error at /aUint32
+      #|error at /aFixed32
+    ),
+  )
   inspect(
     reply_text("Everything", "{\"anInt64\": 9223372036854775808}"),
     content=(
       #|error: /anInt64: must be an integer from -9223372036854775808 to 9223372036854775807: the field an_int64 of replies.Everything has the type int64
+    ),
+  )
+  // The same 2^63 as a number that a double holds, written with an
+  // exponent. It is one past the largest int64, 9223372036854775807
+  // (protoc's fixtures/protobuf/replies/maxima.txtpb), so user_id gets
+  // the problem that docs/grpc/messages.md shows for it ("The reply"). It
+  // is within a uint64's range, so a_uint64 (field 6, VARINT: the tag
+  // 0x30) is its varint, whose 7-bit payloads are "in little-endian order"
+  // (the encoding guide, "Base 128 Varints"): nine of 0 and then 1, each
+  // but the last with its continuation bit, 80 x 9 and 01.
+  inspect(
+    reply_text("User", "{\"userId\": 9.223372036854775808e18}"),
+    content=(
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+    ),
+  )
+  inspect(
+    reply_text("Everything", "{\"aUint64\": 9.223372036854775808e18}"),
+    content="3080808080808080808001",
+  )
+  // A 64-bit integer is read "exact at any size", and "An exponent or a
+  // fraction of zeros is fine" (docs/grpc/messages.md, "The reply"), so a
+  // long text is read whole. 1 and 100000 zeros, times 10^-100000, is 1
+  // (user_id, field 1, VARINT: 08 01). 1 and 99999 zeros, times
+  // 10^-999990, is 10^-899991, and 1 and 1000000 zeros, times 10^-10000000,
+  // is 10^-9000000: a fraction that is not zeros, so the problem the guide
+  // shows for user_id.
+  let zeros = fn(count : Int32, exponent : String) -> Json {
+    Json::string("1" + "0".repeat(count) + exponent)
+  }
+  inspect(
+    [
+      reply("User", { "userId": zeros(100000, "e-100000") }),
+      reply("User", { "userId": zeros(99999, "e-999990") }),
+      reply("User", { "userId": zeros(1000000, "e-10000000") }),
+    ].join("\n"),
+    content=(
+      #|0801
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
     ),
   )
   inspect(
@@ -460,6 +701,91 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /counts/a: must be an integer from -2147483648 to 2147483647: the values of the map field counts of replies.Everything have the type int32
     ),
   )
+  // The keys of collections.Maps' by_code, a map whose keys are uint32s:
+  // "A map | An object whose keys are the map's keys as strings: integers
+  // in decimal", and a uint32 "A number or a string, in its type's range"
+  // (docs/grpc/messages.md). ProtoJSON: a number that "doesn't fit in the
+  // corresponding type" fails to parse, "any negative number for
+  // `uint32`" included. 4294967296 and -1 are out of its range; the
+  // largest, 4294967295, is a key, its entry the one protoc writes for it
+  // in fixtures/protobuf/collections/maps.binpb, a record of field 2.
+  let maps = hex_set(collections_set)
+  inspect(
+    [
+      fault(maps, "collections.Maps", { "byCode": { "4294967296": true } }),
+      fault(maps, "collections.Maps", { "byCode": { "-1": true } }),
+    ].join("\n"),
+    content=(
+      #|error at /byCode/4294967296
+      #|error at /byCode/-1
+    ),
+  )
+  inspect(
+    encoded(collections_set, "collections.Maps", {
+      "byCode": { "4294967295": true },
+    }),
+    content="120808ffffffff0f1001",
+  )
+  // An element of a packed list, int32s, that is no int32 (an int32 is "A
+  // number or a string, in its type's range", docs/grpc/messages.md), at
+  // its index: an array's reference token is "an unsigned base-10 integer
+  // value" (RFC 6901, section 4).
+  inspect(
+    fault(replies(), "replies.Everything", { "int32s": [1, "x"] }),
+    content="error at /int32s/1",
+  )
+  // Two code units that are not a surrogate pair. A pair is a first unit
+  // "between 0xD800 and 0xDBFF", then one "between 0xDC00 and 0xDFFF";
+  // otherwise "the sequence is in error" (RFC 2781, section 2.2, steps 2
+  // and 3). So neither U+DC00 before U+DC00, nor U+D800 before `a`, nor
+  // U+D800 before U+DBFF is a pair. A lone surrogate "has no UTF-8 form"
+  // (docs/grpc/metadata-and-status.md; RFC 3629, section 3: "The
+  // definition of UTF-8 prohibits encoding character numbers between
+  // U+D800 and U+DFFF"), and a string "must always contain UTF-8 encoded
+  // or 7-bit ASCII text" (the proto3 Language Guide, "Scalar Value
+  // Types"): each is an error at the string. Only the pointer: no
+  // document gives the error's words.
+  let broken = [
+    [(0xDC00).unsafe_to_char(), (0xDC00).unsafe_to_char()],
+    [(0xD800).unsafe_to_char(), 'a'],
+    [(0xD800).unsafe_to_char(), (0xDBFF).unsafe_to_char()],
+  ]
+  inspect(
+    broken
+    .map(fn(units) {
+      fault(replies(), "replies.Everything", {
+        "aString": Json::string(String::from_array(units)),
+      })
+    })
+    .join("\n"),
+    content=(
+      #|error at /aString
+      #|error at /aString
+      #|error at /aString
+    ),
+  )
+  // The surrogates' upper ends: U+E000, the first unit after the low
+  // surrogates, is not "between 0xDC00 and 0xDFFF" (step 3), so U+D800
+  // before it is not a pair; and U+DFFF, the last low surrogate, is not
+  // "between 0xD800 and 0xDBFF" (step 2), so alone it is no character.
+  // Each is an error at the string, as above.
+  let unpaired = [
+    [(0xD800).unsafe_to_char(), '\u{E000}'],
+    [(0xDFFF).unsafe_to_char()],
+  ]
+  inspect(
+    unpaired
+    .map(fn(units) {
+      fault(replies(), "replies.Everything", {
+        "aString": Json::string(String::from_array(units)),
+      })
+    })
+    .join("\n"),
+    content=(
+      #|error at /aString
+      #|error at /aString
+    ),
+  )
   // A surrogate that is not in a pair, which a JSON parser refuses, but a
   // string may hold.
   let lone = String::from_array([(0xD800).unsafe_to_char()])
@@ -500,4 +826,34 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   inspect(reply("Everything", chain(101)).has_prefix("error"), content="false")
   let error = reply("Everything", chain(102))
   inspect(error.has_suffix(": nests messages deeper than 100"), content="true")
+  // A Value as the top message, its JSON `count` arrays, each the only
+  // element of the one before, around `last`. A Value and the ListValue
+  // of its array are two messages, each of its elements a Value ("each
+  // list in a Value takes two, for the ListValue and the Value",
+  // docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits").
+  fn lists(count : Int32, last : Json) -> Json {
+    let mut json = last
+    for _ in 0..<count {
+      json = Json::array([json])
+    }
+    json
+  }
+
+  // 50 arrays around a number put its Value at depth 100: the message that
+  // the decoder reads, 100 deep, in limits_test. 51 arrays, the innermost
+  // empty, put its ListValue at depth 101: an error, at the JSON Pointer
+  // of that array, the element 0 of each of the 50 around it.
+  let dynamic = hex_set(dynamic_set)
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Value", lists(50, Json::number(1.0))),
+    @hex.encode(listed_values(50, number_value(1.0))),
+  )
+  let pointer = StringBuilder()
+  for _ in 0..<50 {
+    pointer.write_string("/0")
+  }
+  assert_eq(
+    fault(dynamic, "google.protobuf.Value", lists(50, Json::array([]))),
+    "error at \{pointer.to_string()}",
+  )
 }

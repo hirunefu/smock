@@ -143,6 +143,37 @@ test "a reply that sets extensions under their [full.name] keys has protoc's byt
     ),
     content="b306b406",
   )
+  // An extension declared in a file without a package has a full name of
+  // one letter, and its key, in brackets, three characters
+  // (docs/grpc/messages.md, "A proto2 extension": "Its full name in
+  // brackets"). A set written field by field for a proto2 file without a
+  // package: `message M { extensions 1 to 10; }` and
+  // `extend M { optional int32 a = 1; }`. The record of field 1, a
+  // varint, has the tag (1 << 3) | 0, then 5 (the encoding guide,
+  // "Message Structure").
+  let file = nested(w => {
+    string_field(w, 1, "a.proto")
+    message_field(
+      w,
+      4,
+      message_proto("M", body=w => {
+        message_field(
+          w,
+          5,
+          nested(w => {
+            varint_field(w, 1, 1)
+            varint_field(w, 2, 11)
+          }),
+        )
+      }),
+    )
+    message_field(w, 7, field_proto("a", 1, 5, extendee=".M"))
+  })
+  let set = @protobuf.read_descriptor_set(set_of([file])) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard set.find_message("M") is Some(m) else { fail("no M") }
+  inspect(@hex.encode(set.encode_json(m, { "[a]": 5 })), content="0805")
 }
 
 ///|
