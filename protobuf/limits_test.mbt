@@ -213,6 +213,26 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1119 octets
     ),
   )
+  // A map entry is a message too (the guide's "Nesting": "each map entry"
+  // is a level), so its notes go once the entry is printed: "smock keeps
+  // notes of a message until it has printed that message". A by_name whose
+  // 10 entries each send their Item twice takes a note of 48 in each
+  // entry, for "each record of a message field after its first", while
+  // that entry is printed: 1,120 for the entries and 48, 1,168. Each Item,
+  // two empty records merged, prints as by_name's above: 440 octets.
+  let sent_twice = @buffer.Buffer()
+  for n in 0..<10 {
+    sent_twice.write_bytes(b"\x2a\x07\x0a\x01")
+    sent_twice.write_byte((0x61 + n).to_byte())
+    sent_twice.write_bytes(b"\x12\x00\x12\x00")
+  }
+  inspect(
+    [mapped(sent_twice, 1168), mapped(sent_twice, 1167)].join("\n"),
+    content=(
+      #|440 octets
+      #|error: the decoded message passes the limit of 1167 octets
+    ),
+  )
 }
 
 ///|
