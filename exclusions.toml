@@ -10225,17 +10225,19 @@ reviewer = ""
 # surrogates' upper ends, a surrogate pair before U+E000 to U+FFFF, uint32
 # and fixed32 one past their largest value, 64-bit integers as numbers a
 # double holds, integers with a signed exponent, and 64-bit integer texts
-# of 100,000 digits and more). These 10 remain, each EQUIVALENT: a test
-# of a low surrogate that the test of a high one comes before; a float's
-# NaN, which the conversion to a float writes as protobuf does; the
-# words of two arms no field reaches; 0 and -0 in either conversion; the
-# first count of trailing zeros, which only multiplies 0; three changes
-# to a length check that holds for every text that is a number; and an
-# overflow check that never meets equal numbers. They run for each reply
-# that a gRPC Stub encodes: once when Definition files load, or on each
-# call for a templated reply. Writer::utf8 and integer_of_text read with
-# unsafe_get, so their mutants are judged natively too. The compiler's
-# output differs for each.
+# of 100,000 digits and more). These 8 have an entry, each EQUIVALENT: a
+# test of a low surrogate that the test of a high one comes before; a
+# float's NaN, which the conversion to a float writes as protobuf does; 0
+# and -0 in either conversion; the first count of trailing zeros, which
+# only multiplies 0; three changes to a length check that holds for every
+# text that is a number; and an overflow check that never meets equal
+# numbers. The other 2, the words of DescriptorSet::wanted's two arms for
+# a field whose enum or message type is not found, which no field
+# reaches but no abort guards, have none: they wait for the maintainer.
+# These definitions run for each reply that a gRPC Stub encodes: once
+# when Definition files load, or on each call for a templated reply.
+# Writer::utf8 and integer_of_text read with unsafe_get, so their mutants
+# are judged natively too. The compiler's output differs for each.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,Writer::utf8,INT,0xDC00,0xDBFF,2"
@@ -10253,24 +10255,6 @@ category = "EQUIVALENT"
 reason = "scalar_bits gives the bits a scalar field's value is written with. For a float, `if n.is_nan()` writes 0x7FC00000, the bits protoc writes for a float's NaN (fixtures/protobuf/replies/specials.binpb holds `a_float: nan` as `15 0000c07f`); any other number is rounded to a 32-bit float and written with its bits. The mutant (`if false`) rounds a NaN too. The only NaN that comes here is @double.not_a_number, which floating returns for the string \"NaN\": JSON has no NaN number, and floating refuses a Json number that is one. Rounding that double, 0x7FF8000000000001, to a float keeps its sign and the top bits of its fraction and drops the rest, which gives 0x7FC00000, the same bits. So every reply is written the same: encode_test's \"NaN, the infinities and -0 have protoc's bytes\" passes with the mutant, on wasm-gc and natively. It would differ only where rounding a NaN to a float gave other bits, which WebAssembly leaves open; so the line is what keeps protobuf's NaN on any engine, and no test on the machines that take the verdicts can tell. Class: equivalent."
 compiler_output = "differs"
 adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read scalar_bits' float arm and floating (its only source of a NaN is `String(\"NaN\") => return @double.not_a_number`, core's 0x7FF8000000000001); before this ticket's tests, `run.py --list` on c097f963: survived protobuf's 194 tests and the importers' 1216, its compiler output differing; applied by hand, protobuf's 194 tests passed on wasm-gc and natively on aarch64, and a scratch white-box test printed `Float::from_double(@double.not_a_number)` as 0x7FC00000 (2143289344) on both"] }
-reviewer = ""
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,DescriptorSet::wanted,STR,\"an enum value\",\"_n enum value\",0"
-text = "e5e386ffba97c1f2"
-category = "EQUIVALENT"
-reason = "wanted gives the words a problem uses for what a field's values must be, by the field's type, such as `a string of Unicode text`. Its Enum arm asks enum_of for the field's type and has an arm for None, which gives `an enum value`. enum_of returns None only for a field whose type is not an enum: its doc comment says \"The enum type of `field`, a field or an extension of this set whose type is an enum, or `None` for another type\", and its arms are `Enum => Some(self.all_enums[field.type_index])` and `_ => None`. wanted's Enum arm runs only for a field whose type is Enum, so the None arm never runs, for any field of any set, wanted called alone included; the match must still name it. The mutant changes only that arm's text, which no call gives. Class: equivalent (an arm no input reaches)."
-compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read wanted's Enum arm and enum_of (lookups.mbt), which look at the same `field.type_`; before this ticket's tests, `run.py --list` on c097f963: survived protobuf's 194 tests and the importers' 1216, its compiler output differing"] }
-reviewer = ""
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,DescriptorSet::wanted,STR,\"an object\",\"_n object\",0"
-text = "e5e386ffba97c1f2"
-category = "EQUIVALENT"
-reason = "wanted gives the words a problem uses for what a field's values must be, by the field's type, such as `a string of Unicode text`. Its Message | Group arm asks message_of for the field's type and has an arm for None, which gives `an object`. message_of returns None only for a field whose type is not a message or a group: its doc comment says \"The message type of `field`, a field or an extension of this set whose type is a message or a group, or `None` for another type\", and its arms are `Message | Group => Some(self.all_messages[field.type_index])` and `_ => None`. wanted's Message | Group arm runs only for a field whose type is Message or Group, so the None arm never runs, for any field of any set, wanted called alone included; the match must still name it. The mutant changes only that arm's text, which no call gives. Class: equivalent (an arm no input reaches)."
-compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read wanted's Message | Group arm and message_of (lookups.mbt), which look at the same `field.type_`; before this ticket's tests, `run.py --list` on c097f963: survived protobuf's 194 tests and the importers' 1216, its compiler output differing"] }
 reviewer = ""
 
 [[exclusion]]
