@@ -359,7 +359,10 @@ value at fault.
   the float range, or a string for a number or a number for a string. So
   is an array for a field that is not repeated, a map or a message that
   is not an object, and `null`, which smock prints only for a Value and a
-  NullValue.
+  NullValue. A literal of a `string` field that is not a string gets
+  `must be a string of Unicode text`, then what it is a value of, such as
+  `must be a string of Unicode text: the field display_name of
+  users.Profile has the type string`.
 - A literal that ProtoJSON reads but smock never prints
   ([Printed forms](#printed-forms)).
 

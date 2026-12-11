@@ -142,7 +142,14 @@ test "a [full.name] key that names no extension of the set, or one that extends 
     // bracket of shop.priority's, or whose opening bracket is another
     // character, is not in brackets: it names no field, and gets the
     // problem that the same documents word for a key that names no field
-    // (`usr_id: is not a field of users.Query`).
+    // (`usr_id: is not a field of users.Query`). The number 1 for an
+    // element of `[shop.codes]` and for `wrap`, both of the type string,
+    // gets `must be a string of Unicode text`, then what it is a value of
+    // (docs/grpc/messages.md, "Conditions on the message": "A literal of a
+    // `string` field that is not a string gets [...]"; the use-case
+    // ledger's row M150). The maintainer confirmed these words as the code
+    // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+    // point 14, #334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
       #|a.yaml: /stubs/0/response/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
