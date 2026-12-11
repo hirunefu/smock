@@ -514,6 +514,12 @@ test "from an Example Object, a JSON media type takes dataValue, else value, els
 
 ///|
 test "an Example Object with only externalValue, which is not read, or with no value is left out, with a warning; the others keep their order, and when none is left, the next source gives the body" {
+  // Its warnings `left out: smock does not read externalValue, and the
+  // example has no dataValue, value or serializedValue` read as
+  // docs/openapi/what-is-generated.md's Bodies from examples gives them
+  // (the use-case ledger's row M160). The maintainer confirmed their words
+  // as the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #335).
   inspect(
     selectors_of(
       (

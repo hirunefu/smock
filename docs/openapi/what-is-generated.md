@@ -387,8 +387,11 @@ An Example Object gives one of its fields:
 - `dataValue` and `serializedValue` are read in every OpenAPI version.
 - An Example Object with none of these fields, such as one with only an
   `externalValue`, is left out, with a warning. smock reads no
-  `externalValue`: it names another file or a URL. The other examples keep
-  their order, and when none is left, the next source gives the body.
+  `externalValue`: it names another file or a URL. When the Example Object
+  has an `externalValue`, the warning reads
+  `left out: smock does not read externalValue, and the example has no dataValue, value or serializedValue`.
+  The other examples keep their order, and when none is left, the next
+  source gives the body.
 - An Example Object that is not an object is an error. So is a
   `serializedValue` that is not a string, and `examples` that is not an
   object.
@@ -748,10 +751,17 @@ These are left out, with a warning:
 - a value with a character HTTP forbids in a field value: an ASCII
   control character other than tab, such as a line break.
 
-A header with both `example` and `examples` uses `example`, with a
-warning. The examples after the one that gives the value are left out,
-with a warning each. A `schema` beside `content` is ignored, with a
-warning, and so is each media type of `content` after the first.
+The warning for a header that nothing gives a value reads
+`left out: no example, examples, schema or content gives the header a value`,
+unless its schema allows no value.
+
+A header with both `example` and `examples` uses `example`, with the
+warning `ignored: a header is written with its example, which comes first`
+at `examples`. The examples after the one that gives the value are left
+out, each with the warning
+`left out: a header is written with its first example`. A `schema` beside
+`content` is ignored, with a warning, and so is each media type of
+`content` after the first.
 
 ## IDs and conditions that repeat
 
