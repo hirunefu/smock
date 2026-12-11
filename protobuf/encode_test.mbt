@@ -596,4 +596,34 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   inspect(reply("Everything", chain(101)).has_prefix("error"), content="false")
   let error = reply("Everything", chain(102))
   inspect(error.has_suffix(": nests messages deeper than 100"), content="true")
+  // A Value as the top message, its JSON `count` arrays, each the only
+  // element of the one before, around `last`. A Value and the ListValue
+  // of its array are two messages, each of its elements a Value ("each
+  // list in a Value takes two, for the ListValue and the Value",
+  // docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits").
+  fn lists(count : Int32, last : Json) -> Json {
+    let mut json = last
+    for _ in 0..<count {
+      json = Json::array([json])
+    }
+    json
+  }
+
+  // 50 arrays around a number put its Value at depth 100: the message that
+  // the decoder reads, 100 deep, in limits_test. 51 arrays, the innermost
+  // empty, put its ListValue at depth 101: an error, at the JSON Pointer
+  // of that array, the element 0 of each of the 50 around it.
+  let dynamic = hex_set(dynamic_set)
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Value", lists(50, Json::number(1.0))),
+    @hex.encode(listed_values(50, number_value(1.0))),
+  )
+  let pointer = StringBuilder()
+  for _ in 0..<50 {
+    pointer.write_string("/0")
+  }
+  assert_eq(
+    fault(dynamic, "google.protobuf.Value", lists(50, Json::array([]))),
+    "error at \{pointer.to_string()}",
+  )
 }
