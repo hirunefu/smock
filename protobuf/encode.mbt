@@ -881,7 +881,8 @@ fn zigzag(type_ : FieldType, value : UInt64) -> UInt64 {
 }
 
 ///|
-/// What `field`'s values must be, as an error says it: such as `a string`.
+/// What `field`'s values must be, as an error says it: such as
+/// `a string of Unicode text`.
 fn DescriptorSet::wanted(
   self : DescriptorSet,
   field : FieldDescriptor,
