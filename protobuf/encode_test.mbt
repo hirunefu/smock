@@ -571,6 +571,21 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error at /anInt32
     ),
   )
+  // A decimal point with no digit after it, at the end and before an
+  // exponent: "A fraction part is a decimal point followed by one or more
+  // digits" (RFC 8259, section 6), and an int32's string follows "the same
+  // syntax rule" (protobuf's conformance suite, above). Only the pointer.
+  inspect(
+    ["1.", "1.e5"]
+    .map(text => {
+      fault(replies(), "replies.Everything", { "anInt32": Json::string(text) })
+    })
+    .join("\n"),
+    content=(
+      #|error at /anInt32
+      #|error at /anInt32
+    ),
+  )
   inspect(
     reply("Everything", { "aUint32": -1 }),
     content=(
