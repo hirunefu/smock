@@ -209,6 +209,11 @@ test "a string samples as the fixed sample of its format, whatever its length bo
       #|
     ),
   )
+  // "When `minLength` is above `maxLength`, the sample has `minLength`
+  // characters, without a warning" (What is generated, Samples from
+  // schemas, Strings): the maintainer confirmed this as the code has it on
+  // 2026-12-11 (the fifty-seventh round of #275's answers, point 16,
+  // #335). So `minLength` 8 with `maxLength` 2 gives eight characters.
   inspect(
     samples_of([
       "{ \"type\": \"string\" }", "{ \"type\": \"string\", \"minLength\": 15 }",
@@ -658,6 +663,12 @@ test "a branch's const, examples, example, default and enum are used only when t
 
 ///|
 test "oneOf and anyOf take their first branch that is not only null, merged with the schema's own keywords; when every branch is only null, the sample is null" {
+  // The string whose own `maxLength` is 2 takes the branch whose
+  // `minLength` is 4, and "When `minLength` is above `maxLength`, the
+  // sample has `minLength` characters, without a warning" (What is
+  // generated, Samples from schemas, Strings): the maintainer confirmed
+  // this as the code has it on 2026-12-11 (the fifty-seventh round of
+  // #275's answers, point 16, #335). So it gives four characters.
   inspect(
     samples_of([
       "{ \"anyOf\": [{ \"type\": \"null\" }, { \"type\": \"string\", \"format\": \"date\" }] }",

@@ -438,8 +438,9 @@ body.
 
 - **Strings** sample as the fixed sample of their `format`, from the
   table below. Any other format, or none, gives `"string"`, repeated or
-  cut to fit `minLength` and `maxLength`. Length bounds do not change a
-  format's sample.
+  cut to fit `minLength` and `maxLength`. When `minLength` is above
+  `maxLength`, the sample has `minLength` characters, without a warning.
+  Length bounds do not change a format's sample.
 - **Booleans** sample as `true`.
 - **Numbers** sample within their bounds: 0 when the bounds allow it,
   else the nearest bound ([Numbers](#numbers)).
