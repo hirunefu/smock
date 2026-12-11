@@ -496,6 +496,184 @@ test "a close_notify from the peer reads as Closed" {
 }
 
 ///|
+/// A client and a server Connection that have finished the handshake over
+/// TLS 1.3, the server presenting the RSA leaf and its intermediate.
+fn connected() -> (@openssl.Connection, @openssl.Connection) raise {
+  let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
+  let client = client()
+  handshake(client, server)
+  (client, server)
+}
+
+///|
+/// Reads as text what `conn` has received, until it needs more input.
+fn read_text(conn : @openssl.Connection) -> String raise {
+  let buf = FixedArray::make(1024, b'\x00')
+  let out = StringBuilder()
+  for ;; {
+    match conn.read(buf, offset=0, max_len=buf.length()) {
+      Data(n) =>
+        out.write_string(
+          @utf8.decode_lossy(buf.unsafe_reinterpret_as_bytes()[:n]),
+        )
+      NeedInput | Closed => break
+    }
+  }
+  out.to_string()
+}
+
+///|
+test "a key update is refused before the handshake and over TLS 1.2: only TLS 1.3 has KeyUpdate, sent after Finished" {
+  // RFC 8446, section 4.6.3: KeyUpdate "can be sent by either peer after it
+  // has sent a Finished message". update_keys's doc: it updates the keys
+  // "by a TLS 1.3 KeyUpdate message". TlsError's doc: Failed is for a
+  // connection that failed.
+  let update = (conn : @openssl.Connection) => {
+    try conn.update_keys() catch {
+      err => refusal(err)
+    } noraise {
+      _ => "updated"
+    }
+  }
+  let config = server_config(@testcerts.rsa_chain, @testcerts.rsa_key)
+  let before = client()
+  let (tls13, _) = connected()
+  let tls12 = @openssl.ClientConfig(
+    trusted=bytes(@testcerts.root_ca),
+    tls12_ciphers="ECDHE-RSA-AES128-GCM-SHA256",
+  ).connect(server_name="localhost")
+  handshake(tls12, config.accept())
+  inspect(
+    (
+      $|before the handshake: \{update(before)}
+      $|after it, over TLS 1.3: \{update(tls13)}
+      $|after it, over TLS 1.2: \{update(tls12)}
+    ),
+    content=(
+      #|before the handshake: failed
+      #|after it, over TLS 1.3: updated
+      #|after it, over TLS 1.2: failed
+    ),
+  )
+}
+
+///|
+test "a read of at most 0 bytes reads nothing, and leaves the data to the next read" {
+  // read's doc: it "Reads up to `max_len` bytes of plaintext"; ReadResult's
+  // doc: Data is how many bytes were read.
+  let (client, server) = connected()
+  client.write(bytes("ping"))
+  server.receive(client.take_output())
+  let buf = FixedArray::make(16, b'\x00')
+  let none = match server.read(buf, offset=0, max_len=0) {
+    Data(n) => "\{n} bytes"
+    NeedInput => "needs input"
+    Closed => "closed"
+  }
+  inspect(
+    (
+      $|at most 0 bytes: \{none}
+      $|then: \{read_text(server)}
+    ),
+    content=(
+      #|at most 0 bytes: 0 bytes
+      #|then: ping
+    ),
+  )
+}
+
+///|
+test "a write of no bytes fails nothing, and the connection goes on" {
+  // write's doc: it "Encrypts `data` for the peer". RFC 8446, section 5.1:
+  // "Zero-length fragments of Application Data MAY be sent", so no bytes
+  // are no failure. What is written for them, if anything, no source says.
+  let (client, server) = connected()
+  let wrote = try client.write(bytes("")) catch {
+    err => refusal(err)
+  } noraise {
+    _ => "done"
+  }
+  inspect(
+    (
+      $|no bytes: \{wrote}
+      $|then: \{send(client, server, "ping")}
+    ),
+    content=(
+      #|no bytes: done
+      #|then: ping
+    ),
+  )
+}
+
+///|
+test "a record that fails decryption fails the read, and its sender learns bad_record_mac" {
+  // RFC 8446, section 5.2: the record's data is AEAD-encrypted, and "If the
+  // decryption fails, the receiver MUST terminate the connection with a
+  // "bad_record_mac" alert"; section 6: bad_record_mac(20). Changing the
+  // record's last byte, which the AEAD protects, fails the decryption.
+  // TlsError's doc: Failed is for a connection that failed. alert_received's
+  // doc: the alert the server sent the client, by its code.
+  let (client, server) = connected()
+  client.write(bytes("ping"))
+  let record = client.take_output()
+  let last = record.length() - 1
+  server.receive(
+    Bytes::makei(record.length(), i => {
+      if i == last {
+        record[i] ^ b'\x01'
+      } else {
+        record[i]
+      }
+    }),
+  )
+  let buf = FixedArray::make(16, b'\x00')
+  let read = (conn : @openssl.Connection) => {
+    try conn.read(buf, offset=0, max_len=16) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "read"
+    }
+  }
+  let server_read = read(server)
+  client.receive(server.take_output())
+  let client_read = read(client)
+  let alert = match client.alert_received() {
+    Some(code) => "\{code}"
+    None => "none"
+  }
+  inspect(
+    (
+      $|server's read: \{server_read}
+      $|client's next read: \{client_read}, alert received: \{alert}
+    ),
+    content=(
+      #|server's read: failed
+      #|client's next read: failed, alert received: 20
+    ),
+  )
+}
+
+///|
+test "a side that has sent close_notify writes no more" {
+  // RFC 8446, section 6.1: close_notify "notifies the recipient that the
+  // sender will not send any more messages on this connection". write's
+  // doc: it encrypts `data` for the peer, which no longer can be. TlsError's
+  // doc: Failed is for a connection that failed.
+  let (client, server) = connected()
+  client.shutdown()
+  server.receive(client.take_output())
+  let wrote = try client.write(bytes("ping")) catch {
+    err => refusal(err)
+  } noraise {
+    _ => "done"
+  }
+  inspect(
+    "a write after close_notify: \{wrote}",
+    content="a write after close_notify: failed",
+  )
+}
+
+///|
 /// Generates a self-signed certificate for `names`, valid for a year.
 fn self_signed(names : Array[String]) -> @openssl.SelfSigned raise {
   @openssl.SelfSigned::generate(names, days=365)
