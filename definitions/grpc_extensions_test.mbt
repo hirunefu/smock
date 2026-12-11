@@ -195,9 +195,10 @@ test "a [full.name] key that names no extension of the set, or one that extends 
 ///|
 test "a method whose types are extended from an editions file is a load error, as a type of an editions file is; one whose types are not loads" {
   // Source of the words: docs/grpc/messages.md, "What is not served": for
-  // a type that extensions declared in editions files extend, "the
-  // problem names one of them, the one with the lowest field number,
-  // [...] and the file that declares it", with the example of
+  // a type that is neither of an editions file nor a MessageSet, but that
+  // extensions declared in editions files extend, "the problem names one
+  // of them, the one with the lowest field number, [...] and the file that
+  // declares it", with the example of
   // shop.edition.counts (the use-case ledger's row M149). The maintainer
   // confirmed these words as the code has them on 2026-12-11 (the
   // fifty-seventh round of #275's answers, point 14, #334).
@@ -428,10 +429,12 @@ fn editions_order_set() -> Bytes {
 ///|
 test "of the extensions of a type that editions files declare, the problem names the one with the lowest number, whatever order they are declared in" {
   // Source: docs/grpc/messages.md, "What is not served": "For a type that
-  // extensions declared in editions files extend, the problem names one of
-  // them, the one with the lowest field number, whatever order the files
-  // declare them in, and the file that declares it" (the use-case ledger's
-  // row M149). edition.proto declares `late`, 121, before `early`, 120, and
+  // is neither of an editions file nor a MessageSet, but that extensions
+  // declared in editions files extend, the problem names one of them, the
+  // one with the lowest field number, whatever order the files declare them
+  // in, and the file that declares it" (the use-case ledger's row M149).
+  // shop.Order is of shop.proto, proto2, and is no MessageSet.
+  // edition.proto declares `late`, 121, before `early`, 120, and
   // plain.proto's `low`, 110, is not declared in an editions file. The
   // maintainer confirmed these words as the code has them on 2026-12-11
   // (the fifty-seventh round of #275's answers, point 14, #334).
