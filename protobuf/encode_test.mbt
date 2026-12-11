@@ -549,6 +549,28 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /anInt32: must be an integer from -2147483648 to 2147483647: the field an_int32 of replies.Everything has the type int32
     ),
   )
+  // Strings that hold no number. protobuf's conformance suite refuses
+  // "3x3", "12 34" and "12,34" for an int32 (Int32FieldNotNumber, and
+  // Int32FieldStringValuePartiallyNumericSpace and ...Comma), as "String
+  // values must follow the same syntax rule" as numbers. A JSON number
+  // "contains an integer component that may be prefixed with an optional
+  // minus sign", and in its exponent "The E and optional sign are followed
+  // by one or more digits" (RFC 8259, section 6): "-" has no integer
+  // component and "1e+" no exponent digit. Only the pointer.
+  inspect(
+    ["3x3", "12 34", "12,34", "-", "1e+"]
+    .map(text => {
+      fault(replies(), "replies.Everything", { "anInt32": Json::string(text) })
+    })
+    .join("\n"),
+    content=(
+      #|error at /anInt32
+      #|error at /anInt32
+      #|error at /anInt32
+      #|error at /anInt32
+      #|error at /anInt32
+    ),
+  )
   inspect(
     reply("Everything", { "aUint32": -1 }),
     content=(
