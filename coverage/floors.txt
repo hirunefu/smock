@@ -16,12 +16,12 @@
 # both files, and the maintainer's acknowledgment of it at the merge is the
 # approval.
 
-buildinfo 5
+buildinfo 1
 cmd/smock 288
 cookies 0
 defdir 23
-definitions 7
-engine 78
+definitions 0
+engine 33
 grpc 0
 http1 0
 importopenapi 8
@@ -30,13 +30,13 @@ log 0
 metrics 0
 openssl 24
 prng 0
-protobuf 113
+protobuf 86
 protobuf-conformance 52
 re2 0
 server 2671
 serverparsers 0
 settings 0
-template 62
+template 52
 testcerts 0
 unicode 1
 usage 0
