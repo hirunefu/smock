@@ -144,6 +144,12 @@ test "details with OK are a load error, since gRPC sends them only with an error
   // element (schema/v1/definitions.json, `grpc`'s `if` and `then`:
   // `maxItems: 0`), and "An empty array sends no details"
   // (docs/definition-files/grpc.md, "gRPC error details").
+  //
+  // Its problems `must be an array` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M139). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     grpc_details(
       (

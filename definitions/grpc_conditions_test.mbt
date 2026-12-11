@@ -4,7 +4,9 @@
 // fixtures/protobuf/users/users.proto (users_set_test.mbt), and, for a
 // field whose JSON name is `pattern` and one whose JSON name starts with
 // `$`, fixtures/protobuf/users/filter.proto (filter_set_test.mbt), which
-// scripts/gen-protobuf-fixtures.sh builds with protoc.
+// scripts/gen-protobuf-fixtures.sh builds with protoc. For type names
+// without their leading dot, which protoc never writes, the set is built
+// by hand (`undotted_set`).
 
 ///|
 /// Loads `a.yaml`, which declares the Mock `users`, whose set is
@@ -157,6 +159,15 @@ test "each key must name a field of the type at its place, by its proto name or 
         #|    response: { json: { id: found } }
       ),
     ),
+    // The Stub `twice` gives user_id by its proto name, then by its JSON
+    // name, and display_name by its JSON name, then by its proto name: each
+    // is a problem at the key that comes later
+    // (docs/definition-files/grpc.md, "gRPC Stub conditions": "as is a
+    // field given by both its names in one object, at the key that comes
+    // later"; docs/grpc/messages.md, "Conditions on the message"), with
+    // the words of the use-case ledger's row M151. The maintainer
+    // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
+    // round of #275's answers, point 15, #334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/profile/display: is not a field of users.Profile
       #|a.yaml: /stubs/0/request/body/json/[users.extra]: is not an extension of users.Query: the Descriptor set has no extension users.extra
@@ -176,9 +187,11 @@ test "each key must name a field of the type at its place, by its proto name or 
   // not a pattern; and each object below has the one problem of its other
   // key (docs/definition-files/grpc.md, "gRPC Stub conditions"): a key that
   // names no field, a key in brackets that names no extension of the set,
-  // the field given by both its names (at the key that gives it again, as
-  // in the Stub `twice` above), and a string for an int32. Only the places
-  // are shown.
+  // the field given by both its names, at `text`, the key that comes later
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions": "at the key
+  // that comes later", which the maintainer confirmed as the code has it
+  // on 2026-12-11, the fifty-seventh round of #275's answers, point 15,
+  // #334), and a string for an int32. Only the places are shown.
   inspect(
     filter_problem_places(
       (
@@ -679,6 +692,13 @@ test "a key that names a field is a condition on that field, never a pattern or 
 
 ///|
 test "each literal must be a value of its field's type as smock prints it: one that can never match is a problem at its pointer, and one that ProtoJSON reads but smock never prints suggests the printed form" {
+  // A literal for a value of a `string` field, a map's value included,
+  // that is not a string, as `[Tom]` for display_name and 7 for a value of
+  // labels are, gets `must be a string of Unicode text`, then what it is a
+  // value of (docs/grpc/messages.md, "Conditions on the message"; the
+  // use-case ledger's row M150). The maintainer confirmed these words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     conditions(
       (
@@ -859,6 +879,209 @@ test "a sample request's message is normalised as a condition is: a key that nam
       #|{"pattern":{"pattern":"("}}
       #|{"limit":{"$exists":1}}
       #|{"held":{"@type":{"pattern":"("}}}
+    ),
+  )
+}
+
+///|
+/// A Descriptor set built by hand whose type names have no leading dot,
+/// which protoc never writes. plain.proto, in no package, defines the
+/// enum `State`, whose one value is `READY`, the message `Label`, whose one
+/// field is `text`, and the message `Other`, which declares the field
+/// numbers 100 to 199 for extensions. shop.proto, in the package `shop`,
+/// imports plain.proto and defines the enum `shop.State`, whose one value
+/// is `OPEN`; the message `shop.Label`, whose one field is `name`; the
+/// message `shop.Order`, whose field `state` names the type `State` and
+/// field `label` the type `Label`; the extension `shop.tag`, an int32
+/// numbered 100 that names `Other` as the message it extends; and the
+/// service `shop.Orders`, whose method `Get` takes and returns
+/// `shop.Order`. Both files are proto2, as a file without `syntax` is, and
+/// each field is optional.
+fn undotted_set() -> Bytes {
+  let message = (write : (@protobuf.Writer) -> Unit) => {
+    let writer = @protobuf.Writer()
+    write(writer)
+    writer.to_bytes()
+  }
+  let text = (writer : @protobuf.Writer, number : Int32, value : String) => {
+    writer.tag(number, Len)
+    writer.length_delimited(@utf8.encode(value))
+  }
+  let varint = (writer : @protobuf.Writer, number : Int32, value : UInt64) => {
+    writer.tag(number, Varint)
+    writer.varint(value)
+  }
+  let embedded = (writer : @protobuf.Writer, number : Int32, value : Bytes) => {
+    writer.tag(number, Len)
+    writer.length_delimited(value)
+  }
+  // A FieldDescriptorProto: its name (1), the message an extension extends
+  // (2), its number (3), its label (4), 1 for optional, its type (5), 5
+  // for int32, 9 for string, 11 for a message and 14 for an enum, and the
+  // name of its message or enum type (6).
+  let field = (
+    name : String,
+    number : UInt64,
+    type_ : UInt64,
+    type_name : String,
+    extendee : String,
+  ) => {
+    message(w => {
+      text(w, 1, name)
+      if extendee != "" {
+        text(w, 2, extendee)
+      }
+      varint(w, 3, number)
+      varint(w, 4, 1)
+      varint(w, 5, type_)
+      if type_name != "" {
+        text(w, 6, type_name)
+      }
+    })
+  }
+  // An EnumDescriptorProto: its name (1) and one value (2), its name (1)
+  // and its number (2).
+  let enum_ = (name : String, value : String) => {
+    message(w => {
+      text(w, 1, name)
+      embedded(
+        w,
+        2,
+        message(v => {
+          text(v, 1, value)
+          varint(v, 2, 0)
+        }),
+      )
+    })
+  }
+  // A FileDescriptorProto: its name (1), its package (2), the file it
+  // imports (3), its messages (4), its enums (5), its services (6) and its
+  // extensions (7); a DescriptorProto: its name (1), its fields (2) and its
+  // extension ranges (5), each a start (1) and an end past the last (2).
+  let plain = message(w => {
+    text(w, 1, "plain.proto")
+    embedded(
+      w,
+      4,
+      message(m => {
+        text(m, 1, "Label")
+        embedded(m, 2, field("text", 1, 9, "", ""))
+      }),
+    )
+    embedded(
+      w,
+      4,
+      message(m => {
+        text(m, 1, "Other")
+        embedded(
+          m,
+          5,
+          message(r => {
+            varint(r, 1, 100)
+            varint(r, 2, 200)
+          }),
+        )
+      }),
+    )
+    embedded(w, 5, enum_("State", "READY"))
+  })
+  let shop = message(w => {
+    text(w, 1, "shop.proto")
+    text(w, 2, "shop")
+    text(w, 3, "plain.proto")
+    embedded(
+      w,
+      4,
+      message(m => {
+        text(m, 1, "Label")
+        embedded(m, 2, field("name", 1, 9, "", ""))
+      }),
+    )
+    embedded(
+      w,
+      4,
+      message(m => {
+        text(m, 1, "Order")
+        embedded(m, 2, field("state", 1, 14, "State", ""))
+        embedded(m, 2, field("label", 2, 11, "Label", ""))
+      }),
+    )
+    embedded(w, 5, enum_("State", "OPEN"))
+    // A ServiceDescriptorProto: its name (1) and a method (2), its name
+    // (1), its input type (2) and its output type (3).
+    embedded(
+      w,
+      6,
+      message(s => {
+        text(s, 1, "Orders")
+        embedded(
+          s,
+          2,
+          message(rpc => {
+            text(rpc, 1, "Get")
+            text(rpc, 2, "shop.Order")
+            text(rpc, 3, "shop.Order")
+          }),
+        )
+      }),
+    )
+    embedded(w, 7, field("tag", 100, 5, "", "Other"))
+  })
+  // A FileDescriptorSet: its files (1).
+  message(w => {
+    embedded(w, 1, plain)
+    embedded(w, 1, shop)
+  })
+}
+
+///|
+test "a type name that a set built by hand gives without its leading dot is read as a full name, and a problem names it without a dot added" {
+  // docs/grpc.md, "What smock checks": "A type name without its leading
+  // dot, which buf and protoc never write but a set put together by hand
+  // may, is read as a full name, not by protobuf's scoping rules". So in
+  // shop.proto, `State` is plain.proto's enum State, which has no value
+  // OPEN, and `Label` is plain.proto's message Label, which has no field
+  // name; `Other` is plain.proto's message, not shop.Order. A problem
+  // names a field's type as `type_text`'s doc comment says, "the full name
+  // of a message or an enum type, without its leading dot", and the
+  // message an extension extends as `without_dot`'s does, "the full name
+  // of a type as a set gives it, without its leading dot": `State` and
+  // `Other`, as the set gives them. The words are those of the documented
+  // problems (docs/grpc/messages.md: a closed enum's value, as in "proto2
+  // types", a key that names no field, as in "Conditions on the message",
+  // and a key in brackets whose extension extends another type, as in
+  // "Extensions"). The fifty-seventh round of #275's answers, 2026-12-11,
+  // point 4, #334.
+  let yaml =
+    #|mocks:
+    #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }
+    #|stubs:
+    #|  - id: state
+    #|    mock: shop
+    #|    request: { path: /shop.Orders/Get, body: { json: { state: OPEN } } }
+    #|    response: { json: {} }
+    #|  - id: label
+    #|    mock: shop
+    #|    request: { path: /shop.Orders/Get, body: { json: { label: { name: x } } } }
+    #|    response: { json: {} }
+    #|  - id: tag
+    #|    mock: shop
+    #|    request: { path: /shop.Orders/Get, body: { json: { "[shop.tag]": 1 } } }
+    #|    response: { json: {} }
+  let problems = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("shop.binpb", undotted_set())],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+  }
+  inspect(
+    problems,
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/state: must be the name or the number of a value of State: the field state of shop.Order has the type State
+      #|a.yaml: /stubs/1/request/body/json/label/name: is not a field of Label
+      #|a.yaml: /stubs/2/request/body/json/[shop.tag]: is not an extension of shop.Order: shop.tag extends Other
     ),
   )
 }

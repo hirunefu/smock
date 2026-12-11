@@ -61,6 +61,11 @@ test "a Mock's grpc.descriptorSet names a Descriptor set in the body-file subdir
 
 ///|
 test "grpc is a closed object whose descriptorSet is a string, and health and reflection booleans" {
+  // Its problems `must be an object` and `must be true or false` take
+  // forms that many fields share (docs/definition-files.md, "Checking a
+  // definitions directory"; the use-case ledger's rows M138 and M141). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #334).
   inspect(
     mock_sets(
       (
@@ -195,6 +200,12 @@ test "a descriptorSet whose file does not decode as a FileDescriptorSet is one p
   // at descriptorSet with cut.binpb's words (docs/definition-files.md:
   // "Every problem is reported with the file and the JSON Pointer of the
   // value").
+  //
+  // Its problems `needs "<name>"` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M143). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     mock_sets(
       (

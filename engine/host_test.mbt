@@ -363,6 +363,17 @@ test "the authority of an absolute-form target is the Host, and wins over the Ho
       ]),
       answer(h, "http://orders.example.com:8080/x", []),
       answer(h, "http://unknown.example.com/x", [("Host", "users.example.com")]),
+      // An authority that starts with `[` and has no `]`: its Host is kept
+      // as it is, in lower case, and no Mock can list it, so the request
+      // goes where a request whose Host no Mock lists goes, even with a
+      // Host header that a Mock lists (docs/definition-files.md, "Hosts and
+      // the Default Mock": "When the Host that an absolute-form target
+      // gives starts with `[` and has no `]`, ... it is kept as it is, in
+      // lower case, and no Mock can list it"; without a Default Mock, "a
+      // 404 that names its Host and every Host the Mocks declare"). The
+      // maintainer confirmed this as the code has it on 2026-12-11 (the
+      // fifty-seventh round of #275's answers, point 3, #334).
+      answer(h, "http://[FE80::1/x", [("Host", "users.example.com")]),
     ].join("\n---\n"),
     content=(
       #|ByHost("orders")
@@ -381,6 +392,11 @@ test "the authority of an absolute-form target is the Host, and wins over the Ho
       #|404
       #|Content-Type: application/json
       #|{"error":"no Mock for this Host","host":"unknown.example.com","acceptedHosts":["orders.example.com","users.example.com"]}
+      #|---
+      #|NoMock
+      #|404
+      #|Content-Type: application/json
+      #|{"error":"no Mock for this Host","host":"[fe80::1","acceptedHosts":["orders.example.com","users.example.com"]}
     ),
   )
 }

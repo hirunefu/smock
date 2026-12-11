@@ -180,11 +180,12 @@ test "percent-encode a status message" {
 ## Metadata
 
 A reply's metadata, in its HEADERS and its trailers, follows gRPC's
-grammar. A name holds one or more of `0-9`, `a-z`, `_`, `-` and `.`, and
-gRPC keeps `content-type`, `te` and every name that starts with `grpc-` for
-itself. The value of ASCII metadata holds characters from 0x20 to 0x7E.
-Binary metadata has a name that ends with `-bin`, and its value is
-standard base64, padded or not, which gRPC sends without its padding. A
+grammar, but for an empty value. A name holds one or more of `0-9`, `a-z`,
+`_`, `-` and `.`, and gRPC keeps `content-type`, `te` and every name that
+starts with `grpc-` for itself. The value of ASCII metadata holds
+characters from 0x20 to 0x7E, and may be empty, which gRPC's grammar does
+not allow. Binary metadata has a name that ends with `-bin`, and its value
+is standard base64, padded or not, which gRPC sends without its padding. A
 call's binary metadata loses its padding too, so that padded and unpadded
 clients look alike.
 

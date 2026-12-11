@@ -17,6 +17,11 @@ fn stubs_answering(responses : Array[String]) -> String {
 
 ///|
 test "an llm as written whose JSON reply or stream passes 1 MiB is a load error at llm; a templated one is checked for each request" {
+  // Its problems `must be an integer from <a> to <b>` take a form that
+  // many fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's row M142). The maintainer confirmed
+  // its words as the code has them on 2026-12-11 (the fifty-seventh round
+  // of #275's answers, point 14, #334).
   let text = (length : Int32) => Json::string("a".repeat(length)).stringify()
   inspect(
     problems([

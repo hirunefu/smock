@@ -86,6 +86,11 @@ test "a value condition meets one value as a name with that value alone: $not wh
 
 ///|
 test "a malformed operator in a query or header value is a diagnostic at its JSON Pointer" {
+  // Its problems `must be true or false` and `needs "<name>"` take forms
+  // that many fields share (docs/definition-files.md, "Checking a
+  // definitions directory"; the use-case ledger's rows M141 and M143). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(

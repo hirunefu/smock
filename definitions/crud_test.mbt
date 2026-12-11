@@ -74,6 +74,12 @@ test "a CRUD Stub has crud, with a keyed bucket of its Mock, a path and optional
 
 ///|
 test "crud is an object with bucket and path, and no other member than headers" {
+  // Its problems `must be an object`, `must be a non-empty string` and
+  // `needs "<name>"` take forms that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's rows M138, M140 and M143). The maintainer confirmed
+  // their words as the code has them on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 14, #334).
   inspect(
     crud_problems(
       (
@@ -105,6 +111,11 @@ test "crud is an object with bucket and path, and no other member than headers" 
 
 ///|
 test "the bucket must be a keyed bucket of the Stub's Mock" {
+  // Its problems `must be a non-empty string` take a form that many fields
+  // share (docs/definition-files.md, "Checking a definitions directory";
+  // the use-case ledger's row M140). The maintainer confirmed its words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     crud_problems(
       (

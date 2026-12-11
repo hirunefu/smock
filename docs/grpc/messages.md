@@ -352,14 +352,18 @@ value at fault.
 
 - A key that names no field of the type at its place, a key in brackets
   that names no extension of the set that extends the type, and a field
-  given by both its names in one object.
+  given by both its names in one object, at the key that comes later.
 - A literal that is not a value of its field's type as smock prints it,
   and so can never match. Such a literal is an integer out of its type's
   range or with a fraction, an enum name the enum lacks, a `float` outside
   the float range, or a string for a number or a number for a string. So
   is an array for a field that is not repeated, a map or a message that
   is not an object, and `null`, which smock prints only for a Value and a
-  NullValue.
+  NullValue. A literal for a value of a `string` field, an element of a
+  repeated one or a map's value included, that is not a string gets
+  `must be a string of Unicode text`, then what it is a value of, such as
+  `must be a string of Unicode text: the field display_name of
+  users.Profile has the type string`.
 - A literal that ProtoJSON reads but smock never prints
   ([Printed forms](#printed-forms)).
 
@@ -646,6 +650,18 @@ type is one, or reaches one through its fields or its extensions:
 shipping.yaml: /stubs/0/request/path: the input type labels.Label is not served yet: labels.proto, which defines it, is an editions file, and editions come in a later spec
 shipping.yaml: /stubs/1/request/path: the input type shipping.Crate is not served: shipping.Bag, a type it reaches, is a MessageSet, whose extensions use another wire form, and smock serves no MessageSet types
 ```
+
+For a type that is neither of an editions file nor a MessageSet, but that
+extensions declared in editions files extend, the problem names one of
+them, the one with the lowest field number, whatever order the files
+declare them in, and the file that declares it:
+
+```text
+shop.yaml: /stubs/0/request/path: the input type shop.Order is not served yet: edition.proto, which declares shop.edition.counts, an extension of it, is an editions file, and editions come in a later spec
+```
+
+For a type that the method's type reaches, it says `an extension of
+shop.Order, a type it reaches,` in place of `an extension of it,`.
 
 smock then checks neither the Stub's `json` condition, nor its replies, nor
 its details against that type: their own problems show once the type is

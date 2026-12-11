@@ -206,6 +206,13 @@ test "an OpenAI error's type or code is any non-empty string; anything else is r
 
 ///|
 test "an anthropic-messages error's type is one of Anthropic's documented error types; any other value is refused with the list" {
+  // Source of the refusal's words: docs/definition-files/llm-errors.md,
+  // "Mid-stream errors", the bullet "Per API": "Any other value, an empty
+  // string or a value that is not a string included, gets `must be an
+  // error type of anthropic-messages: "invalid_request_error", ... or
+  // "overloaded_error"`" (the use-case ledger's row M148). The maintainer
+  // confirmed these words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #334).
   let read = (value : Json) => {
     match @llm.read_error_kind(AnthropicMessages, value) {
       Ok(kind) => "\{value.stringify()}: \{kind.text}"

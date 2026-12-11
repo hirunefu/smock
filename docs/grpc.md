@@ -362,6 +362,11 @@ types only when every import is in the set and every name is defined
 once. So a missing import gives one problem, not one for each type the
 missing file defines.
 
+A type name without its leading dot, which buf and protoc never write but
+a set put together by hand may, is read as a full name, not by protobuf's
+scoping rules: in a file of the package `shop`, `State` names a type
+`State` in no package, not `shop.State`.
+
 The 16 MiB of full names is 16,777,216 UTF-16 code units. A name in a
 `.proto` file is ASCII, so each of its characters is one unit. Each full
 name made by joining a name to a package, a message or a service with a

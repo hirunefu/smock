@@ -373,6 +373,27 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a reply with templated headers is not counted, and one with written headers has every part written\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of File::body_file's `None => None`, for a File without body
+# files. File::read_body_file returns first when its File has none (an
+# Ephemeral Stub's), and the two other callers, File::read_descriptor_set
+# and File::read_json_file, run only for a Mock and a Data bucket of a
+# Definition file, whose File has the set's body files; the three Files
+# built without them (request_conditions, ephemeral_stub and
+# sample_message) never reach it. So nothing reaches the arm
+# (UNREACHABLE), as no text that parses as JSON reaches
+# first_duplicate_key's arms above. definitions is outside the scope of
+# STR, so the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "definitions/read.mbt"
+definition = "File::body_file"
+position = "11:7"
+text = "715c3e619123cf39"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a body file is looked up only for a Definition file, which has the set's body files\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
@@ -385,6 +406,50 @@ category = "UNREACHABLE"
 reason = "The else arm of --journal's default, \"off\", which only a change of the engine's default would run."
 argument = "--journal's default is \"on\" when journal_defaults.enabled is true, and \"off\" otherwise. journal_defaults is @engine.JournalSettings() with no arguments, whose enabled is true by default (engine/journal.mbt), and the running guide's Settings table gives `on` as the default. It is a top-level value that no input and no test can change, so the arm runs only if the engine's default changes; it stays so that the help follows the engine then."
 reviewer = "the maintainer, 2026-11-18"
+
+# definitions' uncovered points that are no abort arm (#334, the
+# criterion "L1 and L2"): quoted_list's arms for no word and for one
+# word, and the else arm of has_method_form's guard that a path starts
+# with `/`. No caller gives quoted_list fewer than two words, and every
+# path that has_method_form is given starts with `/`; each argument
+# shows it from the code. #275's fifty-fourth round (2026-12-05, points
+# 32 and 33) kept the code as it is, and the fifty-seventh (2026-12-11,
+# point 1) accepted the three points as UNREACHABLE, each with its
+# written argument, which the maintainer approves; the code is
+# unchanged. The survivors of the same code have EQUIVALENT entries of
+# their own (quoted_list's INT 0 to -1 and 0 to 1 in #470's block,
+# has_method_form's IFC and BOOL in #472's). A separate agent context
+# tries to reach each point after the context that proposed it.
+
+[[exclusion]]
+file = "definitions/read.mbt"
+definition = "quoted_list"
+position = "4:10"
+text = "15f665aec4a5b929"
+category = "UNREACHABLE"
+reason = "The arm for no word (`0 => \"\"`), which no caller reaches: every caller of quoted_list gives it two words or more."
+argument = "quoted_list is private to definitions, and no test calls it. It has three callers, all in definitions/read.mbt. (1) listed_body_kinds, a top-level value (line 1317), quotes body_kinds (line 1313), the four kinds of body condition: `json`, `pattern`, `form` and `xml`. (2) File::read_body_condition quotes `given`, the kinds of body condition that the object holds (line 1298), only in the `_` arm of `match given.length()` (line 1305), after the arms for 0 and 1, so only for two kinds or more. (3) File::read_operator quotes `operators` (line 1600), which OperatorPosition::operators gives (line 1527): json_operators (line 1543), four operators, or value_operators (line 1537), two. body_kinds, json_operators and value_operators are private top-level arrays, and no code of the package changes them: it only reads them (filter, contains, search_by and an index), and another package cannot reach them. So quoted_list is always given two words or more, and the arm for no word is never taken."
+reviewer = ""
+
+[[exclusion]]
+file = "definitions/read.mbt"
+definition = "quoted_list"
+position = "5:10"
+text = "15f665aec4a5b929"
+category = "UNREACHABLE"
+reason = "The arm for one word (`1 => quoted[0]`), which no caller reaches: every caller of quoted_list gives it two words or more."
+argument = "quoted_list is private to definitions, and no test calls it. It has three callers, all in definitions/read.mbt. (1) listed_body_kinds, a top-level value (line 1317), quotes body_kinds (line 1313), the four kinds of body condition: `json`, `pattern`, `form` and `xml`. (2) File::read_body_condition quotes `given`, the kinds of body condition that the object holds (line 1298), only in the `_` arm of `match given.length()` (line 1305), after the arms for 0 and 1, so only for two kinds or more. (3) File::read_operator quotes `operators` (line 1600), which OperatorPosition::operators gives (line 1527): json_operators (line 1543), four operators, or value_operators (line 1537), two. body_kinds, json_operators and value_operators are private top-level arrays, and no code of the package changes them: it only reads them (filter, contains, search_by and an index), and another package cannot reach them. So quoted_list is always given two words or more, and the arm for one word is never taken."
+reviewer = ""
+
+[[exclusion]]
+file = "definitions/warnings.mbt"
+definition = "has_method_form"
+position = "2:37"
+text = "9f04668fc3006838"
+category = "UNREACHABLE"
+reason = "The else arm of the guard `guard path.has_prefix(\"/\") else { return false }`, which no caller reaches: has_method_form is given only the exact path of a Stub, which starts with `/`."
+argument = "has_method_form is private to definitions, and no test calls it. Its one caller is Snapshot::warnings (definitions/warnings.mbt, line 81), which gives it the exact path of an HTTP Stub of one of the Snapshot's Mocks (the pattern `request: { path: Some(Has(Exact(path))), .. }`, line 77). A Snapshot is built only by ValidSet::snapshot (definitions/definitions.mbt): either one Mock with no Stub (line 1419), or the Mocks with the Stubs that the Reader kept (lines 1448 and 1501). The Reader keeps a Stub only in Reader::declare_stub (definitions/read.mbt, line 278), which Reader::read_file calls with each Stub that File::read_stub reads from a Definition file (lines 329 and 330). Snapshot and ValidSet have private fields, and Snapshot, Mock and Stub are `pub`, not `pub(all)`, so no other package can build one: another package gets a Snapshot only from load, or from validate and ValidSet::snapshot. No test of the package builds one either. File::read_stub sets a Stub's request conditions in three places: File::read_conditions (line 709), unpadded_conditions (line 753) and File::grpc_conditions (line 759). Only File::read_conditions sets a path. In its arm for `path` (lines 1219 to 1229) it keeps a string as an exact path only when the string starts with `/` (`String(value) if value.has_prefix(\"/\")`); any other string is the problem `must start with /`, and a set with a problem does not load (validate, definitions/definitions.mbt, line 1399). The other two copy the conditions with only their headers (definitions/grpc_conditions.mbt, line 45) or their body (line 219) changed. So every path that has_method_form is given starts with `/`, and the guard's else arm is never taken."
+reviewer = ""
 
 # #328's batch (cookies and metrics; the survivors of the first weekly
 # run, 44423781036, that no test can kill): mutants that no input can tell

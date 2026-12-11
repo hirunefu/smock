@@ -53,6 +53,11 @@ test "a malformed path is a diagnostic at its JSON Pointer, with the position of
 
 ///|
 test "an xml condition's values are read as query values are, and the body takes exactly one kind of condition" {
+  // Its problems `must be an object` and `must be true or false` take
+  // forms that many fields share (docs/definition-files.md, "Checking a
+  // definitions directory"; the use-case ledger's rows M138 and M141). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
