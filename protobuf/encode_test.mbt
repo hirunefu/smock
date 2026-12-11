@@ -85,6 +85,15 @@ test "every scalar type at its largest value, in either spelling and either form
     ),
     expected,
   )
+  // A code point above U+FFFF, which a String holds as a surrogate pair,
+  // then one of U+E000 to U+FFFF: U+10000, U+E000, U+10FFFF and U+FFFF,
+  // each its own UTF-8 (RFC 3629, section 3): f0 90 80 80, ee 80 80,
+  // f4 8f bf bf and ef bf bf, 14 (0x0e) octets in a LEN record of
+  // a_string, field 14.
+  inspect(
+    reply("Everything", { "aString": "\u{10000}\u{E000}\u{10FFFF}\u{FFFF}" }),
+    content="720ef0908080ee8080f48fbfbfefbfbf",
+  )
   // A string of the first and the last code point of each length of UTF-8,
   // and U+D7FF and U+E000 on either side of the surrogates: U+007F, U+0080,
   // U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000 and U+10FFFF. A string
