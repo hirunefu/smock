@@ -750,6 +750,23 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /someBytes: must be a string in base64, standard or URL-safe, with or without padding: the field some_bytes of replies.Everything has the type bytes
     ),
   )
+  // A last unit of two characters with one "=" where its padding is two:
+  // "the final unit of encoded output will be two characters followed by
+  // two "=" padding characters" (RFC 4648, section 4, case 2), and bytes
+  // are "A string in base64, standard or URL-safe, with or without its
+  // padding" (docs/grpc/messages.md, "The reply"). "AQ=" and "AAAAAQ=",
+  // the same after a whole group, are neither. Only the pointer.
+  inspect(
+    ["AQ=", "AAAAAQ="]
+    .map(text => {
+      fault(replies(), "replies.Everything", { "someBytes": Json::string(text) })
+    })
+    .join("\n"),
+    content=(
+      #|error at /someBytes
+      #|error at /someBytes
+    ),
+  )
   inspect(
     reply("Everything", { "status": "GONE" }),
     content=(
