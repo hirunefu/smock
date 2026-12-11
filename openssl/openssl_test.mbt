@@ -293,6 +293,7 @@ test "an ALPN protocol name of 1 to 255 bytes is accepted, and an empty or a lon
   // TlsError's other constructors are for those.
   let out = [
     ("empty", ""),
+    ("1 byte", "a"),
     ("255 bytes", "a".repeat(255)),
     ("256 bytes", "a".repeat(256)),
   ].map(named => {
@@ -315,6 +316,7 @@ test "an ALPN protocol name of 1 to 255 bytes is accepted, and an empty or a lon
     out.join("\n"),
     content=(
       #|empty: server failed, client failed
+      #|1 byte: server loaded, client made
       #|255 bytes: server loaded, client made
       #|256 bytes: server failed, client failed
     ),
