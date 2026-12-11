@@ -294,6 +294,34 @@ test "a JSON media type gives json; under a range, a value that is not a string 
       #|
     ),
   )
+  // "A key with no `/` is a range only when it is `*`: any other, such as
+  // `text`, is a media type like the rest, so the key is written as the
+  // Content-Type and a string gives `body`" (What is generated, Bodies).
+  // The maintainer confirmed this as the code has it on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 8, #335). So under `*`,
+  // a range, the number 2 gives `json` and no Content-Type; under `text`,
+  // the string "a" gives `body`, with the Content-Type `text`.
+  inspect(
+    responses_of(
+      (
+        #|{
+        #|  "201": { "content": { "*": { "schema": { "const": 2 } } } },
+        #|  "202": { "content": { "text": { "schema": { "const": "a" } } } }
+        #|}
+      ),
+    ),
+    content=(
+      #|response:
+      #|  status: 202
+      #|  headers:
+      #|    Content-Type: text
+      #|  body: a
+      #|response:
+      #|  status: 201
+      #|  json: 2
+      #|
+    ),
+  )
 }
 
 ///|

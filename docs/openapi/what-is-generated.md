@@ -300,11 +300,13 @@ response:
 - **`json` or `body`.** A JSON media type, `application/json` or
   `*/*+json`, gives `json`. Under a range such as `*/*` or
   `application/*`, a value that is not a string gives `json` too, so smock
-  sends it as JSON: some generators write `*/*` for every response. Any
-  other media type gives `body`: a string as it is, and a number or a
-  boolean as smock writes it. An object, an array or null there gives an
-  empty body, with a warning. These rules hold for examples and samples
-  alike.
+  sends it as JSON: some generators write `*/*` for every response. A key
+  with no `/` is a range only when it is `*`: any other, such as `text`,
+  is a media type like the rest, so the key is written as the
+  Content-Type and a string gives `body`. Any other media type gives
+  `body`: a string as it is, and a number or a boolean as smock writes
+  it. An object, an array or null there gives an empty body, with a
+  warning. These rules hold for examples and samples alike.
 - **No body.** A response without `content`, or with an empty one, has no
   body and no Content-Type. A media type with neither an example nor a
   schema has an empty body and its Content-Type, with no warning. 204, 205
