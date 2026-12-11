@@ -266,6 +266,17 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
       #|error: /userid: is not a field of replies.User
     ),
   )
+  // A key's `~` and `/` are escaped in its JSON Pointer, as RFC 6901,
+  // section 3, says: "'~' needs to be encoded as '~0' and '/' needs to be
+  // encoded as '~1' when these characters appear in a reference token".
+  // The key a~1/b reads back from a~01~1b: RFC 6901, section 4, turns
+  // `~1` into `/`, then `~0` into `~`.
+  inspect(
+    reply("User", { "a~1/b": 1 }),
+    content=(
+      #|error: /a~01~1b: is not a field of replies.User
+    ),
+  )
   inspect(
     reply("User", { "user_id": 1, "userId": 2 }),
     content=(
