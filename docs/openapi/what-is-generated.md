@@ -591,12 +591,15 @@ json:
   branch taken all the same, as that section says. In 3.0, the keywords
   beside a `$ref` are ignored, so only the schema at the end of the chain
   counts. The branch is merged with the schema's own keywords, after the
-  branches of `allOf`. When every branch is only null, the sample is null.
+  branches of `allOf`. The branch that `oneOf` takes is merged before the
+  one that `anyOf` takes. When every branch is only null, the sample is
+  null.
 - **`true` and `false`.** The branch `true` adds nothing. The branch
   `false` allows no value: in `allOf`, the schema then gives no value, and
   `oneOf` and `anyOf` skip it, as written or named by a `$ref`, unless a
   `$id` above or beside a `$ref` that leads to it makes them take it
   ([References and bundling](references-and-yaml.md#references-and-bundling)).
+  A `oneOf` or `anyOf` whose branches are all `false` gives no value.
 - **Ignored.** `not`, `if`, `then`, `else` and `discriminator` are ignored,
   without a warning. An empty `allOf`, `oneOf` or `anyOf` is ignored,
   without a warning.
