@@ -10213,3 +10213,116 @@ text = "81f738add4d88515"
 category = "UB-NATIVE"
 reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8. It counts the octets code unit by code unit, each read with unsafe_get, which checks no bound. For a high surrogate (0xD800 to 0xDBFF) it asks for `i + 1 < length` and a low surrogate (0xDC00 to 0xDFFF) at i + 1, and raises Unfit otherwise, which makes the string an error. The mutant asks for `i + 1 <= length`, which is also true when the high surrogate is the string's last unit; it then reads `text.unsafe_get(length)`, one code unit past the string. Before the last unit it does what the code does. Any caller can give such a string, one that ends with a lone high surrogate: encode_test's `aString` holding U+D800 alone. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a value of the wrong type or out of its type's range is an error\"). Natively it reads memory past the string, whose content is undefined: the mutant raises Unfit, as the code does, unless that memory holds a low surrogate, and then it counts four octets and writes the string. No test can pin what the native binary does there. Class: UB-NATIVE."
 reviewer = ""
+
+# protobuf/encode.mbt, its third part (#519, part 5 of 21 of protobuf's
+# triage for #331): survivors of the weekly run on main at 1db27a17
+# (47934760578) in Writer::utf8, DescriptorSet::scalar_bits,
+# DescriptorSet::wanted, integer_bits and integer_of_text, which write a
+# string's UTF-8, give a scalar value's bits, word a value's problem and
+# read an integer given as a JSON number or as its text. Of the ticket's 35
+# survivors, 8 were killed by the tests of #517 and #518 before this
+# ticket, and 17 by tests (encode_test: unpaired surrogates at the
+# surrogates' upper ends, a surrogate pair before U+E000 to U+FFFF, uint32
+# and fixed32 one past their largest value, 64-bit integers as numbers a
+# double holds, integers with a signed exponent, and 64-bit integer texts
+# of 100,000 digits and more). These 10 remain, each EQUIVALENT: a test
+# of a low surrogate that the test of a high one comes before; a float's
+# NaN, which the conversion to a float writes as protobuf does; the
+# words of two arms no field reaches; 0 and -0 in either conversion; the
+# first count of trailing zeros, which only multiplies 0; three changes
+# to a length check that holds for every text that is a number; and an
+# overflow check that never meets equal numbers. They run for each reply
+# that a gRPC Stub encodes: once when Definition files load, or on each
+# call for a templated reply. Writer::utf8 and integer_of_text read with
+# unsafe_get, so their mutants are judged natively too. The compiler's
+# output differs for each.
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,Writer::utf8,INT,0xDC00,0xDBFF,2"
+text = "81f738add4d88515"
+category = "EQUIVALENT"
+reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8, and refuses one that holds a surrogate not in a pair, which makes the string an error. It reads each code unit through a chain of tests, the first that holds deciding: below 0x80, below 0x800, a high surrogate (0xD800 to 0xDBFF, which must be followed by a low one), then a low surrogate on its own (`unit >= 0xDC00 && unit < 0xE000`), which raises Unfit, and else three octets. The mutant tests `unit >= 0xDBFF` in the fourth test, which adds the one unit 0xDBFF to it; but 0xDBFF is a high surrogate, which the third test takes first, so it never reaches the fourth. So every string gives the same octets or the same error. It differs nowhere, called alone too. Writer::utf8 reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads, so the native binary does the same. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read Writer::utf8's chain of tests; a scratch white-box test of protobuf (never committed, removed after) folded into a digest what Writer::utf8 writes, or that it raises, for each of the 41,370 strings of 1 to 4 code units among 0x41, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xD800, 0xDBFF, 0xDC00, 0xDC01, 0xDFFE, 0xDFFF, 0xE000 and 0xFFFF. With this mutant applied by hand to protobuf/encode.mbt (and taken back at once), the digest was the code's on wasm-gc and natively on aarch64; a control, `unit >= 0xDC01` in the same test, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,DescriptorSet::scalar_bits,IFC,n.is_nan(),false,1"
+text = "f229a9db8a69a7ea"
+category = "EQUIVALENT"
+reason = "scalar_bits gives the bits a scalar field's value is written with. For a float, `if n.is_nan()` writes 0x7FC00000, the bits protoc writes for a float's NaN (fixtures/protobuf/replies/specials.binpb holds `a_float: nan` as `15 0000c07f`); any other number is rounded to a 32-bit float and written with its bits. The mutant (`if false`) rounds a NaN too. The only NaN that comes here is @double.not_a_number, which floating returns for the string \"NaN\": JSON has no NaN number, and floating refuses a Json number that is one. Rounding that double, 0x7FF8000000000001, to a float keeps its sign and the top bits of its fraction and drops the rest, which gives 0x7FC00000, the same bits. So every reply is written the same: encode_test's \"NaN, the infinities and -0 have protoc's bytes\" passes with the mutant, on wasm-gc and natively. It would differ only where rounding a NaN to a float gave other bits, which WebAssembly leaves open; so the line is what keeps protobuf's NaN on any engine, and no test on the machines that take the verdicts can tell. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read scalar_bits' float arm and floating (its only source of a NaN is `String(\"NaN\") => return @double.not_a_number`, core's 0x7FF8000000000001); before this ticket's tests, `run.py --list` on c097f963: survived protobuf's 194 tests and the importers' 1216, its compiler output differing; applied by hand, protobuf's 194 tests passed on wasm-gc and natively on aarch64, and a scratch white-box test printed `Float::from_double(@double.not_a_number)` as 0x7FC00000 (2143289344) on both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,DescriptorSet::wanted,STR,\"an enum value\",\"_n enum value\",0"
+text = "e5e386ffba97c1f2"
+category = "EQUIVALENT"
+reason = "wanted gives the words a problem uses for what a field's values must be, by the field's type, such as `a string of Unicode text`. Its Enum arm asks enum_of for the field's type and has an arm for None, which gives `an enum value`. enum_of returns None only for a field whose type is not an enum: its doc comment says \"The enum type of `field`, a field or an extension of this set whose type is an enum, or `None` for another type\", and its arms are `Enum => Some(self.all_enums[field.type_index])` and `_ => None`. wanted's Enum arm runs only for a field whose type is Enum, so the None arm never runs, for any field of any set, wanted called alone included; the match must still name it. The mutant changes only that arm's text, which no call gives. Class: equivalent (an arm no input reaches)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read wanted's Enum arm and enum_of (lookups.mbt), which look at the same `field.type_`; before this ticket's tests, `run.py --list` on c097f963: survived protobuf's 194 tests and the importers' 1216, its compiler output differing"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,DescriptorSet::wanted,STR,\"an object\",\"_n object\",0"
+text = "e5e386ffba97c1f2"
+category = "EQUIVALENT"
+reason = "wanted gives the words a problem uses for what a field's values must be, by the field's type, such as `a string of Unicode text`. Its Message | Group arm asks message_of for the field's type and has an arm for None, which gives `an object`. message_of returns None only for a field whose type is not a message or a group: its doc comment says \"The message type of `field`, a field or an extension of this set whose type is a message or a group, or `None` for another type\", and its arms are `Message | Group => Some(self.all_messages[field.type_index])` and `_ => None`. wanted's Message | Group arm runs only for a field whose type is Message or Group, so the None arm never runs, for any field of any set, wanted called alone included; the match must still name it. The mutant changes only that arm's text, which no call gives. Class: equivalent (an arm no input reaches)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read wanted's Message | Group arm and message_of (lookups.mbt), which look at the same `field.type_`; before this ticket's tests, `run.py --list` on c097f963: survived protobuf's 194 tests and the importers' 1216, its compiler output differing"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,integer_bits,ROR,<,<=,1"
+text = "99f06fef413e831c"
+category = "EQUIVALENT"
+reason = "integer_bits gives the 64 bits, in two's complement, of an integer field's value. For a JSON number that a double holds, once it is known to be an integer in the type's range, it converts it with `n.to_int64()` when `n < 0.0` and with `n.to_uint64()` otherwise. The mutant tests `n <= 0.0`, which moves only 0.0 and -0.0 to the first conversion; both conversions give 0 for them. So every number gives the same bits, in each of the four ranges. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: before this ticket's tests, `run.py --list` on c097f963: survived protobuf's 194 tests and the importers' 1216, its compiler output differing; a scratch white-box test of protobuf (never committed, removed after) folded into a digest what integer_bits gives in each of the four ranges for 23 numbers (0, -0, 1, -1, 0.5, -0.5, 2^31 - 1, 2^31, -2^31, -2^31 - 1, 2^32 - 1, 2^32, 2^53, -2^53, 2^63, -2^63, 2^64 - 2048, 2^64, 1e300, -1e300, the infinities and NaN); with this mutant applied by hand the digest was the code's on wasm-gc and natively on aarch64; a control, integer_bits' `IFC,wide,false,1`, changed it"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,integer_of_text,INT,0,1,0"
+text = "1908d58ac43aafd8"
+category = "EQUIVALENT"
+reason = "integer_of_text reads an integer given as JSON number text (a string, or a number whose digits JSON text keeps), exactly: it keeps the digits read so far without their trailing zeros (`digits`) and counts those zeros (`zeros`), and at each digit from 1 to 9 it first multiplies `digits` by 10 once for each zero counted, then sets `zeros` to 0; the value is `digits` times 10 to the zeros, the exponent and the fraction's length. The mutant starts `zeros` at 1. Until the first digit from 1 to 9, `digits` is 0, so the extra zero only multiplies 0 by 10, and `zeros` is then 0 as in the code; a text with no such digit is 0, which the code returns without reading `zeros` (`if digits != 0`). So every text gives the same value or the same error. It differs nowhere, called alone too. integer_of_text reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read integer_of_text, is_number_text and times_ten; a scratch white-box test of protobuf (never committed, removed after) folded into a digest what integer_of_text gives in each of its four ranges (signed or not, 64 or 32 bits) for 399,699 texts: every text of up to 6 of `019-+.eE` and of up to 7 of `05-.e`, 2,000 texts at 2^64, 2^63, 2^32 and 2^31 and their neighbours (ten stems, a last digit from 0 to 9, with and without `-`, and ten tails such as `.0`, `e-1`, `00e-2` and `E+0`), and 450 texts of 0 to 100,001 zeros after `1`, `-1`, `12`, `0.` or `-0.`, with exponents such as `e-99999`, `e-100000` and `e+19`. With this mutant applied by hand to protobuf/encode.mbt (and taken back at once), the digest was the code's on wasm-gc and natively on aarch64; a control, `exponent_sign = 0`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,integer_of_text,INT,0,-1,3"
+text = "1908d58ac43aafd8"
+category = "EQUIVALENT"
+reason = "integer_of_text reads an integer given as JSON number text. It first raises Unfit for any text that is_number_text refuses, and is_number_text refuses the empty text: it takes a text only when it ends in a digit. Then it tells whether the number is negative, `text.length() > 0 && text.unsafe_get(0) == '-'`, so `text.length() > 0` is always true there. The mutant tests `text.length() > -1`, also always true, so `negative`, and the value, are the same for every text. It differs only for an empty text after that check, which never comes: there it would read the first unit past the end, but no caller reaches it. integer_of_text reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads. The test `text.length() > 0` decides nothing, so it is a candidate for deletion, for the maintainer. Class: redundant code."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read integer_of_text, is_number_text and times_ten; a scratch white-box test of protobuf (never committed, removed after) folded into a digest what integer_of_text gives in each of its four ranges (signed or not, 64 or 32 bits) for 399,699 texts: every text of up to 6 of `019-+.eE` and of up to 7 of `05-.e`, 2,000 texts at 2^64, 2^63, 2^32 and 2^31 and their neighbours (ten stems, a last digit from 0 to 9, with and without `-`, and ten tails such as `.0`, `e-1`, `00e-2` and `E+0`), and 450 texts of 0 to 100,001 zeros after `1`, `-1`, `12`, `0.` or `-0.`, with exponents such as `e-99999`, `e-100000` and `e+19`. With this mutant applied by hand to protobuf/encode.mbt (and taken back at once), the digest was the code's on wasm-gc and natively on aarch64; a control, `exponent_sign = 0`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,integer_of_text,INT,0,1,3"
+text = "1908d58ac43aafd8"
+category = "EQUIVALENT"
+reason = "integer_of_text reads an integer given as JSON number text. It first raises Unfit for any text that is_number_text refuses, and is_number_text refuses the empty text: it takes a text only when it ends in a digit. Then it tells whether the number is negative, `text.length() > 0 && text.unsafe_get(0) == '-'`, so `text.length() > 0` is always true there. The mutant tests `text.length() > 1`, which is false only for a text of one unit; that text is a digit (is_number_text), not `-`, so `negative` is false as in the code. So `negative`, and the value, are the same for every text. It differs nowhere, called alone too. integer_of_text reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads. The test `text.length() > 0` decides nothing, so it is a candidate for deletion, for the maintainer. Class: redundant code."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read integer_of_text, is_number_text and times_ten; a scratch white-box test of protobuf (never committed, removed after) folded into a digest what integer_of_text gives in each of its four ranges (signed or not, 64 or 32 bits) for 399,699 texts: every text of up to 6 of `019-+.eE` and of up to 7 of `05-.e`, 2,000 texts at 2^64, 2^63, 2^32 and 2^31 and their neighbours (ten stems, a last digit from 0 to 9, with and without `-`, and ten tails such as `.0`, `e-1`, `00e-2` and `E+0`), and 450 texts of 0 to 100,001 zeros after `1`, `-1`, `12`, `0.` or `-0.`, with exponents such as `e-99999`, `e-100000` and `e+19`. With this mutant applied by hand to protobuf/encode.mbt (and taken back at once), the digest was the code's on wasm-gc and natively on aarch64; a control, `exponent_sign = 0`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,integer_of_text,ROR,>,>=,0"
+text = "1908d58ac43aafd8"
+category = "EQUIVALENT"
+reason = "integer_of_text reads an integer given as JSON number text. It first raises Unfit for any text that is_number_text refuses, and is_number_text refuses the empty text: it takes a text only when it ends in a digit. Then it tells whether the number is negative, `text.length() > 0 && text.unsafe_get(0) == '-'`, so `text.length() > 0` is always true there. The mutant tests `text.length() >= 0`, also always true, so `negative`, and the value, are the same for every text. It differs only for an empty text after that check, which never comes: there it would read the first unit past the end, but no caller reaches it. integer_of_text reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads. The test `text.length() > 0` decides nothing, so it is a candidate for deletion, for the maintainer. Class: redundant code."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read integer_of_text, is_number_text and times_ten; a scratch white-box test of protobuf (never committed, removed after) folded into a digest what integer_of_text gives in each of its four ranges (signed or not, 64 or 32 bits) for 399,699 texts: every text of up to 6 of `019-+.eE` and of up to 7 of `05-.e`, 2,000 texts at 2^64, 2^63, 2^32 and 2^31 and their neighbours (ten stems, a last digit from 0 to 9, with and without `-`, and ten tails such as `.0`, `e-1`, `00e-2` and `E+0`), and 450 texts of 0 to 100,001 zeros after `1`, `-1`, `12`, `0.` or `-0.`, with exponents such as `e-99999`, `e-100000` and `e+19`. With this mutant applied by hand to protobuf/encode.mbt (and taken back at once), the digest was the code's on wasm-gc and natively on aarch64; a control, `exponent_sign = 0`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,integer_of_text,ROR,<,<=,1"
+text = "1908d58ac43aafd8"
+category = "EQUIVALENT"
+reason = "integer_of_text gathers an integer text's digits into a 64-bit unsigned number: at each digit from 1 to 9 it computes `next = times_ten(digits) + digit`, where times_ten raises Unfit for a `digits` above 0x1999999999999999 (whose ten times passes 2^64 - 1), and it raises Unfit when `next < digits`, which holds only when the sum wraps past 2^64 - 1. The mutant raises when `next <= digits`. `next` equals `digits` only if nine times `digits` plus the digit is a multiple of 2^64; with `digits` at most 0x1999999999999999 and the digit from 1 to 9 it lies between 1 and 0xE66666666666666A, below 2^64. So the two are never equal, and every text gives the same value or the same error. It differs nowhere, called alone too. integer_of_text reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #519's triage", tests = ["none yet; the implementer's own check: read integer_of_text, is_number_text and times_ten; a scratch white-box test of protobuf (never committed, removed after) folded into a digest what integer_of_text gives in each of its four ranges (signed or not, 64 or 32 bits) for 399,699 texts: every text of up to 6 of `019-+.eE` and of up to 7 of `05-.e`, 2,000 texts at 2^64, 2^63, 2^32 and 2^31 and their neighbours (ten stems, a last digit from 0 to 9, with and without `-`, and ten tails such as `.0`, `e-1`, `00e-2` and `E+0`), and 450 texts of 0 to 100,001 zeros after `1`, `-1`, `12`, `0.` or `-0.`, with exponents such as `e-99999`, `e-100000` and `e+19`. With this mutant applied by hand to protobuf/encode.mbt (and taken back at once), the digest was the code's on wasm-gc and natively on aarch64; a control, `exponent_sign = 0`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
