@@ -212,6 +212,94 @@ test "map entries print in key order: signed, unsigned and zigzag integers by va
       #|{"":{},"B":{},"a":{},"aa":{},"b":{},"é":{}}
     ),
   )
+  // Keys next to each other: -1, 0 and 1, whose zigzag encodings are 1, 0
+  // and 2, written 1, -1, 0; each is a key of its own, by its value.
+  // docs/grpc/messages.md: "Each message gives one text. Its fields come in
+  // field-number order, and its map entries in key order: integer keys by
+  // their value". byOffset's keys are sint32; board_set's are sint64.
+  inspect(
+    nested_member(
+      maps(w => {
+        message_field(w, 3, entry(2, 2))
+        message_field(w, 3, entry(1, 1))
+        message_field(w, 3, entry(0, 0))
+      }),
+      "byOffset",
+    ),
+    content=(
+      #|{"-1":"BOOK","0":"KIND_UNSPECIFIED","1":"DISC"}
+    ),
+  )
+  inspect(
+    board(
+      nested(w => {
+        message_field(w, 1, entry(2, 1))
+        message_field(w, 1, entry(1, 1))
+        message_field(w, 1, entry(0, 0))
+      }),
+    ),
+    content=(
+      #|{"marks":{"-1":"SET","0":"NONE","1":"SET"}}
+    ),
+  )
+}
+
+///|
+/// A set of `keys.Board`, written field by field as protoc writes a proto2
+/// file `keys.proto` in package `keys` with `enum Mark { NONE = 0; SET = 1;
+/// }` and `message Board { map<sint64, Mark> marks = 1; }`: a map whose
+/// keys are sint64 and whose values are a closed enum. Of the sets that
+/// protobuf's tests decode, none has a map with sint64 keys, nor one with
+/// integer keys and the values of a closed enum (the conformance suite's
+/// sets have the first; only protobuf-conformance reads them).
+fn board_set() -> @protobuf.DescriptorSet {
+  let field = (
+    name : String,
+    number : UInt64,
+    label : UInt64,
+    type_ : UInt64,
+    type_name : String,
+  ) => {
+    nested(w => {
+      string_field(w, 1, name)
+      varint_field(w, 3, number)
+      varint_field(w, 4, label)
+      varint_field(w, 5, type_)
+      if type_name != "" {
+        string_field(w, 6, type_name)
+      }
+    })
+  }
+  // The map's entry type, as protoc makes it: an optional key 1 and value
+  // 2, and MessageOptions with map_entry true.
+  let entry = message_proto("MarksEntry", body=w => {
+    message_field(w, 2, field("key", 1, 1, 18, ""))
+    message_field(w, 2, field("value", 2, 1, 14, ".keys.Mark"))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let board = message_proto("Board", body=w => {
+    message_field(w, 2, field("marks", 1, 3, 11, ".keys.Board.MarksEntry"))
+    message_field(w, 3, entry)
+  })
+  let file = file_proto("keys.proto", package_name="keys", syntax="proto2", body=w => {
+    message_field(w, 4, board)
+    message_field(w, 5, enum_proto("Mark", [("NONE", 0), ("SET", 1)]))
+  })
+  @protobuf.read_descriptor_set(set_of([file])) catch {
+    err => abort("not a set: \{err}")
+  }
+}
+
+///|
+/// `input` decoded as a `keys.Board`, as text, or the error that stops it.
+fn board(input : Bytes) -> String {
+  let set = board_set()
+  guard set.find_message("keys.Board") is Some(message) else {
+    abort("no Board")
+  }
+  @utf8.decode(@protobuf.decode_json(set, message, input[:], limit=no_limit)) catch {
+    err => "error: \{err}"
+  }
 }
 
 ///|
