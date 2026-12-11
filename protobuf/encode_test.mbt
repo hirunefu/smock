@@ -158,6 +158,15 @@ test "map entries are sorted by key, each with its key and its value, as protoc 
     ),
     @hex.encode(fixture(everything_maps)),
   )
+  // Four entries of names, the keys 0 to 3 given in no order, go in key
+  // order ("Map entries are sorted by key, each with its key and its
+  // value", docs/grpc/messages.md): each a record of field 41 that holds
+  // the key, then the value, as protoc writes `names {key: 2 value: ""}`
+  // in the fixture above, ca0204 0802 1200.
+  inspect(
+    reply("Everything", { "names": { "1": "a", "0": "", "3": "c", "2": "b" } }),
+    content="ca020408001200ca02050801120161ca02050802120162ca02050803120163",
+  )
   inspect(reply("Everything", { "counts": {} }), content="")
 }
 
