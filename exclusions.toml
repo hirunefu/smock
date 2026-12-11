@@ -515,6 +515,32 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a response that is not informational makes a main one\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of the `else { return false }` of Sampler::under_id's guard
+# that the place's pointer is a JSON Pointer. Its callers,
+# Sampler::referenced and Sampler::branch_target, give it the place of a
+# schema, which the package builds as every place: Place::root with the
+# empty pointer or a literal one that starts with `/` and holds no `~`,
+# Place::child, which writes each key with `~` as `~0` and `/` as `~1`
+# (@definitions.child_pointer), and Conversion::target, which starts from
+# the empty pointer and adds the fragment's keys with Place::child. The
+# place of a document that cannot be parsed goes only to the
+# document-level problems. pointer_keys reads every pointer of the
+# others. So nothing reaches the arm
+# (UNREACHABLE), as nothing reaches Decimal::to_json's above. The
+# function's checks of `$id` in its loop are #487's, and are as they
+# were. importopenapi is outside the scope of STR, so the message has no
+# mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/samples.mbt"
+definition = "Sampler::under_id"
+position = "3:5"
+text = "936fcb613588a620"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a place's pointer is a JSON Pointer\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
