@@ -384,8 +384,12 @@ test "a oneof member prints only when the message holds it, even at its default,
       #|{"label":"","word":"w"}
     ),
   )
-  // The same where the oneof's first member is the message's first field,
-  // which no fixture's message has: a set written field by field for
+  // The same where the oneof's first member is the message's first field.
+  // Of the messages that protobuf's tests decode, only google.protobuf.Value
+  // has such a oneof (its `null_value = 1`, struct.proto, in dynamic_set),
+  // and a Value prints the member of its oneof that has the highest number
+  // of those it holds, so a null_value kept after a later member would
+  // never show. Here, a set written field by field for
   // `message Pick { oneof choice { string word = 1; int32 number = 2; } }`
   // in package p, a proto3 file. docs/grpc/messages.md: "A member of a
   // oneof replaces the member that came before it, so the JSON never
