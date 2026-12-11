@@ -394,6 +394,30 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a body file is looked up only for a Definition file, which has the set's body files\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of Decimal::to_json's `catch { _ => 0.0 }`, for a text that
+# @string.parse_double does not read. Decimal::text writes a plain
+# decimal: digits, after a `-` for a negative number, with a point and
+# more digits for one that is not whole. Its two calls, in
+# Sampler::merged_sample for a number and for an integer, give it what
+# Sampler::number returns: 0, a bound, rounded inward for an integer or
+# moved by 1 inside it, or the middle of two such bounds, so at most 19
+# digits before its point, since a bound has at most 18.
+# @string.parse_double raises only for a text that is no number or a
+# number past the largest double. So nothing reaches the arm
+# (UNREACHABLE), as no text that parses as JSON reaches
+# first_duplicate_key's arms above. importopenapi is outside the scope of
+# STR, so the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/decimal.mbt"
+definition = "Decimal::to_json"
+position = "5:10"
+text = "3d9368355537abd2"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a plain decimal parses as a double\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 

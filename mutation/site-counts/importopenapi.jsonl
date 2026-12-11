@@ -26,7 +26,7 @@
 {"file":"importopenapi/decimal.mbt","definition":"Decimal::parse","text":"61649007e52d31c9","pinned":{"BODY":1,"ROR":10,"IFC":14,"LCR":10,"DEL":15,"AOR":19,"INT":23},"full":{"BODY":1,"ROR":10,"IFC":28,"LCR":10,"DEL":15,"AOR":19,"INT":42}}
 {"file":"importopenapi/decimal.mbt","definition":"is_digit","text":"bcb5ebd1966e3613","pinned":{"BODY":1,"ROR":2,"LCR":1},"full":{"BODY":1,"ROR":2,"LCR":1}}
 {"file":"importopenapi/decimal.mbt","definition":"Decimal::text","text":"9788dbb8ff30932f","pinned":{"BODY":1,"ROR":3,"IFC":4,"LCR":1,"DEL":5,"AOR":4,"INT":6},"full":{"BODY":1,"ROR":3,"IFC":8,"LCR":1,"DEL":5,"AOR":4,"INT":8}}
-{"file":"importopenapi/decimal.mbt","definition":"Decimal::to_json","text":"924ea9d6ef1d954d","pinned":{"BODY":1},"full":{"BODY":1}}
+{"file":"importopenapi/decimal.mbt","definition":"Decimal::to_json","text":"3d9368355537abd2","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"importopenapi/decimal.mbt","definition":"Decimal::compare","text":"af489633eb5d4166","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"importopenapi/decimal.mbt","definition":"Decimal::zero","text":"00cf537f9519a980","pinned":{"INT":1},"full":{"INT":2}}
 {"file":"importopenapi/decimal.mbt","definition":"Decimal::plus","text":"025af8f4d0aa3042","pinned":{"AOR":2},"full":{"AOR":2}}
