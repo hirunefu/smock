@@ -109,6 +109,28 @@ test "every scalar type at its largest value, in either spelling and either form
     }),
     content="72197fc280dfbfe0a080ed9fbfee8080efbfbff0908080f48fbfbf",
   )
+  // Every character of base64's alphabets, once and in order: A to Z, a to
+  // z, 0 to 9, + and / are the values 0 to 63 (RFC 4648, section 4, Table
+  // 1), and the URL-safe alphabet has - and _ for 62 and 63 (section 5,
+  // Table 2). "Each 6-bit group is used as an index into an array of 64
+  // printable characters", and "24-bit groups of input bits" are "output
+  // strings of 4 encoded characters" (section 4), so the 64 characters are
+  // the 6-bit groups 0 to 63 in order, 48 octets, with "no "=" padding":
+  // 000000 000001 000010 000011 are 00 10 83, and so on to f3 df bf. A LEN
+  // record of some_bytes, field 15 (the encoding guide, as above): the tag
+  // 0x7a and the length 0x30.
+  let standard = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  let url_safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+  inspect(
+    [
+      reply("Everything", { "someBytes": Json::string(standard) }),
+      reply("Everything", { "someBytes": Json::string(url_safe) }),
+    ].join("\n"),
+    content=(
+      #|7a3000108310518720928b30d38f41149351559761969b71d79f8218a39259a7a29aabb2dbafc31cb3d35db7e39ebbf3dfbf
+      #|7a3000108310518720928b30d38f41149351559761969b71d79f8218a39259a7a29aabb2dbafc31cb3d35db7e39ebbf3dfbf
+    ),
+  )
 }
 
 ///|
@@ -549,6 +571,46 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /anInt32: must be an integer from -2147483648 to 2147483647: the field an_int32 of replies.Everything has the type int32
     ),
   )
+  // Strings that hold no number. protobuf's conformance suite refuses
+  // "12 34" and "12,34" for an int32 under "Parser reject non-numeric
+  // string values." (Int32FieldStringValuePartiallyNumericSpace and
+  // ...Comma), and "3x3" under "Parser reject non-numeric values."
+  // (Int32FieldNotNumber). Over " 1" and "1 " (Int32FieldLeadingSpace and
+  // ...TrailingSpace) it says "String values must follow the same syntax
+  // rule", the rule of the JSON numbers just before them. A JSON number
+  // "contains an integer component that may be prefixed with an optional
+  // minus sign", and in its exponent "The E and optional sign are followed
+  // by one or more digits" (RFC 8259, section 6): "-" has no integer
+  // component and "1e+" no exponent digit. Only the pointer.
+  inspect(
+    ["3x3", "12 34", "12,34", "-", "1e+"]
+    .map(text => {
+      fault(replies(), "replies.Everything", { "anInt32": Json::string(text) })
+    })
+    .join("\n"),
+    content=(
+      #|error at /anInt32
+      #|error at /anInt32
+      #|error at /anInt32
+      #|error at /anInt32
+      #|error at /anInt32
+    ),
+  )
+  // A decimal point with no digit after it, at the end and before an
+  // exponent: "A fraction part is a decimal point followed by one or more
+  // digits" (RFC 8259, section 6), and an int32's string follows "the same
+  // syntax rule" (protobuf's conformance suite, above). Only the pointer.
+  inspect(
+    ["1.", "1.e5"]
+    .map(text => {
+      fault(replies(), "replies.Everything", { "anInt32": Json::string(text) })
+    })
+    .join("\n"),
+    content=(
+      #|error at /anInt32
+      #|error at /anInt32
+    ),
+  )
   inspect(
     reply("Everything", { "aUint32": -1 }),
     content=(
@@ -629,6 +691,26 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /aUint64: must be an integer from 0 to 18446744073709551615: the field a_uint64 of replies.Everything has the type uint64
     ),
   )
+  // The first multiple of ten above the largest uint64, 18446744073709551615
+  // (protoc's fixtures/protobuf/replies/maxima.txtpb), and 10^20 written
+  // with an exponent, as strings: neither fits a uint64. A number that
+  // "doesn't fit in the corresponding type" fails to parse, and "Exponent
+  // notation (such as `1e2`) is accepted in both quoted and unquoted forms"
+  // (ProtoJSON); protobuf's conformance suite refuses "18446744073709551616"
+  // and "1e536870000" for a uint64 (Uint64FieldTooLarge and
+  // Uint64QuotedExponentFieldTooLarge). Only the pointer.
+  inspect(
+    [
+      fault(replies(), "replies.Everything", {
+        "aUint64": "18446744073709551620",
+      }),
+      fault(replies(), "replies.Everything", { "aUint64": "1e20" }),
+    ].join("\n"),
+    content=(
+      #|error at /aUint64
+      #|error at /aUint64
+    ),
+  )
   inspect(
     reply("Everything", { "aFloat": 3.5e38 }),
     content=(
@@ -669,6 +751,23 @@ test "a value of the wrong type or out of its type's range is an error" {
     reply("Everything", { "someBytes": "a*==" }),
     content=(
       #|error: /someBytes: must be a string in base64, standard or URL-safe, with or without padding: the field some_bytes of replies.Everything has the type bytes
+    ),
+  )
+  // A last unit of two characters with one "=" where its padding is two:
+  // "the final unit of encoded output will be two characters followed by
+  // two "=" padding characters" (RFC 4648, section 4, case 2), and bytes
+  // are "A string in base64, standard or URL-safe, with or without its
+  // padding" (docs/grpc/messages.md, "The reply"). "AQ=" and "AAAAAQ=",
+  // the same after a whole group, are neither. Only the pointer.
+  inspect(
+    ["AQ=", "AAAAAQ="]
+    .map(text => {
+      fault(replies(), "replies.Everything", { "someBytes": Json::string(text) })
+    })
+    .join("\n"),
+    content=(
+      #|error at /someBytes
+      #|error at /someBytes
     ),
   )
   inspect(
