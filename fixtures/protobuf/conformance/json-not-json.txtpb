@@ -1,0 +1,5 @@
+# A JSON payload that is not JSON: an object that does not end.
+json_payload: "{"
+requested_output_format: PROTOBUF
+message_type: "protobuf_test_messages.proto3.TestAllTypesProto3"
+test_category: JSON_TEST

@@ -598,6 +598,89 @@ reason = "The else arm of the guard `guard path.has_prefix(\"/\") else { return 
 argument = "has_method_form is private to definitions, and no test calls it. Its one caller is Snapshot::warnings (definitions/warnings.mbt, line 81), which gives it the exact path of an HTTP Stub of one of the Snapshot's Mocks (the pattern `request: { path: Some(Has(Exact(path))), .. }`, line 77). A Snapshot is built only by ValidSet::snapshot (definitions/definitions.mbt): either one Mock with no Stub (line 1419), or the Mocks with the Stubs that the Reader kept (lines 1448 and 1501). The Reader keeps a Stub only in Reader::declare_stub (definitions/read.mbt, line 278), which Reader::read_file calls with each Stub that File::read_stub reads from a Definition file (lines 329 and 330). Snapshot and ValidSet have private fields, and Snapshot, Mock and Stub are `pub`, not `pub(all)`, so no other package can build one: another package gets a Snapshot only from load, or from validate and ValidSet::snapshot. No test of the package builds one either. File::read_stub sets a Stub's request conditions in three places: File::read_conditions (line 709), unpadded_conditions (line 753) and File::grpc_conditions (line 759). Only File::read_conditions sets a path. In its arm for `path` (lines 1219 to 1229) it keeps a string as an exact path only when the string starts with `/` (`String(value) if value.has_prefix(\"/\")`); any other string is the problem `must start with /`, and a set with a problem does not load (validate, definitions/definitions.mbt, line 1399). The other two copy the conditions with only their headers (definitions/grpc_conditions.mbt, line 45) or their body (line 219) changed. So every path that has_method_form is given starts with `/`, and the guard's else arm is never taken."
 reviewer = ""
 
+# watch's two uncovered points that only a failed call on a file already
+# open reaches (#347, L1): the arm of Stamp::note_file for a file whose
+# times cannot be had once it is open, and the note it makes there. FAULT
+# (CONTRIBUTING.md, "Exclusions"): no C seam is added to inject such a
+# failure (ADR 0001). The tests reach the arm before it, for a file that
+# cannot be opened, with a file removed after its real path was resolved.
+
+[[exclusion]]
+file = "watch/stamp.mbt"
+definition = "Stamp::note_file"
+position = "25:12"
+text = "a19050555f8a06a7"
+category = "FAULT"
+reason = "The arm of `try (file.mtime(), file.ctime()) catch`, for a file that note_file has opened at its real path but whose times cannot be had. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. The program then notes the path, the real path and the error, as for a file that cannot be opened, so the stamp differs from one with the times. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
+reviewer = ""
+
+[[exclusion]]
+file = "watch/stamp.mbt"
+definition = "Stamp::note_file"
+position = "25:23"
+text = "a19050555f8a06a7"
+category = "FAULT"
+reason = "The call `self.notes.push(...)` in the arm of `try (file.mtime(), file.ctime()) catch`, which notes the path, the real path and the error when note_file has opened the file at its real path but its times cannot be had; it runs only when that arm does. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
+reviewer = ""
+
+# openssl's five uncovered points that only a failure inside OpenSSL
+# reaches (#347, L1), each where the bindings raise Failed after a call
+# of openssl/openssl.c that fails only when OpenSSL cannot allocate memory
+# (or, for two of them, cannot set itself up in the process): ALPN for a
+# client and for a server, a TLS context, a TLS connection, and the
+# encoding of a self-signed certificate. FAULT (CONTRIBUTING.md,
+# "Exclusions"): no C seam is added to inject such failures (ADR 0001).
+# Making an allocation inside OpenSSL fail would need one: a hook into
+# OpenSSL's allocator, since CRYPTO_set_mem_functions takes C function
+# pointers. SSL_CTX_new, SSL_new, SSL_CTX_set_alpn_protos and OpenSSL's
+# ex_data calls were read in the source of OpenSSL 3.0.13, which Ubuntu
+# 24.04 packages for CI's runners.
+
+[[exclusion]]
+file = "openssl/client.mbt"
+definition = "ClientConfig::ClientConfig"
+position = "20:5"
+text = "5df35dfe306a6965"
+category = "FAULT"
+reason = "`raise Failed(\"cannot set ALPN: ...\")` for a client that offers ALPN, when smock_openssl_ctx_set_alpn (openssl/openssl.c) gets a non-zero result from SSL_CTX_set_alpn_protos. That call fails for a list that is not well-formed wire format (shorter than two bytes, an entry of length 0, or one that runs past the end), which alpn_wire never makes for at least one name, since it refuses an empty name or one over 255 bytes and writes each name after its length, and when OpenSSL cannot allocate its copy of the list. So the program gets here only when that allocation fails; the client configuration is then refused with Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
+reviewer = ""
+
+[[exclusion]]
+file = "openssl/openssl.mbt"
+definition = "new_ctx"
+position = "4:5"
+text = "adcb7c7ccd2c02c1"
+category = "FAULT"
+reason = "`raise Failed(\"cannot create a TLS context: ...\")`, when smock_openssl_ctx_new (openssl/openssl.c) leaves its context NULL: SSL_CTX_get_ex_new_index cannot make the index of the ALPN list (asked until it is made once), or SSL_CTX_new returns NULL. The first fails only when an allocation fails or OpenSSL cannot set itself up. SSL_CTX_new fails when an allocation fails, or when OpenSSL cannot set itself up in the process, such as when its providers give it no cipher or its random generator no bytes. OpenSSL is set up, its configuration read and its providers loaded, once per process, at its first use, and the tests' process has a working OpenSSL, as every other test of the package shows. So the program gets here only when an allocation fails, or in a process whose OpenSSL is broken; the server or client configuration is then refused with Failed. No test can bring either about: an allocation inside OpenSSL fails on demand only through a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out, and a process cannot set its OpenSSL up again."
+reviewer = ""
+
+[[exclusion]]
+file = "openssl/openssl.mbt"
+definition = "ServerConfig::ServerConfig"
+position = "43:5"
+text = "fa36d1bc11febe20"
+category = "FAULT"
+reason = "`raise Failed(\"cannot set ALPN: ...\")` for a server, when smock_openssl_ctx_set_alpn (openssl/openssl.c) returns 0. It does so in four cases: OPENSSL_malloc cannot allocate the copy of the list; an entry of the wire format runs past its end, which alpn_wire never makes, since it writes each name after its length; the context holds a list already, which cannot be, since each ServerConfig makes a context of its own (new_ctx) and sets its list once, here; or SSL_CTX_set_ex_data fails, which it does only when it cannot allocate room for the list or the index is negative, and new_ctx refuses a context whose index could not be made. So the program gets here only when an allocation fails; the server configuration is then refused with Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
+reviewer = ""
+
+[[exclusion]]
+file = "openssl/openssl.mbt"
+definition = "Connection::new"
+position = "4:5"
+text = "2b9e595b19ad0edc"
+category = "FAULT"
+reason = "`raise Failed(\"cannot create a TLS connection\")`, when smock_openssl_ssl_new (openssl/openssl.c) leaves its connection NULL: SSL_new, or one of the two BIO_new(BIO_s_mem()) for its memory BIOs, returns NULL. With a context that new_ctx made, which is never NULL, SSL_new fails only when an allocation fails (its error path is the one for memory), and so does BIO_new of a memory BIO. So the program gets here only when an allocation fails; accept or connect then refuses the connection with Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
+reviewer = ""
+
+[[exclusion]]
+file = "openssl/openssl.mbt"
+definition = "SelfSigned::generate"
+position = "26:5"
+text = "017814810c2b4c63"
+category = "FAULT"
+reason = "`raise Failed(\"cannot encode the self-signed certificate: ...\")`, when the certificate's PEM, the private key's PEM or the SHA-256 digest comes back empty: smock_openssl_self_signed_certificate, smock_openssl_self_signed_private_key and smock_openssl_self_signed_sha256 (openssl/openssl.c) give empty bytes when BIO_new(BIO_s_mem()) returns NULL, when PEM_write_bio_X509 or PEM_write_bio_PrivateKey fails on that memory BIO, which grows on demand, or when X509_digest fails. They encode the certificate and the key that the same call has just made and signed with SHA-256, so they fail only when an allocation fails, or, for the key, when the providers that the process's OpenSSL loaded once at its first use have no encoder for it, which a test cannot change. So the program gets here only through such a failure; generate then raises Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
+reviewer = ""
+
 # #328's batch (cookies and metrics; the survivors of the first weekly
 # run, 44423781036, that no test can kill): mutants that no input can tell
 # from the code, and the fill value of an empty array. The compiler's

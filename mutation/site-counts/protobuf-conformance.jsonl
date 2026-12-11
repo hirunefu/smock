@@ -1,7 +1,8 @@
 {"file":"protobuf-conformance/main.mbt","definition":"exit","text":"2cc16686aeb033a0","pinned":{"BODY":1},"full":{"BODY":1}}
-{"file":"protobuf-conformance/main.mbt","definition":"main","text":"9c3db51d133e7cac","pinned":{"IFC":2,"DEL":5,"INT":8},"full":{"IFC":3,"DEL":5,"INT":12}}
-{"file":"protobuf-conformance/main.mbt","definition":"read_frame","text":"aa077384a8c195b7","pinned":{"BODY":1,"INT":12},"full":{"BODY":1,"INT":22}}
-{"file":"protobuf-conformance/main.mbt","definition":"write_frame","text":"47e0c3a2f9867c80","pinned":{"BODY":1,"DEL":3,"AOR":2,"INT":6},"full":{"BODY":1,"DEL":3,"AOR":2,"INT":16}}
+{"file":"protobuf-conformance/main.mbt","definition":"main","text":"6d9c47b073ea616e","pinned":{"IFC":2,"DEL":4,"INT":8},"full":{"IFC":4,"DEL":4,"INT":12}}
+{"file":"protobuf-conformance/main.mbt","definition":"step","text":"9a115abc836d4fd4","pinned":{"BODY":1,"DEL":1,"BOOL":2},"full":{"BODY":1,"IFC":1,"DEL":1,"BOOL":2}}
+{"file":"protobuf-conformance/main.mbt","definition":"read_frame","text":"655e6e2ec394b6f5","pinned":{"BODY":1,"INT":12},"full":{"BODY":1,"INT":22}}
+{"file":"protobuf-conformance/main.mbt","definition":"write_frame","text":"0f21c6cb33c7d2f0","pinned":{"BODY":1,"DEL":3,"AOR":2,"INT":6},"full":{"BODY":1,"DEL":3,"AOR":2,"INT":16}}
 {"file":"protobuf-conformance/testee.mbt","definition":"JSON_LIMIT","text":"b6174479478948f8","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"protobuf-conformance/testee.mbt","definition":"answer","text":"24967b88857dec54","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"protobuf-conformance/testee.mbt","definition":"read_request","text":"97102e524bfa86bb","pinned":{"IFC":1,"NOT":1,"DEL":8,"INT":1},"full":{"IFC":2,"NOT":1,"DEL":8,"INT":2}}

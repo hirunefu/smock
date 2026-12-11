@@ -1036,6 +1036,15 @@ only the e2e tests reach records a raise; e2e coverage is reported apart,
 every week, and holds no floor
 ([Coverage from the e2e tests](#coverage-from-the-e2e-tests)).
 
+The floors of `defdir`, `watch` and `openssl` also count the points that
+only the e2e tests reach, in the smock processes they start, since a
+floor counts in-process coverage alone
+([#347](https://github.com/hirunefu/smock/issues/347)).
+`coverage/e2e-only.txt` lists those points, one a line as the coverage
+report names a point; the weekly e2e coverage report reads the list and
+shows how often the e2e tests reached each, and nothing checks it on a
+push.
+
 The job writes the table of the packages, with their points and floors,
 to its summary, and keeps the report and the bisect report as the
 artifact `coverage-report` for 7 days, also when the ratchet fails. It
@@ -1087,6 +1096,11 @@ definition, the points that no test reaches in `server`, `cmd/smock`,
 listed with its issue, and the points the list's other entries accept
 are listed apart. No package gets a percentage target here: the list is
 for triage ([#343](https://github.com/hirunefu/smock/issues/343)).
+Last, for each point that `coverage/e2e-only.txt` lists ([The coverage
+floors](#the-coverage-floors)), it gives how often the e2e tests reached
+it, or says that they did not, that an in-process test reaches it now,
+so that its line goes and its package's floor falls, or that the line
+names no point, as after an edit moved the point.
 
 It also decides which positions of `server` and `cmd/smock` the e2e
 tests cover, which the run at operator level through e2e mutates

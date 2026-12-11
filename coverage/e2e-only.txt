@@ -1,0 +1,21 @@
+# The points that only another process reaches (#347; CONTRIBUTING.md,
+# "The coverage floors"): points of defdir, watch and openssl that no
+# in-process test reaches, and that the e2e tests reach in the smock
+# processes they start. The coverage floors count in-process coverage
+# only, so they count these points as uncovered. The weekly e2e coverage
+# report (scripts/coverage-e2e.py, "The points only another process
+# reaches") reads this list and shows how often the e2e tests reached
+# each point. Nothing checks it on a push.
+#
+#   <file>:<line>:<column> <definition>
+#
+# as the coverage report names a point. The list is keyed by line: a line
+# that no longer names a point, after an edit moved it, shows in the
+# weekly report as "names no point", and is written again from the
+# coverage report. A point that an in-process test comes to reach shows as
+# "reached in-process now": its line goes, and its package's floor falls.
+
+defdir/defdir.mbt:287:12 DirReader::visible_entries
+defdir/defdir.mbt:288:12 DirReader::visible_entries
+defdir/defdir.mbt:356:12 DirReader::read_file
+defdir/defdir.mbt:357:12 DirReader::read_file

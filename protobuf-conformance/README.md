@@ -14,7 +14,8 @@ of cases that fail says so.
 |---|---|
 | `main.mbt`, `testee.mbt` | The testee, a native program built on smock/protobuf. smock's image does not hold it. |
 | `failure_list.txt` | The cases that smock/protobuf fails, by reason, each with the runner's message. |
-| `testee_wbtest.mbt` | Tests of the testee's answers, with requests and responses that protoc encodes. |
+| `testee_wbtest.mbt` | Tests of the testee's answers, with requests and responses that protoc encodes: the whole answer, or which member of the response it is. |
+| `main_wbtest.mbt` | Tests of the frames the testee reads and writes, and of one turn of its loop, with streams in memory in place of its stdin and stdout. |
 
 The testee reads the Descriptor set of the suite's messages,
 `fixtures/protobuf/conformance/conformance.binpb`, which the fixture script

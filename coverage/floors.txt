@@ -19,7 +19,7 @@
 buildinfo 1
 cmd/smock 288
 cookies 0
-defdir 23
+defdir 10
 definitions 0
 engine 33
 grpc 0
@@ -28,10 +28,10 @@ importopenapi 0
 llm 0
 log 0
 metrics 0
-openssl 24
+openssl 5
 prng 0
 protobuf 86
-protobuf-conformance 52
+protobuf-conformance 20
 re2 0
 server 2671
 serverparsers 0
@@ -40,7 +40,7 @@ template 52
 testcerts 0
 unicode 1
 usage 0
-watch 4
+watch 0
 xml 0
 yaml 0
 yaml-test-suite 15

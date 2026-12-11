@@ -1,0 +1,6 @@
+# JSON with a member whose key names no field of the type, in a JSON_TEST,
+# which does not ignore unknown fields.
+json_payload: "{\"nope\": 1}"
+requested_output_format: PROTOBUF
+message_type: "protobuf_test_messages.proto3.TestAllTypesProto3"
+test_category: JSON_TEST

@@ -168,6 +168,12 @@ test "a configuration that cannot be used is refused with the reason" {
     load(@testcerts.rsa_chain, @testcerts.rsa_key),
     load("", @testcerts.rsa_key),
     load(@testcerts.rsa_key, @testcerts.rsa_key),
+    // RFC 7468, section 5.1: a certificate is a block labelled CERTIFICATE,
+    // so a block labelled FOO CERTIFICATE holds none, whatever its data.
+    // TlsError::message's doc names the message.
+    load(
+      "-----BEGIN FOO CERTIFICATE-----\nAAAA\n-----END FOO CERTIFICATE-----\n", @testcerts.rsa_key,
+    ),
     load(
       "-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----\n", @testcerts.rsa_key,
     ),
@@ -189,6 +195,7 @@ test "a configuration that cannot be used is refused with the reason" {
       #|loaded
       #|invalid certificate: no PEM certificate found
       #|invalid certificate: no PEM certificate found
+      #|invalid certificate: no PEM certificate found
       #|invalid certificate: cannot parse a PEM certificate: bad base64 decode
       #|invalid private key: no PEM private key found
       #|invalid private key: no PEM private key found
@@ -197,6 +204,146 @@ test "a configuration that cannot be used is refused with the reason" {
       #|key mismatch
       #|key mismatch
       #|key mismatch
+    ),
+  )
+}
+
+///|
+/// The kind of a refusal: TlsError's constructor, and for
+/// InvalidCertificate which of the two cases of its doc the message says,
+/// no PEM certificate (the message TlsError::message's doc names) or one
+/// that cannot be used. OpenSSL's own words are left out: they differ
+/// between versions.
+fn refusal(err : Error) -> String {
+  match err {
+    @openssl.InvalidCertificate("no PEM certificate found") =>
+      "invalid certificate: no PEM certificate found"
+    @openssl.InvalidCertificate(_) =>
+      "invalid certificate: one that cannot be used"
+    @openssl.InvalidPrivateKey(_) => "invalid private key"
+    @openssl.KeyMismatch => "key mismatch"
+    @openssl.Failed(_) => "failed"
+    err => "other: \{err}"
+  }
+}
+
+///|
+/// What making a client configuration that trusts `trusted` gives: `made`,
+/// or the kind of its refusal.
+fn make_client(
+  trusted : String,
+  alpn~ : Array[String] = [],
+  tls12_ciphers? : String,
+) -> String {
+  let config = @openssl.ClientConfig(
+    trusted=bytes(trusted),
+    alpn~,
+    tls12_ciphers?,
+  ) catch {
+    err => return refusal(err)
+  }
+  ignore(config)
+  "made"
+}
+
+///|
+test "a client configuration is refused when it trusts no PEM certificate or one that cannot be used, or when its TLS 1.2 cipher list selects no suite" {
+  // TlsError's doc: InvalidCertificate is for no PEM certificate or one
+  // that cannot be used, and its message says which. RFC 7468: between a
+  // block's boundaries is base64 (section 2), and a certificate is a block
+  // labelled CERTIFICATE whose data is a BER Certificate (section 5.1), so
+  // a block labelled FOO CERTIFICATE holds none. SSL_CTX_set_cipher_list(3),
+  // RETURN VALUES: "0 on complete failure", when no cipher could be
+  // selected. A refusal about neither the certificates nor a key is
+  // Failed: TlsError's other constructors are for those.
+  let block = (label : String, data : String) => {
+    "-----BEGIN \{label}-----\n\{data}\n-----END \{label}-----\n"
+  }
+  let root_ca = @testcerts.root_ca
+  let out = [
+    "the root CA: \{make_client(root_ca)}",
+    "nothing: \{make_client("")}",
+    "a private key alone: \{make_client(@testcerts.rsa_key)}",
+    "a FOO CERTIFICATE block: \{make_client(block("FOO CERTIFICATE", "AAAA"))}",
+    "a CERTIFICATE block that is not base64: \{make_client(block("CERTIFICATE", "not base64"))}",
+    "a CERTIFICATE block that is no BER Certificate: \{make_client(block("CERTIFICATE", "AAAA"))}",
+    "TLS 1.2 suites that select one: \{make_client(root_ca, tls12_ciphers="ECDHE-RSA-AES128-GCM-SHA256")}",
+    "TLS 1.2 suites that select none: \{make_client(root_ca, tls12_ciphers="NO-SUCH-CIPHER")}",
+  ]
+  inspect(
+    out.join("\n"),
+    content=(
+      #|the root CA: made
+      #|nothing: invalid certificate: no PEM certificate found
+      #|a private key alone: invalid certificate: no PEM certificate found
+      #|a FOO CERTIFICATE block: invalid certificate: no PEM certificate found
+      #|a CERTIFICATE block that is not base64: invalid certificate: one that cannot be used
+      #|a CERTIFICATE block that is no BER Certificate: invalid certificate: one that cannot be used
+      #|TLS 1.2 suites that select one: made
+      #|TLS 1.2 suites that select none: failed
+    ),
+  )
+}
+
+///|
+test "an ALPN protocol name of 1 to 255 bytes is accepted, and an empty or a longer one refused, by a server and by a client" {
+  // RFC 7301, section 3.1: `opaque ProtocolName<1..2^8-1>`, and "Empty
+  // strings MUST NOT be included and byte strings MUST NOT be truncated".
+  // A refusal about neither the certificates nor a key is Failed:
+  // TlsError's other constructors are for those.
+  let out = [
+    ("empty", ""),
+    ("1 byte", "a"),
+    ("255 bytes", "a".repeat(255)),
+    ("256 bytes", "a".repeat(256)),
+  ].map(named => {
+    let (what, name) = named
+    let server = try
+      @openssl.ServerConfig(
+        certificate_chain=bytes(@testcerts.rsa_chain),
+        private_key=bytes(@testcerts.rsa_key),
+        alpn=[name],
+      )
+    catch {
+      err => refusal(err)
+    } noraise {
+      _ => "loaded"
+    }
+    let client = make_client(@testcerts.root_ca, alpn=[name])
+    "\{what}: server \{server}, client \{client}"
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|empty: server failed, client failed
+      #|1 byte: server loaded, client made
+      #|255 bytes: server loaded, client made
+      #|256 bytes: server failed, client failed
+    ),
+  )
+}
+
+///|
+test "a client does not start a connection to an empty server name, which SNI cannot carry" {
+  // RFC 6066, section 3: `opaque HostName<1..2^16-1>`, so a host name is
+  // never empty; connect's doc: the server name is what the client sends
+  // by SNI. TlsError's doc: Failed is for a connection that failed.
+  let config = @openssl.ClientConfig(trusted=bytes(@testcerts.root_ca))
+  let connect = (name : String) => {
+    try config.connect(server_name=name) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "started"
+    }
+  }
+  inspect(
+    (
+      $|localhost: \{connect("localhost")}
+      $|empty: \{connect("")}
+    ),
+    content=(
+      #|localhost: started
+      #|empty: failed
     ),
   )
 }
@@ -348,6 +495,184 @@ test "a close_notify from the peer reads as Closed" {
   server.receive(client.take_output())
   let buf = FixedArray::make(16, b'\x00')
   debug_inspect(server.read(buf, offset=0, max_len=16), content="Closed")
+}
+
+///|
+/// A client and a server Connection that have finished the handshake over
+/// TLS 1.3, the server presenting the RSA leaf and its intermediate.
+fn connected() -> (@openssl.Connection, @openssl.Connection) raise {
+  let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
+  let client = client()
+  handshake(client, server)
+  (client, server)
+}
+
+///|
+/// Reads as text what `conn` has received, until it needs more input.
+fn read_text(conn : @openssl.Connection) -> String raise {
+  let buf = FixedArray::make(1024, b'\x00')
+  let out = StringBuilder()
+  for ;; {
+    match conn.read(buf, offset=0, max_len=buf.length()) {
+      Data(n) =>
+        out.write_string(
+          @utf8.decode_lossy(buf.unsafe_reinterpret_as_bytes()[:n]),
+        )
+      NeedInput | Closed => break
+    }
+  }
+  out.to_string()
+}
+
+///|
+test "a key update is refused before the handshake and over TLS 1.2: only TLS 1.3 has KeyUpdate, sent after Finished" {
+  // RFC 8446, section 4.6.3: KeyUpdate "can be sent by either peer after it
+  // has sent a Finished message". update_keys's doc: it updates the keys
+  // "by a TLS 1.3 KeyUpdate message". TlsError's doc: Failed is for a
+  // connection that failed.
+  let update = (conn : @openssl.Connection) => {
+    try conn.update_keys() catch {
+      err => refusal(err)
+    } noraise {
+      _ => "updated"
+    }
+  }
+  let config = server_config(@testcerts.rsa_chain, @testcerts.rsa_key)
+  let before = client()
+  let (tls13, _) = connected()
+  let tls12 = @openssl.ClientConfig(
+    trusted=bytes(@testcerts.root_ca),
+    tls12_ciphers="ECDHE-RSA-AES128-GCM-SHA256",
+  ).connect(server_name="localhost")
+  handshake(tls12, config.accept())
+  inspect(
+    (
+      $|before the handshake: \{update(before)}
+      $|after it, over TLS 1.3: \{update(tls13)}
+      $|after it, over TLS 1.2: \{update(tls12)}
+    ),
+    content=(
+      #|before the handshake: failed
+      #|after it, over TLS 1.3: updated
+      #|after it, over TLS 1.2: failed
+    ),
+  )
+}
+
+///|
+test "a read of at most 0 bytes reads nothing, and leaves the data to the next read" {
+  // read's doc: it "Reads up to `max_len` bytes of plaintext"; ReadResult's
+  // doc: Data is how many bytes were read.
+  let (client, server) = connected()
+  client.write(bytes("ping"))
+  server.receive(client.take_output())
+  let buf = FixedArray::make(16, b'\x00')
+  let none = match server.read(buf, offset=0, max_len=0) {
+    Data(n) => "\{n} bytes"
+    NeedInput => "needs input"
+    Closed => "closed"
+  }
+  inspect(
+    (
+      $|at most 0 bytes: \{none}
+      $|then: \{read_text(server)}
+    ),
+    content=(
+      #|at most 0 bytes: 0 bytes
+      #|then: ping
+    ),
+  )
+}
+
+///|
+test "a write of no bytes fails nothing, and the connection goes on" {
+  // write's doc: it "Encrypts `data` for the peer". RFC 8446, section 5.1:
+  // "Zero-length fragments of Application Data MAY be sent", so no bytes
+  // are no failure. What is written for them, if anything, no source says.
+  let (client, server) = connected()
+  let wrote = try client.write(bytes("")) catch {
+    err => refusal(err)
+  } noraise {
+    _ => "done"
+  }
+  inspect(
+    (
+      $|no bytes: \{wrote}
+      $|then: \{send(client, server, "ping")}
+    ),
+    content=(
+      #|no bytes: done
+      #|then: ping
+    ),
+  )
+}
+
+///|
+test "a record that fails decryption fails the read, and its sender learns bad_record_mac" {
+  // RFC 8446, section 5.2: the record's data is AEAD-encrypted, and "If the
+  // decryption fails, the receiver MUST terminate the connection with a
+  // "bad_record_mac" alert"; section 6: bad_record_mac(20). Changing the
+  // record's last byte, which the AEAD protects, fails the decryption.
+  // TlsError's doc: Failed is for a connection that failed. alert_received's
+  // doc: the alert the server sent the client, by its code.
+  let (client, server) = connected()
+  client.write(bytes("ping"))
+  let record = client.take_output()
+  let last = record.length() - 1
+  server.receive(
+    Bytes::makei(record.length(), i => {
+      if i == last {
+        record[i] ^ b'\x01'
+      } else {
+        record[i]
+      }
+    }),
+  )
+  let buf = FixedArray::make(16, b'\x00')
+  let read = (conn : @openssl.Connection) => {
+    try conn.read(buf, offset=0, max_len=16) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "read"
+    }
+  }
+  let server_read = read(server)
+  client.receive(server.take_output())
+  let client_read = read(client)
+  let alert = match client.alert_received() {
+    Some(code) => "\{code}"
+    None => "none"
+  }
+  inspect(
+    (
+      $|server's read: \{server_read}
+      $|client's next read: \{client_read}, alert received: \{alert}
+    ),
+    content=(
+      #|server's read: failed
+      #|client's next read: failed, alert received: 20
+    ),
+  )
+}
+
+///|
+test "a side that has sent close_notify writes no more" {
+  // RFC 8446, section 6.1: close_notify "notifies the recipient that the
+  // sender will not send any more messages on this connection". write's
+  // doc: it encrypts `data` for the peer, which no longer can be. TlsError's
+  // doc: Failed is for a connection that failed.
+  let (client, server) = connected()
+  client.shutdown()
+  server.receive(client.take_output())
+  let wrote = try client.write(bytes("ping")) catch {
+    err => refusal(err)
+  } noraise {
+    _ => "done"
+  }
+  inspect(
+    "a write after close_notify: \{wrote}",
+    content="a write after close_notify: failed",
+  )
 }
 
 ///|
