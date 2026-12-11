@@ -592,6 +592,26 @@ test "a repeated field or a map that does not parse is an error at the octet whe
     }),
     content="error: octet 3: the field key holds octets that are not UTF-8",
   )
+  // The same key, then an entry whose key is U+FFFD and `(`, what a repair
+  // of `c3 28` gives: the message is refused all the same, at the first
+  // key, though the later entry would replace the first if they were one
+  // key. smock's gRPC guide (docs/grpc/unmatched-and-refused-calls.md): "A
+  // message does not parse, as protobuf's parsers refuse it, when: It
+  // holds a proto3 string that is not UTF-8."
+  inspect(
+    maps(w => {
+      message_field(
+        w,
+        5,
+        nested(w => {
+          w.tag(1, Len)
+          w.length_delimited(b"\xc3\x28")
+        }),
+      )
+      message_field(w, 5, nested(w => string_field(w, 1, "\u{FFFD}(")))
+    }),
+    content="error: octet 3: the field key holds octets that are not UTF-8",
+  )
   inspect(
     maps(w => {
       message_field(
