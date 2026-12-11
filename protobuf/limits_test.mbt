@@ -233,6 +233,24 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1167 octets
     ),
   )
+  // A map's entries go once the map is printed. The README (protobuf's
+  // "Messages"): what the decoder holds is "a view of the input for each
+  // run of records of a repeated field that do not come together, each
+  // record of a message field after its first, and each map entry, until
+  // it has printed them". A Maps with by_id's 10 entries, then by_name's
+  // 10, holds by_id's 640 only until it has printed by_id, so it prints at
+  // by_name's 1,120, and not one below. Its JSON is the two texts above,
+  // 131 and 440 octets, less the 61 of an empty Maps that both hold: 510.
+  let both = @buffer.Buffer()
+  both.write_bytes(by_id.to_bytes())
+  both.write_bytes(by_name.to_bytes())
+  inspect(
+    [mapped(both, 1120), mapped(both, 1119)].join("\n"),
+    content=(
+      #|510 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
 }
 
 ///|
