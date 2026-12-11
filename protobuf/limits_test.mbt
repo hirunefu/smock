@@ -137,6 +137,34 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 9551 octets
     ),
   )
+  // The guide, the same paragraph: "smock keeps notes of a message until
+  // it has printed that message". Ten Items, each with 21 sizes that each
+  // come before a name, take 20 notes each, 960 octets, which go once the
+  // Item is printed: the Lists, whose JSON takes 867 octets, prints at a
+  // limit of 960 and not at 959. The same through well-known types: a
+  // ListValue of ten Values, each with its Struct sent 11 times, which
+  // takes 10 notes, 480 octets, "each record of a message field after its
+  // first": its JSON, `[{},...]`, takes 31 octets, and it prints at a
+  // limit of 480 and not at 479.
+  let noted_items = repeated(in_items(repeated(b"\x10\x00\x0a\x00", 21)), 10)
+  let noted_values = list_of(Array::make(10, repeated(b"\x2a\x00", 11)))
+  let listed = (limit : Int32) => {
+    bounded(dynamic_set, "google.protobuf.ListValue", noted_values, limit~)
+  }
+  inspect(
+    [
+      filled(noted_items, 960),
+      filled(noted_items, 959),
+      listed(480),
+      listed(479),
+    ].join("\n"),
+    content=(
+      #|867 octets
+      #|error: the decoded message passes the limit of 959 octets
+      #|[{},{},{},{},{},{},{},{},{},{}]
+      #|error: the decoded message passes the limit of 479 octets
+    ),
+  )
 }
 
 ///|
