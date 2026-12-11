@@ -161,7 +161,8 @@ problem at its JSON Pointer:
   So a gRPC Stub that gives a Content-Type is a problem: smock always
   sends `content-type: application/grpc`.
 - A value holds only characters from 0x20 to 0x7E, space and printable
-  ASCII. Other text goes in binary metadata.
+  ASCII. Other text goes in binary metadata. A value may be empty, which
+  gRPC's grammar does not allow.
 - Binary metadata has a name that ends with `-bin`. Its value is written
   in standard base64, padded or not, and smock sends it without its
   padding, as gRPC servers do: `"AAE="` goes out as `AAE`. A value that

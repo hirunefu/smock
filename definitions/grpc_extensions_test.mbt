@@ -169,7 +169,13 @@ test "a [full.name] key that names no extension of the set, or one that extends 
   // name in brackets: like a key with one bracket, it names no field, and
   // gets the problem for a key that names no field, in a condition and in a
   // reply. The maintainer confirmed this as the code has it on 2026-12-05
-  // (the fifty-fourth round of #275's answers, point 38, #469).
+  // (the fifty-fourth round of #275's answers, point 38, #469). That round
+  // names the condition; for the reply, docs/grpc/messages.md says "A key
+  // in brackets, in a condition or a reply, must name an extension"
+  // ("Extensions") and "A key that names no field is a problem" ("The
+  // reply"), and docs/definition-files/grpc.md's reply example words it
+  // (`/stubs/0/response/json/mesage: is not a field of
+  // helloworld.HelloReply`, "gRPC Stubs").
   inspect(
     shop_conditions(
       (
