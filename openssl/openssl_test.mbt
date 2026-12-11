@@ -168,6 +168,12 @@ test "a configuration that cannot be used is refused with the reason" {
     load(@testcerts.rsa_chain, @testcerts.rsa_key),
     load("", @testcerts.rsa_key),
     load(@testcerts.rsa_key, @testcerts.rsa_key),
+    // RFC 7468, section 5.1: a certificate is a block labelled CERTIFICATE,
+    // so a block labelled FOO CERTIFICATE holds none, whatever its data.
+    // TlsError::message's doc names the message.
+    load(
+      "-----BEGIN FOO CERTIFICATE-----\nAAAA\n-----END FOO CERTIFICATE-----\n", @testcerts.rsa_key,
+    ),
     load(
       "-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----\n", @testcerts.rsa_key,
     ),
@@ -189,6 +195,7 @@ test "a configuration that cannot be used is refused with the reason" {
       #|loaded
       #|invalid certificate: no PEM certificate found
       #|invalid certificate: no PEM certificate found
+      #|invalid certificate: no PEM certificate found
       #|invalid certificate: cannot parse a PEM certificate: bad base64 decode
       #|invalid private key: no PEM private key found
       #|invalid private key: no PEM private key found
@@ -197,6 +204,144 @@ test "a configuration that cannot be used is refused with the reason" {
       #|key mismatch
       #|key mismatch
       #|key mismatch
+    ),
+  )
+}
+
+///|
+/// The kind of a refusal: TlsError's constructor, and for
+/// InvalidCertificate which of the two cases of its doc the message says,
+/// no PEM certificate (the message TlsError::message's doc names) or one
+/// that cannot be used. OpenSSL's own words are left out: they differ
+/// between versions.
+fn refusal(err : Error) -> String {
+  match err {
+    @openssl.InvalidCertificate("no PEM certificate found") =>
+      "invalid certificate: no PEM certificate found"
+    @openssl.InvalidCertificate(_) =>
+      "invalid certificate: one that cannot be used"
+    @openssl.InvalidPrivateKey(_) => "invalid private key"
+    @openssl.KeyMismatch => "key mismatch"
+    @openssl.Failed(_) => "failed"
+    err => "other: \{err}"
+  }
+}
+
+///|
+/// What making a client configuration that trusts `trusted` gives: `made`,
+/// or the kind of its refusal.
+fn make_client(
+  trusted : String,
+  alpn~ : Array[String] = [],
+  tls12_ciphers? : String,
+) -> String {
+  let config = @openssl.ClientConfig(
+    trusted=bytes(trusted),
+    alpn~,
+    tls12_ciphers?,
+  ) catch {
+    err => return refusal(err)
+  }
+  ignore(config)
+  "made"
+}
+
+///|
+test "a client configuration is refused when it trusts no PEM certificate or one that cannot be used, or when its TLS 1.2 cipher list selects no suite" {
+  // TlsError's doc: InvalidCertificate is for no PEM certificate or one
+  // that cannot be used, and its message says which. RFC 7468: between a
+  // block's boundaries is base64 (section 2), and a certificate is a block
+  // labelled CERTIFICATE whose data is a BER Certificate (section 5.1), so
+  // a block labelled FOO CERTIFICATE holds none. SSL_CTX_set_cipher_list(3),
+  // RETURN VALUES: "0 on complete failure", when no cipher could be
+  // selected. A refusal about neither the certificates nor a key is
+  // Failed: TlsError's other constructors are for those.
+  let block = (label : String, data : String) => {
+    "-----BEGIN \{label}-----\n\{data}\n-----END \{label}-----\n"
+  }
+  let root_ca = @testcerts.root_ca
+  let out = [
+    "the root CA: \{make_client(root_ca)}",
+    "nothing: \{make_client("")}",
+    "a private key alone: \{make_client(@testcerts.rsa_key)}",
+    "a FOO CERTIFICATE block: \{make_client(block("FOO CERTIFICATE", "AAAA"))}",
+    "a CERTIFICATE block that is not base64: \{make_client(block("CERTIFICATE", "not base64"))}",
+    "a CERTIFICATE block that is no BER Certificate: \{make_client(block("CERTIFICATE", "AAAA"))}",
+    "TLS 1.2 suites that select one: \{make_client(root_ca, tls12_ciphers="ECDHE-RSA-AES128-GCM-SHA256")}",
+    "TLS 1.2 suites that select none: \{make_client(root_ca, tls12_ciphers="NO-SUCH-CIPHER")}",
+  ]
+  inspect(
+    out.join("\n"),
+    content=(
+      #|the root CA: made
+      #|nothing: invalid certificate: no PEM certificate found
+      #|a private key alone: invalid certificate: no PEM certificate found
+      #|a FOO CERTIFICATE block: invalid certificate: no PEM certificate found
+      #|a CERTIFICATE block that is not base64: invalid certificate: one that cannot be used
+      #|a CERTIFICATE block that is no BER Certificate: invalid certificate: one that cannot be used
+      #|TLS 1.2 suites that select one: made
+      #|TLS 1.2 suites that select none: failed
+    ),
+  )
+}
+
+///|
+test "an ALPN protocol name of 1 to 255 bytes is accepted, and an empty or a longer one refused, by a server and by a client" {
+  // RFC 7301, section 3.1: `opaque ProtocolName<1..2^8-1>`, and "Empty
+  // strings MUST NOT be included and byte strings MUST NOT be truncated".
+  // A refusal about neither the certificates nor a key is Failed:
+  // TlsError's other constructors are for those.
+  let out = [
+    ("empty", ""),
+    ("255 bytes", "a".repeat(255)),
+    ("256 bytes", "a".repeat(256)),
+  ].map(named => {
+    let (what, name) = named
+    let server = try
+      @openssl.ServerConfig(
+        certificate_chain=bytes(@testcerts.rsa_chain),
+        private_key=bytes(@testcerts.rsa_key),
+        alpn=[name],
+      )
+    catch {
+      err => refusal(err)
+    } noraise {
+      _ => "loaded"
+    }
+    let client = make_client(@testcerts.root_ca, alpn=[name])
+    "\{what}: server \{server}, client \{client}"
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|empty: server failed, client failed
+      #|255 bytes: server loaded, client made
+      #|256 bytes: server failed, client failed
+    ),
+  )
+}
+
+///|
+test "a client does not start a connection to an empty server name, which SNI cannot carry" {
+  // RFC 6066, section 3: `opaque HostName<1..2^16-1>`, so a host name is
+  // never empty; connect's doc: the server name is what the client sends
+  // by SNI. TlsError's doc: Failed is for a connection that failed.
+  let config = @openssl.ClientConfig(trusted=bytes(@testcerts.root_ca))
+  let connect = (name : String) => {
+    try config.connect(server_name=name) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "started"
+    }
+  }
+  inspect(
+    (
+      $|localhost: \{connect("localhost")}
+      $|empty: \{connect("")}
+    ),
+    content=(
+      #|localhost: started
+      #|empty: failed
     ),
   )
 }
