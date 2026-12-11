@@ -256,6 +256,34 @@ test "a map entry without a key or a value takes the default, and of the entries
       #|{"0":"left out"}
     ),
   )
+  // The same for a string key, whose default is "": an entry that leaves
+  // its key out, then one that writes "", are one key, and the second
+  // wins. docs/grpc/messages.md: "A map entry without a key or a value
+  // takes the default. When a key comes twice, the last entry wins."
+  let item_named = (name : String) => nested(w => string_field(w, 1, name))
+  inspect(
+    nested_member(
+      maps(w => {
+        message_field(
+          w,
+          5,
+          nested(w => message_field(w, 2, item_named("left out"))),
+        )
+        message_field(
+          w,
+          5,
+          nested(w => {
+            string_field(w, 1, "")
+            message_field(w, 2, item_named("written"))
+          }),
+        )
+      }),
+      "byName",
+    ),
+    content=(
+      #|{"":{"name":"written","sizes":[],"stock":{}}}
+    ),
+  )
 }
 
 ///|
