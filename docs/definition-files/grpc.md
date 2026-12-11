@@ -437,7 +437,7 @@ stubs:
   always sends `content-type: application/grpc`.
 - A value holds only characters from 0x20 to 0x7E, space and printable
   ASCII. A tab or any other character is a problem. A value may be empty,
-  which gRPC's grammar does not allow.
+  which gRPC's grammar does not allow but its receivers accept.
 - A name that ends with `-bin` holds binary metadata. Its value is
   written in standard base64, padded or not, and smock sends it without
   its padding: `"AAE="` goes out as `AAE`. A value that is not base64 is
