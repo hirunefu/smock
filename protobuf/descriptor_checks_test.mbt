@@ -4,12 +4,14 @@
 
 ///|
 /// A FileDescriptorProto named `name` in `package_name`, importing
-/// `dependencies`, whose other fields `body` writes.
+/// `dependencies`, whose other fields `body` writes, with the syntax
+/// `syntax`.
 fn file_proto(
   name : String,
   package_name~ : String = "",
   dependencies~ : Array[String] = [],
   body~ : (@protobuf.Writer) -> Unit = _ => (),
+  syntax~ : String = "proto3",
 ) -> Bytes {
   nested(w => {
     string_field(w, 1, name)
@@ -20,7 +22,7 @@ fn file_proto(
       string_field(w, 3, dependency)
     }
     body(w)
-    string_field(w, 12, "proto3")
+    string_field(w, 12, syntax)
   })
 }
 
@@ -178,6 +180,8 @@ test "a full name defined twice is a problem that names both definitions, packag
   // enum, enum value (...), field, oneof, extension, service or method".
   // Each set below defines one full name twice, and has no other problem,
   // so each is refused.
+  // protoc 36.1, given each set with --descriptor_set_in, refuses it for
+  // the name alone, and reads it with the second definition taken away.
   // A service in two files, each without a method.
   let orders = (name : String) => {
     file_proto(name, package_name="shop", body=w => {
@@ -212,12 +216,15 @@ test "a full name defined twice is a problem that names both definitions, packag
   })
   inspect(set_outcome(set_of([methods])[:]), content="invalid")
   // A oneof named as a field of its message.
+  // The oneof has a member, label: protoc refuses a oneof without one
+  // ("Oneof must have at least one field.").
   let oneof = file_proto("e.proto", package_name="shop", body=w => {
     message_field(
       w,
       4,
       message_proto("Order", body=w => {
         message_field(w, 2, field_proto("kind", 1, 9))
+        message_field(w, 2, field_proto("label", 2, 9, oneof_index=0))
         message_field(w, 8, nested(w => string_field(w, 1, "kind")))
       }),
     )
@@ -231,7 +238,10 @@ test "a full name defined twice is a problem that names both definitions, packag
   inspect(set_outcome(set_of([enum_])[:]), content="invalid")
   // An extension named as a message, which extends a message with a number
   // that it declares for extensions.
-  let extension = file_proto("e.proto", package_name="shop", body=w => {
+  // The file is proto2: protoc refuses an extension range in proto3
+  // ("Extension ranges are not allowed in proto3."), and the proto3
+  // Language Guide permits extensions there "only for custom options".
+  let extension = file_proto("e.proto", package_name="shop", syntax="proto2", body=w => {
     message_field(
       w,
       4,
