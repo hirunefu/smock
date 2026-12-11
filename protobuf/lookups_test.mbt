@@ -226,6 +226,11 @@ test "an enum value is found by its name or its number, a number giving its firs
       value(status.find_value_by_number(2)),
       value(status.find_value_by_name("active")),
       first_name,
+      // A name of the form the style guide gives a zero value ("the suffix
+      // of either `_UNSPECIFIED` or `_UNKNOWN`"), which shop.Status does
+      // not define: shop/common.proto names STATUS_UNKNOWN, ACTIVE and
+      // ENABLED. It sorts after each of them, by length or by letters.
+      value(status.find_value_by_name("STATUS_UNSPECIFIED")),
     ],
     content=(
       #|[
@@ -236,6 +241,7 @@ test "an enum value is found by its name or its number, a number giving its firs
       #|  "-",
       #|  "-",
       #|  "ACTIVE = 1",
+      #|  "-",
       #|]
     ),
   )
