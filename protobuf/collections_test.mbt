@@ -384,6 +384,61 @@ test "a oneof member prints only when the message holds it, even at its default,
       #|{"label":"","word":"w"}
     ),
   )
+  // The same where the oneof's first member is the message's first field,
+  // which no fixture's message has: a set written field by field for
+  // `message Pick { oneof choice { string word = 1; int32 number = 2; } }`
+  // in package p, a proto3 file. docs/grpc/messages.md: "A member of a
+  // oneof replaces the member that came before it, so the JSON never
+  // holds two"; protobuf's language guides, "Oneof Features": "If the
+  // parser encounters multiple members of the same oneof on the wire, only
+  // the last member seen is used in the parsed message."
+  let pick_set = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("pick.proto", package_name="p", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("Pick", body=w => {
+            message_field(w, 2, field_proto("word", 1, 9, oneof_index=0))
+            message_field(w, 2, field_proto("number", 2, 5, oneof_index=0))
+            message_field(w, 8, nested(w => string_field(w, 1, "choice")))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  let pick = (write : (@protobuf.Writer) -> Unit) => {
+    guard pick_set.find_message("p.Pick") is Some(message) else {
+      abort("no Pick")
+    }
+    @utf8.decode(
+      @protobuf.decode_json(pick_set, message, nested(write)[:], limit=no_limit),
+    ) catch {
+      err => "error: \{err}"
+    }
+  }
+  // The first field, then the second: the second stays.
+  inspect(
+    pick(w => {
+      string_field(w, 1, "a")
+      varint_field(w, 2, 1)
+    }),
+    content=(
+      #|{"number":1}
+    ),
+  )
+  // The second, then the first: the first stays.
+  inspect(
+    pick(w => {
+      varint_field(w, 2, 1)
+      string_field(w, 1, "a")
+    }),
+    content=(
+      #|{"word":"a"}
+    ),
+  )
 }
 
 ///|
