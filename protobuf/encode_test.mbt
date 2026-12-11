@@ -182,6 +182,32 @@ test "map entries are sorted by key, each with its key and its value, as protoc 
     reply("Everything", { "names": { "1": "a", "0": "", "3": "c", "2": "b" } }),
     content="ca020408001200ca02050801120161ca02050802120162ca02050803120163",
   )
+  // String keys go in the order of their code points. A reply's map
+  // entries "are sorted by key" (docs/grpc/messages.md, "The reply"), and
+  // the same guide puts string keys "by their text, in the order of
+  // Unicode code points" in a message's text ("The request message as
+  // JSON"; protobuf/README.mbt.md: "by their octets"), one order: "The
+  // byte-value lexicographic sorting order of UTF-8 strings is the same as
+  // if ordered by character numbers" (RFC 3629, section 1). So U+E000 to
+  // U+FFFF go before U+10000 and up, whose first UTF-16 code unit, a
+  // surrogate from 0xD800, is the lower. Six keys of counts, given in no
+  // order: U+D7FF, U+E000, U+FFFF, U+10000, U+103FF and U+10FFFF, valued 1
+  // to 6 in that order. Each is a record of field 40 that holds the key,
+  // its UTF-8 (RFC 3629, section 3), then the value, as protoc writes
+  // `counts {key: "a" value: 1}` in the fixture above, c202 05 0a0161 1001.
+  inspect(
+    reply("Everything", {
+      "counts": {
+        "\u{10FFFF}": 6,
+        "\u{E000}": 2,
+        "\u{103FF}": 5,
+        "\u{FFFF}": 3,
+        "\u{10000}": 4,
+        "\u{D7FF}": 1,
+      },
+    }),
+    content="c202070a03ed9fbf1001c202070a03ee80801002c202070a03efbfbf1003c202080a04f09080801004c202080a04f0908fbf1005c202080a04f48fbfbf1006",
+  )
   inspect(reply("Everything", { "counts": {} }), content="")
 }
 
