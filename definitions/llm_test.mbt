@@ -372,6 +372,14 @@ test "timing refuses probability, an unknown or a second distribution, a negativ
   // use-case ledger's rows M138 and M142). The maintainer confirmed their
   // words as the code has them on 2026-12-11 (the fifty-seventh round of
   // #275's answers, point 14, #334).
+  //
+  // Its waits with no distribution or more than one, and its `uniform`
+  // whose `min` exceeds its `max`, get a delay's words
+  // (docs/definition-files/llm-responses.md, "Timing", and
+  // docs/definition-files/faults.md, "Delays"; the use-case ledger's rows
+  // M144 to M146). The maintainer confirmed these words as the code has
+  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
+  // 14, #334).
   inspect(
     problems([
       (
