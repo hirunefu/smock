@@ -67,3 +67,56 @@ async test "a symlink in the body-file subdirectory whose target is missing give
     content="body files: a.json",
   )
 }
+
+///|
+async test "a problem with the definitions directory itself names it as given: a regular file" {
+  // Source: read's doc comment, "Reads the definitions directory `dir`",
+  // "A missing directory gives an empty definition set" and "Problems
+  // reading the directory come back as diagnostics. A problem with `dir`
+  // itself names it as given." A regular file is there, so it is not
+  // missing, and it is no directory to read. A file has no top level, so
+  // the set holds no file. The words of the problem's message are in no
+  // document: only the file it names is checked.
+  let parent = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(parent, recursive=true)
+  write(parent, "users.json", "{}")
+  let dir = "\{parent}/users.json"
+  let (set, problems) = @defdir.read(dir, body_file_dir="files")
+  inspect(
+    (
+      $|problems name: \{problems.map(problem => problem.file).join(", ").replace_all(old=parent, new="<parent>")}
+      $|Definition files: \{set.files.length()}, body files: \{set.body_files.length()}
+    ),
+    content=(
+      #|problems name: <parent>/users.json
+      #|Definition files: 0, body files: 0
+    ),
+  )
+}
+
+///|
+async test "a directory that a symlink in the body-file subdirectory leads outside it is a problem named relative to the definitions directory, and none of its files is a body file" {
+  // Sources: read's doc comment, "Symlinks are followed while they stay
+  // inside it: a file or a directory that one leads outside is a problem",
+  // and "a problem with a file or a directory in it names that relative to
+  // `dir`"; docs/definition-files.md, "Definition files": "one that leads
+  // a file or a directory outside it is a problem, so that nothing outside
+  // is served". `files/shared` leads to `shared`, beside `files`; `a.json`
+  // stays inside, so it is still a body file.
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  write(dir, "files/a.json", "Alice")
+  write(dir, "shared/token", "not a body file")
+  @fs.symlink(target="../shared", "\{dir}/files/shared")
+  let (set, problems) = @defdir.read(dir, body_file_dir="files")
+  inspect(
+    (
+      $|body files: \{set.body_files.map(file => file.0).join(", ")}
+      $|problems name: \{problems.map(problem => problem.file).join(", ")}
+    ),
+    content=(
+      #|body files: a.json
+      #|problems name: files/shared
+    ),
+  )
+}
