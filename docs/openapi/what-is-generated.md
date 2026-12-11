@@ -49,6 +49,11 @@ responses](../importing-openapi.md#selecting-responses)).
 | A `$ref` in a schema | Followed too, into other files as well. A recursive schema gives a finite sample ([Schema references and recursion](#schema-references-and-recursion)). |
 | Fields beside a Path Item's `$ref` | Ignored, with a warning for each but an `x-` extension, since OpenAPI leaves their meaning undefined. |
 
+The warning for `callbacks` or `webhooks` reads
+`<part> are not imported`, then the reason, if the row gives one, after a
+colon, as in
+`webhooks are not imported: they are requests the API sends, not ones it answers`.
+
 A Stub matches on its method and its path. The Stub of a response other
 than the main one matches on `Smock-Status` too, and the Stub of a further
 named example on `Smock-Example`. The file holds only
@@ -300,11 +305,13 @@ response:
 - **`json` or `body`.** A JSON media type, `application/json` or
   `*/*+json`, gives `json`. Under a range such as `*/*` or
   `application/*`, a value that is not a string gives `json` too, so smock
-  sends it as JSON: some generators write `*/*` for every response. Any
-  other media type gives `body`: a string as it is, and a number or a
-  boolean as smock writes it. An object, an array or null there gives an
-  empty body, with a warning. These rules hold for examples and samples
-  alike.
+  sends it as JSON: some generators write `*/*` for every response. A key
+  with no `/` is a range only when it is `*`: any other, such as `text`,
+  is a media type like the rest, so the key is written as the
+  Content-Type and a string gives `body`. Any other media type gives
+  `body`: a string as it is, and a number or a boolean as smock writes
+  it. An object, an array or null there gives an empty body, with a
+  warning. These rules hold for examples and samples alike.
 - **No body.** A response without `content`, or with an empty one, has no
   body and no Content-Type. A media type with neither an example nor a
   schema has an empty body and its Content-Type, with no warning. 204, 205
@@ -380,8 +387,11 @@ An Example Object gives one of its fields:
 - `dataValue` and `serializedValue` are read in every OpenAPI version.
 - An Example Object with none of these fields, such as one with only an
   `externalValue`, is left out, with a warning. smock reads no
-  `externalValue`: it names another file or a URL. The other examples keep
-  their order, and when none is left, the next source gives the body.
+  `externalValue`: it names another file or a URL. When the Example Object
+  has an `externalValue`, the warning reads
+  `left out: smock does not read externalValue, and the example has no dataValue, value or serializedValue`.
+  The other examples keep their order, and when none is left, the next
+  source gives the body.
 - An Example Object that is not an object is an error. So is a
   `serializedValue` that is not a string, and `examples` that is not an
   object.
@@ -428,8 +438,9 @@ body.
 
 - **Strings** sample as the fixed sample of their `format`, from the
   table below. Any other format, or none, gives `"string"`, repeated or
-  cut to fit `minLength` and `maxLength`. Length bounds do not change a
-  format's sample.
+  cut to fit `minLength` and `maxLength`. When `minLength` is above
+  `maxLength`, the sample has `minLength` characters, without a warning.
+  Length bounds do not change a format's sample.
 - **Booleans** sample as `true`.
 - **Numbers** sample within their bounds: 0 when the bounds allow it,
   else the nearest bound ([Numbers](#numbers)).
@@ -580,13 +591,17 @@ json:
   branch taken all the same, as that section says. In 3.0, the keywords
   beside a `$ref` are ignored, so only the schema at the end of the chain
   counts. The branch is merged with the schema's own keywords, after the
-  branches of `allOf`. When every branch is only null, the sample is null.
+  branches of `allOf`. The branch that `oneOf` takes is merged before the
+  one that `anyOf` takes. When every branch is only null, the sample is
+  null.
 - **`true` and `false`.** The branch `true` adds nothing. The branch
   `false` allows no value: in `allOf`, the schema then gives no value, and
   `oneOf` and `anyOf` skip it, as written or named by a `$ref`, unless a
   `$id` above or beside a `$ref` that leads to it makes them take it
   ([References and bundling](references-and-yaml.md#references-and-bundling)).
+  A `oneOf` or `anyOf` whose branches are all `false` gives no value.
 - **Ignored.** `not`, `if`, `then`, `else` and `discriminator` are ignored,
+  without a warning. An empty `allOf`, `oneOf` or `anyOf` is ignored,
   without a warning.
 - **Wrong types.** An `allOf`, `oneOf` or `anyOf` that is not an array,
   and a branch that is neither an object nor a boolean, are ignored, with
@@ -741,10 +756,17 @@ These are left out, with a warning:
 - a value with a character HTTP forbids in a field value: an ASCII
   control character other than tab, such as a line break.
 
-A header with both `example` and `examples` uses `example`, with a
-warning. The examples after the one that gives the value are left out,
-with a warning each. A `schema` beside `content` is ignored, with a
-warning, and so is each media type of `content` after the first.
+The warning for a header that nothing gives a value reads
+`left out: no example, examples, schema or content gives the header a value`,
+unless its schema allows no value.
+
+A header with both `example` and `examples` uses `example`, with the
+warning `ignored: a header is written with its example, which comes first`
+at `examples`. The examples after the one that gives the value are left
+out, each with the warning
+`left out: a header is written with its first example`. A `schema` beside
+`content` is ignored, with a warning, and so is each media type of
+`content` after the first.
 
 ## IDs and conditions that repeat
 

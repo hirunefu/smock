@@ -84,11 +84,15 @@ fn Report::mark(self : Report) -> Mark {
 /// Drops the problems reported after `mark`, as if they had not been
 /// reported: those of a sample that is made again. Those reported among
 /// the document-level problems since, such as a file that cannot be read,
-/// are dropped too.
+/// are dropped too. Since `mark`, problems are only added, each at the end
+/// or among the document-level problems, so the report holds at least
+/// those before `mark` and those inserted among the document-level ones.
 fn Report::rollback(self : Report, mark : Mark) -> Unit {
   let inserted = self.document_end - mark.document_end
   while self.problems.length() > mark.problems + inserted {
-    guard self.problems.pop() is Some(problem) else { break }
+    guard self.problems.pop() is Some(problem) else {
+      abort("a rollback pops only problems that were added since its mark")
+    }
     self.unreport(problem)
   }
   for _ in 0..<inserted {

@@ -116,6 +116,11 @@ test "a $ref in a response other than the main one is followed too, and one that
 
 ///|
 test "a problem in a referenced part is reported where it is written, once however many references reach it, and operations reached through a Path Item $ref keep the order of the path keys; a $ref that names a Reference Object is followed on" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     stubs_of(
       (
@@ -585,6 +590,12 @@ test "$id at the root of the document and 3.2's $self are ignored: a reference n
 
 ///|
 test "references in parts the converter does not read are not followed, and a broken one there is no error: request bodies, parameters, security, callbacks, webhooks, links, 1xx responses, unreached components, and $ref where OpenAPI allows no Reference Object" {
+  // Its warnings `webhooks are not imported: <reason>` and `callbacks are
+  // not imported` read as docs/openapi/what-is-generated.md says below its
+  // table (the use-case ledger's rows M156 and M157). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #335).
+  //
   // `/c`: in 3.1 and 3.2, a oneOf or anyOf branch that is only null by its
   // own keywords is among these parts (References and bundling): the
   // maintainer's fifty-fourth round of #275's answers, point 18, and the

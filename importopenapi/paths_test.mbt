@@ -96,6 +96,11 @@ test "literal text is percent-decoded, then its ASCII punctuation other than / i
 
 ///|
 test "operations are sorted segment by segment: literal, then mixed, then one parameter; a shorter path comes first when its kinds are a prefix; ties keep the document's order, and problems follow the document" {
+  // Its warnings `callbacks are not imported` read as
+  // docs/openapi/what-is-generated.md says below its table (the use-case
+  // ledger's row M157). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     stubs_of(
       with_paths(

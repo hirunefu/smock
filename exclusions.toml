@@ -394,6 +394,153 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a body file is looked up only for a Definition file, which has the set's body files\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of Decimal::to_json's `catch { _ => 0.0 }`, for a text that
+# @string.parse_double does not read. Decimal::text writes a plain
+# decimal: digits, after a `-` for a negative number, with a point and
+# more digits for one that is not whole. Its two calls, in
+# Sampler::merged_sample for a number and for an integer, give it what
+# Sampler::number returns: 0, a bound, rounded inward for an integer or
+# moved by 1 inside it, or the middle of two such bounds, so at most 19
+# digits before its point, since a bound has at most 18.
+# @string.parse_double raises only for a text that is no number or a
+# number past the largest double. So nothing reaches the arm
+# (UNREACHABLE), as no text that parses as JSON reaches
+# first_duplicate_key's arms above. importopenapi is outside the scope of
+# STR, so the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/decimal.mbt"
+definition = "Decimal::to_json"
+position = "5:10"
+text = "3d9368355537abd2"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a plain decimal parses as a double\"."
+reviewer = ""
+
+# The two abort arms that #275's fifty-seventh round (2026-12-11, point 2)
+# put in place of Sampler::number's third arm of `nearest`, `_ => zero`,
+# and of the `else { return nearest }` of its guard that there are two
+# bounds, each in a commit of its own. The match runs only when 0 does
+# not fit the bounds: then the lower bound leaves 0 out, which the first
+# arm takes, or the upper bound does, which the second arm takes, since
+# it matches any lower bound beside an upper one. The guard runs only
+# when `nearest` does not fit, and `nearest` is within its own bound,
+# moved inside it (Bound::inside), so the other bound leaves it out: both
+# are there. So nothing reaches either arm (UNREACHABLE), as nothing
+# reaches Decimal::to_json's above. importopenapi is outside the scope of
+# STR, so the messages have no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/numbers.mbt"
+definition = "Sampler::number"
+position = "17:10"
+text = "1cd0447973b13af9"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"0 does not fit the bounds, so one of them leaves it out\"."
+reviewer = ""
+
+[[exclusion]]
+file = "importopenapi/numbers.mbt"
+definition = "Sampler::number"
+position = "25:5"
+text = "1cd0447973b13af9"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"the nearest bound, moved inside, is within it, so there are two\"."
+reviewer = ""
+
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of Conversion::tree's `_ => Json::null()`, for a document other
+# than the root that was not parsed. Its callers, Conversion::target and
+# Sampler::under_id, give it the document of a place the converter reads.
+# A place is in the root (Place::root), or is a child of another place,
+# or is one that Conversion::target reached: in the document of the
+# `$ref`, or in the one that Conversion::referenced_document gives, which
+# gives a document other than the root only when it was parsed. The place
+# of a document that cannot be parsed goes only to the document-level
+# problems. So nothing reaches the arm (UNREACHABLE), as nothing reaches
+# Decimal::to_json's above. importopenapi is outside the scope of STR, so
+# the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/references.mbt"
+definition = "Conversion::tree"
+position = "7:14"
+text = "d9856be8cc79983a"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a place in another document is in one that was parsed\"."
+reviewer = ""
+
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of Report::rollback's `else { break }`, for a pop from an empty
+# list of problems. Its callers, Conversion::body_sample and
+# Sampler::branch_target, each take a mark and roll back to it in the same
+# call. Between the two, the report only gains problems: Report::add
+# pushes one at the end, Report::document_error inserts one among the
+# document-level problems and moves their end by one, and a rollback
+# nested inside takes the report back to its own mark, taken later.
+# Report::end_document runs before the operations, and the problems with
+# the file come after them. So the report holds at least the problems
+# before the mark and the `inserted` ones, the loop pops only while it
+# holds more, and nothing reaches the arm (UNREACHABLE), as nothing
+# reaches Decimal::to_json's above. importopenapi is outside the scope of
+# STR, so the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/report.mbt"
+definition = "Report::rollback"
+position = "5:7"
+text = "9e1f7860150ba330"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a rollback pops only problems that were added since its mark\"."
+reviewer = ""
+
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of the `else { continue }` of Conversion::responses' guard that
+# there is a main response. The guard runs only for a response that is
+# answered: an explicit code from 200 to 599, a range from 2XX to 5XX, or
+# default. main_of, over the same keys, gives a main response whenever
+# one of them is such a key (the lowest code from 200 to 299, 2XX,
+# default, the lowest code from 300 to 599, then 3XX to 5XX). So nothing
+# reaches the arm (UNREACHABLE), as nothing reaches Decimal::to_json's
+# above. importopenapi is outside the scope of STR, so the message has no
+# mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/responses.mbt"
+definition = "Conversion::responses"
+position = "49:7"
+text = "de4a8b3e55c59dc7"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a response that is not informational makes a main one\"."
+reviewer = ""
+
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of the `else { return false }` of Sampler::under_id's guard
+# that the place's pointer is a JSON Pointer. Its callers,
+# Sampler::referenced and Sampler::branch_target, give it the place of a
+# schema, which the package builds as every place: Place::root with the
+# empty pointer or a literal one that starts with `/` and holds no `~`,
+# Place::child, which writes each key with `~` as `~0` and `/` as `~1`
+# (@definitions.child_pointer), and Conversion::target, which starts from
+# the empty pointer and adds the fragment's keys with Place::child. The
+# place of a document that cannot be parsed goes only to the
+# document-level problems. pointer_keys reads every pointer of the
+# others. So nothing reaches the arm
+# (UNREACHABLE), as nothing reaches Decimal::to_json's above. The
+# function's checks of `$id` in its loop are #487's, and are as they
+# were. importopenapi is outside the scope of STR, so the message has no
+# mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/samples.mbt"
+definition = "Sampler::under_id"
+position = "3:5"
+text = "936fcb613588a620"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a place's pointer is a JSON Pointer\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
@@ -4891,6 +5038,20 @@ reviewer = ""
 # code under different keys, which response_key never makes; two entries of
 # the same key give the same main response. None of this code runs while a
 # request is answered.
+#
+# #275's fifty-seventh round (2026-12-11, point 2) made the else arm of
+# Conversion::responses' guard that there is a main response, which no
+# response reaches, an abort, with an UNREACHABLE point entry at the head
+# of this list. The entry of the main response read with its key's status
+# (IFC is_main to false, ordinal 0), stale with the new text, was triaged
+# again on it: run by key (run.py --mutant), it survives importopenapi's
+# 185 tests on wasm-gc, and the compiler's output differs. No named source
+# gives a value that tells it from the code, so it was proposed again
+# under its old key, its reason argued on the new text. A separate context
+# of the same round then tried to kill it, by reading, by 1,304
+# conversions of Responses Objects with the mutant applied by hand, and by
+# key: none told it from the code, and its reason stands. It was not a
+# drawn entry.
 
 [[exclusion]]
 mutant = "importopenapi/report.mbt,Report::new,INT,0,1,2"
@@ -4966,11 +5127,11 @@ reviewer = ""
 
 [[exclusion]]
 mutant = "importopenapi/responses.mbt,Conversion::responses,IFC,is_main,false,0"
-text = "597d19cfa00292b5"
+text = "de4a8b3e55c59dc7"
 category = "EQUIVALENT"
-reason = "Conversion::responses reads the main response's parts with the status of its key, 500 for default, instead of the status it answers with, main.status, 200 for default. The two differ only when default is the main response: for an explicit code both are the code, and for a range its first code (2XX gives 200 either way). The status reaches only Conversion::content, which reads it only to leave out the body of a 204, 205 or 304 response, with a warning that names the status. Neither 200 nor 500 is one of them, so the parts and the problems are the same, and the Stub's status comes from main.status either way. So no input differs. It is not code that decides nothing: the main response is read with the status it answers with, and the key's status gives the same only because content treats 500 as it treats 200, a coincidence of what follows. It costs nothing."
+reason = "Conversion::responses reads the main response's parts with the status of its key, 500 for default, instead of the status it answers with, main.status, 200 for default. The two differ only when default is the main response: for an explicit code both are the code, and for a range its first code (2XX gives 200 either way), as main_of and the loop over the keys both give them. The status reaches only Conversion::content, through Conversion::response_parts, which reads it only to leave out the body of a 204, 205 or 304 response, with a warning that names the status. Neither 200 nor 500 is one of them, so the parts and the problems are the same, and the Stub's status comes from main.status either way. The abort before it, for a response that is answered while there is no main one (the fifty-seventh round of #275's answers, point 2), is reached by neither: the mutant changes only the status given for the main response's parts. So no input differs. It is not code that decides nothing: the main response is read with the status it answers with, and the key's status gives the same only because content treats 500 as it treats 200, a coincidence of what follows. It costs nothing."
 compiler_output = "differs"
-adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-02, which wrote none of #474's and #475's entries nor any of importopenapi's tests, on ticket/335-importopenapi at f5e2ac91 (Conversion::responses's text 597d19cfa00292b5)", tests = ["read Conversion::responses, main_of, Conversion::response_parts and Conversion::content (bodies.mbt): the status given to response_parts reaches only content, which reads it only to leave out the body of a 204, 205 or 304 response. The main response's key's status equals main.status for an explicit code and for a range; only default as the main response differs, read with 500 instead of 200, and content treats both alike: the coincidence of what follows that the reason names.", "a scratch copy of the tree (`git archive` of f5e2ac91 with the worktree's .mooncakes, in my scratch directory; not committed, kept with a README outside the repository) in which the 19 mutants of #474's and #475's blocks, 14 controls (variants in the same definitions that are not equivalent) and probes were put behind a switch, and a white-box harness, run under the moon lock on wasm-gc, that compares each mode with the code on the same input; probes count, for the code on the inputs a caller of the package can give, where a mutant's condition could act: whole conversions of Responses Objects: every one of up to two of 28 keys (100, 101, 199, 200, 201, 204, 205, 250, 299, 300, 301, 304, 399, 400, 404, 499, 500, 599, 1XX to 5XX, default, x-a, 600, 099 and 2xx; 785 objects, an empty one included) on GET and on HEAD, every ordered triple of twelve of them (199, 200, 204, 299, 300, 304, 404, 1XX, 2XX, 4XX, default, 5XX; 1,320), in documents of 30 operations, each response with a JSON example and every other one with a header, and 113 of them alone into YAML (211 conversions); and 18 more: YAML keys (`200` with `\"200\"`, a duplicate key; `0o310`, `0x0C8`, `200.0`, `+200` and `2_00`, kept as written, so left out), default reached through $ref with a text/plain example, a default whose sample is cut, no responses, responses of the wrong type, and x- keys alone. The mutant's results were the code's on all 229; a probe counted default read as the main response with 500 for 200 in 217 operations, and no other pair of statuses; control 49 (default as the main response read with 205, which content treats apart) changed 57", "the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems, kinds and file) for 1,780 conversions of Responses Objects (none; each of 23 keys alone and every ordered pair of them, on GET and on HEAD; every ordered triple of 10 of them on GET; each response with an example; the keys 100, 101, 199, 200, 201, 204, 205, 299, 300, 301, 304, 399, 400, 404, 599, 1XX, 2XX, 3XX, 4XX, 5XX, default, x-a and OK, the triples of 199, 200, 299, 300, 304, 404, 1XX, 2XX, 4XX and default) was the code's, while seven controls changed the digests (is_informational's 200 made 150, main_of's lowest made the highest, main_of's 300 for another code made 100, the main response read with 204, output_error counting 0, end_document not called, unreport keeping a problem as reported)"] }
+adversarial = { context = "a separate agent context of #275's fifty-seventh round, on 2026-12-11, which wrote none of ticket/335-round-57's entries, code changes or tests, on ticket/335-round-57 at 6a7861af (Conversion::responses' text de4a8b3e55c59dc7)", tests = ["read Conversion::responses with the abort arm of point 2, main_of, response_key, Conversion::response_parts and Conversion::content (bodies.mbt): the status given for the main response's parts reaches only content's test for 204, 205 and 304. The key's status and main.status are the same code for an explicit code and the same first code for a range, 2XX to 5XX; they differ only for `default` as the main response, 500 for 200, and content treats neither apart. The abort arm comes before the read, and neither reaches it", "the test a careful reader of the guide's Selecting responses and Bodies would write, as a scratch black-box test of importopenapi on wasm-gc (not committed), with the mutant applied by hand and reverted: 1,304 conversions of Responses Objects on GET and on HEAD (none; each of 21 keys alone, 100, 199, 1XX, 200, 2XX, 204, 205, 300, 304, 3XX, 404, 4XX, 5XX, 599, default, x-a, 600, 2xx, 099, abc and the empty key, and every ordered pair of them; every ordered triple of 100, 1XX, 200, default, 404, 5XX and x-a), each response with a JSON example. Everything the converter gives, problems and file, was the code's on all 1,304, among them `default` as the main response alone and beside 404, 5XX, 1XX or x-a", "by key (run.py --mutant, one worker, 2G, the runner's work and output directories in my scratch directory) on 6a7861af: it survives importopenapi's 185 tests on wasm-gc (no importer builds its tests on wasm-gc), and is accepted as EQUIVALENT; the compiler's output differs", "the proposer's own check, on f8349f5e: the same reading, and by key it survived the 185 tests on wasm-gc", "earlier, on the text before the abort arm: the separate context of #475's adversarial step (ticket/335-importopenapi at f5e2ac91) converted Responses Objects of up to two of 28 keys on GET and HEAD, triples of twelve, and YAML keys, and saw `default` as the main response read with 500 for 200 in 217 operations and never with 204, 205 or 304; the mutant's results were the code's on all, and every control changed them"] }
 reviewer = ""
 
 # importopenapi/samples.mbt, its first part (#476, part 4 of 6 of
@@ -5030,15 +5191,16 @@ reviewer = ""
 # 64 other mutants of the pinned set of Sampler::merge,
 # Sampler::branch_target, add_null_keywords and is_only_null, run by key on
 # e9a49479, 57 are killed, 1 times out and 6 do not build.
-
-[[exclusion]]
-mutant = "importopenapi/samples.mbt,Sampler::under_id,BOOL,false,true,0"
-text = "33fb97d3cb63c5d0"
-category = "EQUIVALENT"
-reason = "Sampler::under_id answers true instead of false when the place's pointer is not a JSON Pointer, so that pointer_keys gives None: it does not start with `/`, or a `~` in it is followed by neither `0` nor `1`. Every place it is given is one the package builds with Place::child, which writes `~` as `~0` and `/` as `~1` (@definitions.child_pointer), from the empty pointer or from another such place: a schema is reached from a response's or a header's `schema` by its keys, and a $ref's target by the keys that Conversion::target decodes from the fragment and joins again with child. So pointer_keys always gives the keys, the guard's else arm is never taken, and no input differs. The mutant differs only for under_id called alone with a place whose pointer is not a JSON Pointer, which no caller passes: a private function called alone. Not a deletion candidate: the guard unpacks the keys, and its else arm needs a value. It costs nothing."
-compiler_output = "differs"
-adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-02, which proposed none of #476's and #477's entries and wrote none of importopenapi's tests before this step, on ticket/335-importopenapi at 593d89f4 (Sampler::under_id's text 33fb97d3cb63c5d0)", tests = ["read Sampler::under_id, its two callers (Sampler::referenced and Sampler::branch_target) and every place a Place is built: Place::root with the literal pointers of document.mbt and operations.mbt (none reaches the sampler), Place::child, the empty pointer of Sampler::under_id and of Conversion::target, and the parse error's pointer of Conversion::referenced_document, which reaches only document_error_at. Every place under_id is given is the empty pointer or one built from it by Place::child (@definitions.child_pointer writes `~` as `~0` and `/` as `~1`, in that order), which pointer_keys always reads, a key with a lone surrogate or `~01` included. The else arm is not reached; the mutant differs only for under_id called alone with a pointer that is not a JSON Pointer. It costs nothing.", "a scratch copy of the tree (`git archive` of 593d89f4 with the worktree's .mooncakes, in my scratch directory; not committed, kept with a README outside the repository) in which each of the 12 mutants still pending in #476's and #477's blocks, 12 controls (variants in the same definitions that are not equivalent) and probes were applied by line and column, one at a time, and a white-box harness, run under the moon lock on wasm-gc, folded into a digest per input what the converter gives (the problems and the YAML file, whose Stub comment says `sample cut`) for 3,439 conversions, and listed what compact_size gives called alone; each mode's lines were compared with the code's. With a probe that aborts in the guard's else arm, importopenapi's 184 tests and the harness all passed with the probes in place (187 tests on wasm-gc), so no input of theirs reached it. Inputs: objects whose property p is written on the object and met again in up to two allOf branches, in 11 forms (a string with writeOnly true, false and absent; a $ref to a plain string beside writeOnly true; a $ref to a writeOnly schema; 5, true and false; writeOnly true in its own allOf branch; an integer with an example and writeOnly \"yes\"; a $ref to a schema with writeOnly false beside writeOnly true): every form alone, every ordered pair, and every ordered triple of six of them, required or not, beside a boolean property, in 3.1.0 and 3.0.3 (1,392 conversions), whose forms name schemas by $refs (Plain, WO, WF). With the mutant applied the lines were the code's; a control, under_id answering true at its end, changed 288 of them", "the implementer's own check (a scratch test, not committed): with this mutant applied by hand on wasm-gc, the digest of what the converter gives (problems and file) for 216 conversions was the code's: schemas named `a~b`, `a/b`, `~`, `~0`, `~1`, `a~1b`, `%`, `a%2Fb`, ` sp`, `é`, the empty name and `x/~y`, each with a property named `k~/x` that names it again and a oneOf of a null schema and its own property, named by $refs that escape and percent-encode the name (`a~0b`, `a~1b`, `~0`, `~00`, `~01`, `a~01b`, `%25`, `a%252Fb`, `%20sp`, `%C3%A9`, the empty token, `x~1~0y`), as the response's schema, a property's, a oneOf branch, an anyOf branch's chain, from under a $id beside properties and from under a $id beside a oneOf, in 3.0.3, 3.1.0 and 3.2.0; and the 3,288 conversions of this block's other entry. A probe that aborts in the guard's else arm was never reached on any of them. Controls changed the digest: under_id's `found = true` made false, and pointer_keys reading `~1` as `~`"] }
-reviewer = ""
+#
+# #275's fifty-seventh round (2026-12-11, point 2) made the else arm of
+# Sampler::under_id's guard that the place's pointer is a JSON Pointer,
+# which no place reaches, an abort, with an UNREACHABLE point entry at the
+# head of this list. Its EQUIVALENT entry (BOOL false to true, ordinal 0),
+# stale with the new text, was triaged again on it: the guard's `false` is
+# gone, so the key now names the start of `found`, made true, which 18
+# tests of importopenapi kill, run by key (run.py --mutant), among them
+# schema_refs_test.mbt's of a $ref followed within the document. The entry
+# is gone, and none of #476's is left. It was not a drawn entry.
 
 # importopenapi/samples.mbt, its second part (#477, part 5 of 6 of
 # importopenapi's triage for #335): survivors of the weekly run on main at

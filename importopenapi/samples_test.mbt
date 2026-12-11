@@ -209,6 +209,11 @@ test "a string samples as the fixed sample of its format, whatever its length bo
       #|
     ),
   )
+  // "When `minLength` is above `maxLength`, the sample has `minLength`
+  // characters, without a warning" (What is generated, Samples from
+  // schemas, Strings): the maintainer confirmed this as the code has it on
+  // 2026-12-11 (the fifty-seventh round of #275's answers, point 16,
+  // #335). So `minLength` 8 with `maxLength` 2 gives eight characters.
   inspect(
     samples_of([
       "{ \"type\": \"string\" }", "{ \"type\": \"string\", \"minLength\": 15 }",
@@ -569,6 +574,14 @@ test "in allOf, properties are joined by name, the schema's own first, and a pro
 
 ///|
 test "in allOf, for any other keyword, the schema's own value wins, then the first branch that has one; true adds nothing and false gives no value" {
+  // "An empty `allOf`, `oneOf` or `anyOf` is ignored, without a warning"
+  // (What is generated, Composed schemas, Ignored): the maintainer
+  // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 17, #335). It is the source of the row
+  // `{ "allOf": [] }` below: with its allOf ignored, the schema has no
+  // type and none of the keywords that imply one, so it samples as null
+  // ("Else the sample is null", Samples from schemas), and no problem is
+  // reported.
   inspect(
     samples_of([
       "{ \"maxLength\": 3, \"allOf\": [{ \"type\": \"string\", \"maxLength\": 5 }, { \"type\": \"integer\", \"minLength\": 2 }] }",
@@ -658,6 +671,12 @@ test "a branch's const, examples, example, default and enum are used only when t
 
 ///|
 test "oneOf and anyOf take their first branch that is not only null, merged with the schema's own keywords; when every branch is only null, the sample is null" {
+  // The string whose own `maxLength` is 2 takes the branch whose
+  // `minLength` is 4, and "When `minLength` is above `maxLength`, the
+  // sample has `minLength` characters, without a warning" (What is
+  // generated, Samples from schemas, Strings): the maintainer confirmed
+  // this as the code has it on 2026-12-11 (the fifty-seventh round of
+  // #275's answers, point 16, #335). So it gives four characters.
   inspect(
     samples_of([
       "{ \"anyOf\": [{ \"type\": \"null\" }, { \"type\": \"string\", \"format\": \"date\" }] }",
@@ -708,6 +727,22 @@ test "oneOf and anyOf take their first branch that is not only null, merged with
       #|{ "type": "string", "anyOf": [{ "type": [] }, { "format": "date" }] } => "string"
       #|{ "type": "string", "oneOf": [{ "enum": [] }, { "format": "date" }] } => "string"
       #|{ "oneOf": [{ "enum": ["a", null] }, { "type": "boolean" }] } => "a"
+      #|
+    ),
+  )
+  // "An empty `allOf`, `oneOf` or `anyOf` is ignored, without a warning"
+  // (What is generated, Composed schemas, Ignored): the maintainer
+  // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 17, #335). It is the source of the row
+  // `{ "type": "string", "oneOf": [] }` above and of these two: each
+  // string samples as `"string"`, and no problem is reported.
+  inspect(
+    samples_of([
+      "{ \"type\": \"string\", \"allOf\": [] }", "{ \"type\": \"string\", \"anyOf\": [] }",
+    ]),
+    content=(
+      #|{ "type": "string", "allOf": [] } => "string"
+      #|{ "type": "string", "anyOf": [] } => "string"
       #|
     ),
   )

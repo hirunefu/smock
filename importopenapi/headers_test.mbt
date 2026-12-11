@@ -29,6 +29,18 @@ test "each header a response documents is written in its headers with its exampl
 
 ///|
 test "a header's value is its example, else the first of its examples that gives one, else a sample of its schema; a header with none of these is left out, with a warning" {
+  // Its warnings read as docs/openapi/what-is-generated.md gives them:
+  // `ignored: a header is written with its example, which comes first` and
+  // `left out: a header is written with its first example` beside Response
+  // headers' sentences on a header with both `example` and `examples` and
+  // on the examples after the one that gives the value, `left out: no
+  // example, examples, schema or content gives the header a value` below
+  // Response headers' list of headers left out, and `left out: smock does
+  // not read externalValue, and the example has no dataValue, value or
+  // serializedValue` in Bodies from examples (the use-case ledger's rows
+  // M158 to M161). The maintainer confirmed their words as the code has
+  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
+  // 14, #335).
   inspect(
     responses_of(
       (
@@ -77,6 +89,13 @@ test "a header's value is its example, else the first of its examples that gives
 
 ///|
 test "a header whose schema allows no value, such as false, is left out, with a warning, and so is one whose examples or content give none" {
+  // Its warnings `left out: smock does not read externalValue, and the
+  // example has no dataValue, value or serializedValue` and `left out: no
+  // example, examples, schema or content gives the header a value` read as
+  // docs/openapi/what-is-generated.md gives them, in Bodies from examples
+  // and in Response headers (the use-case ledger's rows M160 and M161). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #335).
   inspect(
     responses_of(
       (
@@ -363,6 +382,17 @@ test "a Header Object and a header's Example Object reached through a Reference 
 
 ///|
 test "a Header Object that is not an object, or whose $ref cannot be followed, is an error at its pointer" {
+  // Its warning `left out: no example, examples, schema or content gives
+  // the header a value` reads as docs/openapi/what-is-generated.md's
+  // Response headers gives it (the use-case ledger's row M161). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #335).
+  //
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     responses_of(
       (
@@ -394,6 +424,17 @@ test "a Header Object that is not an object, or whose $ref cannot be followed, i
 
 ///|
 test "a header described with content takes its value the same way from its media type, after following its $ref in 3.2: its example, else the first of its examples, else a sample of its schema" {
+  // Its warning `left out: no example, examples, schema or content gives
+  // the header a value` reads as docs/openapi/what-is-generated.md's
+  // Response headers gives it (the use-case ledger's row M161). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #335).
+  //
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     responses_of(
       (
@@ -466,6 +507,11 @@ test "a header described with content takes its value the same way from its medi
 
 ///|
 test "in 3.0 and 3.1 the Media Type Object of a header's content is read as written: its $ref is not followed, but ignored with a warning" {
+  // Its warnings `left out: no example, examples, schema or content gives
+  // the header a value` read as docs/openapi/what-is-generated.md's
+  // Response headers gives them (the use-case ledger's row M161). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #335).
   let responses =
     #|{
     #|  "200": {

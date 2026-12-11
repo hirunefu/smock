@@ -294,6 +294,34 @@ test "a JSON media type gives json; under a range, a value that is not a string 
       #|
     ),
   )
+  // "A key with no `/` is a range only when it is `*`: any other, such as
+  // `text`, is a media type like the rest, so the key is written as the
+  // Content-Type and a string gives `body`" (What is generated, Bodies).
+  // The maintainer confirmed this as the code has it on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 8, #335). So under `*`,
+  // a range, the number 2 gives `json` and no Content-Type; under `text`,
+  // the string "a" gives `body`, with the Content-Type `text`.
+  inspect(
+    responses_of(
+      (
+        #|{
+        #|  "201": { "content": { "*": { "schema": { "const": 2 } } } },
+        #|  "202": { "content": { "text": { "schema": { "const": "a" } } } }
+        #|}
+      ),
+    ),
+    content=(
+      #|response:
+      #|  status: 202
+      #|  headers:
+      #|    Content-Type: text
+      #|  body: a
+      #|response:
+      #|  status: 201
+      #|  json: 2
+      #|
+    ),
+  )
 }
 
 ///|
@@ -382,6 +410,11 @@ test "204, 205 and 304 responses, and responses to HEAD, get no body and no Cont
 
 ///|
 test "a Media Type Object that is not an object, or a schema that is neither an object nor a boolean, is an error at its pointer; the other media types are not read" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     responses_of(
       (

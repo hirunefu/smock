@@ -9,8 +9,14 @@ let max_file_bytes : Int32 = 64 * 1024 * 1024
 /// when the output's name ends in `.yaml` or `.yml`, with a comment at the
 /// top and one above each Stub, and JSON otherwise, with two spaces per
 /// level and smock's number rule. It must load, with the loader
-/// `smock check` uses, as a set of its own, and give no warning.
-fn Conversion::file(self : Conversion, imported : Array[Imported]) -> Outcome {
+/// `smock check` uses, as a set of its own, and give no warning, and be at
+/// most `max_bytes` long, `max_file_bytes` unless it is given, as
+/// `Conversion::checked` checks it.
+fn Conversion::file(
+  self : Conversion,
+  imported : Array[Imported],
+  max_bytes~ : Int32 = max_file_bytes,
+) -> Outcome {
   if self.report.errors > 0 {
     return Failed(self.report.problems())
   }
@@ -34,7 +40,7 @@ fn Conversion::file(self : Conversion, imported : Array[Imported]) -> Outcome {
   } else {
     @template.indented_json_bytes(file) + b"\n"
   }
-  if !self.checked(bytes, max_bytes=max_file_bytes) {
+  if !self.checked(bytes, max_bytes~) {
     return Failed(self.report.problems())
   }
   Converted(

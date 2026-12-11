@@ -151,14 +151,16 @@ let no_urls : String = "smock reads no URLs and no absolute paths: bundle the do
 ///|
 /// The tree of the document numbered `number`, or of the root document
 /// for `None`. A reference is followed only from a document that was
-/// parsed.
+/// parsed: a place in another document is one that `Conversion::target`
+/// reached, and `Conversion::referenced_document` gives it only a document
+/// that was parsed.
 fn Conversion::tree(self : Conversion, number : Int32?) -> Json {
   match number {
     None => Json::object(self.document.top)
     Some(number) =>
       match self.documents.others[number].content {
         Parsed(json) => json
-        _ => Json::null()
+        _ => abort("a place in another document is in one that was parsed")
       }
   }
 }
