@@ -598,6 +598,7 @@ json:
   `$id` above or beside a `$ref` that leads to it makes them take it
   ([References and bundling](references-and-yaml.md#references-and-bundling)).
 - **Ignored.** `not`, `if`, `then`, `else` and `discriminator` are ignored,
+  without a warning. An empty `allOf`, `oneOf` or `anyOf` is ignored,
   without a warning.
 - **Wrong types.** An `allOf`, `oneOf` or `anyOf` that is not an array,
   and a branch that is neither an object nor a boolean, are ignored, with

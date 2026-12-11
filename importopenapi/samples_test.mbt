@@ -722,6 +722,22 @@ test "oneOf and anyOf take their first branch that is not only null, merged with
       #|
     ),
   )
+  // "An empty `allOf`, `oneOf` or `anyOf` is ignored, without a warning"
+  // (What is generated, Composed schemas, Ignored): the maintainer
+  // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 17, #335). It is the source of the row
+  // `{ "type": "string", "oneOf": [] }` above and of these two: each
+  // string samples as `"string"`, and no problem is reported.
+  inspect(
+    samples_of([
+      "{ \"type\": \"string\", \"allOf\": [] }", "{ \"type\": \"string\", \"anyOf\": [] }",
+    ]),
+    content=(
+      #|{ "type": "string", "allOf": [] } => "string"
+      #|{ "type": "string", "anyOf": [] } => "string"
+      #|
+    ),
+  )
 }
 
 ///|
