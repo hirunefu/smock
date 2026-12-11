@@ -514,6 +514,14 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /counts/a: must be an integer from -2147483648 to 2147483647: the values of the map field counts of replies.Everything have the type int32
     ),
   )
+  // An element of a packed list, int32s, that is no int32 (an int32 is "A
+  // number or a string, in its type's range", docs/grpc/messages.md), at
+  // its index: an array's reference token is "an unsigned base-10 integer
+  // value" (RFC 6901, section 4).
+  inspect(
+    fault(replies(), "replies.Everything", { "int32s": [1, "x"] }),
+    content="error at /int32s/1",
+  )
   // A surrogate that is not in a pair, which a JSON parser refuses, but a
   // string may hold.
   let lone = String::from_array([(0xD800).unsafe_to_char()])
