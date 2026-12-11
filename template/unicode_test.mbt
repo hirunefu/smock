@@ -46,6 +46,29 @@ test "uppercase and lowercase map each code point to its simple case, one to one
       #|ŉ ﬀ ǰ i
     ),
   )
+  // UnicodeData.txt of Unicode 18.0.0, fields 12 and 13 (the simple
+  // uppercase and lowercase mappings): 0061 a and 007A z, the first and
+  // the last small letter of ASCII, have the uppercase 0041 A and 005A Z
+  // and no lowercase (its lines 98 and 123); 0041 A and 005A Z have the
+  // lowercase 0061 a and 007A z and no uppercase (lines 66 and 91); 0060
+  // GRAVE ACCENT and 007B LEFT CURLY BRACKET, beside the small letters,
+  // and 0040 COMMERCIAL AT and 005B LEFT SQUARE BRACKET, beside the
+  // capitals, have neither (lines 97, 124, 65 and 92). (#338)
+  inspect(
+    rendered("${uppercase('`azAZ{')} ${lowercase('@AZaz[')}", input=spaced),
+    content="`AZAZ{ @azaz[",
+  )
+  // On both sides of the end of ASCII, 007F DELETE and 0080, controls,
+  // have neither mapping (UnicodeData.txt of Unicode 18.0.0, lines 128
+  // and 129), so they stay as they are. (#338)
+  let ascii_end = { ..spaced, query: [("edge", "\u{7F}\u{80}")], }
+  inspect(
+    rendered(
+      "${uppercase(query.edge)} ${lowercase(query.edge)}",
+      input=ascii_end,
+    ),
+    content="\u{7F}\u{80} \u{7F}\u{80}",
+  )
 }
 
 ///|
