@@ -66,6 +66,11 @@ test "query, header and body conditions are read as the Schema defines them" {
 
 ///|
 test "a malformed query, header or body condition is a diagnostic at its JSON Pointer" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M138). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
@@ -136,6 +141,11 @@ test "pattern conditions on the path, query, headers and body are read as the Sc
 
 ///|
 test "a malformed pattern condition is a diagnostic at its JSON Pointer" {
+  // Its problems `needs "<name>"` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M143). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
@@ -326,6 +336,11 @@ test "the snapshot holds each pattern compiled when the set is loaded, ready to 
 
 ///|
 test "a priority is an integer from -2147483648 to 2147483647" {
+  // Its problems `must be an integer from <a> to <b>` take a form that
+  // many fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's row M142). The maintainer confirmed
+  // its words as the code has them on 2026-12-11 (the fifty-seventh round
+  // of #275's answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with("a", "\"priority\": -2147483648"),
@@ -374,6 +389,12 @@ test "a Scenario clause names its Scenario and gives requires, moveTo or both, e
 
 ///|
 test "a malformed Scenario clause is a diagnostic at its JSON Pointer" {
+  // Its problems `must be an object`, `must be a non-empty string` and
+  // `needs "<name>"` take forms that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's rows M138, M140 and M143). The maintainer confirmed
+  // their words as the code has them on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with("a", "\"scenario\": \"checkout\""),
@@ -485,6 +506,13 @@ test "a Mock's noMatch is an object with a status from 200 to 599" {
   // takes (minimum 200, maximum 599); docs/migrating-from-mockoon.md,
   // "What smock does not do" ("A response's status is from 200 to 599").
   // Mock `h`, at 600, gets the words that `e`, at 199, gets.
+  //
+  // Its problems `must be an object` and
+  // `must be an integer from <a> to <b>` take forms that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's rows M138 and M142). The maintainer confirmed their
+  // words as the code has them on 2026-12-11 (the fifty-seventh round of
+  // #275's answers, point 14, #334).
   inspect(
     problems([
       (
@@ -514,6 +542,11 @@ test "a Mock's noMatch is an object with a status from 200 to 599" {
 
 ///|
 test "a Mock's noMatch.headers follow the rules of a Stub's response headers, and Content-Type and Smock-Near-Miss are set by smock too" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M138). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     problems([
       (
@@ -635,6 +668,12 @@ test "a response's template is true or false, in response and in each of respons
   // number or null gets the words that the other fields that are true or
   // false get, as definitions_test.mbt's "a Mock's journal is true or
   // false" pins them for `journal`.
+  //
+  // Its problems `must be true or false` take a form that many fields
+  // share (docs/definition-files.md, "Checking a definitions directory";
+  // the use-case ledger's row M141). The maintainer confirmed its words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   let response = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \{fields} } }"
   }
@@ -866,6 +905,13 @@ test "a response serves byte ranges when its status is 200, its body comes from 
 
 ///|
 test "a Stub gives exactly one of response and responses, 1 to 100 responses, each weight an integer from 1 to 1,000,000" {
+  // Its problems `must be an object`, `must be an array`,
+  // `must be an integer from <a> to <b>` and `needs "<name>"` take forms
+  // that many fields share (docs/definition-files.md, "Checking a
+  // definitions directory"; the use-case ledger's rows M138, M139, M142
+  // and M143). The maintainer confirmed their words as the code has them
+  // on 2026-12-11 (the fifty-seventh round of #275's answers, point 14,
+  // #334).
   let stub = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \{fields} }"
   }
@@ -971,6 +1017,12 @@ test "events are read as the Schema defines them: data, and optionally a delay i
 
 ///|
 test "a malformed event is a diagnostic at its JSON Pointer" {
+  // Its problems `must be an object`, `must be an array` and
+  // `must be an integer from <a> to <b>` take forms that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's rows M138, M139 and M142). The maintainer confirmed
+  // their words as the code has them on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 14, #334).
   inspect(
     stub_problems(
       [

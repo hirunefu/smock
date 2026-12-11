@@ -34,6 +34,11 @@ test "$not, $exists and $includes in a json condition are read at any value posi
 
 ///|
 test "a malformed operator in a json condition is a diagnostic at its JSON Pointer, and an unknown $ key suggests $$ for a literal key" {
+  // Its problems `must be true or false` take a form that many fields
+  // share (docs/definition-files.md, "Checking a definitions directory";
+  // the use-case ledger's row M141). The maintainer confirmed its words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
@@ -237,6 +242,11 @@ test "$last in a json condition is read at any value position, takes any conditi
 
 ///|
 test "a malformed $last is a diagnostic at its JSON Pointer: beside another key, with a malformed condition inside, or outside a json condition" {
+  // Its problems `must be true or false` take a form that many fields
+  // share (docs/definition-files.md, "Checking a definitions directory";
+  // the use-case ledger's row M141). The maintainer confirmed its words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(

@@ -42,6 +42,11 @@ test "with template: true, text, each chunk, id, model and each tool call's name
 
 ///|
 test "with template: true, the error's message is parsed at load, each problem at its JSON Pointer; after, type and code are never templates" {
+  // Its problems `must be an integer from <a> to <b>` take a form that
+  // many fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's row M142). The maintainer confirmed
+  // its words as the code has them on 2026-12-11 (the fifty-seventh round
+  // of #275's answers, point 14, #334).
   inspect(
     problems([
       templated_llm([
@@ -89,6 +94,12 @@ test "with template: true, an error's after past the text as written is no load 
   // $defs/llm/properties/error/properties/after, from 0 to 2147483647. So
   // b.yaml's Stub `at-the-limit`, at 2147483647, loads, and
   // `past-the-limit`, at 2147483648, gets the range's words.
+  //
+  // Its problems `must be an integer from <a> to <b>` take a form that
+  // many fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's row M142). The maintainer confirmed
+  // its words as the code has them on 2026-12-11 (the fifty-seventh round
+  // of #275's answers, point 14, #334).
   inspect(
     problems([
       templated_llm([
@@ -135,6 +146,11 @@ test "with template: true, an error's after past the text as written is no load 
 
 ///|
 test "api, stopReason, usage, chunkSize and timing are never templates, and with template off nothing in llm is parsed" {
+  // Its problems `must be an integer from <a> to <b>` take a form that
+  // many fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's row M142). The maintainer confirmed
+  // its words as the code has them on 2026-12-11 (the fifty-seventh round
+  // of #275's answers, point 14, #334).
   inspect(
     problems([
       templated_llm([

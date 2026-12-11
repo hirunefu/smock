@@ -55,6 +55,12 @@ test "set, merge and append write to buckets without key, with literal and templ
 
 ///|
 test "dataWrites holds 1 to 100 writes, each an object with a known op, a bucket and the members its op takes" {
+  // Its problems `must be an object`, `must be an array`,
+  // `must be a non-empty string` and `needs "<name>"` take forms that many
+  // fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's rows M138, M139, M140 and M143). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #334).
   let many = "      - { op: set, bucket: visits, value: 1 }\n".repeat(101)
   // The limit and just past it. Sources: data-buckets.md, "Writing buckets:
   // `dataWrites`" ("a list of 1 to 100 writes") and its list of problems

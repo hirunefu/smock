@@ -62,6 +62,11 @@ fn check_stubs(stubs : String) -> String raise {
 
 ///|
 test "a Stub whose exact path names a unary method of its Mock's set is a gRPC Stub, which needs no status; an HTTP Stub still does" {
+  // Its problems `needs "<name>"` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M143). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     check_stubs(
       (
@@ -115,6 +120,12 @@ test "a gRPC Stub's json reply is read as ProtoJSON and checked against the meth
   // value. The words are those an HTTP Stub's reply gets
   // (stub_fields_test.mbt, "a Stub gives exactly one of response and
   // responses, ...").
+  //
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M138). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     check_stubs(
       (

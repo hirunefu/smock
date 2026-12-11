@@ -458,6 +458,14 @@ $ echo $?
 1
 ```
 
+Many fields word their problems alike: `must be an object`, `must be an
+array`, `must be a non-empty string` or `must be true or false` at a value
+that is not one; `must be an integer from <a> to <b>`, with the ends of
+the field's range, at a value that is not a whole number in it, such as
+`must be an integer from 200 to 599` at a `status`; and `needs "<name>"`
+at an object that lacks a field it must have, such as `/stubs/0/response:
+needs "status"`.
+
 `smock check` also checks the rules the Schema cannot express, because they
 span the Mocks and files of the set. Among them, Mock names, Stub IDs and
 the names of a Mock's Data buckets are unique, no two Mocks claim the same

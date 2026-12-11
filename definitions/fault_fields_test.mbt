@@ -49,6 +49,11 @@ test "delays, reset, close and partial connection Faults and seeds are read as t
 
 ///|
 test "an invalid probability, duration, sigma or seed is a diagnostic at its JSON Pointer" {
+  // Its problems `must be an integer from <a> to <b>` take a form that
+  // many fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's row M142). The maintainer confirmed
+  // its words as the code has them on 2026-12-11 (the fifty-seventh round
+  // of #275's answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
@@ -100,6 +105,11 @@ test "an invalid probability, duration, sigma or seed is a diagnostic at its JSO
 
 ///|
 test "a malformed fault, delay or connection Fault is a diagnostic at its JSON Pointer" {
+  // Its problems `must be an object` and `needs "<name>"` take forms that
+  // many fields share (docs/definition-files.md, "Checking a definitions
+  // directory"; the use-case ledger's rows M138 and M143). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with("a", "\"fault\": [\"delay\"]"),
@@ -172,6 +182,11 @@ test "a malformed fault, delay or connection Fault is a diagnostic at its JSON P
 
 ///|
 test "a Stub has at most one connection Fault kind" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M138). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
