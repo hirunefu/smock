@@ -159,6 +159,15 @@ test "each key must name a field of the type at its place, by its proto name or 
         #|    response: { json: { id: found } }
       ),
     ),
+    // The Stub `twice` gives user_id by its proto name, then by its JSON
+    // name, and display_name by its JSON name, then by its proto name: each
+    // is a problem at the key that comes later
+    // (docs/definition-files/grpc.md, "gRPC Stub conditions": "as is a
+    // field given by both its names in one object, at the key that comes
+    // later"; docs/grpc/messages.md, "Conditions on the message"), with
+    // the words of the use-case ledger's row M151. The maintainer
+    // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
+    // round of #275's answers, point 15, #334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/profile/display: is not a field of users.Profile
       #|a.yaml: /stubs/0/request/body/json/[users.extra]: is not an extension of users.Query: the Descriptor set has no extension users.extra
@@ -178,9 +187,11 @@ test "each key must name a field of the type at its place, by its proto name or 
   // not a pattern; and each object below has the one problem of its other
   // key (docs/definition-files/grpc.md, "gRPC Stub conditions"): a key that
   // names no field, a key in brackets that names no extension of the set,
-  // the field given by both its names (at the key that gives it again, as
-  // in the Stub `twice` above), and a string for an int32. Only the places
-  // are shown.
+  // the field given by both its names, at `text`, the key that comes later
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions": "at the key
+  // that comes later", which the maintainer confirmed as the code has it
+  // on 2026-12-11, the fifty-seventh round of #275's answers, point 15,
+  // #334), and a string for an int32. Only the places are shown.
   inspect(
     filter_problem_places(
       (

@@ -557,7 +557,7 @@ request:
 - Each key must name a field of the type at its place, by its name in the
   `.proto` file or its JSON name, and becomes its JSON name. A key that
   names no field is a problem, as is a field given by both its names in
-  one object.
+  one object, at the key that comes later.
 - A proto2 extension is given by its full name in brackets, such as
   `"[shop.priority]": 3`, which stays as written. A key in brackets that
   names no extension of the set, or one that extends another type, is a

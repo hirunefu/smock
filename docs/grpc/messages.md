@@ -352,7 +352,7 @@ value at fault.
 
 - A key that names no field of the type at its place, a key in brackets
   that names no extension of the set that extends the type, and a field
-  given by both its names in one object.
+  given by both its names in one object, at the key that comes later.
 - A literal that is not a value of its field's type as smock prints it,
   and so can never match. Such a literal is an integer out of its type's
   range or with a fraction, an enum name the enum lacks, a `float` outside
