@@ -514,6 +514,31 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /counts/a: must be an integer from -2147483648 to 2147483647: the values of the map field counts of replies.Everything have the type int32
     ),
   )
+  // The keys of collections.Maps' by_code, a map whose keys are uint32s:
+  // "A map | An object whose keys are the map's keys as strings: integers
+  // in decimal", and a uint32 "A number or a string, in its type's range"
+  // (docs/grpc/messages.md). ProtoJSON: a number that "doesn't fit in the
+  // corresponding type" fails to parse, "any negative number for
+  // `uint32`" included. 4294967296 and -1 are out of its range; the
+  // largest, 4294967295, is a key, its entry the one protoc writes for it
+  // in fixtures/protobuf/collections/maps.binpb, a record of field 2.
+  let maps = hex_set(collections_set)
+  inspect(
+    [
+      fault(maps, "collections.Maps", { "byCode": { "4294967296": true } }),
+      fault(maps, "collections.Maps", { "byCode": { "-1": true } }),
+    ].join("\n"),
+    content=(
+      #|error at /byCode/4294967296
+      #|error at /byCode/-1
+    ),
+  )
+  inspect(
+    encoded(collections_set, "collections.Maps", {
+      "byCode": { "4294967295": true },
+    }),
+    content="120808ffffffff0f1001",
+  )
   // An element of a packed list, int32s, that is no int32 (an int32 is "A
   // number or a string, in its type's range", docs/grpc/messages.md), at
   // its index: an array's reference token is "an unsigned base-10 integer
