@@ -521,6 +521,22 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /aUint32: must be an integer from 0 to 4294967295: the field a_uint32 of replies.Everything has the type uint32
     ),
   )
+  // One past the largest uint32 and fixed32, 4294967295 in protoc's
+  // fixtures/protobuf/replies/maxima.txtpb ("Every singular scalar type at
+  // its largest value"), as a number and as a string: a number that
+  // "doesn't fit in the corresponding type" fails (ProtoJSON), and an
+  // integer is "in its type's range" (docs/grpc/messages.md, "The reply").
+  // Only the pointer.
+  inspect(
+    [
+      fault(replies(), "replies.Everything", { "aUint32": 4294967296 }),
+      fault(replies(), "replies.Everything", { "aFixed32": "4294967296" }),
+    ].join("\n"),
+    content=(
+      #|error at /aUint32
+      #|error at /aFixed32
+    ),
+  )
   inspect(
     reply_text("Everything", "{\"anInt64\": 9223372036854775808}"),
     content=(
