@@ -165,6 +165,54 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 479 octets
     ),
   )
+  // The guide, the same paragraph: "It counts ... 64 for a map entry, and
+  // 48 more for a map entry with a string key". The Tagged above, whose
+  // map's 100 entries have int32 keys, takes 6,400 octets, so it prints at
+  // that limit and not one below. A Maps whose by_id holds 10 entries,
+  // int64 keys 1 to 10 with the string "", takes 640: its string values
+  // cost nothing more. A Maps whose by_name holds 10 entries, string keys
+  // "a" to "j" with an empty Item, takes 1,120.
+  let by_id = @buffer.Buffer()
+  let by_name = @buffer.Buffer()
+  for n in 0..<10 {
+    by_id.write_bytes(b"\x0a\x04\x08")
+    by_id.write_byte((n + 1).to_byte())
+    by_id.write_bytes(b"\x12\x00")
+    by_name.write_bytes(b"\x2a\x05\x0a\x01")
+    by_name.write_byte((0x61 + n).to_byte())
+    by_name.write_bytes(b"\x12\x00")
+  }
+  let mapped = (input : @buffer.Buffer, limit : Int32) => {
+    let text = bounded(
+      collections_set,
+      "collections.Maps",
+      input.to_bytes(),
+      limit~,
+    )
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [
+      counts(6400),
+      counts(6399),
+      mapped(by_id, 640),
+      mapped(by_id, 639),
+      mapped(by_name, 1120),
+      mapped(by_name, 1119),
+    ].join("\n"),
+    content=(
+      #|712 octets
+      #|error: the decoded message passes the limit of 6399 octets
+      #|131 octets
+      #|error: the decoded message passes the limit of 639 octets
+      #|440 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
 }
 
 ///|
