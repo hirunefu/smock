@@ -598,6 +598,31 @@ reason = "The else arm of the guard `guard path.has_prefix(\"/\") else { return 
 argument = "has_method_form is private to definitions, and no test calls it. Its one caller is Snapshot::warnings (definitions/warnings.mbt, line 81), which gives it the exact path of an HTTP Stub of one of the Snapshot's Mocks (the pattern `request: { path: Some(Has(Exact(path))), .. }`, line 77). A Snapshot is built only by ValidSet::snapshot (definitions/definitions.mbt): either one Mock with no Stub (line 1419), or the Mocks with the Stubs that the Reader kept (lines 1448 and 1501). The Reader keeps a Stub only in Reader::declare_stub (definitions/read.mbt, line 278), which Reader::read_file calls with each Stub that File::read_stub reads from a Definition file (lines 329 and 330). Snapshot and ValidSet have private fields, and Snapshot, Mock and Stub are `pub`, not `pub(all)`, so no other package can build one: another package gets a Snapshot only from load, or from validate and ValidSet::snapshot. No test of the package builds one either. File::read_stub sets a Stub's request conditions in three places: File::read_conditions (line 709), unpadded_conditions (line 753) and File::grpc_conditions (line 759). Only File::read_conditions sets a path. In its arm for `path` (lines 1219 to 1229) it keeps a string as an exact path only when the string starts with `/` (`String(value) if value.has_prefix(\"/\")`); any other string is the problem `must start with /`, and a set with a problem does not load (validate, definitions/definitions.mbt, line 1399). The other two copy the conditions with only their headers (definitions/grpc_conditions.mbt, line 45) or their body (line 219) changed. So every path that has_method_form is given starts with `/`, and the guard's else arm is never taken."
 reviewer = ""
 
+# watch's two uncovered points that only a failed call on a file already
+# open reaches (#347, L1): the arm of Stamp::note_file for a file whose
+# times cannot be had once it is open, and the note it makes there. FAULT
+# (CONTRIBUTING.md, "Exclusions"): no C seam is added to inject such a
+# failure (ADR 0001). The tests reach the arm before it, for a file that
+# cannot be opened, with a file removed after its real path was resolved.
+
+[[exclusion]]
+file = "watch/stamp.mbt"
+definition = "Stamp::note_file"
+position = "25:12"
+text = "a19050555f8a06a7"
+category = "FAULT"
+reason = "The arm of `try (file.mtime(), file.ctime()) catch`, for a file that note_file has opened at its real path but whose times cannot be had. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. The program then notes the path, the real path and the error, as for a file that cannot be opened, so the stamp differs from one with the times. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
+reviewer = ""
+
+[[exclusion]]
+file = "watch/stamp.mbt"
+definition = "Stamp::note_file"
+position = "25:23"
+text = "a19050555f8a06a7"
+category = "FAULT"
+reason = "The call `self.notes.push(...)` in the arm of `try (file.mtime(), file.ctime()) catch`, which notes the path, the real path and the error when note_file has opened the file at its real path but its times cannot be had; it runs only when that arm does. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
+reviewer = ""
+
 # #328's batch (cookies and metrics; the survivors of the first weekly
 # run, 44423781036, that no test can kill): mutants that no input can tell
 # from the code, and the fill value of an empty array. The compiler's
