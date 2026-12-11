@@ -471,6 +471,30 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a place in another document is in one that was parsed\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of Report::rollback's `else { break }`, for a pop from an empty
+# list of problems. Its callers, Conversion::body_sample and
+# Sampler::branch_target, each take a mark and roll back to it in the same
+# call. Between the two, the report only gains problems: Report::add
+# pushes one at the end, Report::document_error inserts one among the
+# document-level problems and moves their end by one, and a rollback
+# nested inside takes the report back to its own mark, taken later.
+# Report::end_document runs before the operations, and the problems with
+# the file come after them. So the report holds at least the problems
+# before the mark and the `inserted` ones, the loop pops only while it
+# holds more, and nothing reaches the arm (UNREACHABLE), as nothing
+# reaches Decimal::to_json's above. importopenapi is outside the scope of
+# STR, so the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/report.mbt"
+definition = "Report::rollback"
+position = "5:7"
+text = "9e1f7860150ba330"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a rollback pops only problems that were added since its mark\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
