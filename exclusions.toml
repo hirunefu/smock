@@ -495,6 +495,26 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a rollback pops only problems that were added since its mark\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of the `else { continue }` of Conversion::responses' guard that
+# there is a main response. The guard runs only for a response that is
+# answered: an explicit code from 200 to 599, a range from 2XX to 5XX, or
+# default. main_of, over the same keys, gives a main response whenever
+# one of them is such a key (the lowest code from 200 to 299, 2XX,
+# default, the lowest code from 300 to 599, then 3XX to 5XX). So nothing
+# reaches the arm (UNREACHABLE), as nothing reaches Decimal::to_json's
+# above. importopenapi is outside the scope of STR, so the message has no
+# mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/responses.mbt"
+definition = "Conversion::responses"
+position = "49:7"
+text = "de4a8b3e55c59dc7"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a response that is not informational makes a main one\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
