@@ -10129,3 +10129,87 @@ reason = "sort_entries puts a map's entries in key order for write_map, by a mer
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #515's, #516's and #517's entries and wrote none of their tests, on ticket/331-protobuf after cfb14cd7 (sort_entries's text 5ac11ff8c978a7f0)", tests = ["read sort_entries' passes (each pass writes every element of `to` before the arrays swap; where a run's middle or end reaches the count, `low - width` or `<=` leaves the run's end at the count and the merge takes the left run whole; an extra pass when the width reaches a power-of-two count is a copy), and write_map's use of the order it gives", "scratch tests (not committed; in protobuf/ only while they ran), their snapshots filled on the code, a differential check that no document backs: every map of replies.Everything (string, int32, bool, int64, uint64, sint32 and fixed64 keys) and of collections.Maps (uint32, sint32, int64, bool and string keys), each with 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64 and 65 entries (bool keys: 0 to 2) in ascending, descending and interleaved order and two shuffles, each type's least and greatest keys among them; a key that is not of the type (a lone U+D800 for string keys) and a null value, first, in the middle and last, among 1, 5 and 8 entries; keys of one value written differently (`1`, `1.0`, `1e0`, `10e-1`; `0`, `0.0`, `-0`; `5`, `5.0`, `50e-1`; `7`, `7.00`, `0.7e1`; `-1`, `-1.0`), whose entries keep the object's order; and `{}` for three maps; each encoding decoded and printed back. Each gave the same text or the same error with this mutant", "run.py --list (one worker, 4G) of the 24 pending entries of #515's, #516's and #517's blocks, with all these present (protobuf's 207 tests, then the importers' 1216): this mutant survived both, its compiler output differing"] }
 reviewer = ""
+
+# protobuf/encode.mbt, its second part (#518, part 4 of 21 of protobuf's
+# triage for #331): survivors of the weekly run on main at 1db27a17
+# (47934760578) in sort_entries, code_point_compare, code_point_rank and
+# Writer::utf8, which put the keys of a map of strings in code point
+# order and write a string's length in octets before its UTF-8. Of the
+# ticket's 35 survivors, 26 are killed by tests (encode_test: a string
+# at each bound of UTF-8's lengths, three strings whose two code units
+# are no surrogate pair, and six keys around the surrogates in code
+# point order), and one, sort_entries' `<=` between two integer keys of
+# one value, waits for the maintainer's answer on such keys. These 8
+# remain: two boundaries of the merge's test of two string keys, which
+# never compares two equal keys; the shorter of two lengths, taken at
+# equal lengths; a rank of the surrogates one higher, which keeps every
+# order (EQUIVALENT, 4); and four that read one code unit past a string,
+# which traps on wasm-gc and is undefined natively (UB-NATIVE, 4). They
+# run for each reply that a gRPC Stub encodes: once when Definition files
+# load, or on each call for a templated reply. code_point_compare and
+# Writer::utf8 read with unsafe_get, so their mutants are judged natively
+# too. The compiler's output differs for each EQUIVALENT one.
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,sort_entries,INT,0,1,2"
+text = "5ac11ff8c978a7f0"
+category = "EQUIVALENT"
+reason = "sort_entries puts a map's entries in key order for write_map, by a stable merge sort of their indexes; for a map of string keys it takes the right run's entry first when `code_point_compare(right key, left key) < 0`. The mutant tests `< 1`, which for an integer is `<= 0`, so it also takes the right run's entry when the two keys compare equal. code_point_compare gives 0 only for two equal strings: it returns the difference of the ranks of the first code units that differ, and code_point_rank gives each code unit a rank no other has (0 to 0xD7FF keep their value, 0xE000 to 0xFFFF go to 0xD800 to 0xF7FF, the surrogates to 0xF800 to 0xFFFF), or else the difference of the two lengths. The keys are the names of one JSON object's members, a Map, which holds each name once, so no two keys of a map compare equal, and the merge takes the same entry at each step. So the entries are written in the same order, for any map. It differs only for sort_entries called alone with two equal keys, which write_map never gives it. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #518's triage", tests = ["none yet; the implementer's own check: read sort_entries, code_point_compare and code_point_rank (the rank is one to one, so the compare gives 0 only for equal strings) and write_map (the keys are the members of one Json object, a Map); a model of sort_entries in Python, the code and this mutant, over 20,000 maps of 0 to 17 keys distinct as UTF-16, each of 0 to 4 code points among U+0000, U+0041, U+0061, U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+F7FF, U+F800, U+FFFD, U+FFFF, U+10000, U+103FF, U+1F3FF, U+1F600, U+10FC00 and U+10FFFF, and in half of them lone U+D800, U+DBFF, U+DC00 and U+DFFF: the same order for each"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,sort_entries,ROR,<,<=,5"
+text = "5ac11ff8c978a7f0"
+category = "EQUIVALENT"
+reason = "sort_entries puts a map's entries in key order for write_map, by a stable merge sort of their indexes; for a map of string keys it takes the right run's entry first when `code_point_compare(right key, left key) < 0`. The mutant tests `<= 0`, so it also takes the right run's entry when the two keys compare equal. code_point_compare gives 0 only for two equal strings: it returns the difference of the ranks of the first code units that differ, and code_point_rank gives each code unit a rank no other has (0 to 0xD7FF keep their value, 0xE000 to 0xFFFF go to 0xD800 to 0xF7FF, the surrogates to 0xF800 to 0xFFFF), or else the difference of the two lengths. The keys are the names of one JSON object's members, a Map, which holds each name once, so no two keys of a map compare equal, and the merge takes the same entry at each step. So the entries are written in the same order, for any map. It differs only for sort_entries called alone with two equal keys, which write_map never gives it. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #518's triage", tests = ["none yet; the implementer's own check: read sort_entries, code_point_compare and code_point_rank (the rank is one to one, so the compare gives 0 only for equal strings) and write_map (the keys are the members of one Json object, a Map); a model of sort_entries in Python, the code and this mutant, over 20,000 maps of 0 to 17 keys distinct as UTF-16, each of 0 to 4 code points among U+0000, U+0041, U+0061, U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+F7FF, U+F800, U+FFFD, U+FFFF, U+10000, U+103FF, U+1F3FF, U+1F600, U+10FC00 and U+10FFFF, and in half of them lone U+D800, U+DBFF, U+DC00 and U+DFFF: the same order for each"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,code_point_compare,IFC,a.length() < b.length(),false,0"
+text = "106365005dcea7d8"
+category = "UB-NATIVE"
+reason = "code_point_compare compares two keys of a map of strings for sort_entries, code unit by code unit up to the shorter key's length, each read with unsafe_get, which checks no bound, and then by their lengths. The mutant always loops to the second key's length (`if false`). Where the first key is the longer one, or the two differ before the first key's end, it reads the same units and returns the same. Where the first key is shorter than the second and begins it, it reads the first key at its own length: past its end. sort_entries gives the right run's key first, so this happens whenever the merge compares a key of its right run with a longer key of its left run that begins with it, which any caller can give: encode_test's map test, `{\"counts\": {\"b\": 2, \"a\": 1, \"\": 0}}`, reads the empty key at index 0 when it compares it with `a`. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"map entries are sorted by key, each with its key and its value, as protoc writes them\"). Natively it reads memory past the string, whose content is undefined, and the order of the two entries then depends on it. No test can pin what the native binary does there. Class: UB-NATIVE."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,code_point_compare,ROR,<,<=,0"
+text = "106365005dcea7d8"
+category = "EQUIVALENT"
+reason = "code_point_compare compares two keys of a map of strings for sort_entries: their code units up to the shorter key's length, `if a.length() < b.length() { a.length() } else { b.length() }`, then their lengths. The mutant tests `<=`, so when the two lengths are equal it takes a's length in place of b's, the same number. So it reads the same units and returns the same result, for any two strings, and the order of a map's entries is the same. It differs nowhere, called alone too. code_point_compare reads with unsafe_get, so the mutant is judged natively as well; it reads only the units the code reads, so the native binary does the same. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #518's triage", tests = ["none yet; the implementer's own check: read code_point_compare (the length is used only as the loop's bound) and its only caller, sort_entries; the weekly run 47934760578 took this mutant on wasm-gc and natively on CI's amd64 runner: it survived both, its compiler output differing. Not run here with run.py: a native survivor goes on to the importers' native pass, which this machine cannot hold"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,code_point_rank,INT,0x2000,0x2001,0"
+text = "6e441f0a9b6f7409"
+category = "EQUIVALENT"
+reason = "code_point_rank gives a UTF-16 code unit its place in code point order for code_point_compare: units below 0xD800 keep their value, 0xE000 to 0xFFFF go down by 0x800 to 0xD800 to 0xF7FF, and the surrogates 0xD800 to 0xDFFF go up by 0x2000 to 0xF800 to 0xFFFF, after them, as the code points from U+10000, which UTF-16 writes with surrogates, come after U+E000 to U+FFFF. The mutant adds 0x2001, so the surrogates go to 0xF801 to 0x10000: still above every other rank (at most 0xF7FF), and in the same order among themselves. code_point_compare returns the difference of two ranks, and its only caller, sort_entries, reads only whether that is below 0: between two surrogates the difference is the same, and between a surrogate and another unit it has the same sign. So every comparison, and the order of a map's entries, is the same, for any keys, lone surrogates included. It differs only in the values of code_point_rank and code_point_compare themselves, private, where a surrogate is compared with another unit. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #518's triage", tests = ["none yet; the implementer's own check: read code_point_rank, code_point_compare and sort_entries (only the sign of the comparison is read); a model of sort_entries in Python, the code and this mutant, over 20,000 maps of 0 to 17 keys distinct as UTF-16, each of 0 to 4 code points among U+0000, U+0041, U+0061, U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+F7FF, U+F800, U+FFFD, U+FFFF, U+10000, U+103FF, U+1F3FF, U+1F600, U+10FC00 and U+10FFFF, and in half of them lone U+D800, U+DBFF, U+DC00 and U+DFFF: the same order for each"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,Writer::utf8,AOR,+,-,0"
+text = "81f738add4d88515"
+category = "UB-NATIVE"
+reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8. It counts the octets code unit by code unit, each read with unsafe_get, which checks no bound. For a high surrogate (0xD800 to 0xDBFF) it asks for `i + 1 < length` and a low surrogate (0xDC00 to 0xDFFF) at i + 1, and raises Unfit otherwise, which makes the string an error. The mutant asks for `i - 1 < length`, always true since i is below the length. For a high surrogate before the string's last unit it reads the same unit and does the same; for a high surrogate that is the string's last unit it reads `text.unsafe_get(length)`, one code unit past the string. Any caller can give such a string, one that ends with a lone high surrogate: encode_test's `aString` holding U+D800 alone. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a value of the wrong type or out of its type's range is an error\"). Natively it reads memory past the string, whose content is undefined: the mutant raises Unfit, as the code does, unless that memory holds a low surrogate, and then it counts four octets and writes the string. No test can pin what the native binary does there. Class: UB-NATIVE."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,Writer::utf8,INT,1,0,1"
+text = "81f738add4d88515"
+category = "UB-NATIVE"
+reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8. It counts the octets code unit by code unit, each read with unsafe_get, which checks no bound. For a high surrogate (0xD800 to 0xDBFF) it asks for `i + 1 < length` and a low surrogate (0xDC00 to 0xDFFF) at i + 1, and raises Unfit otherwise, which makes the string an error. The mutant asks for `i + 0 < length`, always true inside the loop. For a high surrogate before the string's last unit it reads the same unit and does the same; for a high surrogate that is the string's last unit it reads `text.unsafe_get(length)`, one code unit past the string. Any caller can give such a string, one that ends with a lone high surrogate: encode_test's `aString` holding U+D800 alone. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a value of the wrong type or out of its type's range is an error\"). Natively it reads memory past the string, whose content is undefined: the mutant raises Unfit, as the code does, unless that memory holds a low surrogate, and then it counts four octets and writes the string. No test can pin what the native binary does there. Class: UB-NATIVE."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,Writer::utf8,ROR,<,<=,4"
+text = "81f738add4d88515"
+category = "UB-NATIVE"
+reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8. It counts the octets code unit by code unit, each read with unsafe_get, which checks no bound. For a high surrogate (0xD800 to 0xDBFF) it asks for `i + 1 < length` and a low surrogate (0xDC00 to 0xDFFF) at i + 1, and raises Unfit otherwise, which makes the string an error. The mutant asks for `i + 1 <= length`, which is also true when the high surrogate is the string's last unit; it then reads `text.unsafe_get(length)`, one code unit past the string. Before the last unit it does what the code does. Any caller can give such a string, one that ends with a lone high surrogate: encode_test's `aString` holding U+D800 alone. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a value of the wrong type or out of its type's range is an error\"). Natively it reads memory past the string, whose content is undefined: the mutant raises Unfit, as the code does, unless that memory holds a low surrogate, and then it counts four octets and writes the string. No test can pin what the native binary does there. Class: UB-NATIVE."
+reviewer = ""
