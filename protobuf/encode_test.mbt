@@ -85,6 +85,21 @@ test "every scalar type at its largest value, in either spelling and either form
     ),
     expected,
   )
+  // A string of the first and the last code point of each length of UTF-8,
+  // and U+D7FF and U+E000 on either side of the surrogates: U+007F, U+0080,
+  // U+07FF, U+0800, U+D7FF, U+E000, U+FFFF, U+10000 and U+10FFFF. A string
+  // is a LEN record: the tag, "(field_number << 3) | wire_type", here 0x72
+  // for a_string, field 14; then "the int32 varint" of its length in
+  // octets, and "the UTF-8 encoding" of the string (the encoding guide,
+  // "Message Structure" and "Length-Delimited Records"). Each code point's
+  // octets are RFC 3629's, section 3: 7f, c2 80, df bf, e0 a0 80, ed 9f bf,
+  // ee 80 80, ef bf bf, f0 90 80 80 and f4 8f bf bf, 25 (0x19) in all.
+  inspect(
+    reply("Everything", {
+      "aString": "\u{7F}\u{80}\u{7FF}\u{800}\u{D7FF}\u{E000}\u{FFFF}\u{10000}\u{10FFFF}",
+    }),
+    content="72197fc280dfbfe0a080ed9fbfee8080efbfbff0908080f48fbfbf",
+  )
 }
 
 ///|
