@@ -109,6 +109,28 @@ test "every scalar type at its largest value, in either spelling and either form
     }),
     content="72197fc280dfbfe0a080ed9fbfee8080efbfbff0908080f48fbfbf",
   )
+  // Every character of base64's alphabets, once and in order: A to Z, a to
+  // z, 0 to 9, + and / are the values 0 to 63 (RFC 4648, section 4, Table
+  // 1), and the URL-safe alphabet has - and _ for 62 and 63 (section 5,
+  // Table 2). "Each 6-bit group is used as an index into an array of 64
+  // printable characters", and "24-bit groups of input bits" are "output
+  // strings of 4 encoded characters" (section 4), so the 64 characters are
+  // the 6-bit groups 0 to 63 in order, 48 octets, with "no "=" padding":
+  // 000000 000001 000010 000011 are 00 10 83, and so on to f3 df bf. A LEN
+  // record of some_bytes, field 15 (the encoding guide, as above): the tag
+  // 0x7a and the length 0x30.
+  let standard = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  let url_safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+  inspect(
+    [
+      reply("Everything", { "someBytes": Json::string(standard) }),
+      reply("Everything", { "someBytes": Json::string(url_safe) }),
+    ].join("\n"),
+    content=(
+      #|7a3000108310518720928b30d38f41149351559761969b71d79f8218a39259a7a29aabb2dbafc31cb3d35db7e39ebbf3dfbf
+      #|7a3000108310518720928b30d38f41149351559761969b71d79f8218a39259a7a29aabb2dbafc31cb3d35db7e39ebbf3dfbf
+    ),
+  )
 }
 
 ///|
