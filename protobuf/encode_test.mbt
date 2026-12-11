@@ -125,6 +125,22 @@ test "every signed scalar type at its smallest value, and the smallest positive 
     ),
     @hex.encode(fixture(everything_minima)),
   )
+  // Every integer as a number, the 64-bit ones as -9.223372036854775808e18,
+  // which is -2^63, a number that a double holds: "Either numbers or
+  // strings are accepted", and "Exponent notation (such as `1e2`) is
+  // accepted in both quoted and unquoted forms" (ProtoJSON, int64).
+  assert_eq(
+    reply_text(
+      "Everything",
+      (
+        #|{"aDouble": 5e-324, "aFloat": 1e-45,
+        #| "anInt32": -2147483648, "anInt64": -9.223372036854775808e18,
+        #| "aSint32": -2147483648, "aSint64": -9.223372036854775808e18,
+        #| "anSfixed32": -2147483648, "anSfixed64": -9.223372036854775808e18}
+      ),
+    ),
+    @hex.encode(fixture(everything_minima)),
+  )
 }
 
 ///|
@@ -542,6 +558,24 @@ test "a value of the wrong type or out of its type's range is an error" {
     content=(
       #|error: /anInt64: must be an integer from -9223372036854775808 to 9223372036854775807: the field an_int64 of replies.Everything has the type int64
     ),
+  )
+  // The same 2^63 as a number that a double holds, written with an
+  // exponent. It is one past the largest int64, 9223372036854775807
+  // (protoc's fixtures/protobuf/replies/maxima.txtpb), so user_id gets
+  // the problem that docs/grpc/messages.md shows for it ("The reply"). It
+  // is within a uint64's range, so a_uint64 (field 6, VARINT: the tag
+  // 0x30) is its varint, whose 7-bit payloads are "in little-endian order"
+  // (the encoding guide, "Base 128 Varints"): nine of 0 and then 1, each
+  // but the last with its continuation bit, 80 x 9 and 01.
+  inspect(
+    reply_text("User", "{\"userId\": 9.223372036854775808e18}"),
+    content=(
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+    ),
+  )
+  inspect(
+    reply_text("Everything", "{\"aUint64\": 9.223372036854775808e18}"),
+    content="3080808080808080808001",
   )
   inspect(
     reply("Everything", { "anInt64": "-9223372036854775809" }),
