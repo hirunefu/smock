@@ -665,6 +665,28 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error at /aString
     ),
   )
+  // The surrogates' upper ends: U+E000, the first unit after the low
+  // surrogates, is not "between 0xDC00 and 0xDFFF" (step 3), so U+D800
+  // before it is not a pair; and U+DFFF, the last low surrogate, is not
+  // "between 0xD800 and 0xDBFF" (step 2), so alone it is no character.
+  // Each is an error at the string, as above.
+  let unpaired = [
+    [(0xD800).unsafe_to_char(), '\u{E000}'],
+    [(0xDFFF).unsafe_to_char()],
+  ]
+  inspect(
+    unpaired
+    .map(fn(units) {
+      fault(replies(), "replies.Everything", {
+        "aString": Json::string(String::from_array(units)),
+      })
+    })
+    .join("\n"),
+    content=(
+      #|error at /aString
+      #|error at /aString
+    ),
+  )
   // A surrogate that is not in a pair, which a JSON parser refuses, but a
   // string may hold.
   let lone = String::from_array([(0xD800).unsafe_to_char()])
