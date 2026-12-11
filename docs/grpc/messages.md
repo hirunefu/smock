@@ -647,6 +647,17 @@ shipping.yaml: /stubs/0/request/path: the input type labels.Label is not served 
 shipping.yaml: /stubs/1/request/path: the input type shipping.Crate is not served: shipping.Bag, a type it reaches, is a MessageSet, whose extensions use another wire form, and smock serves no MessageSet types
 ```
 
+For a type that extensions declared in editions files extend, the problem
+names one of them, the one with the lowest field number, whatever order
+the files declare them in, and the file that declares it:
+
+```text
+shop.yaml: /stubs/0/request/path: the input type shop.Order is not served yet: edition.proto, which declares shop.edition.counts, an extension of it, is an editions file, and editions come in a later spec
+```
+
+For a type that the method's type reaches, it says `an extension of
+shop.Order, a type it reaches,` in place of `an extension of it,`.
+
 smock then checks neither the Stub's `json` condition, nor its replies, nor
 its details against that type: their own problems show once the type is
 served.
