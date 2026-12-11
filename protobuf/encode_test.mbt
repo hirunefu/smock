@@ -221,6 +221,21 @@ fn encoded(hex : String, name : String, json : Json) -> String {
 }
 
 ///|
+/// Where encoding `json` as a message of `name`, a type of `set`, is
+/// stopped: `error at` and the JSON Pointer of its error, or `encoded`.
+/// The error's words are left out.
+fn fault(set : @protobuf.DescriptorSet, name : String, json : Json) -> String {
+  guard set.find_message(name) is Some(message) else {
+    abort("no message \{name}")
+  }
+  try set.encode_json(message, json) catch {
+    @protobuf.EncodeError(pointer~, ..) => "error at \{pointer}"
+  } noraise {
+    _ => "encoded"
+  }
+}
+
+///|
 test "messages of other sets have protoc's bytes, whatever the order of their keys" {
   assert_eq(
     encoded(greeter_set, "helloworld.HelloReply", { "message": "Hello Tom" }),
@@ -289,6 +304,34 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
       #|error: /number: sets the oneof choice of replies.Everything, as "word" does: give one member of a oneof at most
     ),
   )
+  // The same where the oneof's first member is the message's first field:
+  // a set written field by field for `message Pick { oneof choice { string
+  // word = 1; int32 number = 2; } }` in package p. Two members of a oneof
+  // are a problem (docs/grpc/messages.md, "A oneof": "Two members in one
+  // object are a problem"), at the second, the first value at fault; one
+  // member is not.
+  let pick = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("pick.proto", package_name="p", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("Pick", body=w => {
+            message_field(w, 2, field_proto("word", 1, 9, oneof_index=0))
+            message_field(w, 2, field_proto("number", 2, 5, oneof_index=0))
+            message_field(w, 8, nested(w => string_field(w, 1, "choice")))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  inspect(
+    fault(pick, "p.Pick", { "word": "a", "number": 1 }),
+    content="error at /number",
+  )
+  inspect(fault(pick, "p.Pick", { "number": 1 }), content="encoded")
   inspect(
     reply("User", { "tags": ["a", null] }),
     content=(
