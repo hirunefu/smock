@@ -19,7 +19,7 @@
 buildinfo 1
 cmd/smock 288
 cookies 0
-defdir 23
+defdir 13
 definitions 0
 engine 33
 grpc 0
