@@ -341,6 +341,44 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
     content="error at /number",
   )
   inspect(fault(pick, "p.Pick", { "number": 1 }), content="encoded")
+  // A map whose entry type, marked map_entry, has a key and no value: a
+  // set written field by field for message M of package p with the field
+  // `repeated CountsEntry counts = 1`, which protoc never writes, since
+  // its entry types hold `key = 1` and `value = 2` (descriptor.proto,
+  // MessageOptions' map_entry). The map's value cannot be written as such
+  // a map: the error is at its JSON Pointer, as EncodeError's `pointer`
+  // is "the JSON Pointer of the value at fault".
+  let counts = nested(w => {
+    string_field(w, 1, "counts")
+    varint_field(w, 3, 1)
+    varint_field(w, 4, 3)
+    varint_field(w, 5, 11)
+    string_field(w, 6, ".p.M.CountsEntry")
+  })
+  let entry = message_proto("CountsEntry", body=w => {
+    message_field(w, 2, field_proto("key", 1, 9))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let keyed = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("m.proto", package_name="p", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("M", body=w => {
+            message_field(w, 2, counts)
+            message_field(w, 3, entry)
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  inspect(
+    fault(keyed, "p.M", { "counts": { "a": 1 } }),
+    content="error at /counts",
+  )
   inspect(
     reply("User", { "tags": ["a", null] }),
     content=(
