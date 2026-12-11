@@ -197,6 +197,7 @@ test "variables are replaced by their default; a variable that the URL uses but 
   // ledger's row M154). The maintainer confirmed their words as the code
   // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
   // point 14, #335).
+  //
   // A URL without a variable reads no `variables`, so a mistake there gives
   // no problem (the guide's Variables item): the maintainer confirmed this
   // as the code has it on 2026-12-05 (the fifty-fourth round of #275's

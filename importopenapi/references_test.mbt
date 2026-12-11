@@ -590,6 +590,12 @@ test "$id at the root of the document and 3.2's $self are ignored: a reference n
 
 ///|
 test "references in parts the converter does not read are not followed, and a broken one there is no error: request bodies, parameters, security, callbacks, webhooks, links, 1xx responses, unreached components, and $ref where OpenAPI allows no Reference Object" {
+  // Its warnings `webhooks are not imported: <reason>` and `callbacks are
+  // not imported` read as docs/openapi/what-is-generated.md says below its
+  // table (the use-case ledger's rows M156 and M157). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #335).
+  //
   // `/c`: in 3.1 and 3.2, a oneOf or anyOf branch that is only null by its
   // own keywords is among these parts (References and bundling): the
   // maintainer's fifty-fourth round of #275's answers, point 18, and the

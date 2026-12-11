@@ -49,6 +49,11 @@ responses](../importing-openapi.md#selecting-responses)).
 | A `$ref` in a schema | Followed too, into other files as well. A recursive schema gives a finite sample ([Schema references and recursion](#schema-references-and-recursion)). |
 | Fields beside a Path Item's `$ref` | Ignored, with a warning for each but an `x-` extension, since OpenAPI leaves their meaning undefined. |
 
+The warning for `callbacks` or `webhooks` reads
+`<part> are not imported`, then the reason, if the row gives one, after a
+colon, as in
+`webhooks are not imported: they are requests the API sends, not ones it answers`.
+
 A Stub matches on its method and its path. The Stub of a response other
 than the main one matches on `Smock-Status` too, and the Stub of a further
 named example on `Smock-Example`. The file holds only
