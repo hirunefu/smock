@@ -574,6 +574,14 @@ test "in allOf, properties are joined by name, the schema's own first, and a pro
 
 ///|
 test "in allOf, for any other keyword, the schema's own value wins, then the first branch that has one; true adds nothing and false gives no value" {
+  // "An empty `allOf`, `oneOf` or `anyOf` is ignored, without a warning"
+  // (What is generated, Composed schemas, Ignored): the maintainer
+  // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 17, #335). It is the source of the row
+  // `{ "allOf": [] }` below: with its allOf ignored, the schema has no
+  // type and none of the keywords that imply one, so it samples as null
+  // ("Else the sample is null", Samples from schemas), and no problem is
+  // reported.
   inspect(
     samples_of([
       "{ \"maxLength\": 3, \"allOf\": [{ \"type\": \"string\", \"maxLength\": 5 }, { \"type\": \"integer\", \"minLength\": 2 }] }",
