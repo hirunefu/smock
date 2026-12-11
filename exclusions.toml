@@ -10310,3 +10310,92 @@ reason = "integer_of_text gathers an integer text's digits into a 64-bit unsigne
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #518's and #519's entries and wrote none of their tests, on ticket/331-protobuf after 6bfd345b (integer_of_text's text 1908d58ac43aafd8)", tests = ["read integer_of_text and times_ten: at the comparison `digits` is at most 0x1999999999999999, which times_ten has just checked, so nine times it plus a digit from 1 to 9 is never a multiple of 2^64", "scratch black-box tests (not committed; in protobuf/ only while they ran) against a reference built from the sources, which works out each text's value on its digits as decimal text: docs/grpc/messages.md, \"The reply\" (an integer is \"A number or a string, in its type's range\", \"An exponent or a fraction of zeros is fine\", a 64-bit one \"exact at any size\"; \"A field without presence is left out at its default\"), ProtoJSON (\"Empty strings are invalid\"), RFC 8259, section 6 (a number's grammar), and the encoding guide (varints, ZigZag, fixed widths little-endian, packed records). Every text of 1 to 4 units of `019-.eE+`, and the empty text, in ten integer fields of replies.Everything (int32s, int64s, uint64s, sint32s, sint64s, fixed32s and sfixed64s, packed; a_uint32, a_fixed64 and an_sfixed32, singular), every text of 5 units in four of them, as a string and, where it is one, as a JSON number: 185,964 checks; then 93,420 at 2^64, 2^63, 2^32 and 2^31: ten stems, each last digit, fifteen tails such as `.0`, `0e-1`, `00e-2`, `e1` and `6`, with and without `-` and three leading zeros, and 2^64 - 1 with one, two or ten zeros in each place, alone, with an exponent that takes them off, and as `0.` and an exponent. Every check gave the reference's octets or error, with the code and with this mutant, but 2,216 JSON numbers with a fraction or an exponent past 2^53, which the code reads through their double, with and without the mutant (for the maintainer, not this entry's); the texts at 2^64 put every digit after 1844674407370955161, where the sum wraps from 6 on", "a differential check of the same file (its snapshot filled on the code): `1`, `-1`, `12`, `0.`, `-0.`, `0` and `00`, then 0, 1, 99,999, 100,000 or 100,001 zeros, then no exponent, `e0`, `e+19`, `e-99999`, `e-100000`, `e-100001` or `e-1000000`, as int64s, uint64s and a_uint32. The same text with this mutant", "applied by hand to protobuf/encode.mbt and taken back at once, the file's diff checked empty: protobuf's 204 tests, the 10 scratch ones among them, passed on wasm-gc and natively on aarch64; a control, integer_of_text's `exponent_sign = 0` in place of -1, failed the reference test. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
 reviewer = ""
+
+# protobuf/encode.mbt, its fourth part (#520, part 6 of 21 of protobuf's
+# triage for #331): survivors of the weekly run on main at 1db27a17
+# (47934760578) in times_ten, is_number_text and base64_octets, which
+# multiply an integer text's digits by ten within 64 bits, tell a number
+# written in a string, and decode a bytes value's base64. Of the ticket's
+# 34 survivors, 7 were killed by the tests of #519 before this ticket, and
+# 18 by tests (encode_test: uint64 texts past its range by a multiple of
+# ten, int32 strings that hold no number or a point with no digit after
+# it, every character of both base64 alphabets, and base64 with half of
+# its last unit's padding). These 9 remain, all in base64_octets: a length
+# test that agrees for every multiple of four, a start value that no octet
+# reaches, and a test of an even count against 7 (EQUIVALENT, 3); two that
+# read the code unit before an empty text, which traps on wasm-gc and is
+# undefined natively (UB-NATIVE, 2); and four sizes of the hint of the
+# buffer that the octets go in (ARID, 4). base64_octets runs for each
+# bytes value of a gRPC Stub's reply, once when Definition files load or
+# on each call for a templated reply, and for each bytes literal of a
+# condition. It reads with unsafe_get, so its mutants are judged natively
+# too. The compiler's output differs for each EQUIVALENT one.
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,INT,0,1,1"
+text = "a6723d9a4e9d93ab"
+category = "EQUIVALENT"
+reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes field, an element or a map value of one, or a BytesValue, and, through printed_value, a condition's bytes literal. Before it decodes, it drops the padding, one \"=\" or two, when the text's length is a multiple of four, above 0, and its last character is \"=\": `length % 4 == 0 && length > 0 && text.unsafe_get(length - 1) == '='`. The mutant asks for `length > 1`. A length that is a multiple of four is 0, or 4 and more, and for each of those `> 0` and `> 1` agree: 0 fails both, before any character is read, and 4 and more pass both. So every text gives the same octets or the same error. It differs nowhere, called alone too. base64_octets reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads, so the native binary does the same. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #520's triage", tests = ["none yet; the implementer's own check: a scratch white-box test of protobuf (never committed, removed after) folded into a digest what base64_octets gives, its octets or Unfit, for 584,063 texts: every text of 0 to 5 characters among A, Q, Z, a, w, z, 0, 9, +, /, -, _, = and *; each code unit from 0 to 0x17F alone, in each place of a group of four, before `A==`, `==` and `=`, and after a whole group; and the standard and URL-safe alphabets joined twice, cut at every length, with 0 to 3 `=` after. With this mutant applied by hand to protobuf/encode.mbt (taken back at once, the file's diff checked empty), the digest was the code's on wasm-gc and natively on aarch64; two controls, `+ 27` for a to z and `held >= 9`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,INT,0,1,2"
+text = "a6723d9a4e9d93ab"
+category = "EQUIVALENT"
+reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes field, an element or a map value of one, or a BytesValue, and, through printed_value, a condition's bytes literal. It gathers each character's 6-bit value in an Int, `bits = (bits << 6) | value`, counts in `held` the bits not yet written, and whenever `held` reaches 8 it lowers `held` by 8 and writes the octet `(bits >> held) & 0xFF`, the 8 bits just above the `held` lowest. So an octet is written when `held` is 8, 10 or 12, from bits below the 12th. The mutant starts `bits` at 1 in place of 0. After k characters that 1 is at bit 6k, just above the text's own 6k bits (from the sixth character on it has left the 32-bit Int). The first octet is written at the second character, from bits 4 to 11, with the 1 at bit 12; at every later character the 1 is higher still. So no octet holds it, and every text gives the same octets or the same error. It differs nowhere, called alone too. base64_octets reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads, so the native binary does the same. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #520's triage", tests = ["none yet; the implementer's own check: a scratch white-box test of protobuf (never committed, removed after) folded into a digest what base64_octets gives, its octets or Unfit, for 584,063 texts: every text of 0 to 5 characters among A, Q, Z, a, w, z, 0, 9, +, /, -, _, = and *; each code unit from 0 to 0x17F alone, in each place of a group of four, before `A==`, `==` and `=`, and after a whole group; and the standard and URL-safe alphabets joined twice, cut at every length, with 0 to 3 `=` after. With this mutant applied by hand to protobuf/encode.mbt (taken back at once, the file's diff checked empty), the digest was the code's on wasm-gc and natively on aarch64; two controls, `+ 27` for a to z and `held >= 9`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,INT,8,7,0"
+text = "a6723d9a4e9d93ab"
+category = "EQUIVALENT"
+reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes field, an element or a map value of one, or a BytesValue, and, through printed_value, a condition's bytes literal. It counts in `held` the bits read and not yet written: 0 at first, 6 more for each character, and 8 fewer for each octet, which it writes when `held >= 8`. So `held` is always even: 6, 8, 10 or 12 when it is tested, and 0, 2 or 4 after an octet. The mutant writes an octet when `held >= 7`, which for an even number is `held >= 8`. So it writes the same octets at the same characters, for any text. It differs nowhere, called alone too. base64_octets reads with unsafe_get, so the mutant is judged natively as well; it reads the units the code reads, so the native binary does the same. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #520's triage", tests = ["none yet; the implementer's own check: a scratch white-box test of protobuf (never committed, removed after) folded into a digest what base64_octets gives, its octets or Unfit, for 584,063 texts: every text of 0 to 5 characters among A, Q, Z, a, w, z, 0, 9, +, /, -, _, = and *; each code unit from 0 to 0x17F alone, in each place of a group of four, before `A==`, `==` and `=`, and after a whole group; and the standard and URL-safe alphabets joined twice, cut at every length, with 0 to 3 `=` after. With this mutant applied by hand to protobuf/encode.mbt (taken back at once, the file's diff checked empty), the digest was the code's on wasm-gc and natively on aarch64; two controls, `+ 27` for a to z and `held >= 9`, changed it. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,INT,0,-1,1"
+text = "a6723d9a4e9d93ab"
+category = "UB-NATIVE"
+reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes field, an element or a map value of one, or a BytesValue, and, through printed_value, a condition's bytes literal. Before it decodes, it drops the padding when the text's length is a multiple of four, above 0, and its last character, read with unsafe_get, which checks no bound, is \"=\". The mutant asks for `length > -1`, a length above -1, which every length is, so for the empty text, of length 0, it reads `text.unsafe_get(-1)`, the code unit before the string; for any other text it does what the code does. Any caller can give the empty text, a bytes field at its default: encode_test's `\"someBytes\": \"\"`. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a message, a proto3 optional field and a oneof member are written at their defaults, and null leaves a field unset\" and three more). Natively it reads memory before the string, whose content is undefined. Were that unit \"=\", the mutant would read the unit before it too, the length would fall below 0 and the loop would read nothing, so the octets would be empty, as the code's are; but the reads are undefined, and no test can pin what the native binary does there. Class: UB-NATIVE."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,ROR,>,>=,0"
+text = "a6723d9a4e9d93ab"
+category = "UB-NATIVE"
+reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes field, an element or a map value of one, or a BytesValue, and, through printed_value, a condition's bytes literal. Before it decodes, it drops the padding when the text's length is a multiple of four, above 0, and its last character, read with unsafe_get, which checks no bound, is \"=\". The mutant asks for `length >= 0`, a length of 0 or more, which every length is, so for the empty text, of length 0, it reads `text.unsafe_get(-1)`, the code unit before the string; for any other text it does what the code does. Any caller can give the empty text, a bytes field at its default: encode_test's `\"someBytes\": \"\"`. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a message, a proto3 optional field and a oneof member are written at their defaults, and null leaves a field unset\" and three more). Natively it reads memory before the string, whose content is undefined. Were that unit \"=\", the mutant would read the unit before it too, the length would fall below 0 and the loop would read nothing, so the octets would be empty, as the code's are; but the reads are undefined, and no test can pin what the native binary does there. Class: UB-NATIVE."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,AOR,*,/,0"
+text = "a6723d9a4e9d93ab"
+category = "ARID"
+reason = "A capacity hint: the Buffer that base64_octets writes a bytes value's octets into is made with a size hint of `length / 3 / 4` instead of `length * 3 / 4`, a twelfth of a byte for each character of the base64 in place of three quarters of one. core's Buffer takes a hint below 1 as 1, grows as it is written, and `to_bytes` copies only the bytes written, so the octets are the same."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,AOR,/,*,0"
+text = "a6723d9a4e9d93ab"
+category = "ARID"
+reason = "A capacity hint: the Buffer that base64_octets writes a bytes value's octets into is made with a size hint of `length * 3 * 4` instead of `length * 3 / 4`, 12 bytes for each character of the base64 in place of three quarters of one. core's Buffer takes a hint below 1 as 1, grows as it is written, and `to_bytes` copies only the bytes written, so the octets are the same. Only the memory first taken differs, 16 times the code's, which no document bounds (from 178,956,971 characters on, the product wraps past 2^31 - 1, and the hint is some other number, still only a hint)."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,INT,3,4,0"
+text = "a6723d9a4e9d93ab"
+category = "ARID"
+reason = "A capacity hint: the Buffer that base64_octets writes a bytes value's octets into is made with a size hint of `length * 4 / 4` instead of `length * 3 / 4`, a byte for each character of the base64 in place of three quarters of one. core's Buffer takes a hint below 1 as 1, grows as it is written, and `to_bytes` copies only the bytes written, so the octets are the same."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,base64_octets,INT,4,5,2"
+text = "a6723d9a4e9d93ab"
+category = "ARID"
+reason = "A capacity hint: the Buffer that base64_octets writes a bytes value's octets into is made with a size hint of `length * 3 / 5` instead of `length * 3 / 4`, three fifths of a byte for each character of the base64 in place of three quarters. core's Buffer takes a hint below 1 as 1, grows as it is written, and `to_bytes` copies only the bytes written, so the octets are the same."
+reviewer = ""
