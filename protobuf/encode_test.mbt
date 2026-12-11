@@ -609,6 +609,36 @@ test "a value of the wrong type or out of its type's range is an error" {
     fault(replies(), "replies.Everything", { "int32s": [1, "x"] }),
     content="error at /int32s/1",
   )
+  // Two code units that are not a surrogate pair. A pair is a first unit
+  // "between 0xD800 and 0xDBFF", then one "between 0xDC00 and 0xDFFF";
+  // otherwise "the sequence is in error" (RFC 2781, section 2.2, steps 2
+  // and 3). So neither U+DC00 before U+DC00, nor U+D800 before `a`, nor
+  // U+D800 before U+DBFF is a pair. A lone surrogate "has no UTF-8 form"
+  // (docs/grpc/metadata-and-status.md; RFC 3629, section 3: "The
+  // definition of UTF-8 prohibits encoding character numbers between
+  // U+D800 and U+DFFF"), and a string "must always contain UTF-8 encoded
+  // or 7-bit ASCII text" (the proto3 Language Guide, "Scalar Value
+  // Types"): each is an error at the string. Only the pointer: no
+  // document gives the error's words.
+  let broken = [
+    [(0xDC00).unsafe_to_char(), (0xDC00).unsafe_to_char()],
+    [(0xD800).unsafe_to_char(), 'a'],
+    [(0xD800).unsafe_to_char(), (0xDBFF).unsafe_to_char()],
+  ]
+  inspect(
+    broken
+    .map(fn(units) {
+      fault(replies(), "replies.Everything", {
+        "aString": Json::string(String::from_array(units)),
+      })
+    })
+    .join("\n"),
+    content=(
+      #|error at /aString
+      #|error at /aString
+      #|error at /aString
+    ),
+  )
   // A surrogate that is not in a pair, which a JSON parser refuses, but a
   // string may hold.
   let lone = String::from_array([(0xD800).unsafe_to_char()])
