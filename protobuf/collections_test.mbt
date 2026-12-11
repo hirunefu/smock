@@ -212,6 +212,94 @@ test "map entries print in key order: signed, unsigned and zigzag integers by va
       #|{"":{},"B":{},"a":{},"aa":{},"b":{},"é":{}}
     ),
   )
+  // Keys next to each other: -1, 0 and 1, whose zigzag encodings are 1, 0
+  // and 2, written 1, -1, 0; each is a key of its own, by its value.
+  // docs/grpc/messages.md: "Each message gives one text. Its fields come in
+  // field-number order, and its map entries in key order: integer keys by
+  // their value". byOffset's keys are sint32; board_set's are sint64.
+  inspect(
+    nested_member(
+      maps(w => {
+        message_field(w, 3, entry(2, 2))
+        message_field(w, 3, entry(1, 1))
+        message_field(w, 3, entry(0, 0))
+      }),
+      "byOffset",
+    ),
+    content=(
+      #|{"-1":"BOOK","0":"KIND_UNSPECIFIED","1":"DISC"}
+    ),
+  )
+  inspect(
+    board(
+      nested(w => {
+        message_field(w, 1, entry(2, 1))
+        message_field(w, 1, entry(1, 1))
+        message_field(w, 1, entry(0, 0))
+      }),
+    ),
+    content=(
+      #|{"marks":{"-1":"SET","0":"NONE","1":"SET"}}
+    ),
+  )
+}
+
+///|
+/// A set of `keys.Board`, written field by field as protoc writes a proto2
+/// file `keys.proto` in package `keys` with `enum Mark { NONE = 0; SET = 1;
+/// }` and `message Board { map<sint64, Mark> marks = 1; }`: a map whose
+/// keys are sint64 and whose values are a closed enum. Of the sets that
+/// protobuf's tests decode, none has a map with sint64 keys, nor one with
+/// integer keys and the values of a closed enum (the conformance suite's
+/// sets have the first; only protobuf-conformance reads them).
+fn board_set() -> @protobuf.DescriptorSet {
+  let field = (
+    name : String,
+    number : UInt64,
+    label : UInt64,
+    type_ : UInt64,
+    type_name : String,
+  ) => {
+    nested(w => {
+      string_field(w, 1, name)
+      varint_field(w, 3, number)
+      varint_field(w, 4, label)
+      varint_field(w, 5, type_)
+      if type_name != "" {
+        string_field(w, 6, type_name)
+      }
+    })
+  }
+  // The map's entry type, as protoc makes it: an optional key 1 and value
+  // 2, and MessageOptions with map_entry true.
+  let entry = message_proto("MarksEntry", body=w => {
+    message_field(w, 2, field("key", 1, 1, 18, ""))
+    message_field(w, 2, field("value", 2, 1, 14, ".keys.Mark"))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let board = message_proto("Board", body=w => {
+    message_field(w, 2, field("marks", 1, 3, 11, ".keys.Board.MarksEntry"))
+    message_field(w, 3, entry)
+  })
+  let file = file_proto("keys.proto", package_name="keys", syntax="proto2", body=w => {
+    message_field(w, 4, board)
+    message_field(w, 5, enum_proto("Mark", [("NONE", 0), ("SET", 1)]))
+  })
+  @protobuf.read_descriptor_set(set_of([file])) catch {
+    err => abort("not a set: \{err}")
+  }
+}
+
+///|
+/// `input` decoded as a `keys.Board`, as text, or the error that stops it.
+fn board(input : Bytes) -> String {
+  let set = board_set()
+  guard set.find_message("keys.Board") is Some(message) else {
+    abort("no Board")
+  }
+  @utf8.decode(@protobuf.decode_json(set, message, input[:], limit=no_limit)) catch {
+    err => "error: \{err}"
+  }
 }
 
 ///|
@@ -254,6 +342,34 @@ test "a map entry without a key or a value takes the default, and of the entries
     ),
     content=(
       #|{"0":"left out"}
+    ),
+  )
+  // The same for a string key, whose default is "": an entry that leaves
+  // its key out, then one that writes "", are one key, and the second
+  // wins. docs/grpc/messages.md: "A map entry without a key or a value
+  // takes the default. When a key comes twice, the last entry wins."
+  let item_named = (name : String) => nested(w => string_field(w, 1, name))
+  inspect(
+    nested_member(
+      maps(w => {
+        message_field(
+          w,
+          5,
+          nested(w => message_field(w, 2, item_named("left out"))),
+        )
+        message_field(
+          w,
+          5,
+          nested(w => {
+            string_field(w, 1, "")
+            message_field(w, 2, item_named("written"))
+          }),
+        )
+      }),
+      "byName",
+    ),
+    content=(
+      #|{"":{"name":"written","sizes":[],"stock":{}}}
     ),
   )
 }
@@ -384,6 +500,65 @@ test "a oneof member prints only when the message holds it, even at its default,
       #|{"label":"","word":"w"}
     ),
   )
+  // The same where the oneof's first member is the message's first field.
+  // Of the messages that protobuf's tests decode, only google.protobuf.Value
+  // has such a oneof (its `null_value = 1`, struct.proto, in dynamic_set),
+  // and a Value prints the member of its oneof that has the highest number
+  // of those it holds, so a null_value kept after a later member would
+  // never show. Here, a set written field by field for
+  // `message Pick { oneof choice { string word = 1; int32 number = 2; } }`
+  // in package p, a proto3 file. docs/grpc/messages.md: "A member of a
+  // oneof replaces the member that came before it, so the JSON never
+  // holds two"; protobuf's language guides, "Oneof Features": "If the
+  // parser encounters multiple members of the same oneof on the wire, only
+  // the last member seen is used in the parsed message."
+  let pick_set = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("pick.proto", package_name="p", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("Pick", body=w => {
+            message_field(w, 2, field_proto("word", 1, 9, oneof_index=0))
+            message_field(w, 2, field_proto("number", 2, 5, oneof_index=0))
+            message_field(w, 8, nested(w => string_field(w, 1, "choice")))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  let pick = (write : (@protobuf.Writer) -> Unit) => {
+    guard pick_set.find_message("p.Pick") is Some(message) else {
+      abort("no Pick")
+    }
+    @utf8.decode(
+      @protobuf.decode_json(pick_set, message, nested(write)[:], limit=no_limit),
+    ) catch {
+      err => "error: \{err}"
+    }
+  }
+  // The first field, then the second: the second stays.
+  inspect(
+    pick(w => {
+      string_field(w, 1, "a")
+      varint_field(w, 2, 1)
+    }),
+    content=(
+      #|{"number":1}
+    ),
+  )
+  // The second, then the first: the first stays.
+  inspect(
+    pick(w => {
+      varint_field(w, 2, 1)
+      string_field(w, 1, "a")
+    }),
+    content=(
+      #|{"word":"a"}
+    ),
+  )
 }
 
 ///|
@@ -502,6 +677,26 @@ test "a repeated field or a map that does not parse is an error at the octet whe
           w.length_delimited(b"\xc3\x28")
         }),
       )
+    }),
+    content="error: octet 3: the field key holds octets that are not UTF-8",
+  )
+  // The same key, then an entry whose key is U+FFFD and `(`, what a repair
+  // of `c3 28` gives: the message is refused all the same, at the first
+  // key, though the later entry would replace the first if they were one
+  // key. smock's gRPC guide (docs/grpc/unmatched-and-refused-calls.md): "A
+  // message does not parse, as protobuf's parsers refuse it, when: It
+  // holds a proto3 string that is not UTF-8."
+  inspect(
+    maps(w => {
+      message_field(
+        w,
+        5,
+        nested(w => {
+          w.tag(1, Len)
+          w.length_delimited(b"\xc3\x28")
+        }),
+      )
+      message_field(w, 5, nested(w => string_field(w, 1, "\u{FFFD}(")))
     }),
     content="error: octet 3: the field key holds octets that are not UTF-8",
   )

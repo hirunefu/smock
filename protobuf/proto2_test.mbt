@@ -96,6 +96,36 @@ test "an unknown value of a closed enum is kept as an unknown field: the field k
       #|{"history":["SHIPPED"],"weights":[],"sizes":[],"orders":[],"states":{},"tags":[],"notes":{},"byId":{}}
     ),
   )
+  // An entry left out leaves nothing to the next one: an entry b: 9, left
+  // out, then one without a key, SHIPPED, which takes the key "", then one
+  // that writes "", DELIVERED, which replaces it. docs/grpc/messages.md,
+  // "proto2 types": "a map leaves the entry out"; "A map entry without a
+  // key or a value takes the default. When a key comes twice, the last
+  // entry wins."
+  inspect(
+    decoded(
+      shipping_set, "shipping.Parcel", b"\x3a\x05\x0a\x01b\x10\x09\x3a\x02\x10\x01\x3a\x04\x0a\x00\x10\x02",
+    ),
+    content=(
+      #|{"history":[],"weights":[],"sizes":[],"orders":[],"states":{"":"DELIVERED"},"tags":[],"notes":{},"byId":{}}
+    ),
+  )
+  // The same with integer keys, in board_set's map from sint64 to the
+  // closed enum Mark: 5: 7 (the key 10 in zigzag encoding), left out, then
+  // SET without a key, which takes the key 0, then 0: NONE, which replaces
+  // it.
+  inspect(
+    board(
+      nested(w => {
+        message_field(w, 1, entry(10, 7))
+        message_field(w, 1, nested(w => varint_field(w, 2, 1)))
+        message_field(w, 1, entry(0, 0))
+      }),
+    ),
+    content=(
+      #|{"marks":{"0":"NONE"}}
+    ),
+  )
 }
 
 ///|

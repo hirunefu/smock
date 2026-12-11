@@ -271,6 +271,23 @@ test "messages may nest 100 deep, and no deeper" {
     decoded(scalars_set, "scalars.Node", node(101)),
     content="error: octet 239: messages nest deeper than 100",
   )
+  // Canonical ProtoJSON nests as deep: decode_canonical_json's doc comment
+  // says "Everything else is as `decode_json` prints it, and so are the
+  // errors it raises", and the README "Everything else is the same in
+  // both: ... the errors". 101 Nodes, each `{` and `}`, and 100 of them
+  // `"child":`, the name left out at its default, as canonical ProtoJSON
+  // leaves out "A field without presence ... at its default".
+  let text = canonical(scalars_set, "scalars.Node", node(100))
+  inspect(
+    "\{text.length()} \{text[:40]}",
+    content=(
+      #|1002 {"child":{"child":{"child":{"child":{"ch
+    ),
+  )
+  inspect(
+    canonical(scalars_set, "scalars.Node", node(101)),
+    content="error: octet 239: messages nest deeper than 100",
+  )
 }
 
 ///|

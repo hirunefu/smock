@@ -114,6 +114,143 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|712 octets
     ),
   )
+  // The same at any depth. smock's gRPC guide
+  // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits",
+  // "What smock holds to print it"): "It notes each place where the
+  // records of a list do not follow the list's last ones", and "It counts
+  // 48 octets for a note". An Item in a Lists' items, whose 200 sizes,
+  // each an unpacked record of 0, come together, takes no note, so the
+  // Lists prints at the limit of its JSON, 550 octets; whose sizes come
+  // each after a name, takes 199 notes, 9,552 octets.
+  let in_items = (item : Bytes) => nested(w => message_field(w, 10, item))
+  let sizes_together = in_items(repeated(b"\x10\x00", 200))
+  let sizes_apart = in_items(repeated(b"\x0a\x00\x10\x00", 200))
+  inspect(
+    [
+      filled(sizes_together, 550),
+      filled(sizes_apart, 9552),
+      filled(sizes_apart, 9551),
+    ].join("\n"),
+    content=(
+      #|550 octets
+      #|550 octets
+      #|error: the decoded message passes the limit of 9551 octets
+    ),
+  )
+  // The guide, the same paragraph: "smock keeps notes of a message until
+  // it has printed that message". Ten Items, each with 21 sizes that each
+  // come before a name, take 20 notes each, 960 octets, which go once the
+  // Item is printed: the Lists, whose JSON takes 867 octets, prints at a
+  // limit of 960 and not at 959. The same through well-known types: a
+  // ListValue of ten Values, each with its Struct sent 11 times, which
+  // takes 10 notes, 480 octets, "each record of a message field after its
+  // first": its JSON, `[{},...]`, takes 31 octets, and it prints at a
+  // limit of 480 and not at 479.
+  let noted_items = repeated(in_items(repeated(b"\x10\x00\x0a\x00", 21)), 10)
+  let noted_values = list_of(Array::make(10, repeated(b"\x2a\x00", 11)))
+  let listed = (limit : Int32) => {
+    bounded(dynamic_set, "google.protobuf.ListValue", noted_values, limit~)
+  }
+  inspect(
+    [
+      filled(noted_items, 960),
+      filled(noted_items, 959),
+      listed(480),
+      listed(479),
+    ].join("\n"),
+    content=(
+      #|867 octets
+      #|error: the decoded message passes the limit of 959 octets
+      #|[{},{},{},{},{},{},{},{},{},{}]
+      #|error: the decoded message passes the limit of 479 octets
+    ),
+  )
+  // The guide, the same paragraph: "It counts ... 64 for a map entry, and
+  // 48 more for a map entry with a string key". The Tagged above, whose
+  // map's 100 entries have int32 keys, takes 6,400 octets, so it prints at
+  // that limit and not one below. A Maps whose by_id holds 10 entries,
+  // int64 keys 1 to 10 with the string "", takes 640: its string values
+  // cost nothing more. A Maps whose by_name holds 10 entries, string keys
+  // "a" to "j" with an empty Item, takes 1,120.
+  let by_id = @buffer.Buffer()
+  let by_name = @buffer.Buffer()
+  for n in 0..<10 {
+    by_id.write_bytes(b"\x0a\x04\x08")
+    by_id.write_byte((n + 1).to_byte())
+    by_id.write_bytes(b"\x12\x00")
+    by_name.write_bytes(b"\x2a\x05\x0a\x01")
+    by_name.write_byte((0x61 + n).to_byte())
+    by_name.write_bytes(b"\x12\x00")
+  }
+  let mapped = (input : @buffer.Buffer, limit : Int32) => {
+    let text = bounded(
+      collections_set,
+      "collections.Maps",
+      input.to_bytes(),
+      limit~,
+    )
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [
+      counts(6400),
+      counts(6399),
+      mapped(by_id, 640),
+      mapped(by_id, 639),
+      mapped(by_name, 1120),
+      mapped(by_name, 1119),
+    ].join("\n"),
+    content=(
+      #|712 octets
+      #|error: the decoded message passes the limit of 6399 octets
+      #|131 octets
+      #|error: the decoded message passes the limit of 639 octets
+      #|440 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
+  // A map entry is a message too (the guide's "Nesting": "each map entry"
+  // is a level), so its notes go once the entry is printed: "smock keeps
+  // notes of a message until it has printed that message". A by_name whose
+  // 10 entries each send their Item twice takes a note of 48 in each
+  // entry, for "each record of a message field after its first", while
+  // that entry is printed: 1,120 for the entries and 48, 1,168. Each Item,
+  // two empty records merged, prints as by_name's above: 440 octets.
+  let sent_twice = @buffer.Buffer()
+  for n in 0..<10 {
+    sent_twice.write_bytes(b"\x2a\x07\x0a\x01")
+    sent_twice.write_byte((0x61 + n).to_byte())
+    sent_twice.write_bytes(b"\x12\x00\x12\x00")
+  }
+  inspect(
+    [mapped(sent_twice, 1168), mapped(sent_twice, 1167)].join("\n"),
+    content=(
+      #|440 octets
+      #|error: the decoded message passes the limit of 1167 octets
+    ),
+  )
+  // A map's entries go once the map is printed. The README (protobuf's
+  // "Messages"): what the decoder holds is "a view of the input for each
+  // run of records of a repeated field that do not come together, each
+  // record of a message field after its first, and each map entry, until
+  // it has printed them". A Maps with by_id's 10 entries, then by_name's
+  // 10, holds by_id's 640 only until it has printed by_id, so it prints at
+  // by_name's 1,120, and not one below. Its JSON is the two texts above,
+  // 131 and 440 octets, less the 61 of an empty Maps that both hold: 510.
+  let both = @buffer.Buffer()
+  both.write_bytes(by_id.to_bytes())
+  both.write_bytes(by_name.to_bytes())
+  inspect(
+    [mapped(both, 1120), mapped(both, 1119)].join("\n"),
+    content=(
+      #|510 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
 }
 
 ///|
@@ -193,6 +330,23 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
     content=(
       #|{"name":"top","inner":{"name":"inner","rooms":{}},"layer":{"inner":{"name":"layer","rooms":{}}},"rooms":{"room":{"name":"room","rooms":{}}}}
     ),
+  )
+  // The map entry is the level past 100, whatever it holds. smock's gRPC
+  // guide (docs/grpc/unmatched-and-refused-calls.md, "The decoder's
+  // limits", "Nesting"): "Each nested message is a level, and so is each
+  // group, each map entry and the message an Any holds." DecodeError's doc
+  // comment: its position is the offset "where the problem is". An entry
+  // that holds a Burrow, `12 00`, after the last Burrow at depth 100, is
+  // refused at the entry, which starts at octet 240 of the 242, the last
+  // two; the Burrow it holds, which starts at the end, is a level deeper.
+  inspect(
+    bounded(
+      limits_set,
+      "limits.Burrow",
+      burrows(50, 4, b"\x22\x02\x12\x00"),
+      limit=no_limit,
+    ),
+    content="error: octet 240: messages nest deeper than 100",
   )
 }
 
