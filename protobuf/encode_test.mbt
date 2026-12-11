@@ -595,6 +595,28 @@ test "a value of the wrong type or out of its type's range is an error" {
     reply_text("Everything", "{\"aUint64\": 9.223372036854775808e18}"),
     content="3080808080808080808001",
   )
+  // A 64-bit integer is read "exact at any size", and "An exponent or a
+  // fraction of zeros is fine" (docs/grpc/messages.md, "The reply"), so a
+  // long text is read whole. 1 and 100000 zeros, times 10^-100000, is 1
+  // (user_id, field 1, VARINT: 08 01). 1 and 99999 zeros, times
+  // 10^-999990, is 10^-899991, and 1 and 1000000 zeros, times 10^-10000000,
+  // is 10^-9000000: a fraction that is not zeros, so the problem the guide
+  // shows for user_id.
+  let zeros = fn(count : Int32, exponent : String) -> Json {
+    Json::string("1" + "0".repeat(count) + exponent)
+  }
+  inspect(
+    [
+      reply("User", { "userId": zeros(100000, "e-100000") }),
+      reply("User", { "userId": zeros(99999, "e-999990") }),
+      reply("User", { "userId": zeros(1000000, "e-10000000") }),
+    ].join("\n"),
+    content=(
+      #|0801
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+    ),
+  )
   inspect(
     reply("Everything", { "anInt64": "-9223372036854775809" }),
     content=(
