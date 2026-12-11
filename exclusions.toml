@@ -449,6 +449,28 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"the nearest bound, moved inside, is within it, so there are two\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of Conversion::tree's `_ => Json::null()`, for a document other
+# than the root that was not parsed. Its callers, Conversion::target and
+# Sampler::under_id, give it the document of a place the converter reads.
+# A place is in the root (Place::root), or is a child of another place,
+# or is one that Conversion::target reached: in the document of the
+# `$ref`, or in the one that Conversion::referenced_document gives, which
+# gives a document other than the root only when it was parsed. The place
+# of a document that cannot be parsed goes only to the document-level
+# problems. So nothing reaches the arm (UNREACHABLE), as nothing reaches
+# Decimal::to_json's above. importopenapi is outside the scope of STR, so
+# the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "importopenapi/references.mbt"
+definition = "Conversion::tree"
+position = "7:14"
+text = "d9856be8cc79983a"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a place in another document is in one that was parsed\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
