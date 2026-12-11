@@ -373,6 +373,27 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a reply with templated headers is not counted, and one with written headers has every part written\"."
 reviewer = ""
 
+# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
+# in place of File::body_file's `None => None`, for a File without body
+# files. File::read_body_file returns first when its File has none (an
+# Ephemeral Stub's), and the two other callers, File::read_descriptor_set
+# and File::read_json_file, run only for a Mock and a Data bucket of a
+# Definition file, whose File has the set's body files; the three Files
+# built without them (request_conditions, ephemeral_stub and
+# sample_message) never reach it. So nothing reaches the arm
+# (UNREACHABLE), as no text that parses as JSON reaches
+# first_duplicate_key's arms above. definitions is outside the scope of
+# STR, so the message has no mutant and no ARID entry.
+
+[[exclusion]]
+file = "definitions/read.mbt"
+definition = "File::body_file"
+position = "11:7"
+text = "715c3e619123cf39"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a body file is looked up only for a Definition file, which has the set's body files\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
