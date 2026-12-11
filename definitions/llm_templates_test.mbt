@@ -47,6 +47,13 @@ test "with template: true, the error's message is parsed at load, each problem a
   // directory"; the use-case ledger's row M142). The maintainer confirmed
   // its words as the code has them on 2026-12-11 (the fifty-seventh round
   // of #275's answers, point 14, #334).
+  //
+  // A `code` on `openai-chat` gets `is not a field of an openai-chat
+  // error; give "type" in its place` (docs/definition-files/llm-errors.md,
+  // "Mid-stream errors", the bullet "Per API"; the use-case ledger's row
+  // M147). The maintainer confirmed these words as the code has them on
+  // 2026-12-11 (the fifty-seventh round of #275's answers, point 14,
+  // #334).
   inspect(
     problems([
       templated_llm([

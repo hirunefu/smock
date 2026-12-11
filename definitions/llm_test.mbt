@@ -715,6 +715,14 @@ test "error gives after, type and message, or code in place of type for openai-r
   // and M143). The maintainer confirmed their words as the code has them
   // on 2026-12-11 (the fifty-seventh round of #275's answers, point 14,
   // #334).
+  //
+  // The Stub `wrong-member` gets `is not a field of an <api> error; give
+  // "<member>" in its place`, and the first response of `values` the list
+  // of the Anthropic error types (docs/definition-files/llm-errors.md,
+  // "Mid-stream errors", the bullet "Per API"; the use-case ledger's rows
+  // M147 and M148). The maintainer confirmed these words as the code has
+  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
+  // 14, #334).
   inspect(
     problems([
       (

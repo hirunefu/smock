@@ -132,12 +132,20 @@ The fields of `error`:
 - **Per API.** `openai-chat` and `anthropic-messages` give `type`, and
   `openai-responses` gives `code`, as each API names it. So the other one
   is a load error that names the member to give, and a Stub that moves to
-  another `api` renames it there. Anthropic's `type` is one of its
-  documented error types: `invalid_request_error`,
-  `authentication_error`, `billing_error`, `permission_error`,
-  `not_found_error`, `conflict_error`, `request_too_large`,
-  `rate_limit_error`, `api_error`, `timeout_error` and
-  `overloaded_error`. An OpenAI `type` or `code` is any non-empty text.
+  another `api` renames it there: `is not a field of an <api> error; give
+  "<member>" in its place`, such as `is not a field of an openai-chat
+  error; give "type" in its place` at a `code` on `openai-chat`.
+  Anthropic's `type` is one of its documented error types:
+  `invalid_request_error`, `authentication_error`, `billing_error`,
+  `permission_error`, `not_found_error`, `conflict_error`,
+  `request_too_large`, `rate_limit_error`, `api_error`, `timeout_error`
+  and `overloaded_error`. Any other value, an empty string or a value
+  that is not a string included, gets `must be an error type of
+  anthropic-messages: "invalid_request_error", "authentication_error",
+  "billing_error", "permission_error", "not_found_error",
+  "conflict_error", "request_too_large", "rate_limit_error",
+  "api_error", "timeout_error" or "overloaded_error"`. An OpenAI `type`
+  or `code` is any non-empty text.
 - `type` on `openai-responses` or `code` on another API, another
   Anthropic type, an empty `type`, `code` or `message`, an `after` that is
   not an integer from 0 or that passes the end of a text as written, and an
