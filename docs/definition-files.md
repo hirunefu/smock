@@ -184,7 +184,11 @@ mocks:
   `GET http://orders.example.com/orders/1 HTTP/1.1`, or else its `Host`
   header. Over [HTTP/2](http2.md), it is `:authority`, or else the `host`
   field. A request that sends both, naming different Hosts, gets 400
-  ([Requests smock refuses](http2.md#requests-smock-refuses)).
+  ([Requests smock refuses](http2.md#requests-smock-refuses)). When the
+  Host that an absolute-form target gives starts with `[` and has no `]`,
+  as `http://[::1/` gives `[::1`, it is kept as it is, in lower case, and
+  no Mock can list it, so the request goes where a request whose Host no
+  Mock lists goes.
 - No `host` field is added for `:authority`: `header.host` and a `host`
   header condition see only a `host` field the client sent. An HTTP/2
   client that gives its Host by `:authority` alone sends none, so tell
