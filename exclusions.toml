@@ -418,22 +418,35 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a plain decimal parses as a double\"."
 reviewer = ""
 
-# The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
-# in place of the third arm of Sampler::number's `nearest`, `_ => zero`.
-# The match runs only when 0 does not fit the bounds: then the lower bound
-# leaves 0 out, which the first arm takes, or the upper bound does, which
-# the second arm takes, since it matches any lower bound beside an upper
-# one. So nothing reaches the arm (UNREACHABLE), as nothing reaches
-# Decimal::to_json's above. importopenapi is outside the scope of STR, so
-# the message has no mutant and no ARID entry.
+# The two abort arms that #275's fifty-seventh round (2026-12-11, point 2)
+# put in place of Sampler::number's third arm of `nearest`, `_ => zero`,
+# and of the `else { return nearest }` of its guard that there are two
+# bounds, each in a commit of its own. The match runs only when 0 does
+# not fit the bounds: then the lower bound leaves 0 out, which the first
+# arm takes, or the upper bound does, which the second arm takes, since
+# it matches any lower bound beside an upper one. The guard runs only
+# when `nearest` does not fit, and `nearest` is within its own bound,
+# moved inside it (Bound::inside), so the other bound leaves it out: both
+# are there. So nothing reaches either arm (UNREACHABLE), as nothing
+# reaches Decimal::to_json's above. importopenapi is outside the scope of
+# STR, so the messages have no mutant and no ARID entry.
 
 [[exclusion]]
 file = "importopenapi/numbers.mbt"
 definition = "Sampler::number"
 position = "17:10"
-text = "9760ae8739e8edce"
+text = "1cd0447973b13af9"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"0 does not fit the bounds, so one of them leaves it out\"."
+reviewer = ""
+
+[[exclusion]]
+file = "importopenapi/numbers.mbt"
+definition = "Sampler::number"
+position = "25:5"
+text = "1cd0447973b13af9"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"the nearest bound, moved inside, is within it, so there are two\"."
 reviewer = ""
 
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,

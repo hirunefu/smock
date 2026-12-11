@@ -69,7 +69,7 @@
 {"file":"importopenapi/numbers.mbt","definition":"Bound::inside","text":"37aa63806fcba65a","pinned":{"IFC":1},"full":{"IFC":2}}
 {"file":"importopenapi/numbers.mbt","definition":"Bound::rounded","text":"95fc8864b47957c6","pinned":{"IFC":1,"BOOL":1,"INT":2},"full":{"IFC":2,"BOOL":1,"INT":2}}
 {"file":"importopenapi/numbers.mbt","definition":"fits","text":"f1b5267e58583b99","pinned":{"BODY":1,"IFC":1,"NOT":3,"BOOL":1},"full":{"BODY":1,"IFC":1,"NOT":3,"BOOL":1}}
-{"file":"importopenapi/numbers.mbt","definition":"Sampler::number","text":"9760ae8739e8edce","pinned":{"IFC":7,"NOT":1,"DEL":3,"BOOL":2,"INT":2},"full":{"IFC":15,"NOT":1,"DEL":3,"BOOL":2,"INT":4}}
+{"file":"importopenapi/numbers.mbt","definition":"Sampler::number","text":"1cd0447973b13af9","pinned":{"IFC":7,"NOT":1,"DEL":3,"BOOL":2,"INT":2},"full":{"IFC":15,"NOT":1,"DEL":3,"BOOL":2,"INT":4}}
 {"file":"importopenapi/numbers.mbt","definition":"Sampler::bound","text":"698aca5bd1b05675","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":3,"NOT":1,"BOOL":2,"INT":4},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":3,"NOT":1,"BOOL":2,"INT":4}}
 {"file":"importopenapi/numbers.mbt","definition":"Sampler::exclusive_v30","text":"d45bdba101b00730","pinned":{"BODY":1,"BOOL":1},"full":{"BODY":1,"BOOL":1}}
 {"file":"importopenapi/numbers.mbt","definition":"Sampler::number_bound","text":"88c454d11a1f9e57","pinned":{"BODY":1},"full":{"BODY":1}}
