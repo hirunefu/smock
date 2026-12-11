@@ -21,6 +21,40 @@ async fn check(name : String) -> Unit {
 }
 
 ///|
+/// The member of the oneof `result` that `response`, a ConformanceResponse
+/// in protobuf's binary encoding, holds: its field number, as
+/// conformance.proto numbers the members, and its value. Fails unless the
+/// response holds that one field.
+fn result_member(response : Bytes) -> (Int32, Bytes) raise {
+  let reader = @protobuf.Reader(response[:])
+  let field = reader.tag()
+  reader.expect(Len)
+  let value = reader.length_delimited().to_owned()
+  if !reader.at_end() {
+    fail("the response holds more than one field")
+  }
+  (field, value)
+}
+
+///|
+/// Checks which member of the oneof `result` the testee answers the request
+/// of `fixtures/protobuf/conformance/<name>.txtpb` with, as protoc encodes
+/// it: the member of `<name>-response.txtpb`, as protoc encodes it. Unlike
+/// `check`, it compares the member alone, for the cases whose member
+/// conformance.proto names and whose text no document states.
+async fn check_member(name : String) -> Unit {
+  let dir = "fixtures/protobuf/conformance"
+  let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
+  let request = @fs.read_file("\{dir}/\{name}.binpb").binary()
+  let expected = @fs.read_file("\{dir}/\{name}-response.binpb").binary()
+  let (got, _) = result_member(answer(set, request[:]))
+  let (wanted, _) = result_member(expected)
+  if got != wanted {
+    fail("\{name}: the answer holds the member of field \{got}, not \{wanted}")
+  }
+}
+
+///|
 async test "a binary message asked for as JSON is answered in canonical ProtoJSON" {
   check("binary-to-json")
 }
@@ -59,4 +93,62 @@ async test "bytes that are not protobuf give smock/protobuf's error as a parse e
 ///|
 async test "a type that the Descriptor set lacks gives a runtime error" {
   check("unknown-type")
+}
+
+///|
+async test "a message in JSPB is skipped, and so is one asked for in it" {
+  // conformance.proto: jspb_payload is "Only used inside Google. Opensource
+  // testees just skip it", and so is the WireFormat JSPB. README.md: a
+  // request that "gives or asks for JSPB ... is skipped".
+  check_member("jspb-payload")
+  check_member("jspb-output")
+}
+
+///|
+async test "a request that asks for no output format gives a runtime error" {
+  // conformance.proto: the testee serializes the message "in the requested
+  // format", and this request leaves requested_output_format at
+  // UNSPECIFIED; runtime_error "should be set if some other error
+  // occurred". protobuf's own Python testee, conformance_python.py at
+  // release 36.2, answers it with runtime_error too.
+  check_member("no-output-format")
+}
+
+///|
+async test "a request without a message gives a runtime error" {
+  // conformance.proto: the testee parses "the protobuf or JSON payload in
+  // \"payload\"", and this request sets no member of that oneof;
+  // runtime_error "should be set if some other error occurred". protobuf's
+  // own Python testee, conformance_python.py at release 36.2, answers it
+  // with runtime_error too.
+  check_member("no-payload")
+}
+
+///|
+async test "JSON that does not parse, or that names no field of the type, gives a parse error" {
+  // conformance.proto: parse_error "should be set to indicate parsing
+  // failed", and a JSON_TEST, unlike a JSON_IGNORE_UNKNOWN_PARSING_TEST,
+  // does not ignore unknown fields. ProtoJSON (protobuf.dev, "ProtoJSON
+  // Format", "JSON Options"): "The Protobuf JSON parser should reject
+  // unknown fields by default".
+  check_member("json-not-json")
+  check_member("json-unknown-field")
+}
+
+///|
+async test "bytes that are not a ConformanceRequest give a runtime error" {
+  // conformance.proto: the testee first parses the request, "which should
+  // always succeed", then the payload, which "may fail" and then gives
+  // parse_error; runtime_error, field 2 of the oneof result, "should be set
+  // if some other error occurred". 08 is the tag of field 1 with the varint
+  // wire type, which protobuf_payload, a bytes field, does not have.
+  let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
+  let (field, _) = result_member(answer(set, b"\x08"[:]))
+  assert_eq(field, 2)
+}
+
+///|
+test "a serialize error is the member serialize_error of the response" {
+  // conformance.proto: `string serialize_error = 6;` in the oneof result.
+  assert_eq(result_member(SerializeError("smock").to_bytes()), (6, b"smock"))
 }

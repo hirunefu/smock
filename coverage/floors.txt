@@ -31,7 +31,7 @@ metrics 0
 openssl 5
 prng 0
 protobuf 86
-protobuf-conformance 34
+protobuf-conformance 20
 re2 0
 server 2671
 serverparsers 0

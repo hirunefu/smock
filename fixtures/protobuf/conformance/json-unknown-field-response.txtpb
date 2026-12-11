@@ -1,0 +1,3 @@
+# The member of the answer to json-unknown-field.txtpb: parse_error. The
+# tests compare the member alone, not the text of the error.
+parse_error: ""

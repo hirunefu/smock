@@ -466,9 +466,10 @@ hex_test limits/wide.binpb wide_set "The Descriptor set of fixtures/protobuf/lim
 # the testee of protobuf's conformance suite decodes and encodes with
 # (protobuf-conformance/README.md), and requests of the suite's pipe
 # protocol, from protobuf's conformance.proto, each with the testee's
-# answer, named <request>-response.
+# answer, named <request>-response. The answers to the last six give only
+# the member of the answer's oneof, with an empty text.
 descriptor_set conformance conformance.binpb test_messages_proto3.proto test_messages_proto2.proto test_messages_proto3_editions.proto test_messages_proto2_editions.proto test_messages_edition2023.proto test_messages_edition_unstable.proto
-conformance_requests="binary-to-json json-to-binary json-to-json binary-to-binary text-format text-format-output editions not-protobuf unknown-type"
+conformance_requests="binary-to-json json-to-binary json-to-json binary-to-binary text-format text-format-output editions not-protobuf unknown-type jspb-payload jspb-output no-output-format no-payload json-not-json json-unknown-field"
 for name in $conformance_requests; do
   message conformance conformance.proto conformance.ConformanceRequest "$name"
   message conformance conformance.proto conformance.ConformanceResponse "$name-response"
