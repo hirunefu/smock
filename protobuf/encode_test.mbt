@@ -629,6 +629,26 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /aUint64: must be an integer from 0 to 18446744073709551615: the field a_uint64 of replies.Everything has the type uint64
     ),
   )
+  // The first multiple of ten above the largest uint64, 18446744073709551615
+  // (protoc's fixtures/protobuf/replies/maxima.txtpb), and 10^20 written
+  // with an exponent, as strings: neither fits a uint64. A number that
+  // "doesn't fit in the corresponding type" fails to parse, and "Exponent
+  // notation (such as `1e2`) is accepted in both quoted and unquoted forms"
+  // (ProtoJSON); protobuf's conformance suite refuses "18446744073709551616"
+  // and "1e536870000" for a uint64 (Uint64FieldTooLarge and
+  // Uint64QuotedExponentFieldTooLarge). Only the pointer.
+  inspect(
+    [
+      fault(replies(), "replies.Everything", {
+        "aUint64": "18446744073709551620",
+      }),
+      fault(replies(), "replies.Everything", { "aUint64": "1e20" }),
+    ].join("\n"),
+    content=(
+      #|error at /aUint64
+      #|error at /aUint64
+    ),
+  )
   inspect(
     reply("Everything", { "aFloat": 3.5e38 }),
     content=(
