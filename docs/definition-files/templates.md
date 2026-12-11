@@ -216,6 +216,11 @@ false, and it equals no literal (so `query.x != 'a'` holds when `x` is
 absent). A call with a missing argument is missing too, and so are a JWT
 helper's call on what is not a token and a `find` that finds no element.
 
+Over [HTTP/2](../http2.md#what-a-stub-sees), no `host` field is added for
+`:authority`, so a template that inserts `header.host` needs a `??`
+fallback: without one, a request with no `host` field gets the 500 below,
+or INTERNAL for a gRPC call.
+
 Type errors are errors as well: a loop over what is not an array,
 `number(x)` of text that is not a JSON number, a `range` bound that is not
 an integer, a helper argument of the wrong kind, an object or an array in

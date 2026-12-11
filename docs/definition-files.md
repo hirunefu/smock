@@ -192,7 +192,10 @@ mocks:
 - No `host` field is added for `:authority`: `header.host` and a `host`
   header condition see only a `host` field the client sent. An HTTP/2
   client that gives its Host by `:authority` alone sends none, so tell
-  Hosts apart with each Mock's `hosts`.
+  Hosts apart with each Mock's `hosts`. A template that inserts
+  `header.host` needs a `??` fallback: without one, such a request gets
+  500, or INTERNAL for a gRPC call ([Missing values and render
+  errors](definition-files/templates.md#missing-values-and-render-errors)).
 - Hosts are exact names, with no wildcards. They are compared
   case-insensitively, without the port and without a trailing dot, so
   `Users.Example.com.:8080` is the Host `users.example.com`. An IPv6 address
