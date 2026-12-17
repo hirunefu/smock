@@ -43,8 +43,9 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 /// keeps is not UTF-8, and when a syntax, a label or a type is not one that
 /// descriptor.proto defines.
 ///
-/// Raises `Invalid`, with every problem, when the set is not one that
-/// protoc could have written:
+/// Raises `Invalid`, with every problem, when the set has one of these
+/// problems, which no set that `protoc --include_imports -o` or
+/// `buf build -o` writes has:
 /// - a file is in the set more than once, or imports a file that is not in
 ///   it;
 /// - a full name is defined twice: a package, message, enum, enum value
@@ -60,6 +61,17 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 /// Type names are checked only when every import is in the set and every
 /// full name is defined once, so a missing import gives no other problem.
 /// A type may be defined in any file of the set.
+///
+/// A set with another fault that protoc refuses, such as a definition
+/// without a name or a number, a field number in an extension range, a
+/// required extension, an extension range in a proto3 message, a map entry
+/// type without its key or its value, or files that import each other in a
+/// cycle, is read as its descriptors give it, with descriptor.proto's
+/// defaults for what they leave out; what `encode_json` and `decode_json`
+/// give for the definitions at fault is not promised, except that
+/// `encode_json` raises at a map field whose entry type lacks its key or
+/// its value, and that `decode_json` prints `{}` where its doc comment
+/// says.
 pub fn read_descriptor_set(
   input : BytesView,
 ) -> DescriptorSet raise DescriptorSetError {

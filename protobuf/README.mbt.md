@@ -167,6 +167,10 @@ It raises `DescriptorSetError`:
   full names would take more than 16 MiB is refused too, as soon as they
   do.
 
+smock reads a set with another fault that protoc refuses, such as a field
+without a number or a required extension, as its descriptors give it;
+what a reply or a call gives for those definitions is not specified.
+
 ```mbt check
 ///|
 test "read a Descriptor set" {

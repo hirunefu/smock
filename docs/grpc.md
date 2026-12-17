@@ -357,7 +357,10 @@ smock refuses a set when:
   than 16 MiB. No set built from real `.proto` files comes near either.
 
 buf and protoc never write a set with the other problems, but a set put
-together by hand, or joined from two sets, can have them. smock checks
+together by hand, or joined from two sets, can have them. smock reads a
+set with another fault that protoc refuses, such as a field without a
+number or a required extension, as its descriptors give it; what a reply
+or a call gives for those definitions is not specified. smock checks
 types only when every import is in the set and every name is defined
 once. So a missing import gives one problem, not one for each type the
 missing file defines.

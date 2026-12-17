@@ -70,7 +70,8 @@ let no_oneofs : FixedArray[Int32] = []
 /// oneof, `null` in a repeated field or as a map value but of a Value or a
 /// NullValue, a value of the wrong type or out of its type's range, a
 /// message without one of its required fields, an Any whose type this set
-/// does not define, and messages nested deeper than 100. It also raises
+/// does not define, a map field whose entry type lacks its key or its
+/// value, and messages nested deeper than 100. It also raises
 /// for a type it does not encode: a type of an editions file, not yet, and
 /// a MessageSet.
 pub fn DescriptorSet::encode_json(

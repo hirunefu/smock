@@ -451,6 +451,11 @@ test "a definition that leaves out its name, its number, a type name or a range'
   // is still the full name of the package or message that holds the
   // definition, a dot and its name, as the model's doc comments give them
   // (`helloworld.HelloRequest.name`), or its name alone in no package.
+  // read_descriptor_set's doc comment says so: "A set with another fault
+  // that protoc refuses, such as a definition without a name or a number,
+  // ..., is read as its descriptors give it, with descriptor.proto's
+  // defaults for what they leave out". The maintainer confirmed it on
+  // 2026-12-17 (the sixty-first round of #275's answers, point 4, #331).
   //
   // A file without a name or a package: its message without a name has
   // the empty full name, which its method without a name, an input type
