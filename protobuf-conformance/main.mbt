@@ -22,9 +22,10 @@ async fn main {
 /// reads the Descriptor set that the one argument names, then answers the
 /// requests of `input` on `output`, one turn of the loop each, until
 /// `input` ends. Returns the status to exit with: 2 after the usage line
-/// on stderr, given no argument or more than one; 1 after the line that
-/// names the set and the reason on stderr, when the set cannot be read;
-/// 0 once `input` ends.
+/// on stderr, given no argument or more than one, and 1 after the line
+/// that names the set and the reason on stderr, when the set cannot be
+/// read, each before it reads `input`; 0 once `input` ends after a whole
+/// request, or before the first one.
 async fn run(
   args : Array[String],
   input : &@io.Reader,
