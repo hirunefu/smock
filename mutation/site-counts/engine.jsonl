@@ -61,7 +61,7 @@
 {"file":"engine/fault.mbt","definition":"decide_faults","text":"c4edf8cc21485fbc","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"INT":2},"full":{"BODY":1,"ROR":2,"IFC":5,"LCR":1,"INT":4}}
 {"file":"engine/fault.mbt","definition":"sample","text":"91ee7993c5ed15cc","pinned":{"BODY":1,"AOR":5,"INT":1},"full":{"BODY":1,"AOR":5,"INT":2}}
 {"file":"engine/fault.mbt","definition":"standard_normal","text":"d36b24d1b42d7070","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"AOR":10},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"AOR":10}}
-{"file":"engine/fault.mbt","definition":"milliseconds","text":"7c547ccacb1276e3","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"INT":1},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":1,"INT":2}}
+{"file":"engine/fault.mbt","definition":"milliseconds","text":"fa8086ce9bf6cab6","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"engine/fault.mbt","definition":"Outcome::without_fault","text":"240ef6934c8cbcbc","pinned":{"IFC":2,"DEL":3},"full":{"IFC":3,"DEL":3}}
 {"file":"engine/journal.mbt","definition":"JournalSettings::JournalSettings","text":"c32c611ce7019bcb","pinned":{"BOOL":1,"AOR":3,"INT":6},"full":{"BOOL":1,"AOR":3,"INT":18}}
 {"file":"engine/journal.mbt","definition":"JournalEntry::finish","text":"791dde806feecfcc","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":1,"AOR":1,"INT":3},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":1,"AOR":1,"INT":4}}

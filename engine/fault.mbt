@@ -102,17 +102,12 @@ fn standard_normal(g : @prng.Generator) -> Double {
 }
 
 ///|
-/// `ms` rounded to whole milliseconds, from 0 to the longest delay a
-/// Definition file can give, `@definitions.max_milliseconds`.
+/// `ms`, which is 0 or more, or NaN, rounded to whole milliseconds: core's
+/// `Double::to_int` gives 0 for NaN and saturates at `@int.MAX_VALUE`, which
+/// is `@definitions.max_milliseconds`, the longest delay a Definition file
+/// can give.
 fn milliseconds(ms : Double) -> Int32 {
-  if ms.is_nan() || ms <= 0.0 {
-    // NaN comes only from a median of 0 times an infinite factor.
-    0
-  } else if ms >= @definitions.max_milliseconds.to_double() {
-    @definitions.max_milliseconds
-  } else {
-    ms.round().to_int()
-  }
+  ms.round().to_int()
 }
 
 ///|
