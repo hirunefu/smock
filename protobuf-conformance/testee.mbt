@@ -126,8 +126,8 @@ fn read_request(input : BytesView) -> Request raise @protobuf.DecodeError {
 ///   message and for a value that ProtoJSON cannot print.
 /// - JSON to binary: `@json.parse`, as smock reads a gRPC reply's JSON, then
 ///   `encode_json`. Their errors are parse errors.
-/// - Binary to binary: binary to JSON, then JSON to binary, whose error is a
-///   serialize error.
+/// - Binary to binary: binary to JSON, then JSON to binary; an error of the
+///   second step aborts the testee.
 /// - JSON to JSON: JSON to binary, then binary to JSON, whose error is a
 ///   serialize error.
 fn respond(
@@ -164,14 +164,12 @@ fn respond(
         return Json(json)
       }
       let json = @json.parse(@utf8.decode(json)) catch {
-        error =>
-          return RuntimeError(
-            "smock/protobuf printed JSON that does not parse: \{error}",
-          )
+        _ => abort("smock/protobuf prints JSON that parses")
       }
-      Binary(set.encode_json(message, json)) catch {
-        error => SerializeError(error.to_string())
+      let binary = set.encode_json(message, json) catch {
+        _ => abort("smock/protobuf encodes the JSON it prints")
       }
+      Binary(binary)
     }
     Json(text) => {
       let json = @json.parse(@utf8.decode(text)) catch {

@@ -6,5 +6,5 @@
 {"file":"protobuf-conformance/testee.mbt","definition":"JSON_LIMIT","text":"b6174479478948f8","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"protobuf-conformance/testee.mbt","definition":"answer","text":"2cf1c27bc667c745","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"protobuf-conformance/testee.mbt","definition":"read_request","text":"97102e524bfa86bb","pinned":{"IFC":1,"NOT":1,"DEL":8,"INT":1},"full":{"IFC":2,"NOT":1,"DEL":8,"INT":2}}
-{"file":"protobuf-conformance/testee.mbt","definition":"respond","text":"5a2757cd532f0085","pinned":{"IFC":4,"NOT":1,"BOOL":2},"full":{"IFC":8,"NOT":1,"BOOL":2}}
+{"file":"protobuf-conformance/testee.mbt","definition":"respond","text":"45b090d3ffd8cea4","pinned":{"IFC":4,"NOT":1,"BOOL":2},"full":{"IFC":8,"NOT":1,"BOOL":2}}
 {"file":"protobuf-conformance/testee.mbt","definition":"Response::to_bytes","text":"74f550cb84ee6b6f","pinned":{"BODY":1,"DEL":2,"INT":6},"full":{"BODY":1,"DEL":2,"INT":17}}
