@@ -871,3 +871,23 @@ test "a self-signed certificate needs names, none of them empty" {
     ),
   )
 }
+
+///|
+test "a self-signed certificate whose validity would end after the year 9999 is refused" {
+  // generate's doc: "It raises `Failed` when that would end the validity
+  // after the year 9999, the last year a certificate's validity can name
+  // (RFC 5280, section 4.1.2.5.2: `YYYYMMDDHHMMSSZ`)". 3,000,000 days from
+  // now end after the year 9999 on any clock later than about the year
+  // 1786, so the test does not depend on the date.
+  let generated = try
+    @openssl.SelfSigned::generate(["localhost"], days=3_000_000)
+  catch {
+    err => refusal(err)
+  } noraise {
+    _ => "generated"
+  }
+  inspect(
+    "valid for 3,000,000 days: \{generated}",
+    content="valid for 3,000,000 days: failed",
+  )
+}

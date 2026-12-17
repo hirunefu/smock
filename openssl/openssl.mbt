@@ -402,7 +402,9 @@ pub struct SelfSigned {
 ///   or IPv6 address, without brackets, such as `127.0.0.1` or `::1`,
 ///   becomes an IP address, and every other name a DNS name.
 /// - It is valid from an hour before now, for clocks a little behind, for
-///   `days` days.
+///   `days` days. It raises `Failed` when that would end the validity after
+///   the year 9999, the last year a certificate's validity can name (RFC
+///   5280, section 4.1.2.5.2: `YYYYMMDDHHMMSSZ`).
 ///
 /// Each call makes a new key, and a new certificate with a random serial
 /// number, so no two share a fingerprint.
