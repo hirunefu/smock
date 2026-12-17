@@ -209,6 +209,36 @@ test "a configuration that cannot be used is refused with the reason" {
 }
 
 ///|
+test "a key whose PRIVATE KEY line starts no readable PEM private key is refused as an invalid private key" {
+  // TlsError's doc: InvalidPrivateKey is for a key that "holds no PEM
+  // private key, or one that cannot be used". RFC 7468: a PKCS#8 key is a
+  // block labelled PRIVATE KEY (section 10), so a block labelled FOO
+  // PRIVATE KEY holds none; and a textual encoding "ends with a line
+  // comprising "-----END ", a label, and "-----"", where "Generators MUST
+  // put the same label on the "-----END " line" as on the BEGIN line
+  // (section 2), so a PRIVATE KEY line with data and no END line holds
+  // none either. Which of the two cases the message names depends on how
+  // the OpenSSL version reads the key, so each line shows the kind alone.
+  let key = (pem : String) => {
+    try server_config(@testcerts.rsa_chain, pem) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "loaded"
+    }
+  }
+  inspect(
+    (
+      $|a FOO PRIVATE KEY block: \{key("-----BEGIN FOO PRIVATE KEY-----\nAAAA\n-----END FOO PRIVATE KEY-----\n")}
+      $|a PRIVATE KEY line with data and no END line: \{key("-----BEGIN PRIVATE KEY-----\nAAAA\n")}
+    ),
+    content=(
+      #|a FOO PRIVATE KEY block: invalid private key
+      #|a PRIVATE KEY line with data and no END line: invalid private key
+    ),
+  )
+}
+
+///|
 /// The kind of a refusal: TlsError's constructor, and for
 /// InvalidCertificate which of the two cases of its doc the message says,
 /// no PEM certificate (the message TlsError::message's doc names) or one
