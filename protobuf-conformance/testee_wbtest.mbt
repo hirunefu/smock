@@ -87,8 +87,8 @@ async test "JSON asked for as JSON is answered at the bound on its length, and i
   let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
   let request = @fs.read_file("\{dir}/json-to-json.binpb").binary()
   let expected = @fs.read_file("\{dir}/json-to-json-response.binpb").binary()
-  let (member, json) = result_member(expected)
-  assert_eq(member, 4)
+  let (field, json) = result_member(expected)
+  assert_eq(field, 4)
   let size = json.length()
   let got = answer(set, request[:], limit=size)
   if got != expected {
@@ -96,8 +96,8 @@ async test "JSON asked for as JSON is answered at the bound on its length, and i
       "at a bound of \{size} octets, the answer is \{@hex.encode(got[:])}, not \{@hex.encode(expected[:])}",
     )
   }
-  let (member, _) = result_member(answer(set, request[:], limit=size - 1))
-  assert_eq(member, 6)
+  let (field, _) = result_member(answer(set, request[:], limit=size - 1))
+  assert_eq(field, 6)
 }
 
 ///|
