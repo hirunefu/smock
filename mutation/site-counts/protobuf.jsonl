@@ -98,7 +98,7 @@
 {"file":"protobuf/message.mbt","definition":"DescriptorSet::leaves_out","text":"dc26fc87f31b7dee","pinned":{"BODY":1,"IFC":1,"LCR":2,"NOT":1,"BOOL":2,"INT":6},"full":{"BODY":1,"IFC":2,"LCR":2,"NOT":1,"BOOL":2,"INT":6}}
 {"file":"protobuf/message.mbt","definition":"DescriptorSet::holds_elements","text":"c2d7ab319362d403","pinned":{"BODY":1,"IFC":8,"LCR":1,"NOT":8,"DEL":2,"BOOL":8,"INT":3},"full":{"BODY":1,"IFC":14,"LCR":1,"NOT":8,"DEL":2,"BOOL":8,"INT":7}}
 {"file":"protobuf/message.mbt","definition":"DescriptorSet::print_repeated","text":"6acca88c81200e71","pinned":{"BODY":1,"IFC":1,"LCR":1},"full":{"BODY":1,"IFC":2,"LCR":1}}
-{"file":"protobuf/message.mbt","definition":"DescriptorSet::print_value","text":"7fdc930e1288e6d1","pinned":{"BODY":1,"ROR":1,"IFC":2,"AOR":1,"INT":4,"STR":4},"full":{"BODY":1,"ROR":1,"IFC":4,"AOR":1,"INT":6,"STR":8}}
+{"file":"protobuf/message.mbt","definition":"DescriptorSet::print_value","text":"080294d5fffd2d38","pinned":{"BODY":1,"ROR":1,"IFC":2,"AOR":1,"INT":4,"STR":4},"full":{"BODY":1,"ROR":1,"IFC":4,"AOR":1,"INT":6,"STR":8}}
 {"file":"protobuf/message.mbt","definition":"DescriptorSet::print_list","text":"4f4458ea65f9412f","pinned":{"BODY":1,"ROR":1,"IFC":10,"NOT":8,"DEL":13,"BOOL":4,"AOR":1,"INT":2,"STR":1},"full":{"BODY":1,"ROR":1,"IFC":18,"NOT":8,"DEL":13,"BOOL":4,"AOR":1,"INT":4,"STR":2}}
 {"file":"protobuf/message.mbt","definition":"Reader::number","text":"800311b6ec20dcd2","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"protobuf/message.mbt","definition":"is_map_entry","text":"d15ba84616ad4ad3","pinned":{"BODY":1,"ROR":2,"LCR":3,"INT":6},"full":{"BODY":1,"ROR":2,"LCR":3,"INT":9}}

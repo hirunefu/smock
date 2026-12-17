@@ -108,6 +108,15 @@ let no_runs : Array[BytesView] = []
 /// that the URL names, or its form as `value` when it is a well-known type
 /// that has one, an Empty's object of no fields included.
 ///
+/// Those forms are for the shapes that protobuf gives its types. A message
+/// value prints as `{}` in three places where a set gives a type another
+/// shape: the value of a map field's entry, when the entry holds it and its
+/// type's value field is a repeated message or group, which protoc refuses;
+/// a type named as a wrapper, such as `google.protobuf.Int64Value`, whose
+/// field 1 is a message or a group, when it holds no field 1 or that field
+/// is repeated; and a type named `google.protobuf.Value` whose last held
+/// field by number is a repeated message or group.
+///
 /// The JSON is bounded by `limit`: it is counted as it is printed, and
 /// printing stops as soon as it passes `limit` octets, so a small message
 /// whose JSON would be far larger, such as a list of empty messages each
@@ -649,8 +658,12 @@ fn DescriptorSet::print_value(
     None | Some(Elements(_)) =>
       match field.type_ {
         String | Bytes => out.write_bytes(b"\"\"")
-        // Never: a message field the message leaves out is not printed,
-        // and a map value is given.
+        // A message field the message leaves out is not printed, and a map
+        // entry's message value that it leaves out is given as an empty
+        // message, so only the three shapes of decode_json's doc comment
+        // come here: a map entry type's repeated message value, a message
+        // as a wrapper's field 1, and a repeated message as a Value's held
+        // field.
         Message | Group => out.write_bytes(b"{}")
         _ => self.print_number(out, field, 0, canonical~)
       }
