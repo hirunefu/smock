@@ -10992,6 +10992,15 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # gives it, and the STR survivor of the arm's words has an EQUIVALENT
 # entry that rests on it, its attempt pending; both have their reviewer
 # empty. The point no longer counts against protobuf's floor.
+#
+# The same round (point 2) approved the argument that print_value's
+# `None` arm after message_of, which prints `{}` for a value of message
+# records, is taken for no field of any set, and kept the arm, which no
+# abort guards. Two UNREACHABLE point entries, at 21:17 and 21:21, carry
+# the argument as that answer gives it, and the STR survivor of its `{}`
+# (ordinal 0) has an EQUIVALENT entry that rests on it, its attempt
+# pending; all three have their reviewer empty. The two points no longer
+# count against protobuf's floor.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,json_size_hint,BODY,{…},{ 0 },0"
@@ -11100,6 +11109,35 @@ category = "EQUIVALENT"
 reason = "DescriptorSet::print_message raises, for a field or an extension that decode_json does not decode yet, an error that names it: `what` is `extension <full name>` for an extension and, in the `else` arm, `field <name>` for a field. not_decoded answers Some only for a field whose syntax is Editions, and a field that is no extension has its message's syntax: read_field gives a field the syntax of the scope it is read in, and read_message reads its fields in a scope of its own syntax. print_message raises for a message of an editions file at its start, before it reads a field. So the `else` arm never runs, for any message of any set; the `if` must still name it. This is the argument of the UNREACHABLE point entry at that arm (45:9), which the maintainer approved on 2026-12-17 (the sixty-second round of #275's answers, point 1, #331). The mutant changes only that arm's words, which no reply or call gives. Class: equivalent (an arm no input reaches)."
 compiler_output = "differs"
 adversarial = { context = "pending: a separate agent context, after #331's sixty-second round (point 1; ticket/331-rounds-61-62) proposed it on DescriptorSet::print_message's text 024696d7cb9331c8", tests = ["none yet; the proposer's own check: read print_message's first lines (the raise for a message of an editions file) and its loop over the fields and extensions, not_decoded (Some only for a field whose syntax is Editions), and read_field and read_message (descriptor.mbt: a field takes its scope's syntax, and a message reads its fields in a scope of its own syntax); run.py --mutant (one worker, 4G) on ticket/331-rounds-61-62 at 98ab531c: it survived protobuf's 195 tests and the importers' 1219 on wasm-gc, its compiler output differing. print_message uses no unchecked access, so wasm-gc alone decides its mutants"] }
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "DescriptorSet::print_value"
+position = "21:17"
+text = "7fdc930e1288e6d1"
+category = "UNREACHABLE"
+reason = "The `None` arm after message_of for a value of message records (`None => out.write_bytes(b\"{}\")`), which no value reaches: a field holds such a value only when its type is Message or Group, for which message_of gives a type."
+argument = "message_of answers None only for a field whose type is neither Message nor Group (lookups.mbt, message_of). A Messages value is made only by scan, for a field of type Message or Group (message.mbt, scan), and by print_map, for a value field of type Message or Group (print_map), and every caller of print_value gives it a field with the value made for that field (print_message, print_map, print_well_known). A field's type does not change once read_descriptor_set has returned. So the `None` arm is not taken for any field of any set, and its `{}` is printed by no message."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "DescriptorSet::print_value"
+position = "21:21"
+text = "7fdc930e1288e6d1"
+category = "UNREACHABLE"
+reason = "The `None` arm after message_of for a value of message records (`None => out.write_bytes(b\"{}\")`), which no value reaches: a field holds such a value only when its type is Message or Group, for which message_of gives a type."
+argument = "message_of answers None only for a field whose type is neither Message nor Group (lookups.mbt, message_of). A Messages value is made only by scan, for a field of type Message or Group (message.mbt, scan), and by print_map, for a value field of type Message or Group (print_map), and every caller of print_value gives it a field with the value made for that field (print_message, print_map, print_well_known). A field's type does not change once read_descriptor_set has returned. So the `None` arm is not taken for any field of any set, and its `{}` is printed by no message."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/message.mbt,DescriptorSet::print_value,STR,b\"{}\",b\"_}\",0"
+text = "7fdc930e1288e6d1"
+category = "EQUIVALENT"
+reason = "DescriptorSet::print_value prints a value of message records, `Some(Messages(list))`, by asking message_of for the field's message type and printing the message; message_of's `None` arm prints `{}`, and the mutant prints `_}` there. message_of answers None only for a field whose type is neither Message nor Group: its doc comment says \"The message type of `field`, a field or an extension of this set whose type is a message or a group, or `None` for another type\". A Messages value is made only by scan, for a field of type Message or Group, and by print_map, for a value field of type Message or Group, and every caller of print_value (print_message, print_map, and print_well_known's Wrapper and Value arms) gives it a field with the value made for that field; a field's type does not change once read_descriptor_set has returned. So the `None` arm never runs, for any field of any set; the match must still name it. This is the argument of the UNREACHABLE point entries at that arm (21:17 and 21:21), which the maintainer approved on 2026-12-17 (the sixty-second round of #275's answers, point 2, #331). The mutant changes only that arm's octets, which no message prints. Class: equivalent (an arm no input reaches)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #331's sixty-second round (point 2; ticket/331-rounds-61-62) proposed it on DescriptorSet::print_value's text 7fdc930e1288e6d1", tests = ["none yet; the proposer's own check: read print_value's arm for Messages and message_of (lookups.mbt), where Messages values are made (scan's arm for `(Message, Len) | (Group, StartGroup)`, and print_map's empty message for a message value that an entry leaves out), the callers of print_value (print_message, print_map, and print_well_known's Wrapper and Value arms) and where a field's type is written (read_field, and Checker::resolve_type while read_descriptor_set checks the set); run.py --mutant (one worker, 4G) on ticket/331-rounds-61-62 at c0ae61ff: it survived protobuf's 195 tests and the importers' 1219 on wasm-gc, its compiler output differing. print_value uses no unchecked access, so wasm-gc alone decides its mutants"] }
 reviewer = ""
 
 [[exclusion]]
