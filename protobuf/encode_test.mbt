@@ -622,8 +622,13 @@ test "a value of the wrong type or out of its type's range is an error" {
   // rule", the rule of the JSON numbers just before them. A JSON number
   // "contains an integer component that may be prefixed with an optional
   // minus sign", and in its exponent "The E and optional sign are followed
-  // by one or more digits" (RFC 8259, section 6): "-" has no integer
-  // component and "1e+" no exponent digit. Only the pointer.
+  // by one or more digits" (RFC 8259, section 6); smock's guide has a
+  // number written as a string be "an optional `-`, one digit or more,
+  // then optionally `.` and one digit or more, then optionally `e` or `E`,
+  // an optional `+` or `-` and one digit or more, with nothing before or
+  // after it" (docs/grpc/messages.md, "The reply"; the sixty-first round
+  // of #275's answers, point 10, #331): "-" has no integer component and
+  // "1e+" no exponent digit. Only the pointer.
   inspect(
     ["3x3", "12 34", "12,34", "-", "1e+"]
     .map(text => {
@@ -639,11 +644,17 @@ test "a value of the wrong type or out of its type's range is an error" {
     ),
   )
   // A decimal point with no digit after it, at the end and before an
-  // exponent: "A fraction part is a decimal point followed by one or more
-  // digits" (RFC 8259, section 6), and an int32's string follows "the same
-  // syntax rule" (protobuf's conformance suite, above). Only the pointer.
+  // exponent, one with no digit before it, and a plus sign before the
+  // digits: "A fraction part is a decimal point followed by one or more
+  // digits" (RFC 8259, section 6), and a number written as a string "must
+  // be written as JSON writes a number, but its digits may start with
+  // zeros: an optional `-`, one digit or more, then optionally `.` and one
+  // digit or more, ...", so that "`"1."`, `".5"`, `"+1"`, `" 1"` and `"1e"`
+  // are problems" (docs/grpc/messages.md, "The reply"). The maintainer
+  // confirmed it on 2026-12-17 (the sixty-first round of #275's answers,
+  // point 10, #331). Only the pointer.
   inspect(
-    ["1.", "1.e5"]
+    ["1.", "1.e5", ".5", "+1"]
     .map(text => {
       fault(replies(), "replies.Everything", { "anInt32": Json::string(text) })
     })
@@ -651,8 +662,14 @@ test "a value of the wrong type or out of its type's range is an error" {
     content=(
       #|error at /anInt32
       #|error at /anInt32
+      #|error at /anInt32
+      #|error at /anInt32
     ),
   )
+  // Digits that start with zeros are fine, by the same paragraph: "So
+  // `"007"` is 7". an_int32 is field 3 of replies.Everything, a VARINT, so
+  // its tag is 0x18, then the varint of 7.
+  inspect(reply("Everything", { "anInt32": "007" }), content="1807")
   inspect(
     reply("Everything", { "aUint32": -1 }),
     content=(

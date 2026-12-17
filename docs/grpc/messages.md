@@ -454,6 +454,14 @@ is:
 | `google.protobuf.NullValue` | `null`, or its name `NULL_VALUE`, or its number. |
 | `google.protobuf.Any` | An object of `"@type"`, a type URL that names a type of the set, and the message it holds ([Any](#any)). |
 
+A number written as a string, for an integer, `float` or `double` field,
+a wrapper of one, or an integer map key, must be written as JSON writes a
+number, but its digits may start with zeros: an optional `-`, one digit or
+more, then optionally `.` and one digit or more, then optionally `e` or
+`E`, an optional `+` or `-` and one digit or more, with nothing before or
+after it. So `"007"` is 7, and `"1."`, `".5"`, `"+1"`, `" 1"` and `"1e"`
+are problems.
+
 `null` leaves a field unset, but sets a Value or a NullValue field
 ([JSON values](#json-values-struct-value-listvalue-and-nullvalue)). A key
 that names no field is a problem. A Stub without `json` answers an empty
