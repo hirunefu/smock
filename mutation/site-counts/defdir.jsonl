@@ -6,7 +6,7 @@
 {"file":"defdir/defdir.mbt","definition":"DirReader::glance_at","text":"7dafa254e1b11b36","pinned":{"BODY":1,"IFC":1,"DEL":1},"full":{"BODY":1,"IFC":1,"DEL":1}}
 {"file":"defdir/defdir.mbt","definition":"DirReader::path","text":"d79e7556e6809e1d","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
 {"file":"defdir/defdir.mbt","definition":"DirReader::problem","text":"9bc3206031255ab0","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
-{"file":"defdir/defdir.mbt","definition":"DirReader::read_body_files","text":"59a47e89b67dfe80","pinned":{"BODY":1,"IFC":4,"NOT":1,"DEL":2,"AOR":1,"INT":2},"full":{"BODY":1,"IFC":9,"NOT":1,"DEL":2,"AOR":1,"INT":2}}
+{"file":"defdir/defdir.mbt","definition":"DirReader::read_body_files","text":"29652c9baa35eebf","pinned":{"BODY":1,"IFC":3,"NOT":1,"DEL":2,"AOR":1,"INT":2},"full":{"BODY":1,"IFC":7,"NOT":1,"DEL":2,"AOR":1,"INT":2}}
 {"file":"defdir/defdir.mbt","definition":"DirReader::stays_inside","text":"555c7f271af6d09a","pinned":{"BODY":1,"IFC":2,"LCR":1,"DEL":1,"BOOL":2},"full":{"BODY":1,"IFC":4,"LCR":1,"DEL":1,"BOOL":2}}
 {"file":"defdir/defdir.mbt","definition":"DirReader::visible_entries","text":"e37de488556108a9","pinned":{"BODY":1,"NOT":1,"DEL":4},"full":{"BODY":1,"NOT":1,"DEL":4}}
 {"file":"defdir/defdir.mbt","definition":"DirReader::realpath","text":"c8207527efe232d9","pinned":{"BODY":1,"DEL":2},"full":{"BODY":1,"DEL":2}}
