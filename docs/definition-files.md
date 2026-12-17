@@ -448,7 +448,10 @@ JSON Pointer to the value, and exits with status 1. A valid directory prints
 nothing, apart from [warnings](#warnings), and exits with status 0. A
 directory that does not exist is an empty definition set, as for `smock
 serve`, so it passes too; `smock check` then says on stderr that the
-directory does not exist, so that a mistyped path is noticed. Give it the
+directory does not exist, so that a mistyped path is noticed. A path that
+cannot be looked at, such as one under a regular file (`users.json/defs`),
+is not a directory that does not exist: it is a problem, which names the
+path as given, so `smock check` exits with status 1. Give it the
 `--template-env` that `smock serve` gets, with the same variables set, so
 that it accepts the same
 [templates](definition-files/templates.md#environment-variables), and the

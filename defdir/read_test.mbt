@@ -11,6 +11,10 @@ async test "a problem with the definitions directory itself names it as given: a
   // there. A file has no top level, so the set holds no file. The words of
   // the problem's message are in no document: only the file it names is
   // checked.
+  // Also docs/definition-files.md, "Checking a definitions directory": "A
+  // path that cannot be looked at, such as one under a regular file
+  // (`users.json/defs`), is not a directory that does not exist: it is a
+  // problem, which names the path as given".
   let parent = @fs.tmpdir(prefix="smock-read-")
   defer @fs.rmdir(parent, recursive=true)
   write(parent, "users.json", "{}")
