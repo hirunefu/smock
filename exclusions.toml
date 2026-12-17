@@ -10707,7 +10707,8 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # text that is a number; and an overflow check that never meets equal
 # numbers. The other 2, the words of DescriptorSet::wanted's two arms for
 # a field whose enum or message type is not found, which no field
-# reaches but no abort guards, have none: they wait for the maintainer.
+# reaches but no abort guards, waited for the maintainer and have
+# EQUIVALENT entries since (see the last paragraph).
 # These definitions run for each reply that a gRPC Stub encodes: once
 # when Definition files load, or on each call for a templated reply.
 # Writer::utf8 and integer_of_text read with unsafe_get, so their mutants
@@ -10737,6 +10738,14 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # the code. So it is proposed again under its key, with its reason argued
 # on the new text, its attempt pending and its reviewer empty: the
 # maintainer reads it again.
+#
+# The same round (point 3) approved the argument that neither of
+# wanted's two `None` arms is taken, for any field of any set, and kept
+# the arms. Two UNREACHABLE point entries, at 29:17 and 34:17, carry the
+# argument as that answer gives it, and the 2 STR survivors of the arms'
+# words have EQUIVALENT entries that rest on it, each with its attempt
+# pending; all four have their reviewer empty. The two points no longer
+# count against protobuf's floor.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,Writer::utf8,INT,0xDC00,0xDBFF,2"
@@ -10755,6 +10764,44 @@ reason = "scalar_bits gives the bits a scalar field's value is written with. For
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #518's and #519's entries and wrote none of their tests, on ticket/331-protobuf after 6bfd345b (DescriptorSet::scalar_bits's text f229a9db8a69a7ea)", tests = ["read scalar_bits' float arm and floating; the callers are write_value (a singular field, an unpacked element, a map value and a wrapper's value) and write_list (a packed element)", "scratch black-box tests (not committed; in protobuf/ only while they ran): \"NaN\" as replies.Everything's a_float, in floats alone and with 1 between two, as collections.Lists' weights (packed) and ListsOnTheWire's (not), as wellknown.Known's a_float, a FloatValue, as a whole google.protobuf.FloatValue, and as scalars.Every's a_float and scalars.Order's price: each wrote 0000c07f, protoc's bits for a float's NaN (fixtures/protobuf/replies/specials.binpb, `15 0000c07f`), with the code and with this mutant; a Json number that is NaN, \"nan\" and \"-NaN\" are errors either way. These are all the ways to a float's NaN: floating returns one only for \"NaN\" (`@double.not_a_number`, 0x7FF8000000000001 in core's double/limits.mbt)", "run.py --list (one worker, 4G) with these present (protobuf's 204 tests, the 10 scratch ones among them, then the importers' 1216): survived both, its compiler output differing", "applied by hand to protobuf/encode.mbt and taken back at once: protobuf's 204 tests passed natively on aarch64 too. The WebAssembly specification's demote (Numerics) returns, for a NaN that is not canonical, any arithmetic NaN (an element of nans_N{nan(1)}, of either sign); with the mutant, the NaN tests above wrote 0000c07f on wasm-gc and natively on this arm64 machine, so no test here could tell it from the code"] }
 reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry of this protocol package"
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "DescriptorSet::wanted"
+position = "29:17"
+text = "e5e386ffba97c1f2"
+category = "UNREACHABLE"
+reason = "The arm for an enum field whose enum type enum_of does not give (`None => \"an enum value\"`), which no field reaches: enum_of gives a type for every field of type Enum, and wanted calls it only in its `Enum` arm."
+argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, lines 72 to 96). wanted matches the field's type, calls enum_of only in its `Enum` arm and message_of only in its `Message | Group` arm, and changes nothing between the match and the call, so neither `None` arm is taken for any field of any set. The words \"an enum value\" and \"an object\" are shown by no reply, and no document gives them."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "DescriptorSet::wanted"
+position = "34:17"
+text = "e5e386ffba97c1f2"
+category = "UNREACHABLE"
+reason = "The arm for a message or group field whose message type message_of does not give (`None => \"an object\"`), which no field reaches: message_of gives a type for every field of type Message or Group, and wanted calls it only in its `Message | Group` arm."
+argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, lines 72 to 96). wanted matches the field's type, calls enum_of only in its `Enum` arm and message_of only in its `Message | Group` arm, and changes nothing between the match and the call, so neither `None` arm is taken for any field of any set. The words \"an enum value\" and \"an object\" are shown by no reply, and no document gives them."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,DescriptorSet::wanted,STR,\"an enum value\",\"_n enum value\",0"
+text = "e5e386ffba97c1f2"
+category = "EQUIVALENT"
+reason = "wanted gives the words a problem uses for what a field's values must be, by the field's type, such as `a string of Unicode text`. Its Enum arm asks enum_of for the field's type and has an arm for None, which gives `an enum value`. enum_of returns None only for a field whose type is not an enum: its doc comment says \"The enum type of `field`, a field or an extension of this set whose type is an enum, or `None` for another type\", and its arms are `Enum => Some(self.all_enums[field.type_index])` and `_ => None`. wanted's Enum arm runs only for a field whose type is Enum, and wanted changes nothing between the match and the call, so the None arm never runs, for any field of any set, wanted called alone included; the match must still name it. This is the argument of the UNREACHABLE point entry at that arm (29:17), which the maintainer approved on 2026-12-17 (the sixty-first round of #275's answers, point 3, #331). The mutant changes only that arm's text, which no call gives. Class: equivalent (an arm no input reaches)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #331's sixty-first round (point 3; ticket/331-rounds-61-62) proposed it, as 0690cc32 first did, on DescriptorSet::wanted's text e5e386ffba97c1f2", tests = ["none yet; the proposer's own check: read wanted's Enum arm and enum_of (lookups.mbt), which look at the same `field.type_`, and wanted's callers, which build only an error's words; run.py --mutant (one worker, 4G) on ticket/331-rounds-61-62 at 08fbe478: it survived protobuf's 195 tests and the importers' 1219 on wasm-gc, its compiler output differing. wanted uses no unchecked access, so wasm-gc alone decides its mutants"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/encode.mbt,DescriptorSet::wanted,STR,\"an object\",\"_n object\",0"
+text = "e5e386ffba97c1f2"
+category = "EQUIVALENT"
+reason = "wanted gives the words a problem uses for what a field's values must be, by the field's type, such as `a string of Unicode text`. Its Message | Group arm asks message_of for the field's type and has an arm for None, which gives `an object`. message_of returns None only for a field whose type is not a message or a group: its doc comment says \"The message type of `field`, a field or an extension of this set whose type is a message or a group, or `None` for another type\", and its arms are `Message | Group => Some(self.all_messages[field.type_index])` and `_ => None`. wanted's Message | Group arm runs only for a field whose type is Message or Group, and wanted changes nothing between the match and the call, so the None arm never runs, for any field of any set, wanted called alone included; the match must still name it. This is the argument of the UNREACHABLE point entry at that arm (34:17), which the maintainer approved on 2026-12-17 (the sixty-first round of #275's answers, point 3, #331). The mutant changes only that arm's text, which no call gives. Class: equivalent (an arm no input reaches)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #331's sixty-first round (point 3; ticket/331-rounds-61-62) proposed it, as 0690cc32 first did, on DescriptorSet::wanted's text e5e386ffba97c1f2", tests = ["none yet; the proposer's own check: read wanted's Message | Group arm and message_of (lookups.mbt), which look at the same `field.type_`, and wanted's callers, which build only an error's words; run.py --mutant (one worker, 4G) on ticket/331-rounds-61-62 at 08fbe478: it survived protobuf's 195 tests and the importers' 1219 on wasm-gc, its compiler output differing. wanted uses no unchecked access, so wasm-gc alone decides its mutants"] }
+reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,integer_bits,ROR,<,<=,1"
