@@ -277,6 +277,23 @@ test "map entries are sorted by key, each with its key and its value, as protoc 
 }
 
 ///|
+test "two map keys of one value are two entries, in the object's order" {
+  // smock's gRPC guide (docs/grpc/messages.md, "The reply"): "An integer
+  // key may be written as its type's values are, such as `"1.0"` or
+  // `"1e0"` for 1", and "Unlike protoc, which writes one entry per key,
+  // smock writes two keys of one value, such as `"1"` and `"1.0"`, as two
+  // entries, in the object's order". The maintainer confirmed it on
+  // 2026-12-17 (the sixty-first round of #275's answers, point 2, #331).
+  // So names' keys "1" and "1.0" give two entries of the key 1, "a" first,
+  // each a record of field 41 that holds the key, then the value, as
+  // protoc writes `names {key: 2 value: ""}` in the test above.
+  inspect(
+    reply("Everything", { "names": { "1": "a", "1.0": "b" } }),
+    content="ca02050801120161ca02050801120162",
+  )
+}
+
+///|
 test "a message, a proto3 optional field and a oneof member are written at their defaults, and null leaves a field unset" {
   assert_eq(
     reply("Everything", { "nested": {}, "maybe": 0, "word": "" }),

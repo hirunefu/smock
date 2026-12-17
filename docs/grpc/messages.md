@@ -439,7 +439,7 @@ is:
 | An enum | The name of a value, such as `ACTIVE`, or a number, which may name no value, as an open enum allows. A closed enum, as a proto2 enum is, takes only the numbers it defines. |
 | A message | An object. |
 | A repeated field | An array. `null` in it is a problem, but in a list of Values or NullValues. |
-| A map | An object whose keys are the map's keys as strings: integers in decimal, such as `"-1"`, and `"true"` and `"false"`. A `null` value is a problem, but in a map of Values or NullValues. |
+| A map | An object whose keys are the map's keys as strings: integers in decimal, such as `"-1"`, and `"true"` and `"false"`. An integer key may be written as its type's values are, such as `"1.0"` or `"1e0"` for 1. A `null` value is a problem, but in a map of Values or NullValues. |
 | A oneof | One of its members. Two members in one object are a problem, but a member that is `null` does not count. |
 | A proto2 group | An object, as for a message. |
 | A proto2 extension | Its full name in brackets, such as `"[shop.priority]": 3`. It must name an extension of the set that extends the type. |
@@ -501,6 +501,11 @@ smock encodes the reply as protoc encodes it:
   field says `packed = true`.
 - Map entries are sorted by key, each with its key and its value.
 - A group goes between its start and end tags.
+
+Unlike protoc, which writes one entry per key, smock writes two keys of
+one value, such as `"1"` and `"1.0"`, as two entries, in the object's
+order; a client keeps the later, since "if there are duplicate map keys
+the last key seen is used" (protobuf's Language Guide, Maps).
 
 It sends what a gRPC server sends:
 

@@ -10601,7 +10601,8 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # at each bound of UTF-8's lengths, three strings whose two code units
 # are no surrogate pair, and six keys around the surrogates in code
 # point order), and one, sort_entries' `<=` between two integer keys of
-# one value, waits for the maintainer's answer on such keys. These 8
+# one value, waited for the maintainer's answer on such keys and is
+# killed by a test since (see the last paragraph). These 8
 # remain: two boundaries of the merge's test of two string keys, which
 # never compares two equal keys; the shorter of two lengths, taken at
 # equal lengths; a rank of the surrogates one higher, which keeps every
@@ -10642,6 +10643,14 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # and natively the test program stops there with SIGABRT. Their UB-NATIVE
 # entries went. Writer::utf8 still calls unsafe_get, so the native
 # verdict still decides its mutants.
+#
+# The same round (point 2) answered on integer keys of one value: an
+# integer key may be written as its type's values are, and two keys of
+# one value are two entries, in the object's order, as the gRPC guide
+# and encode_json's doc comment now say. encode_test's "two map keys of
+# one value are two entries, in the object's order" writes names' keys
+# "1" and "1.0" in that order, which kills sort_entries' ROR `<` to `<=`
+# 6: it puts the later key's entry first.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,sort_entries,INT,0,1,2"
