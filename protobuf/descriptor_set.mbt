@@ -237,8 +237,7 @@ fn Checker::define_file(
     let mut end = 0
     while end < file.package_name.length() {
       end = end + 1
-      if end == file.package_name.length() ||
-        file.package_name.unsafe_get(end) == '.' {
+      if end == file.package_name.length() || file.package_name[end] == '.' {
         self.names.take(end)
         self.add_symbol(file.package_name[:end].to_owned(), Package, file.name)
       }

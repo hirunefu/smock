@@ -26,7 +26,7 @@
 {"file":"protobuf/descriptor_set.mbt","definition":"impl Show for Kind with output","text":"b0472ae9eb198109","pinned":{"BODY":1,"STR":9},"full":{"BODY":1,"STR":18}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::check","text":"5dcca4a75693550a","pinned":{"BODY":1,"IFC":2,"NOT":1,"DEL":5,"BOOL":2,"INT":2,"STR":2},"full":{"BODY":1,"IFC":4,"NOT":1,"DEL":5,"BOOL":2,"INT":2,"STR":4}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::add_symbol","text":"e8b606cd34eca860","pinned":{"BODY":1,"IFC":1,"STR":1},"full":{"BODY":1,"IFC":2,"STR":2}}
-{"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_file","text":"758861e8b98f7b05","pinned":{"BODY":1,"ROR":1,"IFC":4,"LCR":1,"NOT":1,"DEL":11,"AOR":3,"INT":3,"STR":2},"full":{"BODY":1,"ROR":1,"IFC":8,"LCR":1,"NOT":1,"DEL":11,"AOR":3,"INT":7,"STR":3}}
+{"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_file","text":"cd93a16abc045a9f","pinned":{"BODY":1,"ROR":1,"IFC":4,"LCR":1,"NOT":1,"DEL":11,"AOR":3,"INT":3,"STR":2},"full":{"BODY":1,"ROR":1,"IFC":8,"LCR":1,"NOT":1,"DEL":11,"AOR":3,"INT":7,"STR":3}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_message","text":"39cddc8a90b7b3f0","pinned":{"BODY":1,"ROR":2,"IFC":3,"LCR":1,"NOT":2,"DEL":11,"INT":2,"STR":2},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":1,"NOT":2,"DEL":11,"INT":2,"STR":4}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_enum","text":"66e55b8b67900822","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":4},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":4}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_extension","text":"8901cae2aa6a35e0","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":3},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":3}}

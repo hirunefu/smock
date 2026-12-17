@@ -10386,13 +10386,15 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # `field.type_ = Message`, which wrote the type that read_field had
 # already given the field, and its entry went with it. resolve_type has
 # no other entry, so none went stale.
-
-[[exclusion]]
-mutant = "protobuf/descriptor_set.mbt,Checker::define_file,ROR,<,<=,0"
-text = "758861e8b98f7b05"
-category = "UB-NATIVE"
-reason = "Checker::define_file walks a file's package one character at a time, `while end < length`, to define and count the package and each prefix of it that ends before a dot, and reads each character with unsafe_get, which checks no bound. The mutant loops while `end <= length`: after the last character it steps to `end = length + 1` and reads `package_name.unsafe_get(length + 1)`, two code units past the package's last character. It does so for every file that has a package, which any caller can give: helloworld.proto's `helloworld`, of 10 characters, is read at index 11. On wasm-gc that read traps, and protobuf's own tests kill the mutant. Natively it reads memory past the string, whose content is undefined; the mutant then counts more characters and defines one more name only when that content happens to be a dot. No test can pin what the native binary does there. Class: UB-NATIVE."
-reviewer = ""
+#
+# The same round (point 20) made define_file read a package's characters
+# with a checked access (`file.package_name[end]`) in place of
+# unsafe_get. The ROR mutant `<=`, which reads two code units past the
+# package's end, now aborts natively as it traps on wasm-gc: applied by
+# hand, it fails 158 of protobuf's 194 tests on wasm-gc, and natively the
+# test program stops with SIGABRT. Its UB-NATIVE entry went. define_file
+# has no other entry, so none went stale, and it calls no unchecked
+# access now, so wasm-gc alone decides its mutants.
 
 [[exclusion]]
 mutant = "protobuf/descriptor_set.mbt,MessageDescriptor::index_extensions,INT,0,1,0"
