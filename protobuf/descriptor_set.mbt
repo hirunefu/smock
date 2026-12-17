@@ -455,7 +455,7 @@ fn Checker::resolve_type(
     if field.type_name == "" {
       self.problems.push("the \{what} \{field.full_name} has no type")
     } else if self.message_named(field.type_name) is Some(index) {
-      field.type_ = Message
+      // read_field gave the field `Message`.
       field.type_index = index
     } else if self.enum_named(field.type_name) is Some(index) {
       field.type_ = Enum

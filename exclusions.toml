@@ -10381,6 +10381,11 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # in the sixty-first round of #275's answers. The UB-NATIVE entry of
 # define_file is not accepted: that round's point 20 replaces it with a
 # checked access.
+#
+# The same round (point 12) deleted Checker::resolve_type's
+# `field.type_ = Message`, which wrote the type that read_field had
+# already given the field, and its entry went with it. resolve_type has
+# no other entry, so none went stale.
 
 [[exclusion]]
 mutant = "protobuf/descriptor_set.mbt,Checker::define_file,ROR,<,<=,0"
@@ -10388,15 +10393,6 @@ text = "758861e8b98f7b05"
 category = "UB-NATIVE"
 reason = "Checker::define_file walks a file's package one character at a time, `while end < length`, to define and count the package and each prefix of it that ends before a dot, and reads each character with unsafe_get, which checks no bound. The mutant loops while `end <= length`: after the last character it steps to `end = length + 1` and reads `package_name.unsafe_get(length + 1)`, two code units past the package's last character. It does so for every file that has a package, which any caller can give: helloworld.proto's `helloworld`, of 10 characters, is read at index 11. On wasm-gc that read traps, and protobuf's own tests kill the mutant. Natively it reads memory past the string, whose content is undefined; the mutant then counts more characters and defines one more name only when that content happens to be a dot. No test can pin what the native binary does there. Class: UB-NATIVE."
 reviewer = ""
-
-[[exclusion]]
-mutant = "protobuf/descriptor_set.mbt,Checker::resolve_type,DEL,field.type_ = Message,,0"
-text = "1b0b038d9d438fff"
-category = "EQUIVALENT"
-reason = "Checker::resolve_type gives a field or an extension for which the set gives no type the kind of the type that its type name names: `Message` when the set defines a message of that name, `Enum` when it defines an enum (FieldDescriptor's doc comment on `type_`: \"When the set gives none, it is `Message` or `Enum`, as the type that `type_name` names is\"). The mutant deletes the assignment of `Message`. read_field already gives every field without a type the type `Message` (`type_.unwrap_or(Message)`); nothing writes `type_` between read_field and resolve_type; and resolve_type runs once for each field and extension of the set (Checker::check defines each file once, and each message and extension of it once). So the field keeps `Message`, and its type index is still set: the set, its lookups, encoding, printing and the derived Debug and Eq are the same. It differs nowhere, called alone too. Class: redundant code. The statement decides nothing, and is a deletion candidate for the maintainer; read_field's default would then carry the type alone."
-compiler_output = "differs"
-adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #515's, #516's and #517's entries and wrote none of their tests, on ticket/331-protobuf after cfb14cd7 (Checker::resolve_type's text 1b0b038d9d438fff)", tests = ["read read_field (`type_.unwrap_or(Message)`), Checker::check, define_message, define_extension, resolve and resolve_type after FieldDescriptor's doc comment on `type_` (\"When the set gives none, it is `Message` or `Enum`, as the type that `type_name` names is\"); git grep finds no other write of `type_`, and FieldDescriptor is `pub`, so no other package writes it", "scratch tests (not committed; in protobuf/ only while they ran), their snapshots filled on the code, a differential check that no document backs: u.proto, proto2, written field by field: a message u.A whose fields without a type name a message, with and without the leading dot (`b`, `g`), repeated (`bs`), the message itself (`self`), an enum (`e`) and a nested map entry type (`m`, whose value names a message without a type), and extensions of u.A without a type that name a message (`u.ext`, and `u.exts`, repeated, its names without dots); rendered (each type shown), walked as for #515's entries (message_of, enum_of, the lookups, == against a second read), encoded from 11 JSON objects (each kind set, empty, null, of the wrong type, nested three deep), each decoded and printed back, and the derived Debug of `b`. Each gave the same text or the same error with this mutant", "run.py --list (one worker, 4G) of the 24 pending entries of #515's, #516's and #517's blocks, with all these present (protobuf's 207 tests, then the importers' 1216): this mutant survived both, its compiler output differing"] }
-reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry of this protocol package"
 
 [[exclusion]]
 mutant = "protobuf/descriptor_set.mbt,MessageDescriptor::index_extensions,INT,0,1,0"

@@ -34,7 +34,7 @@
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::enum_named","text":"a887cb640d6337dc","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"protobuf/descriptor_set.mbt","definition":"without_dot","text":"e7a5c083caed54ea","pinned":{"BODY":1,"IFC":1,"INT":2,"STR":1},"full":{"BODY":1,"IFC":2,"INT":2,"STR":2}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::resolve","text":"537e1be5a8df8c6d","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"NOT":1,"DEL":5,"BOOL":2,"STR":7},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":1,"NOT":1,"DEL":5,"BOOL":2,"STR":14}}
-{"file":"protobuf/descriptor_set.mbt","definition":"Checker::resolve_type","text":"1b0b038d9d438fff","pinned":{"BODY":1,"IFC":5,"NOT":1,"DEL":2,"STR":8},"full":{"BODY":1,"IFC":8,"NOT":1,"DEL":2,"STR":14}}
+{"file":"protobuf/descriptor_set.mbt","definition":"Checker::resolve_type","text":"30cd436a700ff7db","pinned":{"BODY":1,"IFC":5,"NOT":1,"DEL":1,"STR":8},"full":{"BODY":1,"IFC":8,"NOT":1,"DEL":1,"STR":14}}
 {"file":"protobuf/descriptor_set.mbt","definition":"MessageDescriptor::index_extensions","text":"5d26fd7f945a7528","pinned":{"BODY":1,"ROR":3,"IFC":1,"LCR":2,"DEL":5,"AOR":4,"INT":6},"full":{"BODY":1,"ROR":3,"IFC":2,"LCR":2,"DEL":5,"AOR":4,"INT":12}}
 {"file":"protobuf/encode.mbt","definition":"impl Show for EncodeError with output","text":"f0da03e55ba3e9d8","pinned":{"BODY":1,"IFC":1,"DEL":3,"STR":2},"full":{"BODY":1,"IFC":2,"DEL":3,"STR":3}}
 {"file":"protobuf/encode.mbt","definition":"DescriptorSet::encode_json","text":"fc29f51e80dce518","pinned":{"BODY":1,"IFC":2,"DEL":1,"INT":2,"STR":6},"full":{"BODY":1,"IFC":3,"DEL":1,"INT":4,"STR":8}}
