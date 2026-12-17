@@ -710,6 +710,45 @@ test "a close_notify before the handshake is done fails the handshake, on either
 }
 
 ///|
+test "a write before the handshake is done is refused, on either side, and its data is not sent later" {
+  // write's doc: "While the handshake cannot finish with the bytes received
+  // so far, on either side, it raises `Failed` and does not keep `data`".
+  // A new client has received nothing and a new server no ClientHello, so
+  // neither handshake can finish, and neither side has sent its Finished
+  // message, before which RFC 8446, section 2, forbids application data.
+  // Once the handshake is done, neither reads the refused `ping`, and a
+  // write is encrypted for the peer, as write's doc says.
+  let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
+  let client = client()
+  let write = (conn : @openssl.Connection) => {
+    try conn.write(bytes("ping")) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "written"
+    }
+  }
+  let client_wrote = write(client)
+  let server_wrote = write(server)
+  handshake(client, server)
+  let server_read = read_text(server)
+  let client_read = read_text(client)
+  inspect(
+    (
+      $|client's write: \{client_wrote}
+      $|server's write: \{server_wrote}
+      $|after the handshake, the server reads "\{server_read}" and the client "\{client_read}"
+      $|then: \{send(client, server, "pong")}
+    ),
+    content=(
+      #|client's write: failed
+      #|server's write: failed
+      #|after the handshake, the server reads "" and the client ""
+      #|then: pong
+    ),
+  )
+}
+
+///|
 /// Generates a self-signed certificate for `names`, valid for a year.
 fn self_signed(names : Array[String]) -> @openssl.SelfSigned raise {
   @openssl.SelfSigned::generate(names, days=365)
