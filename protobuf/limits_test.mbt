@@ -276,6 +276,41 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1159 octets
     ),
   )
+  // The entries that a closed enum leaves out go with the map too. The
+  // guide, the same paragraph: "It lets go of the notes of a map's
+  // entries, those that a closed enum leaves out included, once it has
+  // printed the map", which the maintainer confirmed on 2026-12-17 (the
+  // sixty-second round of #275's answers, point 5, #331). A Parcel whose
+  // states hold 10 entries, keys "a" to "j" each with 9, which the closed
+  // enum State does not define, then whose notes hold 10 entries, keys
+  // "a" to "j" with "", holds the states' 1,120 only until it has printed
+  // the states, so it prints at the notes' 1,120, and not one below.
+  let left_out = @buffer.Buffer()
+  for n in 0..<10 {
+    left_out.write_bytes(b"\x3a\x05\x0a\x01")
+    left_out.write_byte((0x61 + n).to_byte())
+    left_out.write_bytes(b"\x10\x09")
+  }
+  for n in 0..<10 {
+    left_out.write_bytes(b"\x52\x05\x0a\x01")
+    left_out.write_byte((0x61 + n).to_byte())
+    left_out.write_bytes(b"\x12\x00")
+  }
+  let parcel_length = (limit : Int32) => {
+    let text = parcel(left_out, limit)
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [parcel_length(1120), parcel_length(1119)].join("\n"),
+    content=(
+      #|162 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
 }
 
 ///|

@@ -11244,6 +11244,14 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # doc comment say what the decoder holds. limits_test's held test now
 # decodes a Parcel whose notes hold 10 such keys at the limits 1,160 and
 # 1,159, which kills print_map's DEL of `out.hold(repaired_length(text))`.
+#
+# The same round (point 5) had it said, in the gRPC guide and protobuf's
+# README, that the notes of a map's entries, those that a closed enum
+# leaves out included, go once the map is printed. The held test now
+# decodes a Parcel whose states hold 10 entries that the closed enum
+# leaves out, then whose notes hold 10, at the limits 1,120 and 1,119,
+# which kills print_map's DEL of `out.release_to(held)` (ordinal 0), in
+# the branch for a map whose entries are all left out.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,DescriptorSet::print_map,IFC,count == 0,false,0"
