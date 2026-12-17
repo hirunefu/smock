@@ -10600,6 +10600,17 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # The maintainer accepted the 4 EQUIVALENT entries on 2026-12-17 (#331),
 # in the sixty-first round of #275's answers. The 4 UB-NATIVE entries are
 # not accepted: that round's point 20 replaces them with checked accesses.
+#
+# The same round (point 20) made code_point_compare read both keys with a
+# checked access (`a[i]`, `b[i]`) in place of unsafe_get. Its IFC mutant
+# `if false`, which reads the shorter key at its own length, now aborts
+# natively as it traps on wasm-gc: applied by hand, it fails "map entries
+# are sorted by key, each with its key and its value, as protoc writes
+# them" on wasm-gc, and natively the test program stops there with
+# SIGABRT. Its UB-NATIVE entry went. code_point_compare calls no
+# unchecked access now, so wasm-gc alone decides its mutants. Its ROR
+# entry, `<` to `<=` 0, is stale with the new text until it is triaged
+# again under the same key.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,sort_entries,INT,0,1,2"
@@ -10618,13 +10629,6 @@ reason = "sort_entries puts a map's entries in key order for write_map, by a sta
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #518's and #519's entries and wrote none of their tests, on ticket/331-protobuf after 6bfd345b (sort_entries's text 5ac11ff8c978a7f0)", tests = ["read sort_entries' merge (it takes the right run's entry first only when its key compares below the left run's; the two runs are different positions of `order`, a permutation, so an entry is never compared with itself), code_point_compare and code_point_rank (one rank for each code unit, so 0 only for equal strings), and its one caller, write_map, which is reached for a map field and for a Struct's fields: its keys are the member names of one Json object, a Map", "scratch black-box tests (not committed; in protobuf/ only while they ran) against a reference built from the sources, not from the code: replies.Everything's counts with 3,000 maps of 0 to 65 string keys, each of 0 to 4 code points among U+0000, U+0041, U+0061, U+0062, U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+F7FF, U+F800, U+FFFD, U+FFFF, U+10000, U+103FF, U+10400, U+1F3FE, U+1F3FF, U+1F400, U+1F600, U+10FC00 and U+10FFFF, a quarter of them two such keys joined, given in the order drawn; and every order of six keys in five sets (the empty key, `a`, `aa`, `ab`, `b` and U+007F; U+D7FF, U+E000, U+FFFF, U+10000, U+103FF and U+10FFFF; U+1F3FE, U+1F3FF, U+1F400, U+F7FF, U+F800 and U+FFFD; `a` alone, before U+FFFF, U+10000 and U+E000, and after U+FFFF and U+10000; U+10000 alone and twice, U+10001, U+103FF before U+0000, U+10400 and the empty key), 3,600 orders. The reference sorts the keys by their code points (docs/grpc/messages.md: a reply's \"Map entries are sorted by key\", and string keys \"in the order of Unicode code points\"), writes each key's UTF-8 by RFC 3629's table, and each entry as protoc writes `counts {key: \"a\" value: 1}` in fixtures/protobuf/replies/maps.binpb. Every map gave the reference's octets, with the code and with this mutant", "a differential check of the same file (its snapshot filled on the code, which no document backs): 1,500 maps of 1 to 17 keys, a third of them with a lone U+D800, U+DBFF, U+DC00 or U+DFFF before or after the key and a fifth of the values null, as counts; and, with a third of those values made an object of `x` and the key (a nested Struct), as dynamic.Document's by_name, as a whole google.protobuf.Struct and as a Document's labels; each error's JSON Pointer names the first entry at fault in the sorted order; and JSON text with a key twice and with keys written as escapes (`\\u0061` beside `a`, an escaped surrogate pair beside its character). The same text with this mutant", "run.py --list (one worker, 4G) with these present (protobuf's 204 tests, the 10 scratch ones among them, then the importers' 1216): survived both, its compiler output differing"] }
 reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry of this protocol package"
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,code_point_compare,IFC,a.length() < b.length(),false,0"
-text = "106365005dcea7d8"
-category = "UB-NATIVE"
-reason = "code_point_compare compares two keys of a map of strings for sort_entries, code unit by code unit up to the shorter key's length, each read with unsafe_get, which checks no bound, and then by their lengths. The mutant always loops to the second key's length (`if false`). Where the first key is the longer one, or the two differ before the first key's end, it reads the same units and returns the same. Where the first key is shorter than the second and begins it, it reads the first key at its own length: past its end. sort_entries gives the right run's key first, so this happens whenever the merge compares a key of its right run with a longer key of its left run that begins with it, which any caller can give: encode_test's map test, `{\"counts\": {\"b\": 2, \"a\": 1, \"\": 0}}`, reads the empty key at index 0 when it compares it with `a`. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"map entries are sorted by key, each with its key and its value, as protoc writes them\"). Natively it reads memory past the string, whose content is undefined, and the order of the two entries then depends on it. No test can pin what the native binary does there. Class: UB-NATIVE."
-reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,code_point_compare,ROR,<,<=,0"

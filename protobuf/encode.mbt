@@ -712,8 +712,8 @@ fn sort_entries(
 fn code_point_compare(a : String, b : String) -> Int32 {
   let length = if a.length() < b.length() { a.length() } else { b.length() }
   for i in 0..<length {
-    let x = a.unsafe_get(i).to_int()
-    let y = b.unsafe_get(i).to_int()
+    let x = a[i].to_int()
+    let y = b[i].to_int()
     if x != y {
       return code_point_rank(x) - code_point_rank(y)
     }
