@@ -10991,9 +10991,11 @@ reviewer = ""
 # of the gRPC guide), and 3 waited for the maintainer's answers (see
 # the last paragraphs). These 21
 # remain: the size of the first buffer of the JSON text (ARID, 9); the
-# shared empty array of oneofs for a message without one, and two checks
-# that are always true, that a run of records starts within the record
-# read and that a map has a record (EQUIVALENT, 5); and the test of a map
+# shared empty array of oneofs for a message without one, a guard that
+# decides nothing for the records that scan is given, that a run of
+# records starts within the record read, since the test after it fails
+# whenever it does not, and a check that is always true, that a map has a
+# record (EQUIVALENT, 5); and the test of a map
 # entry type's shape, which decides only for entry types that protoc
 # never writes and refuses (EQUIVALENT within the documented contract,
 # 7). They run for each
