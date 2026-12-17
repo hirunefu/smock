@@ -770,8 +770,10 @@ fn Writer::utf8(self : Writer, text : String) -> Unit raise Unfit {
     } else if unit < 0x800 {
       octets += 2
     } else if unit >= 0xD800 && unit < 0xDC00 {
+      // `i + 1 < length` keeps the read of the next unit inside `text`; it
+      // is checked all the same, so that a wrong bound aborts natively too.
       guard i + 1 < length &&
-        text.unsafe_get(i + 1).to_int() >= 0xDC00 &&
+        text[i + 1].to_int() >= 0xDC00 &&
         text.unsafe_get(i + 1).to_int() < 0xE000 else {
         raise Unfit
       }

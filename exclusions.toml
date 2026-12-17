@@ -10615,6 +10615,18 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # tells it from the code. So it is proposed again under its key, with its
 # reason argued on the new text, its attempt pending and its reviewer
 # empty: the maintainer reads it again.
+#
+# The same round (point 20) made Writer::utf8 read the unit after a high
+# surrogate with a checked access (`text[i + 1]`) in its first test of
+# that unit, in place of unsafe_get; the second test of the same unit and
+# the loop's own read keep unsafe_get. Its three mutants of `i + 1 <
+# length` (AOR `+` to `-` 0, INT `1` to 0 1 and ROR `<` to `<=` 4), which
+# read one unit past a string that ends with a high surrogate, now abort
+# natively as they trap on wasm-gc: applied by hand, each fails "a value
+# of the wrong type or out of its type's range is an error" on wasm-gc,
+# and natively the test program stops there with SIGABRT. Their UB-NATIVE
+# entries went. Writer::utf8 still calls unsafe_get, so the native
+# verdict still decides its mutants.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,sort_entries,INT,0,1,2"
@@ -10651,27 +10663,6 @@ reason = "code_point_rank gives a UTF-16 code unit its place in code point order
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #518's and #519's entries and wrote none of their tests, on ticket/331-protobuf after 6bfd345b (code_point_rank's text 6e441f0a9b6f7409)", tests = ["read code_point_rank, code_point_compare (its one caller) and sort_entries (code_point_compare's one caller, which reads only whether the comparison is below 0)", "scratch black-box tests (not committed; in protobuf/ only while they ran) against a reference built from the sources, not from the code: replies.Everything's counts with 3,000 maps of 0 to 65 string keys, each of 0 to 4 code points among U+0000, U+0041, U+0061, U+0062, U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+F7FF, U+F800, U+FFFD, U+FFFF, U+10000, U+103FF, U+10400, U+1F3FE, U+1F3FF, U+1F400, U+1F600, U+10FC00 and U+10FFFF, a quarter of them two such keys joined, given in the order drawn; and every order of six keys in five sets (the empty key, `a`, `aa`, `ab`, `b` and U+007F; U+D7FF, U+E000, U+FFFF, U+10000, U+103FF and U+10FFFF; U+1F3FE, U+1F3FF, U+1F400, U+F7FF, U+F800 and U+FFFD; `a` alone, before U+FFFF, U+10000 and U+E000, and after U+FFFF and U+10000; U+10000 alone and twice, U+10001, U+103FF before U+0000, U+10400 and the empty key), 3,600 orders. The reference sorts the keys by their code points (docs/grpc/messages.md: a reply's \"Map entries are sorted by key\", and string keys \"in the order of Unicode code points\"), writes each key's UTF-8 by RFC 3629's table, and each entry as protoc writes `counts {key: \"a\" value: 1}` in fixtures/protobuf/replies/maps.binpb. Every map gave the reference's octets, with the code and with this mutant; among them surrogate pairs beside U+E000 to U+FFFF, U+F7FF and U+F800, the ranks on either side of the surrogates'", "a differential check of the same file (its snapshot filled on the code, which no document backs): 1,500 maps of 1 to 17 keys, a third of them with a lone U+D800, U+DBFF, U+DC00 or U+DFFF before or after the key and a fifth of the values null, as counts; and, with a third of those values made an object of `x` and the key (a nested Struct), as dynamic.Document's by_name, as a whole google.protobuf.Struct and as a Document's labels; each error's JSON Pointer names the first entry at fault in the sorted order; and JSON text with a key twice and with keys written as escapes (`\\u0061` beside `a`, an escaped surrogate pair beside its character). The same text with this mutant; the lone surrogates there are compared with every other unit", "run.py --list (one worker, 4G) with these present (protobuf's 204 tests, the 10 scratch ones among them, then the importers' 1216): survived both, its compiler output differing"] }
 reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry of this protocol package"
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,Writer::utf8,AOR,+,-,0"
-text = "81f738add4d88515"
-category = "UB-NATIVE"
-reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8. It counts the octets code unit by code unit, each read with unsafe_get, which checks no bound. For a high surrogate (0xD800 to 0xDBFF) it asks for `i + 1 < length` and a low surrogate (0xDC00 to 0xDFFF) at i + 1, and raises Unfit otherwise, which makes the string an error. The mutant asks for `i - 1 < length`, always true since i is below the length. For a high surrogate before the string's last unit it reads the same unit and does the same; for a high surrogate that is the string's last unit it reads `text.unsafe_get(length)`, one code unit past the string. Any caller can give such a string, one that ends with a lone high surrogate: encode_test's `aString` holding U+D800 alone. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a value of the wrong type or out of its type's range is an error\"). Natively it reads memory past the string, whose content is undefined: the mutant raises Unfit, as the code does, unless that memory holds a low surrogate, and then it counts four octets and writes the string. No test can pin what the native binary does there. Class: UB-NATIVE."
-reviewer = ""
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,Writer::utf8,INT,1,0,1"
-text = "81f738add4d88515"
-category = "UB-NATIVE"
-reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8. It counts the octets code unit by code unit, each read with unsafe_get, which checks no bound. For a high surrogate (0xD800 to 0xDBFF) it asks for `i + 1 < length` and a low surrogate (0xDC00 to 0xDFFF) at i + 1, and raises Unfit otherwise, which makes the string an error. The mutant asks for `i + 0 < length`, always true inside the loop. For a high surrogate before the string's last unit it reads the same unit and does the same; for a high surrogate that is the string's last unit it reads `text.unsafe_get(length)`, one code unit past the string. Any caller can give such a string, one that ends with a lone high surrogate: encode_test's `aString` holding U+D800 alone. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a value of the wrong type or out of its type's range is an error\"). Natively it reads memory past the string, whose content is undefined: the mutant raises Unfit, as the code does, unless that memory holds a low surrogate, and then it counts four octets and writes the string. No test can pin what the native binary does there. Class: UB-NATIVE."
-reviewer = ""
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,Writer::utf8,ROR,<,<=,4"
-text = "81f738add4d88515"
-category = "UB-NATIVE"
-reason = "Writer::utf8 writes a string (a string field's value, a map's string key or an Any's type URL) as its length in octets, then its UTF-8. It counts the octets code unit by code unit, each read with unsafe_get, which checks no bound. For a high surrogate (0xD800 to 0xDBFF) it asks for `i + 1 < length` and a low surrogate (0xDC00 to 0xDFFF) at i + 1, and raises Unfit otherwise, which makes the string an error. The mutant asks for `i + 1 <= length`, which is also true when the high surrogate is the string's last unit; it then reads `text.unsafe_get(length)`, one code unit past the string. Before the last unit it does what the code does. Any caller can give such a string, one that ends with a lone high surrogate: encode_test's `aString` holding U+D800 alone. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a value of the wrong type or out of its type's range is an error\"). Natively it reads memory past the string, whose content is undefined: the mutant raises Unfit, as the code does, unless that memory holds a low surrogate, and then it counts four octets and writes the string. No test can pin what the native binary does there. Class: UB-NATIVE."
-reviewer = ""
 
 # protobuf/encode.mbt, its third part (#519, part 5 of 21 of protobuf's
 # triage for #331): survivors of the weekly run on main at 1db27a17
@@ -10712,6 +10703,12 @@ reviewer = ""
 # So each is proposed again under its key, with its reason argued on the
 # new text, its attempt pending and its reviewer empty: the maintainer
 # reads them again.
+#
+# The same round (point 20) made Writer::utf8 read the unit after a high
+# surrogate with a checked access in its first test of that unit (#518's
+# block says what went with it). Writer::utf8's entry here, INT `0xDC00`
+# to 0xDBFF 2, is stale with the new text until it is triaged again under
+# the same key.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,Writer::utf8,INT,0xDC00,0xDBFF,2"

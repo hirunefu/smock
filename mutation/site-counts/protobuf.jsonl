@@ -58,7 +58,7 @@
 {"file":"protobuf/encode.mbt","definition":"code_point_compare","text":"007eed7a9d5446e4","pinned":{"BODY":1,"ROR":1,"IFC":2,"AOR":2,"INT":1},"full":{"BODY":1,"ROR":1,"IFC":4,"AOR":2,"INT":2}}
 {"file":"protobuf/encode.mbt","definition":"code_point_rank","text":"6e441f0a9b6f7409","pinned":{"BODY":1,"ROR":2,"IFC":2,"AOR":2,"INT":6},"full":{"BODY":1,"ROR":2,"IFC":4,"AOR":2,"INT":12}}
 {"file":"protobuf/encode.mbt","definition":"Writer::scalar","text":"324a747cb9dbc453","pinned":{"BODY":1},"full":{"BODY":1}}
-{"file":"protobuf/encode.mbt","definition":"Writer::utf8","text":"81f738add4d88515","pinned":{"BODY":1,"ROR":10,"IFC":6,"LCR":4,"DEL":4,"AOR":9,"INT":28},"full":{"BODY":1,"ROR":10,"IFC":12,"LCR":4,"DEL":4,"AOR":9,"INT":49}}
+{"file":"protobuf/encode.mbt","definition":"Writer::utf8","text":"65f8aede4cf5896e","pinned":{"BODY":1,"ROR":10,"IFC":6,"LCR":4,"DEL":4,"AOR":9,"INT":29},"full":{"BODY":1,"ROR":10,"IFC":12,"LCR":4,"DEL":4,"AOR":9,"INT":49}}
 {"file":"protobuf/encode.mbt","definition":"DescriptorSet::scalar_bits","text":"f229a9db8a69a7ea","pinned":{"BODY":1,"IFC":5,"LCR":2,"NOT":2,"BOOL":10,"INT":5,"STR":1},"full":{"BODY":1,"IFC":11,"LCR":2,"NOT":2,"BOOL":10,"INT":12,"STR":2}}
 {"file":"protobuf/encode.mbt","definition":"zigzag","text":"a6443afc9bd10e9a","pinned":{"BODY":1,"INT":4},"full":{"BODY":1,"INT":10}}
 {"file":"protobuf/encode.mbt","definition":"DescriptorSet::wanted","text":"e5e386ffba97c1f2","pinned":{"BODY":1,"IFC":2,"STR":11},"full":{"BODY":1,"IFC":4,"STR":22}}
