@@ -288,8 +288,9 @@ fn pointer_of(key : String) -> String {
 
 ///|
 /// Writes `json`, the value of `field`, a field of `message`, at nesting
-/// depth `depth`. `null` leaves it unset. Raises at the JSON Pointer of the
-/// value at fault, from `json`.
+/// depth `depth`. Its callers give it no `null` that leaves the field unset:
+/// write_message leaves such a field unset first. Raises at the JSON Pointer
+/// of the value at fault, from `json`.
 fn DescriptorSet::write_field(
   self : DescriptorSet,
   writer : Writer,
@@ -298,10 +299,6 @@ fn DescriptorSet::write_field(
   json : Json,
   depth : Int32,
 ) -> Unit raise EncodeError {
-  // `null` leaves a field unset, but sets a Value or a NullValue.
-  if json is Null && (field.label is Repeated || !self.takes_null(field)) {
-    return
-  }
   if field.label is Repeated {
     match self.message_of(field) {
       Some(entry) if entry.map_entry =>
