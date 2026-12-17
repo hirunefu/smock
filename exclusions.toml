@@ -10960,7 +10960,8 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # member is its message's first field; canonical_test: a closed enum's map
 # entry without a value; limits_test: the notes of a nested list's
 # records, of a message once printed, and of map entries, at the counts
-# of the gRPC guide), and 3 wait for the maintainer's answers. These 21
+# of the gRPC guide), and 3 waited for the maintainer's answers (see
+# the last paragraphs). These 21
 # remain: the size of the first buffer of the JSON text (ARID, 9); the
 # shared empty array of oneofs for a message without one, and two checks
 # that are always true, that a run of records starts within the record
@@ -10983,6 +10984,14 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # comment now says so. Its two entries (INT `0` to -1 0 and ROR `>` to
 # `>=` 0) went with the test. holds_elements has no other entry, so none
 # went stale.
+#
+# The same round (point 1) approved the argument that print_message's
+# `else` arm, the words `field <name>` of a field that decode_json does
+# not decode yet, is reached by no field, and kept the arm. An
+# UNREACHABLE point entry at 45:9 carries the argument as that answer
+# gives it, and the STR survivor of the arm's words has an EQUIVALENT
+# entry that rests on it, its attempt pending; both have their reviewer
+# empty. The point no longer counts against protobuf's floor.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,json_size_hint,BODY,{…},{ 0 },0"
@@ -11073,6 +11082,25 @@ reason = "DescriptorSet::scan, which gathers the values of a message's fields fr
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #522's entries and wrote none of its tests, on ticket/331-protobuf after dfe769b5 (DescriptorSet::scan's text 8ec26e5fd4edee0c)", tests = ["read scan and every caller of print_message, which gives scan its records: `[input]` for decode_json and decode_canonical_json, `[element]` for a list's element, `[value]` for an Any's message, `[entry]` for a map's entry or an empty view at its start for a message value it leaves out, and a message field's values in the order its records come (scan pushes them as it reads them, so by induction they are views of one input, in order, none overlapping another). Two values of one message field are apart by a tag and a length, or an end tag and a start tag: two octets or more. A run, a tag and its value, takes two octets or more. So `from` is -4 or less whenever it is below 0, and `from >= -1` is false wherever `from >= 0` is", "a scratch black-box test (not committed; in protobuf/ only while it ran) of what the sources say of a message field sent more than once (the encoding guide, \"Last One Wins\": \"singular embedded messages are merged, and `repeated` fields are concatenated\"; the proto3 guide, Maps: \"When parsing from the wire or when merging, if there are duplicate map keys the last key seen is used\"), through decode_json and decode_canonical_json: collections.Choice, a message with a oneof, whose box, an Item, a message without one with a list and a map, comes twice (sizes 1 and 2 unpacked, then 3), three times (1 and 2 packed, 3 unpacked, 4 packed, each with an entry of stock, the key \"a\" twice) and four times, a label between the first two and the third empty, its records two octets apart at the closest (`2a 02 10 01 0a 00 2a 02 10 02 2a 00 2a 02 10 03`); the Choice's oneof member item sent twice; a google.protobuf.Value whose list_value comes twice, and one whose struct_value comes twice with the key \"a\" in both. Each printed as the sources say, sizes [1,2,3] and [1,2,3,4], stock {\"a\":5,\"b\":2}, the item's sizes [7,8], [1,2] and {\"a\":3,\"b\":2}, the canonical form leaving out what has no presence at its default; and the same six inputs at every limit from 0 to 1,199 in both forms, 14,400 texts and errors, folded into a digest filled on the code", "run.py --list of #522's 12 EQUIVALENT entries (one worker, 4G) with the two scratch tests present: this mutant survived protobuf's 197 tests (194 and the 3 scratch ones) and the importers' 1216 (definitions, engine, importopenapi, serverparsers, settings), compiler output differs"] }
 reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry of this protocol package"
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "DescriptorSet::print_message"
+position = "45:9"
+text = "024696d7cb9331c8"
+category = "UNREACHABLE"
+reason = "The else arm of the words of a field that decode_json does not decode yet (`\"field \\{field.name}\"`), which no field reaches: not_decoded answers None for every field that is no extension of a message that print_message goes on to print."
+argument = "not_decoded answers Some only for a field whose syntax is Editions (message.mbt, not_decoded). read_field gives a field the syntax of the scope it is read in, and read_message reads its fields in a scope of its own syntax (descriptor.mbt, read_field and read_message), so a field that is no extension has its message's syntax. print_message raises for a message of an editions file before it reads a field (its first lines), so for a field that is no extension not_decoded answers None, and only an extension reaches the raise. The `else` arm, `\"field \\{field.name}\"`, is not reached for any message of any set, its words are shown by no reply or call, and no document gives them."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/message.mbt,DescriptorSet::print_message,STR,\"field \\\\{field.name}\",\"_ield \\\\{field.name}\",0"
+text = "024696d7cb9331c8"
+category = "EQUIVALENT"
+reason = "DescriptorSet::print_message raises, for a field or an extension that decode_json does not decode yet, an error that names it: `what` is `extension <full name>` for an extension and, in the `else` arm, `field <name>` for a field. not_decoded answers Some only for a field whose syntax is Editions, and a field that is no extension has its message's syntax: read_field gives a field the syntax of the scope it is read in, and read_message reads its fields in a scope of its own syntax. print_message raises for a message of an editions file at its start, before it reads a field. So the `else` arm never runs, for any message of any set; the `if` must still name it. This is the argument of the UNREACHABLE point entry at that arm (45:9), which the maintainer approved on 2026-12-17 (the sixty-second round of #275's answers, point 1, #331). The mutant changes only that arm's words, which no reply or call gives. Class: equivalent (an arm no input reaches)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #331's sixty-second round (point 1; ticket/331-rounds-61-62) proposed it on DescriptorSet::print_message's text 024696d7cb9331c8", tests = ["none yet; the proposer's own check: read print_message's first lines (the raise for a message of an editions file) and its loop over the fields and extensions, not_decoded (Some only for a field whose syntax is Editions), and read_field and read_message (descriptor.mbt: a field takes its scope's syntax, and a message reads its fields in a scope of its own syntax); run.py --mutant (one worker, 4G) on ticket/331-rounds-61-62 at 98ab531c: it survived protobuf's 195 tests and the importers' 1219 on wasm-gc, its compiler output differing. print_message uses no unchecked access, so wasm-gc alone decides its mutants"] }
+reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,is_map_entry,INT,0,-1,0"
