@@ -683,6 +683,25 @@ category = "FAULT"
 reason = "`raise Failed(\"cannot encode the self-signed certificate: ...\")`, when the certificate's PEM, the private key's PEM or the SHA-256 digest comes back empty: smock_openssl_self_signed_certificate, smock_openssl_self_signed_private_key and smock_openssl_self_signed_sha256 (openssl/openssl.c) give empty bytes when BIO_new(BIO_s_mem()) returns NULL, when PEM_write_bio_X509 or PEM_write_bio_PrivateKey fails on that memory BIO, which grows on demand, or when X509_digest fails. They encode the certificate and the key that the same call has just made and signed with SHA-256, so they fail only when an allocation fails, or, for the key, when OpenSSL can encode it neither with an encoder of the providers that the process's OpenSSL loaded once at its first use nor with its legacy writer, which no test in the package's own process can change. So the program gets here only through such a failure; generate then raises Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
 reviewer = ""
 
+# openssl's uncovered point that no OpenSSL read, probed or run here
+# reaches (#347, L1): ServerConfig::ServerConfig's arm for a 0 from
+# smock_openssl_ctx_use_key, a key in which OpenSSL finds no PEM block.
+# Which error an OpenSSL release leaves last is decided without a
+# failure, so the point is UNREACHABLE with a written argument, not FAULT
+# (CONTRIBUTING.md, "Exclusions"). #275's sixty-fourth round (2026-12-17,
+# point 1) approved the argument; the arm stays, for a release that
+# returns 0, and the argument names the releases it holds for.
+
+[[exclusion]]
+file = "openssl/openssl.mbt"
+definition = "ServerConfig::ServerConfig"
+position = "29:10"
+text = "fa36d1bc11febe20"
+category = "UNREACHABLE"
+reason = "The arm for a 0 from smock_openssl_ctx_use_key (`0 => raise InvalidPrivateKey(\"no PEM private key found\")`), for a key in which OpenSSL finds no PEM block: no OpenSSL read, probed or run here returns 0, since none leaves PEM's \"no start line\" as the last error, and the arm at line 258 refuses such a key instead."
+argument = "ServerConfig::ServerConfig calls smock_openssl_ctx_use_key (openssl/openssl.c, lines 210 to 239) only for a key in which has_pem_block found a `-----BEGIN ...PRIVATE KEY-----` line and no sign of encryption (openssl/openssl.mbt, lines 246 to 252), and that function returns 0 only when PEM_read_bio_PrivateKey fails with PEM's \"no start line\" as the last error on OpenSSL's queue (no_more_pem, openssl.c lines 50 to 54). In OpenSSL 3.0.13 that error is raised only by the PEM reader (a search of its source), and in 3.0.13 and 3.5.10 it is never left last: the providers' PEM decoder ends without failing when the reader finds no block, the decoder library removes the errors of a decoder that ends without failing and, when nothing was decoded, adds its own `unsupported` error, and the legacy reader removes its own PEM errors (crypto/pem/pem_lib.c, get_name; providers/implementations/encode_decode/decode_pem2der.c, pem2der_decode; crypto/encode_decode/decoder_lib.c, decoder_process and OSSL_DECODER_from_bio; crypto/pem/pem_pkey.c, pem_read_bio_key_legacy), so the function returns -1, and the arm at line 258 refuses the key with \"cannot parse the PEM private key\". This was read in the source of OpenSSL 3.0.13, the version of CI's Ubuntu 24.04 runners, and of 3.5.10, the version that packages.debian.org lists for Debian 13 today (3.5.10-1~deb13u1); the OpenSSL in the image's pinned digest (Dockerfile, line 15) was not read; probed with OpenSSL 4.1.1 for empty input, text without a block, a `FOO PRIVATE KEY` block, a block without an END line and a NUL in the BEGIN line; and run by CI's coverage job on OpenSSL 3.0.13 with the test's `FOO PRIVATE KEY` block and its block without an END line, neither of which reached the arm. The arm stays for an OpenSSL 3 release that was neither read nor run here and that returns 0: it then gives the right refusal, \"no PEM private key found\", where without it the key would fall through to ctx_check_key and be refused as KeyMismatch."
+reviewer = ""
+
 # #328's batch (cookies and metrics; the survivors of the first weekly
 # run, 44423781036, that no test can kill): mutants that no input can tell
 # from the code, and the fill value of an empty array. The compiler's

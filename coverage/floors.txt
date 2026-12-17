@@ -28,7 +28,7 @@ importopenapi 0
 llm 0
 log 0
 metrics 0
-openssl 1
+openssl 0
 prng 0
 protobuf 86
 protobuf-conformance 20
