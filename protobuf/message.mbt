@@ -525,7 +525,8 @@ fn DescriptorSet::leaves_out(
 /// element that `print_repeated` prints. It holds none when its records
 /// are packed records of no values, or numbers that a closed enum does not
 /// define, which a list leaves out, as a map leaves out entries whose
-/// values they are.
+/// values they are. `runs` holds one run or more, as scan makes a repeated
+/// field's value.
 fn DescriptorSet::holds_elements(
   self : DescriptorSet,
   field : FieldDescriptor,
@@ -536,7 +537,7 @@ fn DescriptorSet::holds_elements(
     is_map_entry(entry) {
     guard self.closed_enum_of(entry.fields[entry.field_index(2)])
       is Some(closed) else {
-      return runs.length() > 0
+      return true
     }
     for r in 0..<runs.length() {
       let reader = Reader(runs[r])
