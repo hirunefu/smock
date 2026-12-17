@@ -368,8 +368,9 @@ it: fields in field-number order, a field without presence left out at its
 default, every singular field of a proto2 message written whenever it is
 set, repeated scalars of a proto3 message packed unless the field says
 `packed = false` and those of a proto2 message only when it says
-`packed = true`, map entries sorted by key, extensions among the fields
-and groups between their start and end tags. It reads JSON as ProtoJSON
+`packed = true`, map entries sorted by key (integer keys by value, bool
+keys `false` then `true`, string keys by their code points), extensions
+among the fields and groups between their start and end tags. It reads JSON as ProtoJSON
 reads it: a key may be the field's proto name or its JSON name, or an
 extension's full name in brackets, `null` leaves a field
 unset but for a Value or a NullValue, an enum is a name or a number, a

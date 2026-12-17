@@ -499,7 +499,9 @@ smock encodes the reply as protoc encodes it:
 - Repeated scalars of a proto3 message are packed, unless the field says
   `packed = false`. Those of a proto2 message are packed only when the
   field says `packed = true`.
-- Map entries are sorted by key, each with its key and its value.
+- Map entries are sorted by key, each with its key and its value: integer
+  keys by their value, bool keys `false` then `true`, and string keys in
+  the order of Unicode code points, as in a message's text.
 - A group goes between its start and end tags.
 
 Unlike protoc, which writes one entry per key, smock writes two keys of
