@@ -1181,9 +1181,9 @@ fn floating(json : Json) -> Double raise Unfit {
 fn base64_octets(text : String) -> Bytes raise Unfit {
   let mut length = text.length()
   // Padding, when there is some, makes whole groups of four.
-  if length % 4 == 0 &&
-    length > 0 &&
-    text.unsafe_get(length - 1).to_int() == '='.to_int() {
+  // `length > 0` keeps the read of the last unit inside `text`; it is
+  // checked all the same, so that a wrong bound aborts natively too.
+  if length % 4 == 0 && length > 0 && text[length - 1].to_int() == '='.to_int() {
     length -= 1
     if text.unsafe_get(length - 1).to_int() == '='.to_int() {
       length -= 1

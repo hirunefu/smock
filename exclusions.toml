@@ -10783,6 +10783,21 @@ reviewer = ""
 # 2026-12-17 (#331), in the sixty-first round of #275's answers. The 2
 # UB-NATIVE entries are not accepted: that round's point 20 replaces them
 # with checked accesses.
+#
+# The same round (point 20) made base64_octets read a text's last unit
+# with a checked access (`text[length - 1]`) in its test of the padding,
+# in place of unsafe_get; the read of the unit before it and the loop's
+# own read keep unsafe_get. Its two mutants of `length > 0` (INT `0` to
+# -1 1 and ROR `>` to `>=` 0), which read the unit before the empty text,
+# now abort natively as they trap on wasm-gc: applied by hand, each fails
+# four of protobuf's tests on wasm-gc, among them "a message, a proto3
+# optional field and a oneof member are written at their defaults, and
+# null leaves a field unset", and natively the test program stops with
+# SIGABRT at the first of them. Their UB-NATIVE entries went.
+# base64_octets still calls unsafe_get, so the native verdict still
+# decides its mutants. Its 7 other entries, the 3 EQUIVALENT and the 4
+# ARID, are stale with the new text until they are triaged again under
+# the same keys.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,base64_octets,INT,0,1,1"
@@ -10810,20 +10825,6 @@ reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes fie
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-11, which proposed none of #520's and #521's entries and wrote none of their tests, on ticket/331-protobuf after 3035afdf (base64_octets's text a6723d9a4e9d93ab)", tests = ["read base64_octets' count `held`: 0 at first, 6 more at each character, 8 fewer at each octet, so it is 6, 8, 10 or 12 where it is tested, never 7; texts of every length from 0 to 26, and of 4,000 characters, are among those below", "scratch black-box tests (not committed; in protobuf/ only while they ran) against a reference built from the sources, not from the code: RFC 4648, sections 4 and 5, writes each octet string in the standard and in the URL-safe alphabet, with and without its padding (ProtoJSON: \"Either standard or URL-safe base64 encoding with/without paddings are accepted\"); the encoding guide gives the LEN records; printed_value's doc comment keeps standard base64 with its padding and names it for any other form. 13,883 octet strings: zeros and 0xFF of each length from 0 to 64, 3,000 zeros (4,000 characters), every octet value in each place of strings of 1 to 6 octets of zeros or of 0xFF, and 3,000 pseudo-random strings of 0 to 60 octets. Each of the four forms went in as replies.Everything's some_bytes (left out when empty), as an element of byte_strings, as a value of blobs, as wellknown.Known's BytesValue a_bytes, and through printed_value of some_bytes: 277,660 checks, each giving the reference's octets or printed form, with the code and with this mutant", "a differential check through encode_json's some_bytes (a digest taken on the code): 57,149 texts, 22,444 of them errors: every text of 0 to 4 characters among A, B, Q, g, w, z, 0, 9, +, /, -, _, = and *; each of those 14 characters 1 to 24 times, alone and before `=` and `==`; and AAAA, AAAAA, AAAAAAAAA, //// and ///// each before every text of 1 to 3 of the 14. The same digest with this mutant", "applied by hand to protobuf/encode.mbt and taken back at once, the file's diff checked empty: protobuf's 194 tests and the three scratch ones (197) passed on wasm-gc and natively on aarch64; three controls in base64_octets (`length > 4`, `held >= 9`, and `& 0x7F` for the octet's mask) failed both scratch tests on both backends. Not run with run.py here: a mutant that survives natively goes on to the importers' native pass, which this machine cannot hold; the weekly run 47934760578 took it on wasm-gc and natively on CI's amd64 runner, where it survived both"] }
 reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry of this protocol package"
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,base64_octets,INT,0,-1,1"
-text = "a6723d9a4e9d93ab"
-category = "UB-NATIVE"
-reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes field, an element or a map value of one, or a BytesValue, and, through printed_value, a condition's bytes literal. Before it decodes, it drops the padding when the text's length is a multiple of four, above 0, and its last character, read with unsafe_get, which checks no bound, is \"=\". The mutant asks for `length > -1`, a length above -1, which every length is, so for the empty text, of length 0, it reads `text.unsafe_get(-1)`, the code unit before the string; for any other text it does what the code does. Any caller can give the empty text, a bytes field at its default: encode_test's `\"someBytes\": \"\"`. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a message, a proto3 optional field and a oneof member are written at their defaults, and null leaves a field unset\" and three more). Natively it reads memory before the string, whose content is undefined. Were that unit \"=\", the mutant would read the unit before it too, the length would fall below 0 and the loop would read nothing, so the octets would be empty, as the code's are; but the reads are undefined, and no test can pin what the native binary does there. Class: UB-NATIVE."
-reviewer = ""
-
-[[exclusion]]
-mutant = "protobuf/encode.mbt,base64_octets,ROR,>,>=,0"
-text = "a6723d9a4e9d93ab"
-category = "UB-NATIVE"
-reason = "base64_octets decodes the base64 of a bytes value: a reply's bytes field, an element or a map value of one, or a BytesValue, and, through printed_value, a condition's bytes literal. Before it decodes, it drops the padding when the text's length is a multiple of four, above 0, and its last character, read with unsafe_get, which checks no bound, is \"=\". The mutant asks for `length >= 0`, a length of 0 or more, which every length is, so for the empty text, of length 0, it reads `text.unsafe_get(-1)`, the code unit before the string; for any other text it does what the code does. Any caller can give the empty text, a bytes field at its default: encode_test's `\"someBytes\": \"\"`. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run 47934760578: \"a message, a proto3 optional field and a oneof member are written at their defaults, and null leaves a field unset\" and three more). Natively it reads memory before the string, whose content is undefined. Were that unit \"=\", the mutant would read the unit before it too, the length would fall below 0 and the loop would read nothing, so the octets would be empty, as the code's are; but the reads are undefined, and no test can pin what the native binary does there. Class: UB-NATIVE."
-reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,base64_octets,AOR,*,/,0"
