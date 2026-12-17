@@ -70,6 +70,37 @@ async test "a JSON message asked for as JSON is answered in canonical ProtoJSON"
 }
 
 ///|
+async test "JSON asked for as JSON is answered at the bound on its length, and is a serialize error one octet under it" {
+  // answer's doc comment: "The JSON it prints for the message is at most
+  // `limit` octets". decode_json's doc comment, which
+  // decode_canonical_json's extends ("and so are the errors it raises,
+  // `TooLarge` past `limit` included"): "The text that is returned never
+  // takes more than `limit` octets", and it "Raises `TooLarge` when the
+  // JSON ... passes `limit`". respond's doc comment: "JSON to JSON: JSON
+  // to binary, then binary to JSON, whose error is a serialize error";
+  // README.md, "What is here": "a serialize error when it writes the
+  // answer after that"; conformance.proto: serialize_error, field 6, is
+  // set "If the input was successfully parsed but errors occurred when
+  // serializing it to the requested output format". The answer's JSON is
+  // the json_payload of json-to-json-response.txtpb, as protoc encodes it.
+  let dir = "fixtures/protobuf/conformance"
+  let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
+  let request = @fs.read_file("\{dir}/json-to-json.binpb").binary()
+  let expected = @fs.read_file("\{dir}/json-to-json-response.binpb").binary()
+  let (member, json) = result_member(expected)
+  assert_eq(member, 4)
+  let size = json.length()
+  let got = answer(set, request[:], limit=size)
+  if got != expected {
+    fail(
+      "at a bound of \{size} octets, the answer is \{@hex.encode(got[:])}, not \{@hex.encode(expected[:])}",
+    )
+  }
+  let (member, _) = result_member(answer(set, request[:], limit=size - 1))
+  assert_eq(member, 6)
+}
+
+///|
 async test "a binary message asked for in the binary encoding is encoded again as protoc encodes it" {
   check("binary-to-binary")
 }
