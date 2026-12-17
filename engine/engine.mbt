@@ -775,11 +775,10 @@ pub fn Engine::handle(
           // 1. The Scenario moves, before the response is built: whatever
           //    happens to the response, a delay, a connection Fault or a
           //    template error, the state has moved, and the next request
-          //    sees it. It is the state of the Mock that answered.
+          //    sees it. It is the state of the Mock that answered. The
+          //    states are known here: a Stub with a clause matches only
+          //    after they are looked up.
           if ordinary.scenario is Some(clause) {
-            if !states_known {
-              states = self.scenarios.of(stub.mock, session)
-            }
             let from = current_state(states, clause.name)
             let to = match clause.move_to {
               Some(to) => to
