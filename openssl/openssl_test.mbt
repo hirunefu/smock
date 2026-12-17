@@ -676,6 +676,40 @@ test "a side that has sent close_notify writes no more" {
 }
 
 ///|
+test "a close_notify before the handshake is done fails the handshake, on either side" {
+  // handshake's doc: "It raises `Failed` when the peer closes the
+  // connection with close_notify before the handshake is done, on either
+  // side: the peer then sends nothing more (RFC 8446, section 6.1)". The
+  // bytes 15 03 03 00 02 01 00 are a close_notify record: content type
+  // alert(21), legacy_record_version 0x0303 and a length of 2 (RFC 8446,
+  // section 5.1), then the level warning(1) and close_notify(0) (section
+  // 6). The client gets it after its ClientHello, the server before any.
+  let close_notify = b"\x15\x03\x03\x00\x02\x01\x00"
+  let advance = (conn : @openssl.Connection) => {
+    try conn.handshake() catch {
+      err => refusal(err)
+    } noraise {
+      done => if done { "done" } else { "needs more" }
+    }
+  }
+  let client = client()
+  ignore(client.handshake())
+  client.receive(close_notify)
+  let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
+  server.receive(close_notify)
+  inspect(
+    (
+      $|client, after its ClientHello: \{advance(client)}
+      $|server, before any ClientHello: \{advance(server)}
+    ),
+    content=(
+      #|client, after its ClientHello: failed
+      #|server, before any ClientHello: failed
+    ),
+  )
+}
+
+///|
 /// Generates a self-signed certificate for `names`, valid for a year.
 fn self_signed(names : Array[String]) -> @openssl.SelfSigned raise {
   @openssl.SelfSigned::generate(names, days=365)

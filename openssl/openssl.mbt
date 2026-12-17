@@ -317,6 +317,9 @@ pub fn Connection::take_output(self : Connection) -> Bytes {
 /// Advances the handshake with the bytes received so far. Returns `true`
 /// once it is done, and `false` while it needs more bytes from the peer.
 /// Send `take_output` either way, also when it fails: it may hold an alert.
+/// It raises `Failed` when the peer closes the connection with close_notify
+/// before the handshake is done, on either side: the peer then sends
+/// nothing more (RFC 8446, section 6.1).
 pub fn Connection::handshake(self : Connection) -> Bool raise TlsError {
   match ssl_handshake_ffi(self.ssl) {
     -1 => false
