@@ -47,22 +47,25 @@ let no_oneofs : FixedArray[Int32] = []
 /// proto name or its JSON name. `null` leaves a field unset, but sets
 /// `null_value` in a google.protobuf.Value, and a NullValue. Integers are
 /// numbers or strings, in decimal, with an exponent or a fraction of
-/// zeros if need be, and 64-bit integers are exact at any size. Floats
-/// and doubles are numbers or strings, or `"NaN"`, `"Infinity"` and
-/// `"-Infinity"`. bytes are base64, standard or URL-safe, with or without
-/// padding. An enum is the name of one of its values, or its number: any
-/// number of an open enum, as a proto3 enum is, and a number that a closed
-/// enum, as a proto2 enum is, defines. A map is an object whose keys are
-/// the map's keys written as strings: integers in decimal, and `true` and
-/// `false`. An integer key may be written as its type's values are, such
-/// as `"1.0"` or `"1e0"` for 1. Unlike protoc, which writes one entry per
-/// key, it writes two keys of one value, such as `"1"` and `"1.0"`, as two
-/// entries, in the object's order; a client keeps the later, since "if
-/// there are duplicate map keys the last key seen is used" (protobuf's
-/// Language Guide, Maps). Every singular field of a proto2 message is
-/// written whenever it is set, and a message must give each of its
-/// required fields. The well-known types are read in their ProtoJSON
-/// forms; an Any's type is the type of this set that its `@type` names.
+/// zeros if need be, and 64-bit integers are exact at any size as
+/// strings, as numbers written in digits alone and as numbers beyond a
+/// 64-bit float's range; any other number is read as the 64-bit float
+/// nearest it. Floats and doubles are numbers or strings, or `"NaN"`,
+/// `"Infinity"` and `"-Infinity"`. bytes are base64, standard or URL-safe,
+/// with or without padding. An enum is the name of one of its values, or
+/// its number: any number of an open enum, as a proto3 enum is, and a
+/// number that a closed enum, as a proto2 enum is, defines. A map is an
+/// object whose keys are the map's keys written as strings: integers in
+/// decimal, and `true` and `false`. An integer key may be written as its
+/// type's values are, such as `"1.0"` or `"1e0"` for 1. Unlike protoc,
+/// which writes one entry per key, it writes two keys of one value, such
+/// as `"1"` and `"1.0"`, as two entries, in the object's order; a client
+/// keeps the later, since "if there are duplicate map keys the last key
+/// seen is used" (protobuf's Language Guide, Maps). Every singular field
+/// of a proto2 message is written whenever it is set, and a message must
+/// give each of its required fields. The well-known types are read in
+/// their ProtoJSON forms; an Any's type is the type of this set that its
+/// `@type` names.
 ///
 /// Raises `EncodeError`, at the JSON Pointer of the value at fault, for
 /// JSON that is not such a message: one that is not an object, a key that

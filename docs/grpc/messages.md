@@ -430,8 +430,8 @@ is:
 | Field | In `json` |
 |---|---|
 | Any field | Its name as the `.proto` file spells it, such as `user_id`, or its JSON name, such as `userId`. Giving both in one object is a problem. |
-| `int32`, `sint32`, `sfixed32`, `uint32`, `fixed32` | A number or a string, in its type's range: `7` or `"7"`. An exponent or a fraction of zeros is fine, such as `1e3` or `"100.0"`. |
-| `int64`, `sint64`, `sfixed64`, `uint64`, `fixed64` | The same, exact at any size: `"9223372036854775807"`, or the number, whose digits smock keeps. |
+| `int32`, `sint32`, `sfixed32`, `uint32`, `fixed32` | A number or a string, in its type's range: `7` or `"7"`. An exponent or a fraction of zeros is fine, such as `1e3` or `"100.0"`. A number with a fraction or an exponent within the range of a 64-bit float, about 1.8e308 either way, is read as the float nearest it, so a fraction that the float does not keep is lost: `1.0000000000000001` gives 1. A number beyond that range is read by its digits, as a string is. |
+| `int64`, `sint64`, `sfixed64`, `uint64`, `fixed64` | The same, exact at any size: `"9223372036854775807"`, or the number written in digits alone, whose digits smock keeps. A number with a fraction or an exponent within a 64-bit float's range is read as the float nearest it, as ProtoJSON reads a number for a 64-bit integer, so past 2^53 it may give another integer: `9007199254740993.0` gives 9007199254740992, and `18446744073709551615.0` is out of range. One beyond that range is read by its digits, as a string is. |
 | `float`, `double` | A number or a string, or `"NaN"`, `"Infinity"` or `"-Infinity"`. A `float` is rounded to the nearest 32-bit float, and one beyond its range is a problem. |
 | `bool` | `true` or `false`. |
 | `string` | A string. |

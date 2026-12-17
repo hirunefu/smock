@@ -724,13 +724,15 @@ test "a value of the wrong type or out of its type's range is an error" {
     ),
   )
   // The same 2^63 as a number that a double holds, written with an
-  // exponent. It is one past the largest int64, 9223372036854775807
-  // (protoc's fixtures/protobuf/replies/maxima.txtpb), so user_id gets
-  // the problem that docs/grpc/messages.md shows for it ("The reply"). It
-  // is within a uint64's range, so a_uint64 (field 6, VARINT: the tag
-  // 0x30) is its varint, whose 7-bit payloads are "in little-endian order"
-  // (the encoding guide, "Base 128 Varints"): nine of 0 and then 1, each
-  // but the last with its continuation bit, 80 x 9 and 01.
+  // exponent, so read as "the float nearest it" (docs/grpc/messages.md,
+  // "The reply"; the cases after these), 2^63 itself. It is one past the
+  // largest int64, 9223372036854775807 (protoc's
+  // fixtures/protobuf/replies/maxima.txtpb), so user_id gets the problem
+  // that docs/grpc/messages.md shows for it ("The reply"). It is within a
+  // uint64's range, so a_uint64 (field 6, VARINT: the tag 0x30) is its
+  // varint, whose 7-bit payloads are "in little-endian order" (the
+  // encoding guide, "Base 128 Varints"): nine of 0 and then 1, each but
+  // the last with its continuation bit, 80 x 9 and 01.
   inspect(
     reply_text("User", "{\"userId\": 9.223372036854775808e18}"),
     content=(
@@ -740,6 +742,30 @@ test "a value of the wrong type or out of its type's range is an error" {
   inspect(
     reply_text("Everything", "{\"aUint64\": 9.223372036854775808e18}"),
     content="3080808080808080808001",
+  )
+  // "A number with a fraction or an exponent within a 64-bit float's range
+  // is read as the float nearest it, as ProtoJSON reads a number for a
+  // 64-bit integer, so past 2^53 it may give another integer:
+  // `9007199254740993.0` gives 9007199254740992, and
+  // `18446744073709551615.0` is out of range" (docs/grpc/messages.md, "The
+  // reply"); for a 32-bit integer, "a fraction that the float does not
+  // keep is lost: `1.0000000000000001` gives 1". The maintainer confirmed
+  // it on 2026-12-17 (the sixty-first round of #275's answers, point 19,
+  // #331). 9007199254740992 is 2^53, so an_int64 (field 4, VARINT: the
+  // tag 0x20) is seven payloads of 0, each with its continuation bit, then
+  // 0x10: 80 x 7 and 10. The float nearest 18446744073709551615.0 is 2^64,
+  // one past the largest uint64. an_int32 is field 3: the tag 0x18, then 1.
+  inspect(
+    [
+      reply_text("Everything", "{\"anInt64\": 9007199254740993.0}"),
+      reply_text("Everything", "{\"aUint64\": 18446744073709551615.0}"),
+      reply_text("Everything", "{\"anInt32\": 1.0000000000000001}"),
+    ].join("\n"),
+    content=(
+      #|208080808080808010
+      #|error: /aUint64: must be an integer from 0 to 18446744073709551615: the field a_uint64 of replies.Everything has the type uint64
+      #|1801
+    ),
   )
   // A 64-bit integer is read "exact at any size", and "An exponent or a
   // fraction of zeros is fine" (docs/grpc/messages.md, "The reply"), so a

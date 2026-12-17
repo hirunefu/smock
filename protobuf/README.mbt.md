@@ -370,12 +370,13 @@ set, repeated scalars of a proto3 message packed unless the field says
 `packed = false` and those of a proto2 message only when it says
 `packed = true`, map entries sorted by key (integer keys by value, bool
 keys `false` then `true`, string keys by their code points), extensions
-among the fields and groups between their start and end tags. It reads JSON as ProtoJSON
-reads it: a key may be the field's proto name or its JSON name, or an
-extension's full name in brackets, `null` leaves a field
+among the fields and groups between their start and end tags. It reads
+JSON as ProtoJSON reads it: a key may be the field's proto name or its
+JSON name, or an extension's full name in brackets, `null` leaves a field
 unset but for a Value or a NullValue, an enum is a name or a number, a
-64-bit integer a number or a
-string, exact at any size, a float `"NaN"`, `"Infinity"` or `"-Infinity"`
+64-bit integer a number or a string, exact at any size, but a number
+with a fraction or an exponent within a 64-bit float's range is read as
+the float nearest it, a float `"NaN"`, `"Infinity"` or `"-Infinity"`
 too, and bytes are base64, standard or URL-safe, with or without padding.
 It raises `EncodeError`, which names the JSON Pointer of the value at
 fault, for JSON that is not a message of the type, a message that lacks a
