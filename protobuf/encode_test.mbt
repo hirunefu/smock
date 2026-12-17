@@ -134,6 +134,31 @@ test "every scalar type at its largest value, in either spelling and either form
 }
 
 ///|
+test "bits after the last octet of base64 are ignored" {
+  // A reply's bytes are "A string in base64, standard or URL-safe, with or
+  // without its padding. Bits after its last octet are ignored, so
+  // `"QR=="` gives the octet of `"QQ=="`" (docs/grpc/messages.md, "The
+  // reply"). The maintainer confirmed it on 2026-12-17 (the sixty-first
+  // round of #275's answers, point 11, #331). Q is 16 and R 17 (RFC 4648,
+  // section 4, Table 1), so the 12 bits of "QR" are 010000 010001: the
+  // octet 0x41, then the bits 0001, ignored. In the URL-safe alphabet - is
+  // 62 and _ 63 (section 5, Table 2), so "-_" is 111110 111111: the octet
+  // 0xfb, then the bits 1111, ignored; protobuf's conformance suite reads
+  // "-_" as "\xfb" too (BytesFieldBase64Url). Each is a LEN record of
+  // some_bytes, field 15: the tag 0x7a, the length 1, then the octet.
+  inspect(
+    [
+      reply("Everything", { "someBytes": "QR==" }),
+      reply("Everything", { "someBytes": "-_" }),
+    ].join("\n"),
+    content=(
+      #|7a0141
+      #|7a01fb
+    ),
+  )
+}
+
+///|
 test "every signed scalar type at its smallest value, and the smallest positive double and float, have protoc's bytes" {
   assert_eq(
     reply_text(

@@ -435,7 +435,7 @@ is:
 | `float`, `double` | A number or a string, or `"NaN"`, `"Infinity"` or `"-Infinity"`. A `float` is rounded to the nearest 32-bit float, and one beyond its range is a problem. |
 | `bool` | `true` or `false`. |
 | `string` | A string. |
-| `bytes` | A string in base64, standard or URL-safe, with or without its padding. |
+| `bytes` | A string in base64, standard or URL-safe, with or without its padding. Bits after its last octet are ignored, so `"QR=="` gives the octet of `"QQ=="`. |
 | An enum | The name of a value, such as `ACTIVE`, or a number, which may name no value, as an open enum allows. A closed enum, as a proto2 enum is, takes only the numbers it defines. |
 | A message | An object. |
 | A repeated field | An array. `null` in it is a problem, but in a list of Values or NullValues. |
