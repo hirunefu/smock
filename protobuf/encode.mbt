@@ -1030,8 +1030,8 @@ fn integer_of_text(
   let mut fraction = 0
   let mut exponent = 0
   let mut exponent_sign = 1
-  let negative = text.length() > 0 &&
-    text.unsafe_get(0).to_int() == '-'.to_int()
+  // is_number_text takes no empty text, so the text has a first unit.
+  let negative = text.unsafe_get(0).to_int() == '-'.to_int()
   // 0 in the integer, 1 in the fraction, 2 in the exponent.
   let mut part = 0
   for i in 0..<text.length() {
