@@ -485,6 +485,21 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
     fault(keyed, "p.M", { "counts": { "a": 1 } }),
     content="error at /counts",
   )
+  // Its words name the key and the value, and the error is raised when the
+  // entry type lacks either. The maintainer confirmed them as the code has
+  // them on 2026-12-17 (the sixty-first round of #275's answers, point 1,
+  // #331).
+  guard keyed.find_message("p.M") is Some(m) else { abort("no message p.M") }
+  inspect(
+    try keyed.encode_json(m, { "counts": { "a": 1 } }) catch {
+      err => err.to_string()
+    } noraise {
+      _ => "encoded"
+    },
+    content=(
+      #|/counts: the map field counts of p.M has an entry type without a key and a value
+    ),
+  )
   inspect(
     reply("User", { "tags": ["a", null] }),
     content=(
@@ -954,5 +969,12 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   assert_eq(
     fault(dynamic, "google.protobuf.Value", lists(50, Json::array([]))),
     "error at \{pointer.to_string()}",
+  )
+  // Its words are those of a message nested too deep, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // sixty-first round of #275's answers, point 1, #331).
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Value", lists(50, Json::array([]))),
+    "error: \{pointer.to_string()}: nests messages deeper than 100",
   )
 }

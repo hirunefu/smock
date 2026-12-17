@@ -10364,8 +10364,9 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # path; descriptor_checks_test: a service, a method, a oneof, an enum or
 # an extension defined twice, and a field in oneof -1; descriptor_test: a
 # field without a type that names a message), and the 5 STR survivors on
-# the words of the problem of a name defined twice wait for the
-# maintainer's review of those words. These 4 remain: the read past a
+# the words of the problem of a name defined twice waited for the
+# maintainer's review of those words and are killed by tests since (see
+# the last paragraph). These 4 remain: the read past a
 # package's end that define_file's loop makes with `<=` (UB-NATIVE); the
 # assignment of `Message` to a field without a type, which already holds
 # it; the fill value of index_extensions' array, which every element
@@ -10395,6 +10396,12 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # test program stops with SIGABRT. Its UB-NATIVE entry went. define_file
 # has no other entry, so none went stale, and it calls no unchecked
 # access now, so wasm-gc alone decides its mutants.
+#
+# The same round (point 1) confirmed the words of the problem of a name
+# defined twice as the code has them, the template and its nine kinds as
+# one text: descriptor_checks_test's five sets of a service, a method, a
+# oneof, an enum and an extension defined twice now assert each problem's
+# words, which kills the 5 STR survivors of Kind's Show.
 
 [[exclusion]]
 mutant = "protobuf/descriptor_set.mbt,MessageDescriptor::index_extensions,INT,0,1,0"
@@ -10425,7 +10432,8 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # packed list's element, four map entries in key order, and the depth
 # of 100 through a Value's lists; extensions_test: an extension whose
 # full name is one letter), and the 2 STR survivors on the words of two
-# errors wait for the maintainer's review of those words. These 16
+# errors waited for the maintainer's review of those words and are
+# killed by tests since (see the last paragraph). These 16
 # remain: the allocations spared for a message without oneofs and for
 # an empty map (cost only); write_field's check of null, which its
 # callers make before they call it (redundant code); the fill values of
@@ -10450,6 +10458,13 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # the code. So it is proposed again under its new ordinal 2, with its
 # reason argued on the new text, its attempt pending and its reviewer
 # empty: the maintainer reads it again.
+#
+# The same round (point 1) confirmed the words of the two errors as the
+# code has them: encode_test's case of the depth of 100 through a Value's
+# lists now asserts `nests messages deeper than 100` at its JSON Pointer,
+# and its case of a map whose entry type has no value asserts the error's
+# words at `/counts`, which kills the 2 STR survivors of
+# encoded_well_known and write_map.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,DescriptorSet::write_message,IFC,message.oneofs.length() == 0,false,0"

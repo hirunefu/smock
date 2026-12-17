@@ -182,6 +182,10 @@ test "a full name defined twice is a problem that names both definitions, packag
   // so each is refused.
   // protoc 36.1, given each set with --descriptor_set_in, refuses it for
   // the name alone, and reads it with the second definition taken away.
+  // Each problem is the template above, with the kinds of the two
+  // definitions and their files. The maintainer confirmed its words as the
+  // code has them on 2026-12-17, the template and its nine kinds as one
+  // text (the sixty-first round of #275's answers, point 1, #331).
   // A service in two files, each without a method.
   let orders = (name : String) => {
     file_proto(name, package_name="shop", body=w => {
@@ -191,6 +195,12 @@ test "a full name defined twice is a problem that names both definitions, packag
   inspect(
     set_outcome(set_of([orders("e.proto"), orders("f.proto")])[:]),
     content="invalid",
+  )
+  inspect(
+    read(set_of([orders("e.proto"), orders("f.proto")])),
+    content=(
+      #|error: the name shop.Orders is defined twice, as a service in e.proto and as a service in f.proto
+    ),
   )
   // Two methods of one name in a service.
   let methods = file_proto("e.proto", package_name="shop", body=w => {
@@ -215,6 +225,12 @@ test "a full name defined twice is a problem that names both definitions, packag
     )
   })
   inspect(set_outcome(set_of([methods])[:]), content="invalid")
+  inspect(
+    read(set_of([methods])),
+    content=(
+      #|error: the name shop.Orders.Get is defined twice, as a method in e.proto and as a method in e.proto
+    ),
+  )
   // A oneof named as a field of its message.
   // The oneof has a member, label: protoc refuses a oneof without one
   // ("Oneof must have at least one field.").
@@ -230,12 +246,24 @@ test "a full name defined twice is a problem that names both definitions, packag
     )
   })
   inspect(set_outcome(set_of([oneof])[:]), content="invalid")
+  inspect(
+    read(set_of([oneof])),
+    content=(
+      #|error: the name shop.Order.kind is defined twice, as a field in e.proto and as a oneof in e.proto
+    ),
+  )
   // An enum named as a message.
   let enum_ = file_proto("e.proto", package_name="shop", body=w => {
     message_field(w, 4, message_proto("Status"))
     message_field(w, 5, enum_proto("Status", [("UNKNOWN", 0)]))
   })
   inspect(set_outcome(set_of([enum_])[:]), content="invalid")
+  inspect(
+    read(set_of([enum_])),
+    content=(
+      #|error: the name shop.Status is defined twice, as a message in e.proto and as an enum in e.proto
+    ),
+  )
   // An extension named as a message, which extends a message with a number
   // that it declares for extensions.
   // The file is proto2: protoc refuses an extension range in proto3
@@ -260,6 +288,12 @@ test "a full name defined twice is a problem that names both definitions, packag
     message_field(w, 7, field_proto("priority", 100, 5, extendee=".shop.Money"))
   })
   inspect(set_outcome(set_of([extension])[:]), content="invalid")
+  inspect(
+    read(set_of([extension])),
+    content=(
+      #|error: the name shop.priority is defined twice, as a message in e.proto and as an extension in e.proto
+    ),
+  )
 }
 
 ///|
