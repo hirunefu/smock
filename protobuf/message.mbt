@@ -130,9 +130,11 @@ let no_runs : Array[BytesView] = []
 /// holds meanwhile to print a message is bounded by `limit` too: views of
 /// the input, beyond one a field, of the records of a repeated field that
 /// do not come together, of a message field sent again, and of the
-/// entries of a map, each counted as about the memory it takes. It
-/// allocates nothing for a length before it has checked it against the
-/// octets left, and checks and repairs UTF-8 with no copy.
+/// entries of a map, each counted as about the memory it takes, and the
+/// copies, repaired, of the string keys of a proto2 map that are not
+/// UTF-8, each counted by its length. It allocates nothing for a length
+/// before it has checked it against the octets left, and checks and
+/// repairs UTF-8 with no copy but for those keys.
 ///
 /// The JSON values it prints are bounded by the size of `input`: 32,768
 /// values, and 4 more for each octet. A value is every JSON value of the

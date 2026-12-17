@@ -11223,7 +11223,8 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # collections_test: a string key written as "" and left out, a proto3 key
 # that is not UTF-8 in an entry that a later one would replace, and keys
 # next to each other; proto2_test: an entry that a closed enum leaves out,
-# then one without a key), and 2 wait for the maintainer's answers. These
+# then one without a key), and 2 waited for the maintainer's answers (see
+# the last paragraphs). These
 # 15 remain, all EQUIVALENT: the branch for a map whose entries are all
 # left out, which gives what the general path gives (2); the default of a
 # string key left out, and the empty view of a message value left out
@@ -11236,6 +11237,13 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 #
 # The maintainer accepted these 15 entries on 2026-12-17 (#331), in the
 # sixty-second round of #275's answers.
+#
+# The same round (point 4) had the repaired copy of a proto2 map's string
+# key that is not UTF-8, which print_map holds until it has printed the
+# map, named where the gRPC guide, protobuf's README and decode_json's
+# doc comment say what the decoder holds. limits_test's held test now
+# decodes a Parcel whose notes hold 10 such keys at the limits 1,160 and
+# 1,159, which kills print_map's DEL of `out.hold(repaired_length(text))`.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,DescriptorSet::print_map,IFC,count == 0,false,0"

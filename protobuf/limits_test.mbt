@@ -251,6 +251,31 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1119 octets
     ),
   )
+  // The repaired copy of a proto2 map's string key that is not UTF-8. The
+  // guide, the same paragraph: "For a string key of a proto2 map that is
+  // not UTF-8, it also counts the key's octets once it is repaired, with
+  // U+FFFD, 3 octets, for each bad sequence", which the maintainer
+  // confirmed on 2026-12-17 (the sixty-second round of #275's answers,
+  // point 4, #331). A proto2 shipping.Parcel whose notes hold 10 entries,
+  // keys ff 61 to ff 6a with the value "", takes 1,120 for the entries, 64
+  // and 48 each, and 40 for the keys repaired, U+FFFD's 3 octets and the
+  // letter each: 1,160. Each key prints as U+FFFD and its letter.
+  let unrepaired = @buffer.Buffer()
+  for n in 0..<10 {
+    unrepaired.write_bytes(b"\x52\x06\x0a\x02\xff")
+    unrepaired.write_byte((0x61 + n).to_byte())
+    unrepaired.write_bytes(b"\x12\x00")
+  }
+  let parcel = (input : @buffer.Buffer, limit : Int32) => {
+    bounded(shipping_set, "shipping.Parcel", input.to_bytes(), limit~)
+  }
+  inspect(
+    [parcel(unrepaired, 1160), parcel(unrepaired, 1159)].join("\n"),
+    content=(
+      #|{"history":[],"weights":[],"sizes":[],"orders":[],"states":{},"tags":[],"notes":{"�a":"","�b":"","�c":"","�d":"","�e":"","�f":"","�g":"","�h":"","�i":"","�j":""},"byId":{}}
+      #|error: the decoded message passes the limit of 1159 octets
+    ),
+  )
 }
 
 ///|
