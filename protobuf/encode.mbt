@@ -68,12 +68,13 @@ let no_oneofs : FixedArray[Int32] = []
 /// JSON that is not such a message: one that is not an object, a key that
 /// names no field, a field given by both its names, two members of one
 /// oneof, `null` in a repeated field or as a map value but of a Value or a
-/// NullValue, a value of the wrong type or out of its type's range, a
-/// message without one of its required fields, an Any whose type this set
-/// does not define, a map field whose entry type lacks its key or its
-/// value, and messages nested deeper than 100. It also raises
-/// for a type it does not encode: a type of an editions file, not yet, and
-/// a MessageSet.
+/// NullValue, a value of the wrong type or out of its type's range, such
+/// as a string that holds a surrogate not in a pair, which UTF-8 cannot
+/// write, a message without one of its required fields, an Any whose type
+/// this set does not define, a map field whose entry type lacks its key or
+/// its value, and messages nested deeper than 100. It also raises for a
+/// type it does not encode: a type of an editions file, not yet, and a
+/// MessageSet.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,

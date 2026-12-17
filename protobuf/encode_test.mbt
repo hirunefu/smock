@@ -886,6 +886,12 @@ test "a value of the wrong type or out of its type's range is an error" {
   // or 7-bit ASCII text" (the proto3 Language Guide, "Scalar Value
   // Types"): each is an error at the string. Only the pointer: no
   // document gives the error's words.
+  // encode_json's doc comment names the case among the values it raises
+  // for: "a value of the wrong type or out of its type's range, such as a
+  // string that holds a surrogate not in a pair, which UTF-8 cannot
+  // write", at "the JSON Pointer of the value at fault". The maintainer
+  // confirmed it on 2026-12-17 (the sixty-first round of #275's answers,
+  // point 9, #331).
   let broken = [
     [(0xDC00).unsafe_to_char(), (0xDC00).unsafe_to_char()],
     [(0xD800).unsafe_to_char(), 'a'],
@@ -909,7 +915,9 @@ test "a value of the wrong type or out of its type's range is an error" {
   // surrogates, is not "between 0xDC00 and 0xDFFF" (step 3), so U+D800
   // before it is not a pair; and U+DFFF, the last low surrogate, is not
   // "between 0xD800 and 0xDBFF" (step 2), so alone it is no character.
-  // Each is an error at the string, as above.
+  // Each is an error at the string, as above, and as encode_json's doc
+  // comment says of "a string that holds a surrogate not in a pair" (the
+  // sixty-first round of #275's answers, point 9, #331).
   let unpaired = [
     [(0xD800).unsafe_to_char(), '\u{E000}'],
     [(0xDFFF).unsafe_to_char()],
@@ -928,7 +936,9 @@ test "a value of the wrong type or out of its type's range is an error" {
     ),
   )
   // A surrogate that is not in a pair, which a JSON parser refuses, but a
-  // string may hold.
+  // string may hold. encode_json raises for "a string that holds a
+  // surrogate not in a pair, which UTF-8 cannot write" (its doc comment;
+  // the sixty-first round of #275's answers, point 9, #331).
   let lone = String::from_array([(0xD800).unsafe_to_char()])
   inspect(
     reply("Everything", { "aString": Json::string(lone) }),
