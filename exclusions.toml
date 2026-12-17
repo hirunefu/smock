@@ -621,7 +621,7 @@ position = "25:23"
 text = "a19050555f8a06a7"
 category = "FAULT"
 reason = "The call `self.notes.push(...)` in the arm of `try (file.mtime(), file.ctime()) catch`, which notes the path, the real path and the error when note_file has opened the file at its real path but its times cannot be had; it runs only when that arm does. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48876836073"
 
 # openssl's five uncovered points that only a failure inside OpenSSL
 # reaches (#347, L1), each where the bindings raise Failed after a call
@@ -632,10 +632,11 @@ reviewer = ""
 # self-signed certificate. FAULT (CONTRIBUTING.md, "Exclusions"): no C
 # seam is added to inject such failures (ADR 0001). Making an allocation
 # inside OpenSSL fail would need one: a hook into OpenSSL's allocator,
-# since CRYPTO_set_mem_functions takes C function pointers. SSL_CTX_new,
-# SSL_new, SSL_CTX_set_alpn_protos and OpenSSL's ex_data calls were read
-# in the source of OpenSSL 3.0.13, which Ubuntu 24.04 packages for CI's
-# runners.
+# CRYPTO_set_mem_functions, which the bindings do not call, so C code or
+# new bindings to C would be added only to inject the failure.
+# SSL_CTX_new, SSL_new, SSL_CTX_set_alpn_protos and OpenSSL's ex_data
+# calls were read in the source of OpenSSL 3.0.13, which Ubuntu 24.04
+# packages for CI's runners.
 
 [[exclusion]]
 file = "openssl/client.mbt"
@@ -662,7 +663,7 @@ position = "43:5"
 text = "fa36d1bc11febe20"
 category = "FAULT"
 reason = "`raise Failed(\"cannot set ALPN: ...\")` for a server, when smock_openssl_ctx_set_alpn (openssl/openssl.c) returns 0. It does so in four cases: OPENSSL_malloc cannot allocate the copy of the list; an entry of the wire format runs past its end, which alpn_wire never makes, since it writes each name after its length; the context holds a list already, which cannot be, since each ServerConfig makes a context of its own (new_ctx) and sets its list once, here; or SSL_CTX_set_ex_data fails, which it does only when it cannot allocate room for the list or the index is negative, and new_ctx refuses a context whose index could not be made. So the program gets here only when an allocation fails; the server configuration is then refused with Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48876836073"
 
 [[exclusion]]
 file = "openssl/openssl.mbt"
