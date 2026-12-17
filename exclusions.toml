@@ -626,15 +626,16 @@ reviewer = ""
 # openssl's five uncovered points that only a failure inside OpenSSL
 # reaches (#347, L1), each where the bindings raise Failed after a call
 # of openssl/openssl.c that fails only when OpenSSL cannot allocate memory
-# (or, for two of them, cannot set itself up in the process): ALPN for a
-# client and for a server, a TLS context, a TLS connection, and the
-# encoding of a self-signed certificate. FAULT (CONTRIBUTING.md,
-# "Exclusions"): no C seam is added to inject such failures (ADR 0001).
-# Making an allocation inside OpenSSL fail would need one: a hook into
-# OpenSSL's allocator, since CRYPTO_set_mem_functions takes C function
-# pointers. SSL_CTX_new, SSL_new, SSL_CTX_set_alpn_protos and OpenSSL's
-# ex_data calls were read in the source of OpenSSL 3.0.13, which Ubuntu
-# 24.04 packages for CI's runners.
+# (or, for two of them, for another cause inside OpenSSL that no test in
+# the package's own process can bring about): ALPN for a client and for a
+# server, a TLS context, a TLS connection, and the encoding of a
+# self-signed certificate. FAULT (CONTRIBUTING.md, "Exclusions"): no C
+# seam is added to inject such failures (ADR 0001). Making an allocation
+# inside OpenSSL fail would need one: a hook into OpenSSL's allocator,
+# since CRYPTO_set_mem_functions takes C function pointers. SSL_CTX_new,
+# SSL_new, SSL_CTX_set_alpn_protos and OpenSSL's ex_data calls were read
+# in the source of OpenSSL 3.0.13, which Ubuntu 24.04 packages for CI's
+# runners.
 
 [[exclusion]]
 file = "openssl/client.mbt"
@@ -651,7 +652,7 @@ definition = "new_ctx"
 position = "4:5"
 text = "adcb7c7ccd2c02c1"
 category = "FAULT"
-reason = "`raise Failed(\"cannot create a TLS context: ...\")`, when smock_openssl_ctx_new (openssl/openssl.c) leaves its context NULL: SSL_CTX_get_ex_new_index cannot make the index of the ALPN list (asked until it is made once), or SSL_CTX_new returns NULL. The first fails only when an allocation fails or OpenSSL cannot set itself up. SSL_CTX_new fails when an allocation fails, or when OpenSSL cannot set itself up in the process, such as when its providers give it no cipher or its random generator no bytes. OpenSSL is set up, its configuration read and its providers loaded, once per process, at its first use, and the tests' process has a working OpenSSL, as every other test of the package shows. So the program gets here only when an allocation fails, or in a process whose OpenSSL is broken; the server or client configuration is then refused with Failed. No test can bring either about: an allocation inside OpenSSL fails on demand only through a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out, and a process cannot set its OpenSSL up again."
+reason = "`raise Failed(\"cannot create a TLS context: ...\")`, when smock_openssl_ctx_new (openssl/openssl.c) leaves its context NULL: SSL_CTX_get_ex_new_index cannot make the index of the ALPN list (asked until it is made once), or SSL_CTX_new returns NULL. The first fails only when an allocation fails or OpenSSL cannot set itself up. SSL_CTX_new fails when an allocation fails, or when OpenSSL cannot set itself up in the process, such as when its providers give it no cipher or its random generator no bytes. OpenSSL is set up, its configuration read and its providers loaded, once per process, at its first use, and the tests' process has a working OpenSSL, as every other test of the package shows. So the program gets here only when an allocation fails, or in a process whose OpenSSL is broken; the server or client configuration is then refused with Failed. No test in the package's own process can bring either about: an allocation inside OpenSSL fails on demand only through a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out, and a process cannot set its OpenSSL up again."
 reviewer = ""
 
 [[exclusion]]
@@ -678,7 +679,7 @@ definition = "SelfSigned::generate"
 position = "26:5"
 text = "017814810c2b4c63"
 category = "FAULT"
-reason = "`raise Failed(\"cannot encode the self-signed certificate: ...\")`, when the certificate's PEM, the private key's PEM or the SHA-256 digest comes back empty: smock_openssl_self_signed_certificate, smock_openssl_self_signed_private_key and smock_openssl_self_signed_sha256 (openssl/openssl.c) give empty bytes when BIO_new(BIO_s_mem()) returns NULL, when PEM_write_bio_X509 or PEM_write_bio_PrivateKey fails on that memory BIO, which grows on demand, or when X509_digest fails. They encode the certificate and the key that the same call has just made and signed with SHA-256, so they fail only when an allocation fails, or, for the key, when the providers that the process's OpenSSL loaded once at its first use have no encoder for it, which a test cannot change. So the program gets here only through such a failure; generate then raises Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
+reason = "`raise Failed(\"cannot encode the self-signed certificate: ...\")`, when the certificate's PEM, the private key's PEM or the SHA-256 digest comes back empty: smock_openssl_self_signed_certificate, smock_openssl_self_signed_private_key and smock_openssl_self_signed_sha256 (openssl/openssl.c) give empty bytes when BIO_new(BIO_s_mem()) returns NULL, when PEM_write_bio_X509 or PEM_write_bio_PrivateKey fails on that memory BIO, which grows on demand, or when X509_digest fails. They encode the certificate and the key that the same call has just made and signed with SHA-256, so they fail only when an allocation fails, or, for the key, when OpenSSL can encode it neither with an encoder of the providers that the process's OpenSSL loaded once at its first use nor with its legacy writer, which no test in the package's own process can change. So the program gets here only through such a failure; generate then raises Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
 reviewer = ""
 
 # #328's batch (cookies and metrics; the survivors of the first weekly

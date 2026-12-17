@@ -1399,6 +1399,11 @@ ledger accepts are in the same list, under the same categories:
 - **FAULT**: reached only through an OpenSSL or file-system failure. It
   has nothing to do with a Stub's Fault. No C seam is added to inject
   such failures ([ADR 0001](docs/adr/0001-moonbit-with-c-only-for-tls.md)).
+  It covers a failed call inside OpenSSL or the file system, and a
+  failure there whose cause no test in the package's own process can
+  bring about, such as an OpenSSL that cannot set itself up in the
+  process. A point that an OpenSSL release decides without a failure,
+  such as which error it leaves last, is UNREACHABLE with an argument.
 - **UB-NATIVE**: a mutant whose effect on the native binary is undefined,
   such as an unchecked array access out of bounds, so that no test can
   pin it there.
