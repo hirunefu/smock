@@ -100,6 +100,55 @@ async test "a symlink at the top level whose target is missing is no Definition 
 }
 
 ///|
+async test "a body file or a directory whose real path is longer than the system allows is left out, with no problem" {
+  // Sources: docs/definition-files.md, "Definition files": "and so is a
+  // file or a directory whose real path cannot be resolved, such as one
+  // whose real path is longer than the system allows (PATH_MAX, 4096 bytes
+  // on Linux): none of its files is a body file, and no problem is
+  // reported for it", and read's doc comment: "and so is a file or a
+  // directory under `body_file_dir` whose real path cannot be resolved".
+  // `files/a_link` leads to `d1` and eleven directories of 200 bytes below
+  // it, so a path through it is more than 2,000 bytes shorter than its
+  // real path, and the system finds what is below it. Below it, `d2` and
+  // eleven more directories bring the real path of the last one to 4,090
+  // bytes, its name sized from the real path of the temporary directory.
+  // That real path can be resolved; those of `x.json` and of the directory
+  // `deeper` in it, 4,097 bytes, cannot. So neither, nor the `y.json` in
+  // `deeper`, is a body file, and `a.json` still is.
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  write(dir, "files/a.json", "Alice")
+  let mut target = "d1"
+  for _ in 0..<11 {
+    target = "\{target}/\{String::make(200, 'a')}"
+  }
+  @fs.mkdir("\{dir}/files/\{target}", recursive=true)
+  @fs.symlink(target~, "\{dir}/files/a_link")
+  let real = @fs.realpath(dir)
+  // The bytes left for the eleven names, after the real path of `d2` and
+  // the eleven slashes before them.
+  let left = 4090 - @utf8.encode("\{real}/files/\{target}/d2").length() - 11
+  let mut chain = "d2"
+  for i in 0..<11 {
+    let length = if i < 10 { left / 11 } else { left - 10 * (left / 11) }
+    chain = "\{chain}/\{String::make(length, 'b')}"
+  }
+  write(dir, "files/a_link/\{chain}/x.json", "X")
+  write(dir, "files/a_link/\{chain}/deeper/y.json", "Y")
+  let (set, problems) = @defdir.read(dir, body_file_dir="files")
+  inspect(
+    (
+      $|body files: \{set.body_files.map(file => file.0).join(", ")}
+      $|problems: \{problems.length()}
+    ),
+    content=(
+      #|body files: a.json
+      #|problems: 0
+    ),
+  )
+}
+
+///|
 async test "a problem with the definitions directory itself names it as given: a regular file" {
   // Source: read's doc comment, "Reads the definitions directory `dir`",
   // "A missing directory gives an empty definition set" and "Problems
