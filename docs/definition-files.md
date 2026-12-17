@@ -5,9 +5,10 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
 `smock check` read:
 
 - The Definition files are the regular files at the top level whose names
-  end in `.json`, `.yaml` or `.yml`. Symlinks are followed. A YAML file
-  means exactly what the equivalent JSON file means; smock accepts only the
-  safe subset of YAML that [Writing Definition files in
+  end in `.json`, `.yaml` or `.yml`. Symlinks are followed. A symlink whose
+  target is missing is skipped, without a problem. A YAML file means
+  exactly what the equivalent JSON file means; smock accepts only the safe
+  subset of YAML that [Writing Definition files in
   YAML](#writing-definition-files-in-yaml) describes.
 - Names that start with `.` are skipped, which covers the `..data` entries
   of Kubernetes ConfigMap volumes.
@@ -20,7 +21,11 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
   them when it loads the Definition files, and serves them from memory.
   Symlinks inside it are followed while they stay inside it; one that leads
   a file or a directory outside it is a problem, so that nothing outside is
-  served.
+  served. A symlink whose target is missing is skipped in the same way, and
+  so is a file or a directory whose real path cannot be resolved, such as
+  one whose real path is longer than the system allows (PATH_MAX, 4096
+  bytes on Linux): none of its files is a body file, and no problem is
+  reported for it.
 
 This document and the documents under `definition-files/` describe the
 format: how Stubs match requests (method, path, query parameters, headers,

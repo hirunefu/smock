@@ -74,6 +74,9 @@ pub async fn digest(set : @definitions.DefinitionSet) -> String {
 ///   files, named relative to it. Symlinks are followed while they stay
 ///   inside it: a file or a directory that one leads outside is a problem.
 /// - A missing directory gives an empty definition set.
+/// - A symlink whose target is missing is left out, with no problem, at the
+///   top level and under `body_file_dir`, and so is a file or a directory
+///   under `body_file_dir` whose real path cannot be resolved.
 ///
 /// Problems reading the directory come back as diagnostics. A problem with
 /// `dir` itself names it as given; a problem with a file or a directory in

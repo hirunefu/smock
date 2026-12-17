@@ -55,16 +55,47 @@ async test "a symlink in the body-file subdirectory whose target is missing give
   // docs/definition-files.md, "Definition files": "Body files live in the
   // body-file subdirectory ... Symlinks inside it are followed". A symlink
   // to a missing file leads to no file, so `gone.json` is no body file,
-  // and `a.json` still is. Whether such a symlink is a problem is in no
-  // document, so the problems are not checked.
+  // and `a.json` still is.
+  // That it is no problem either: docs/definition-files.md, "Definition
+  // files": "A symlink whose target is missing is skipped in the same way
+  // ...: none of its files is a body file, and no problem is reported for
+  // it", and read's doc comment: "A symlink whose target is missing is
+  // left out, with no problem, at the top level and under
+  // `body_file_dir`".
   let dir = @fs.tmpdir(prefix="smock-read-")
   defer @fs.rmdir(dir, recursive=true)
   write(dir, "files/a.json", "Alice")
   @fs.symlink(target="missing.json", "\{dir}/files/gone.json")
-  let (set, _) = @defdir.read(dir, body_file_dir="files")
+  let (set, problems) = @defdir.read(dir, body_file_dir="files")
   inspect(
     "body files: \{set.body_files.map(file => file.0).join(", ")}",
     content="body files: a.json",
+  )
+  inspect("problems: \{problems.length()}", content="problems: 0")
+}
+
+///|
+async test "a symlink at the top level whose target is missing is no Definition file, and no problem" {
+  // Sources: docs/definition-files.md, "Definition files": "The Definition
+  // files are the regular files at the top level ... Symlinks are
+  // followed. A symlink whose target is missing is skipped, without a
+  // problem.", and read's doc comment: "A symlink whose target is missing
+  // is left out, with no problem, at the top level and under
+  // `body_file_dir`". `users.json` is still a Definition file.
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  write(dir, "users.json", "{}")
+  @fs.symlink(target="missing.json", "\{dir}/gone.json")
+  let (set, problems) = @defdir.read(dir, body_file_dir="files")
+  inspect(
+    (
+      $|Definition files: \{set.files.map(file => file.0).join(", ")}
+      $|problems: \{problems.length()}
+    ),
+    content=(
+      #|Definition files: users.json
+      #|problems: 0
+    ),
   )
 }
 
