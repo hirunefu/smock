@@ -482,7 +482,7 @@ fn truncate(body : Bytes, limit : Int32) -> Bytes {
   if body.length() <= limit {
     return body
   }
-  let mut end = if limit < 0 { 0 } else { limit }
+  let mut end = limit
   // A UTF-8 sequence takes at most four bytes.
   while end > 0 && end > limit - 3 && (body[end].to_int() & 0xC0) == 0x80 {
     end -= 1
