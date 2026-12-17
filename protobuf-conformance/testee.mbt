@@ -59,9 +59,14 @@ priv enum Response {
 ///|
 /// Answers `request`, a ConformanceRequest in protobuf's binary encoding,
 /// with a ConformanceResponse in the same encoding, decoding and encoding
-/// the message it holds with the types of `set`.
-fn answer(set : @protobuf.DescriptorSet, request : BytesView) -> Bytes {
-  let response = respond(set, read_request(request)) catch {
+/// the message it holds with the types of `set`. The JSON it prints for the
+/// message is at most `limit` octets, `JSON_LIMIT` unless it is given.
+fn answer(
+  set : @protobuf.DescriptorSet,
+  request : BytesView,
+  limit~ : Int32 = JSON_LIMIT,
+) -> Bytes {
+  let response = respond(set, read_request(request), limit~) catch {
     why => RuntimeError("the request is not a ConformanceRequest: \{why}")
   }
   response.to_bytes()
@@ -108,7 +113,8 @@ fn read_request(input : BytesView) -> Request raise @protobuf.DecodeError {
 }
 
 ///|
-/// The response to `request`.
+/// The response to `request`. `limit` bounds the JSON it prints,
+/// `JSON_LIMIT` unless it is given.
 ///
 /// A request that gives or asks for a form smock does not have, JSPB or
 /// protobuf's text format, is skipped, and so is a message of a type of an
@@ -120,11 +126,15 @@ fn read_request(input : BytesView) -> Request raise @protobuf.DecodeError {
 ///   message and for a value that ProtoJSON cannot print.
 /// - JSON to binary: `@json.parse`, as smock reads a gRPC reply's JSON, then
 ///   `encode_json`. Their errors are parse errors.
-/// - Binary to binary: binary to JSON, then JSON to binary, whose error is a
-///   serialize error.
+/// - Binary to binary: binary to JSON, then JSON to binary; an error of the
+///   second step aborts the testee.
 /// - JSON to JSON: JSON to binary, then binary to JSON, whose error is a
 ///   serialize error.
-fn respond(set : @protobuf.DescriptorSet, request : Request) -> Response {
+fn respond(
+  set : @protobuf.DescriptorSet,
+  request : Request,
+  limit~ : Int32 = JSON_LIMIT,
+) -> Response {
   if request.payload is Unsupported(form) {
     return Skipped("smock does not read \{form}")
   }
@@ -147,26 +157,19 @@ fn respond(set : @protobuf.DescriptorSet, request : Request) -> Response {
   }
   match request.payload {
     Binary(input) => {
-      let json = @protobuf.decode_canonical_json(
-        set,
-        message,
-        input[:],
-        limit=JSON_LIMIT,
-      ) catch {
+      let json = @protobuf.decode_canonical_json(set, message, input[:], limit~) catch {
         error => return ParseError(error.to_string())
       }
       if !binary_output {
         return Json(json)
       }
       let json = @json.parse(@utf8.decode(json)) catch {
-        error =>
-          return RuntimeError(
-            "smock/protobuf printed JSON that does not parse: \{error}",
-          )
+        _ => abort("smock/protobuf prints JSON that parses")
       }
-      Binary(set.encode_json(message, json)) catch {
-        error => SerializeError(error.to_string())
+      let binary = set.encode_json(message, json) catch {
+        _ => abort("smock/protobuf encodes the JSON it prints")
       }
+      Binary(binary)
     }
     Json(text) => {
       let json = @json.parse(@utf8.decode(text)) catch {
@@ -178,14 +181,7 @@ fn respond(set : @protobuf.DescriptorSet, request : Request) -> Response {
       if binary_output {
         return Binary(binary)
       }
-      Json(
-        @protobuf.decode_canonical_json(
-          set,
-          message,
-          binary[:],
-          limit=JSON_LIMIT,
-        ),
-      ) catch {
+      Json(@protobuf.decode_canonical_json(set, message, binary[:], limit~)) catch {
         error => SerializeError(error.to_string())
       }
     }

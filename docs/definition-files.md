@@ -5,9 +5,10 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
 `smock check` read:
 
 - The Definition files are the regular files at the top level whose names
-  end in `.json`, `.yaml` or `.yml`. Symlinks are followed. A YAML file
-  means exactly what the equivalent JSON file means; smock accepts only the
-  safe subset of YAML that [Writing Definition files in
+  end in `.json`, `.yaml` or `.yml`. Symlinks are followed. A symlink whose
+  target is missing is skipped, without a problem. A YAML file means
+  exactly what the equivalent JSON file means; smock accepts only the safe
+  subset of YAML that [Writing Definition files in
   YAML](#writing-definition-files-in-yaml) describes.
 - Names that start with `.` are skipped, which covers the `..data` entries
   of Kubernetes ConfigMap volumes.
@@ -20,7 +21,13 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
   them when it loads the Definition files, and serves them from memory.
   Symlinks inside it are followed while they stay inside it; one that leads
   a file or a directory outside it is a problem, so that nothing outside is
-  served.
+  served. A symlink whose target is missing is skipped in the same way, and
+  so is a file or a directory whose real path cannot be resolved, such as
+  one whose real path is longer than the system allows (PATH_MAX, 4096
+  bytes on Linux): none of its files is a body file, and no problem is
+  reported for it. A symlink that leads to a directory its own name passes
+  through, such as `files/loop` pointing at `.` or `files/a/b/up` pointing
+  at `..`, adds no body file, so a loop of symlinks ends.
 
 This document and the documents under `definition-files/` describe the
 format: how Stubs match requests (method, path, query parameters, headers,
@@ -443,7 +450,10 @@ JSON Pointer to the value, and exits with status 1. A valid directory prints
 nothing, apart from [warnings](#warnings), and exits with status 0. A
 directory that does not exist is an empty definition set, as for `smock
 serve`, so it passes too; `smock check` then says on stderr that the
-directory does not exist, so that a mistyped path is noticed. Give it the
+directory does not exist, so that a mistyped path is noticed. A path that
+cannot be looked at, such as one under a regular file (`users.json/defs`),
+is not a directory that does not exist: it is a problem, which names the
+path as given, so `smock check` exits with status 1. Give it the
 `--template-env` that `smock serve` gets, with the same variables set, so
 that it accepts the same
 [templates](definition-files/templates.md#environment-variables), and the

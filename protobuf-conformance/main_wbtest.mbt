@@ -193,3 +193,77 @@ async test "a read that fails is not the end of the input" {
   assert_eq(failed, true)
   assert_eq(output.bytes(), b"")
 }
+
+///|
+async test "the testee given no argument, or more than one, exits with 2 and answers nothing" {
+  // #275's sixty-fourth round (2026-12-17, point 10) gave run, the
+  // testee's start-up, the statuses that main exits with, and run's doc
+  // comment states them: it returns "2 after the usage line on stderr,
+  // given no argument or more than one, ... before it reads `input`". So
+  // the request in the input is not answered, and nothing is written.
+  let request = @fs.read_file(
+    "fixtures/protobuf/conformance/binary-to-json.binpb",
+  ).binary()
+  let output = Sink::{ written: [], }
+  let status = run(
+    ["protobuf-conformance"],
+    Source::new(frame(request)),
+    output,
+  )
+  assert_eq(status, 2)
+  assert_eq(output.bytes(), b"")
+  let output = Sink::{ written: [], }
+  let status = run(
+    ["protobuf-conformance", set_path, set_path],
+    Source::new(frame(request)),
+    output,
+  )
+  assert_eq(status, 2)
+  assert_eq(output.bytes(), b"")
+}
+
+///|
+async test "the testee given a Descriptor set that it cannot read exits with 1 and answers nothing" {
+  // #275's sixty-fourth round (2026-12-17, point 10); run's doc comment:
+  // it returns "1 after the line that names the set and the reason on
+  // stderr, when the set cannot be read, ... before it reads `input`".
+  // The set's path names no file, in a temporary directory of the test's
+  // own.
+  let dir = @fs.tmpdir(prefix="smock-conformance-")
+  defer @fs.rmdir(dir, recursive=true)
+  let request = @fs.read_file(
+    "fixtures/protobuf/conformance/binary-to-json.binpb",
+  ).binary()
+  let output = Sink::{ written: [], }
+  let status = run(
+    ["protobuf-conformance", "\{dir}/conformance.binpb"],
+    Source::new(frame(request)),
+    output,
+  )
+  assert_eq(status, 1)
+  assert_eq(output.bytes(), b"")
+}
+
+///|
+async test "the testee answers each request of its input in turn, then exits with 0 once the input ends" {
+  // The testee answers "until its stdin ends" (README.md, "What is here"),
+  // each answer after its length (steps 3 and 4 of the protocol above).
+  // #275's sixty-fourth round (2026-12-17, point 10); run's doc comment:
+  // it returns "0 once `input` ends after a whole request". The responses
+  // are those of fixtures/protobuf/conformance/, as protoc encodes them.
+  let dir = "fixtures/protobuf/conformance"
+  let fixture = (name : String) => {
+    @fs.read_file("\{dir}/\{name}.binpb").binary()
+  }
+  let input = Source::new(
+    frame(fixture("binary-to-json")) + frame(fixture("json-to-binary")),
+  )
+  let output = Sink::{ written: [], }
+  let status = run(["protobuf-conformance", set_path], input, output)
+  assert_eq(status, 0)
+  assert_eq(
+    output.bytes(),
+    frame(fixture("binary-to-json-response")) +
+    frame(fixture("json-to-binary-response")),
+  )
+}

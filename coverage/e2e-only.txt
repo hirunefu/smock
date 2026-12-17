@@ -15,7 +15,7 @@
 # coverage report. A point that an in-process test comes to reach shows as
 # "reached in-process now": its line goes, and its package's floor falls.
 
-defdir/defdir.mbt:287:12 DirReader::visible_entries
-defdir/defdir.mbt:288:12 DirReader::visible_entries
-defdir/defdir.mbt:356:12 DirReader::read_file
-defdir/defdir.mbt:357:12 DirReader::read_file
+defdir/defdir.mbt:292:12 DirReader::visible_entries
+defdir/defdir.mbt:293:12 DirReader::visible_entries
+defdir/defdir.mbt:361:12 DirReader::read_file
+defdir/defdir.mbt:362:12 DirReader::read_file

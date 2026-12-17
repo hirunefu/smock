@@ -209,6 +209,36 @@ test "a configuration that cannot be used is refused with the reason" {
 }
 
 ///|
+test "a key whose PRIVATE KEY line starts no readable PEM private key is refused as an invalid private key" {
+  // TlsError's doc: InvalidPrivateKey is for a key that "holds no PEM
+  // private key, or one that cannot be used". RFC 7468: a PKCS#8 key is a
+  // block labelled PRIVATE KEY (section 10), so a block labelled FOO
+  // PRIVATE KEY holds none; and a textual encoding "ends with a line
+  // comprising "-----END ", a label, and "-----"", where "Generators MUST
+  // put the same label on the "-----END " line" as on the BEGIN line
+  // (section 2), so a PRIVATE KEY line with data and no END line holds
+  // none either. Which of the two cases the message names depends on how
+  // the OpenSSL version reads the key, so each line shows the kind alone.
+  let key = (pem : String) => {
+    try server_config(@testcerts.rsa_chain, pem) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "loaded"
+    }
+  }
+  inspect(
+    (
+      $|a FOO PRIVATE KEY block: \{key("-----BEGIN FOO PRIVATE KEY-----\nAAAA\n-----END FOO PRIVATE KEY-----\n")}
+      $|a PRIVATE KEY line with data and no END line: \{key("-----BEGIN PRIVATE KEY-----\nAAAA\n")}
+    ),
+    content=(
+      #|a FOO PRIVATE KEY block: invalid private key
+      #|a PRIVATE KEY line with data and no END line: invalid private key
+    ),
+  )
+}
+
+///|
 /// The kind of a refusal: TlsError's constructor, and for
 /// InvalidCertificate which of the two cases of its doc the message says,
 /// no PEM certificate (the message TlsError::message's doc names) or one
@@ -676,6 +706,79 @@ test "a side that has sent close_notify writes no more" {
 }
 
 ///|
+test "a close_notify before the handshake is done fails the handshake, on either side" {
+  // handshake's doc: "It raises `Failed` when the peer closes the
+  // connection with close_notify before the handshake is done, on either
+  // side: the peer then sends nothing more (RFC 8446, section 6.1)". The
+  // bytes 15 03 03 00 02 01 00 are a close_notify record: content type
+  // alert(21), legacy_record_version 0x0303 and a length of 2 (RFC 8446,
+  // section 5.1), then the level warning(1) and close_notify(0) (section
+  // 6). The client gets it after its ClientHello, the server before any.
+  let close_notify = b"\x15\x03\x03\x00\x02\x01\x00"
+  let advance = (conn : @openssl.Connection) => {
+    try conn.handshake() catch {
+      err => refusal(err)
+    } noraise {
+      done => if done { "done" } else { "needs more" }
+    }
+  }
+  let client = client()
+  ignore(client.handshake())
+  client.receive(close_notify)
+  let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
+  server.receive(close_notify)
+  inspect(
+    (
+      $|client, after its ClientHello: \{advance(client)}
+      $|server, before any ClientHello: \{advance(server)}
+    ),
+    content=(
+      #|client, after its ClientHello: failed
+      #|server, before any ClientHello: failed
+    ),
+  )
+}
+
+///|
+test "a write before the handshake is done is refused, on either side, and its data is not sent later" {
+  // write's doc: "While the handshake cannot finish with the bytes received
+  // so far, on either side, it raises `Failed` and does not keep `data`".
+  // A new client has received nothing and a new server no ClientHello, so
+  // neither handshake can finish, and neither side has sent its Finished
+  // message, before which RFC 8446, section 2, forbids application data.
+  // Once the handshake is done, neither reads the refused `ping`, and a
+  // write is encrypted for the peer, as write's doc says.
+  let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
+  let client = client()
+  let write = (conn : @openssl.Connection) => {
+    try conn.write(bytes("ping")) catch {
+      err => refusal(err)
+    } noraise {
+      _ => "written"
+    }
+  }
+  let client_wrote = write(client)
+  let server_wrote = write(server)
+  handshake(client, server)
+  let server_read = read_text(server)
+  let client_read = read_text(client)
+  inspect(
+    (
+      $|client's write: \{client_wrote}
+      $|server's write: \{server_wrote}
+      $|after the handshake, the server reads "\{server_read}" and the client "\{client_read}"
+      $|then: \{send(client, server, "pong")}
+    ),
+    content=(
+      #|client's write: failed
+      #|server's write: failed
+      #|after the handshake, the server reads "" and the client ""
+      #|then: pong
+    ),
+  )
+}
+
+///|
 /// Generates a self-signed certificate for `names`, valid for a year.
 fn self_signed(names : Array[String]) -> @openssl.SelfSigned raise {
   @openssl.SelfSigned::generate(names, days=365)
@@ -796,5 +899,25 @@ test "a self-signed certificate needs names, none of them empty" {
       #|failed: invalid name "" for a certificate
       #|failed: invalid name "a\u{00}b" for a certificate
     ),
+  )
+}
+
+///|
+test "a self-signed certificate whose validity would end after the year 9999 is refused" {
+  // generate's doc: "It raises `Failed` when that would end the validity
+  // after the year 9999, the last year a certificate's validity can name
+  // (RFC 5280, section 4.1.2.5.2: `YYYYMMDDHHMMSSZ`)". 3,000,000 days from
+  // now end after the year 9999 on any clock later than about the year
+  // 1786, so the test does not depend on the date.
+  let generated = try
+    @openssl.SelfSigned::generate(["localhost"], days=3_000_000)
+  catch {
+    err => refusal(err)
+  } noraise {
+    _ => "generated"
+  }
+  inspect(
+    "valid for 3,000,000 days: \{generated}",
+    content="valid for 3,000,000 days: failed",
   )
 }

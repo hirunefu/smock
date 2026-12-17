@@ -621,20 +621,22 @@ position = "25:23"
 text = "a19050555f8a06a7"
 category = "FAULT"
 reason = "The call `self.notes.push(...)` in the arm of `try (file.mtime(), file.ctime()) catch`, which notes the path, the real path and the error when note_file has opened the file at its real path but its times cannot be had; it runs only when that arm does. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48876836073"
 
 # openssl's five uncovered points that only a failure inside OpenSSL
 # reaches (#347, L1), each where the bindings raise Failed after a call
 # of openssl/openssl.c that fails only when OpenSSL cannot allocate memory
-# (or, for two of them, cannot set itself up in the process): ALPN for a
-# client and for a server, a TLS context, a TLS connection, and the
-# encoding of a self-signed certificate. FAULT (CONTRIBUTING.md,
-# "Exclusions"): no C seam is added to inject such failures (ADR 0001).
-# Making an allocation inside OpenSSL fail would need one: a hook into
-# OpenSSL's allocator, since CRYPTO_set_mem_functions takes C function
-# pointers. SSL_CTX_new, SSL_new, SSL_CTX_set_alpn_protos and OpenSSL's
-# ex_data calls were read in the source of OpenSSL 3.0.13, which Ubuntu
-# 24.04 packages for CI's runners.
+# (or, for two of them, for another cause inside OpenSSL that no test in
+# the package's own process can bring about): ALPN for a client and for a
+# server, a TLS context, a TLS connection, and the encoding of a
+# self-signed certificate. FAULT (CONTRIBUTING.md, "Exclusions"): no C
+# seam is added to inject such failures (ADR 0001). Making an allocation
+# inside OpenSSL fail would need one: a hook into OpenSSL's allocator,
+# CRYPTO_set_mem_functions, which the bindings do not call, so C code or
+# new bindings to C would be added only to inject the failure.
+# SSL_CTX_new, SSL_new, SSL_CTX_set_alpn_protos and OpenSSL's ex_data
+# calls were read in the source of OpenSSL 3.0.13, which Ubuntu 24.04
+# packages for CI's runners.
 
 [[exclusion]]
 file = "openssl/client.mbt"
@@ -651,7 +653,7 @@ definition = "new_ctx"
 position = "4:5"
 text = "adcb7c7ccd2c02c1"
 category = "FAULT"
-reason = "`raise Failed(\"cannot create a TLS context: ...\")`, when smock_openssl_ctx_new (openssl/openssl.c) leaves its context NULL: SSL_CTX_get_ex_new_index cannot make the index of the ALPN list (asked until it is made once), or SSL_CTX_new returns NULL. The first fails only when an allocation fails or OpenSSL cannot set itself up. SSL_CTX_new fails when an allocation fails, or when OpenSSL cannot set itself up in the process, such as when its providers give it no cipher or its random generator no bytes. OpenSSL is set up, its configuration read and its providers loaded, once per process, at its first use, and the tests' process has a working OpenSSL, as every other test of the package shows. So the program gets here only when an allocation fails, or in a process whose OpenSSL is broken; the server or client configuration is then refused with Failed. No test can bring either about: an allocation inside OpenSSL fails on demand only through a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out, and a process cannot set its OpenSSL up again."
+reason = "`raise Failed(\"cannot create a TLS context: ...\")`, when smock_openssl_ctx_new (openssl/openssl.c) leaves its context NULL: SSL_CTX_get_ex_new_index cannot make the index of the ALPN list (asked until it is made once), or SSL_CTX_new returns NULL. The first fails only when an allocation fails or OpenSSL cannot set itself up. SSL_CTX_new fails when an allocation fails, or when OpenSSL cannot set itself up in the process, such as when its providers give it no cipher or its random generator no bytes. OpenSSL is set up, its configuration read and its providers loaded, once per process, at its first use, and the tests' process has a working OpenSSL, as every other test of the package shows. So the program gets here only when an allocation fails, or in a process whose OpenSSL is broken; the server or client configuration is then refused with Failed. No test in the package's own process can bring either about: an allocation inside OpenSSL fails on demand only through a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out, and a process cannot set its OpenSSL up again."
 reviewer = ""
 
 [[exclusion]]
@@ -661,7 +663,7 @@ position = "43:5"
 text = "fa36d1bc11febe20"
 category = "FAULT"
 reason = "`raise Failed(\"cannot set ALPN: ...\")` for a server, when smock_openssl_ctx_set_alpn (openssl/openssl.c) returns 0. It does so in four cases: OPENSSL_malloc cannot allocate the copy of the list; an entry of the wire format runs past its end, which alpn_wire never makes, since it writes each name after its length; the context holds a list already, which cannot be, since each ServerConfig makes a context of its own (new_ctx) and sets its list once, here; or SSL_CTX_set_ex_data fails, which it does only when it cannot allocate room for the list or the index is negative, and new_ctx refuses a context whose index could not be made. So the program gets here only when an allocation fails; the server configuration is then refused with Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48876836073"
 
 [[exclusion]]
 file = "openssl/openssl.mbt"
@@ -678,7 +680,107 @@ definition = "SelfSigned::generate"
 position = "26:5"
 text = "017814810c2b4c63"
 category = "FAULT"
-reason = "`raise Failed(\"cannot encode the self-signed certificate: ...\")`, when the certificate's PEM, the private key's PEM or the SHA-256 digest comes back empty: smock_openssl_self_signed_certificate, smock_openssl_self_signed_private_key and smock_openssl_self_signed_sha256 (openssl/openssl.c) give empty bytes when BIO_new(BIO_s_mem()) returns NULL, when PEM_write_bio_X509 or PEM_write_bio_PrivateKey fails on that memory BIO, which grows on demand, or when X509_digest fails. They encode the certificate and the key that the same call has just made and signed with SHA-256, so they fail only when an allocation fails, or, for the key, when the providers that the process's OpenSSL loaded once at its first use have no encoder for it, which a test cannot change. So the program gets here only through such a failure; generate then raises Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
+reason = "`raise Failed(\"cannot encode the self-signed certificate: ...\")`, when the certificate's PEM, the private key's PEM or the SHA-256 digest comes back empty: smock_openssl_self_signed_certificate, smock_openssl_self_signed_private_key and smock_openssl_self_signed_sha256 (openssl/openssl.c) give empty bytes when BIO_new(BIO_s_mem()) returns NULL, when PEM_write_bio_X509 or PEM_write_bio_PrivateKey fails on that memory BIO, which grows on demand, or when X509_digest fails. They encode the certificate and the key that the same call has just made and signed with SHA-256, so they fail only when an allocation fails, or, for the key, when OpenSSL can encode it neither with an encoder of the providers that the process's OpenSSL loaded once at its first use nor with its legacy writer, which no test in the package's own process can change. So the program gets here only through such a failure; generate then raises Failed. No test can make an allocation inside OpenSSL fail without a C seam (a hook into its allocator, CRYPTO_set_mem_functions, takes C function pointers), which ADR 0001 rules out."
+reviewer = ""
+
+# openssl's uncovered point that no OpenSSL read, probed or run here
+# reaches (#347, L1): ServerConfig::ServerConfig's arm for a 0 from
+# smock_openssl_ctx_use_key, a key in which OpenSSL finds no PEM block.
+# Which error an OpenSSL release leaves last is decided without a
+# failure, so the point is UNREACHABLE with a written argument, not FAULT
+# (CONTRIBUTING.md, "Exclusions"). #275's sixty-fourth round (2026-12-17,
+# point 1) approved the argument; the arm stays, for a release that
+# returns 0, and the argument names the releases it holds for.
+
+[[exclusion]]
+file = "openssl/openssl.mbt"
+definition = "ServerConfig::ServerConfig"
+position = "29:10"
+text = "fa36d1bc11febe20"
+category = "UNREACHABLE"
+reason = "The arm for a 0 from smock_openssl_ctx_use_key (`0 => raise InvalidPrivateKey(\"no PEM private key found\")`), for a key in which OpenSSL finds no PEM block: no OpenSSL read, probed or run here returns 0, since none leaves PEM's \"no start line\" as the last error, and the arm at line 258 refuses such a key instead."
+argument = "ServerConfig::ServerConfig calls smock_openssl_ctx_use_key (openssl/openssl.c, lines 210 to 239) only for a key in which has_pem_block found a `-----BEGIN ...PRIVATE KEY-----` line and no sign of encryption (openssl/openssl.mbt, lines 246 to 252), and that function returns 0 only when PEM_read_bio_PrivateKey fails with PEM's \"no start line\" as the last error on OpenSSL's queue (no_more_pem, openssl.c lines 50 to 54). In OpenSSL 3.0.13 that error is raised only by the PEM reader (a search of its source), and in 3.0.13 and 3.5.10 it is never left last: the providers' PEM decoder ends without failing when the reader finds no block, the decoder library removes the errors of a decoder that ends without failing and, when nothing was decoded, adds its own `unsupported` error, and the legacy reader removes its own PEM errors (crypto/pem/pem_lib.c, get_name; providers/implementations/encode_decode/decode_pem2der.c, pem2der_decode; crypto/encode_decode/decoder_lib.c, decoder_process and OSSL_DECODER_from_bio; crypto/pem/pem_pkey.c, pem_read_bio_key_legacy), so the function returns -1, and the arm at line 258 refuses the key with \"cannot parse the PEM private key\". This was read in the source of OpenSSL 3.0.13, the version of CI's Ubuntu 24.04 runners, and of 3.5.10, the version that packages.debian.org lists for Debian 13 today (3.5.10-1~deb13u1); the OpenSSL in the image's pinned digest (Dockerfile, line 15) was not read; probed with OpenSSL 4.1.1 for empty input, text without a block, a `FOO PRIVATE KEY` block, a block without an END line and a NUL in the BEGIN line; and run by CI's coverage job on OpenSSL 3.0.13 with the test's `FOO PRIVATE KEY` block and its block without an END line, neither of which reached the arm. The arm stays for an OpenSSL 3 release that was neither read nor run here and that returns 0: it then gives the right refusal, \"no PEM private key found\", where without it the key would fall through to ctx_check_key and be refused as KeyMismatch."
+reviewer = ""
+
+# protobuf-conformance's points that only the testee's own process runs
+# (#347, L1): its entry, main, which passes the process's arguments,
+# stdin and stdout to run and exits with the status that run returns,
+# and exit, which ends the process. No test can run them in-process, and
+# the conformance job runs them in each CI run, so they are UNREACHABLE
+# with a written argument that names that job (CONTRIBUTING.md,
+# "Exclusions"). #275's sixty-fourth round (2026-12-17, point 10) made
+# the start-up the function run, which the package's tests call, and
+# approved the argument.
+
+[[exclusion]]
+file = "protobuf-conformance/main.mbt"
+definition = "exit"
+position = "2:3"
+text = "2cc16686aeb033a0"
+category = "UNREACHABLE"
+reason = "The call `@sys.exit(code)` in exit, which ends the testee's process with `code`: only main calls exit, and only the testee's own process, which the conformance job starts, runs it."
+argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf-conformance/main.mbt"
+definition = "main"
+position = "2:3"
+text = "1d81a5a2e601ee38"
+category = "UNREACHABLE"
+reason = "The call of exit in main, `exit(run(...))`, which ends the testee's process with the status that run returns: only the testee's own process, which the conformance job starts, runs it."
+argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf-conformance/main.mbt"
+definition = "main"
+position = "2:8"
+text = "1d81a5a2e601ee38"
+category = "UNREACHABLE"
+reason = "The call of run in main, which gives run the process's arguments, stdin and stdout: only the testee's own process, which the conformance job starts, runs it."
+argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf-conformance/main.mbt"
+definition = "main"
+position = "2:12"
+text = "1d81a5a2e601ee38"
+category = "UNREACHABLE"
+reason = "The call `@env.args()` in main, which gives run the process's arguments: only the testee's own process, which the conformance job starts, runs it."
+argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
+reviewer = ""
+
+# The two abort arms that #275's sixty-fourth round (2026-12-17, point
+# 12) put in place of respond's `catch` arms on smock/protobuf's own
+# output, in its arm for a binary message asked for in the binary
+# encoding: the parse of the JSON that decode_canonical_json has just
+# printed, which it promises as compact JSON text in UTF-8, of messages
+# nested no deeper than 100, far below @json.parse's bound of 1024; and
+# encode_json of that JSON, which reads JSON as ProtoJSON reads it. The
+# first rests on that reason, the second on a search for an input that
+# reaches it, which found none. A case of the conformance suite that
+# reached either would end the testee and fail the conformance job.
+# protobuf-conformance is outside the scope of STR, so the messages have
+# no mutant and no ARID entry.
+
+[[exclusion]]
+file = "protobuf-conformance/testee.mbt"
+definition = "respond"
+position = "35:14"
+text = "45b090d3ffd8cea4"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"smock/protobuf prints JSON that parses\"."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf-conformance/testee.mbt"
+definition = "respond"
+position = "38:14"
+text = "45b090d3ffd8cea4"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"smock/protobuf encodes the JSON it prints\". The invariant rests on a search and not on a reason: no input that reaches it was found by the three contexts that searched for one."
 reviewer = ""
 
 # #328's batch (cookies and metrics; the survivors of the first weekly
