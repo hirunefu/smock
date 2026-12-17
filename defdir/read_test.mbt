@@ -38,9 +38,12 @@ async test "a symlink in the body-file subdirectory that leads back to a directo
   // the body files, named relative to it. Symlinks are followed while they
   // stay inside it", and docs/definition-files.md, "Definition files":
   // "Symlinks inside it are followed while they stay inside it". The
-  // symlink `files/loop` leads to `files` itself, which is inside. No
-  // document says which names a read gives through such a loop, so only
-  // `a.json` is looked for.
+  // symlink `files/loop` leads to `files` itself, which is inside.
+  // Which names the read gives through it: docs/definition-files.md,
+  // "Definition files": "A symlink that leads to a directory its own name
+  // passes through, such as `files/loop` pointing at `.` or `files/a/b/up`
+  // pointing at `..`, adds no body file, so a loop of symlinks ends." So
+  // the body files are `a.json` and nothing else.
   let dir = @fs.tmpdir(prefix="smock-read-")
   defer @fs.rmdir(dir, recursive=true)
   write(dir, "files/a.json", "Alice")
@@ -49,6 +52,10 @@ async test "a symlink in the body-file subdirectory that leads back to a directo
   inspect(
     "a.json is a body file, with its bytes: \{set.body_files.contains(("a.json", b"Alice"))}",
     content="a.json is a body file, with its bytes: true",
+  )
+  inspect(
+    "body files: \{set.body_files.map(file => file.0).join(", ")}",
+    content="body files: a.json",
   )
 }
 

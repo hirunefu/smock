@@ -25,7 +25,9 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
   so is a file or a directory whose real path cannot be resolved, such as
   one whose real path is longer than the system allows (PATH_MAX, 4096
   bytes on Linux): none of its files is a body file, and no problem is
-  reported for it.
+  reported for it. A symlink that leads to a directory its own name passes
+  through, such as `files/loop` pointing at `.` or `files/a/b/up` pointing
+  at `..`, adds no body file, so a loop of symlinks ends.
 
 This document and the documents under `definition-files/` describe the
 format: how Stubs match requests (method, path, query parameters, headers,
