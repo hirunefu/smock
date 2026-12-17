@@ -165,7 +165,7 @@ It raises `DescriptorSetError`:
   Types are checked once every import is in the set and every name is
   defined once, so a missing import gives no other problem. A set whose
   full names would take more than 16 MiB is refused too, as soon as they
-  do.
+  do, with that problem alone.
 
 smock reads a set with another fault that protoc refuses, such as a field
 without a number or a required extension, as its descriptors give it;

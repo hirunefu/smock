@@ -40,8 +40,8 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 ///
 /// Raises `NotDecoded` when the input is not protobuf, when a field it keeps
 /// has another wire type than descriptor.proto gives it, when a string it
-/// keeps is not UTF-8, and when a syntax, a label or a type is not one that
-/// descriptor.proto defines.
+/// keeps is not UTF-8, when a syntax, a label or a type is not one that
+/// descriptor.proto defines, and when messages nest deeper than 100.
 ///
 /// Raises `Invalid`, with every problem, when the set has one of these
 /// problems, which no set that `protoc --include_imports -o` or
@@ -57,6 +57,9 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 ///   the set as the kind of type it needs, or a field has no type;
 /// - an extension's number is not one that its message declares for
 ///   extensions, or is used by another extension of the same message.
+///
+/// A set whose full names would take more than 16 MiB is refused as soon as
+/// they do, with that problem alone in place of the problems listed above.
 ///
 /// Type names are checked only when every import is in the set and every
 /// full name is defined once, so a missing import gives no other problem.
