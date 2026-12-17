@@ -1395,7 +1395,10 @@ ledger accepts are in the same list, under the same categories:
   messages. Logs, metrics and timeouts are features of a mock server, so
   they are not arid.
 - **UNREACHABLE**: only for an arm that an invariant guards with an
-  abort, or with a written argument that the maintainer approves.
+  abort, or with a written argument that the maintainer approves. It also
+  covers the points of a testee's entry that no test can run in-process,
+  such as protobuf-conformance's `main`, with an argument that names the
+  CI job that runs them.
 - **FAULT**: reached only through an OpenSSL or file-system failure. It
   has nothing to do with a Stub's Fault. No C seam is added to inject
   such failures ([ADR 0001](docs/adr/0001-moonbit-with-c-only-for-tls.md)).
