@@ -14,22 +14,36 @@ fn exit(code : Int32) -> Unit {
 
 ///|
 async fn main {
-  let args = @env.args()
+  exit(run(@env.args(), @stdio.stdin, @stdio.stdout))
+}
+
+///|
+/// Runs the testee with `args`, the program's name and its arguments:
+/// reads the Descriptor set that the one argument names, then answers the
+/// requests of `input` on `output`, one turn of the loop each, until
+/// `input` ends. Returns the status to exit with: 2 after the usage line
+/// on stderr, given no argument or more than one; 1 after the line that
+/// names the set and the reason on stderr, when the set cannot be read;
+/// 0 once `input` ends.
+async fn run(
+  args : Array[String],
+  input : &@io.Reader,
+  output : &@io.Writer,
+) -> Int32 {
   guard args.length() == 2 else {
     eprintln("usage: protobuf-conformance <Descriptor set>")
-    exit(2)
-    return
+    return 2
   }
   let set = @protobuf.read_descriptor_set(@fs.read_file(args[1]).binary()[:]) catch {
     error => {
       eprintln("protobuf-conformance: \{args[1]}: \{error}")
-      exit(1)
-      return
+      return 1
     }
   }
-  while step(set, @stdio.stdin, @stdio.stdout) {
+  while step(set, input, output) {
     // Each turn has answered one request.
   }
+  0
 }
 
 ///|
