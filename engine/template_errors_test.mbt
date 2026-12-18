@@ -194,6 +194,11 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // and bounds of its literal arguments" when the files are loaded. No
   // document gives the message's words, so the line is cut after its
   // column. (#509)
+  // Fake data states the rule since the maintainer chose its sentence on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 33, #332):
+  // "For `fake.int` and `fake.decimal`, `min` must not exceed `max`: a call
+  // where it does, such as `fake.int(5, 1)`, is an error when the files are
+  // loaded."
   inspect(
     up_to_column(
       template_problems(

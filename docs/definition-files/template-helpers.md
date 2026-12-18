@@ -29,7 +29,9 @@ take, and which of them must be literals.
 
 ## Fake data
 
-Every argument is a literal.
+Every argument is a literal. For `fake.int` and `fake.decimal`, `min`
+must not exceed `max`: a call where it does, such as `fake.int(5, 1)`, is
+an error when the files are loaded.
 
 | Helper | Arguments | Output |
 |---|---|---|
