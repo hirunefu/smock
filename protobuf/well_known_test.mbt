@@ -181,6 +181,12 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
     duration(seconds_and_nanos(-315576000001, 0)),
     duration(seconds_and_nanos(0, 1_000_000_000)),
     duration(seconds_and_nanos(1, -1)),
+    // duration.proto, `nanos`: "a non-zero value for the `nanos` field must
+    // be of the same sign as the `seconds` field. Must be from -999,999,999
+    // to +999,999,999 inclusive." The README: "its seconds and nanoseconds
+    // never have opposite signs".
+    duration(seconds_and_nanos(0, -1_000_000_000)),
+    duration(seconds_and_nanos(-1, 1)),
     duration(seconds_and_nanos(-315576000000, -999_999_999)),
     mask("fooBar"),
     mask("foo__bar"),
@@ -200,6 +206,8 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
       #|error: octet 0: the Duration of seconds -315576000001 and nanos 0 is outside the range from -315576000000.999999999s to 315576000000.999999999s that ProtoJSON prints, or its seconds and nanos have opposite signs
       #|error: octet 0: the Duration of seconds 0 and nanos 1000000000 is outside the range from -315576000000.999999999s to 315576000000.999999999s that ProtoJSON prints, or its seconds and nanos have opposite signs
       #|error: octet 0: the Duration of seconds 1 and nanos -1 is outside the range from -315576000000.999999999s to 315576000000.999999999s that ProtoJSON prints, or its seconds and nanos have opposite signs
+      #|error: octet 0: the Duration of seconds 0 and nanos -1000000000 is outside the range from -315576000000.999999999s to 315576000000.999999999s that ProtoJSON prints, or its seconds and nanos have opposite signs
+      #|error: octet 0: the Duration of seconds -1 and nanos 1 is outside the range from -315576000000.999999999s to 315576000000.999999999s that ProtoJSON prints, or its seconds and nanos have opposite signs
       #|"-315576000000.999999999s"
       #|error: octet 1: a path of the FieldMask has no lowerCamelCase form, which ProtoJSON prints: a path may hold lower-case letters, digits, dots, and underscores each followed by a lower-case letter
       #|error: octet 1: a path of the FieldMask has no lowerCamelCase form, which ProtoJSON prints: a path may hold lower-case letters, digits, dots, and underscores each followed by a lower-case letter
