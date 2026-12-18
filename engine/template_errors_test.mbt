@@ -120,6 +120,10 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // template-helpers.md, Conversions, gives range two, `range(a, b)`. The
   // column is the call's first character, by the sentence quoted above.
   // (#502)
+  // The words of `<helper>() takes <n> arguments, not <m>`, here as in the
+  // lines above, are the code's, which the maintainer confirmed as the
+  // code has them on 2026-12-17 (the fifty-ninth round of #275's answers,
+  // point 38, #332).
   inspect(
     template_problems(
       ["${range(1)}", "${range(1, 2, 3)}"]
@@ -539,6 +543,11 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // iteration more is past it, when the files are loaded (templates.md:
   // "one response runs at most 10,000 loop iterations in all", and "Bounds
   // that literals give are checked when the files are loaded"). (#502)
+  // The words of `template: its loops run at least <n> times; one
+  // response runs at most 10000 loop iterations`, here as for 10201
+  // above, are the code's, which the maintainer confirmed as the code has
+  // them on 2026-12-17 (the fifty-ninth round of #275's answers, point
+  // 38, #332).
   let empty = "{ $each: \"range(3, 1)\", as: i, do: 1 }"
   let ten_thousand = "{ $each: \"range(1, 1000)\", as: i, do: { $each: \"range(1, 9)\", as: j, do: 1 } }"
   let one = "{ $each: \"range(1, 1)\", as: i, do: 1 }"

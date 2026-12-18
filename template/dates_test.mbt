@@ -115,6 +115,10 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       // A quote opened as the format's last character is not closed:
       // template-helpers.md, "Dates", "So is ... a quote that is not
       // closed" (an error when the files are loaded).
+      // The words of its message, as of the two before it, are the
+      // code's, which the maintainer confirmed as the code has them on
+      // 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
+      // #332).
        "${now(\"yyyy '\")}",
     ]
     .map(source => rendered(source))
@@ -299,6 +303,10 @@ test "an offset is a string literal, Z or ±HH:MM with HH up to 23 and MM up to 
     // "time-minute = 2DIGIT ; 00-59", and RFC 2234, section 6.1:
     // "DIGIT = %x30-39 ; 0-9". templates.md, "Errors when loading":
     // offsets are checked when the files are loaded.
+    // The words of the message, here as in the lines above, are the
+    // code's, which the maintainer confirmed as the code has them on
+    // 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
+    // #332).
      "'+a9:00'", "'+0a:00'", "'+09:a0'", "'+09:0a'",
   ]
   inspect(
@@ -427,6 +435,11 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
     // appendix A: "dur-day = 1*DIGIT "D"", "dur-hour = 1*DIGIT "H"
     // [dur-minute]"; template-helpers.md, "Dates": each amount is "a
     // whole number of at most 9 digits".
+    // The words of `dateTimeShift(): argument 2 must be a duration, ...`,
+    // here as in the lines above, and of `dateTimeShift(): the time is
+    // outside the years 0 to 9999` are the code's, which the maintainer
+    // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+    // of #275's answers, point 38, #332).
      "'PD'", "'PTH'",
   ]
   inspect(
@@ -572,6 +585,10 @@ test "a date, or what a helper writes, outside the years 0 to 9999 is a render e
       // number of at most 9 digits", and a time that a date helper writes
       // "outside the years 0 to 9999 is an error when the template is
       // rendered".
+      // The words of the render error `<helper>(): the time is outside
+      // the years 0 to 9999`, here as in the lines above, are the code's,
+      // which the maintainer confirmed as the code has them on 2026-12-17
+      // (the fifty-ninth round of #275's answers, point 38, #332).
       at("${dateTimeShift(body.first, 'P584560000Y')}"),
     ].join("\n"),
     content=(
@@ -622,6 +639,10 @@ test "a literal date, or a literal alternative of a fallback, that is not a date
       // "Errors when loading": "These are checked when the files are
       // loaded: ... the kinds and bounds of its literal arguments". The
       // instants are those of the first test of this file.
+      // The words of the problem `<helper>(): argument 1 must be a date:
+      // ..., not <value>`, here as in the lines above, are the code's,
+      // which the maintainer confirmed as the code has them on 2026-12-17
+      // (the fifty-ninth round of #275's answers, point 38, #332).
        "${dateFormat('0000-01-01', 'yyyy-MM-dd')}", "${dateFormat('9999-12-31T23:59:59.999Z', 'yyyy-MM-dd')}",
       "${dateFormat(-62167219200000, 'yyyy-MM-dd')}", "${dateFormat(253402300799999, 'yyyy-MM-dd')}",
       "${dateFormat(-62167219200001, 'yyyy')}", "${dateFormat(253402300800000, 'yyyy')}",
@@ -668,6 +689,10 @@ test "a date written in more than 1 MiB of UTF-8 is a render error" {
   // over it. template-helpers.md, "How helpers read their arguments": "A
   // helper's result may take at most 1 MiB of UTF-8 ... A larger one is
   // an error".
+  // The words of `now(): the result takes more than 1 MiB`, here as
+  // above, are the code's, which the maintainer confirmed as the code has
+  // them on 2026-12-17 (the fifty-ninth round of #275's answers, point
+  // 38, #332).
   inspect(
     [
       rendered("${len(now('\{under}yyyy'))}"),

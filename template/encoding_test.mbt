@@ -50,6 +50,10 @@ test "base64 and base64url encode the UTF-8 bytes of a text; base64url writes no
       // arguments"), named as the first argument in the words that
       // migrating-from-mockoon.md gives: "uppercase(): argument 1 must be a
       // string, a number or a boolean, not an array".
+      // The words of `<helper>(): argument 1 must be a string, a number or
+      // a boolean, not <kind>` are the code's, which the maintainer
+      // confirmed as the code has them on 2026-12-17 (the fifty-ninth
+      // round of #275's answers, point 38, #332).
       rendered("${base64(body.none)}", input=encoded),
       rendered("${base64url(body.object)}", input=encoded),
     ].join("\n"),
@@ -245,6 +249,9 @@ test "an encoding helper whose result takes more than 1 MiB of UTF-8 is a render
       "\{@utf8.encode(out).length()} bytes"
     }
   }
+  // The words of `<helper>(): the result takes more than 1 MiB` are the
+  // code's, which the maintainer confirmed as the code has them on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 38, #332).
   inspect(
     [
       length("${base64(bodyText)}", repeated("x", 786432)),

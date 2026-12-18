@@ -259,6 +259,10 @@ test "substr gives the code points from a position, a negative one counting from
   // each with a fraction is an error. Each exponent moves the point to
   // just past a 5, or one place short of it. The message quotes the
   // number's text, shown here as x.
+  // The words of `substr(): argument 2 must be an integer, or a string
+  // that is one, not x`, as of the like lines of the first inspect, are
+  // the code's, which the maintainer confirmed as the code has them on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 38, #332).
   let zeros = (n : Int32) => "0".repeat(n)
   let beyond = [
     ("1.(308 zeros)5e309 = 10^309 + 5", "1.\{zeros(308)}5e309"),
@@ -377,6 +381,10 @@ test "indexOf gives the code-point index of the first occurrence at or after a p
   // array is an error", and "A value of the wrong kind from the request
   // is an error when the template is rendered"; Strings: the search is
   // indexOf's second argument, the text includes's first. (#511)
+  // These words, and the count of the arguments from 1, `argument 2` for
+  // indexOf's search, are the code's, which the maintainer confirmed as
+  // the code has them on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 38, #332).
   inspect(
     [
       rendered("${indexOf('abc', body.list)}", input=texts),
