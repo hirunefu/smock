@@ -408,6 +408,12 @@ reviewer = ""
 # (UNREACHABLE), as no text that parses as JSON reaches
 # first_duplicate_key's arms above. importopenapi is outside the scope of
 # STR, so the message has no mutant and no ARID entry.
+#
+# The maintainer's sample of importopenapi's batch of 8 entries since
+# de965c78, frozen at 42bbb36c, was drawn with the seed 48801398815, the
+# ID of the packages run of definitions and importopenapi on that tip:
+# 2 entries, one of them in this block. The maintainer read them and
+# accepted them on 2026-12-17 (the sixty-third round of #275's answers).
 
 [[exclusion]]
 file = "importopenapi/decimal.mbt"
@@ -416,7 +422,7 @@ position = "5:10"
 text = "3d9368355537abd2"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a plain decimal parses as a double\"."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48801398815"
 
 # The two abort arms that #275's fifty-seventh round (2026-12-11, point 2)
 # put in place of Sampler::number's third arm of `nearest`, `_ => zero`,
@@ -474,17 +480,24 @@ reviewer = ""
 # The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
 # in place of Report::rollback's `else { break }`, for a pop from an empty
 # list of problems. Its callers, Conversion::body_sample and
-# Sampler::branch_target, each take a mark and roll back to it in the same
-# call. Between the two, the report only gains problems: Report::add
-# pushes one at the end, Report::document_error inserts one among the
-# document-level problems and moves their end by one, and a rollback
-# nested inside takes the report back to its own mark, taken later.
-# Report::end_document runs before the operations, and the problems with
-# the file come after them. So the report holds at least the problems
-# before the mark and the `inserted` ones, the loop pops only while it
-# holds more, and nothing reaches the arm (UNREACHABLE), as nothing
-# reaches Decimal::to_json's above. importopenapi is outside the scope of
-# STR, so the message has no mutant and no ARID entry.
+# Sampler::branch_target, each take a mark and roll back to it, if at
+# all, in the same call. Between the two, the report only gains
+# problems: Report::add pushes one at the end, Report::document_error
+# inserts one among the document-level problems and moves their end by
+# one, and a rollback nested inside takes the report back to its own
+# mark, taken later. Report::end_document runs before the operations,
+# and Report::late_document_warning and the problems with the file come
+# after them. So the report holds at least the problems before the mark
+# and the `inserted` ones, the loop pops only while it holds more, and
+# nothing reaches the arm (UNREACHABLE), as nothing reaches
+# Decimal::to_json's above. importopenapi is outside the scope of STR, so
+# the message has no mutant and no ARID entry.
+#
+# The maintainer's sample of importopenapi's batch of 8 entries since
+# de965c78, frozen at 42bbb36c, was drawn with the seed 48801398815, the
+# ID of the packages run of definitions and importopenapi on that tip:
+# 2 entries, one of them in this block. The maintainer read them and
+# accepted them on 2026-12-17 (the sixty-third round of #275's answers).
 
 [[exclusion]]
 file = "importopenapi/report.mbt"
@@ -493,7 +506,7 @@ position = "5:7"
 text = "9e1f7860150ba330"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a rollback pops only problems that were added since its mark\"."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48801398815"
 
 # The abort arm that #275's fifty-seventh round (2026-12-11, point 2) put
 # in place of the `else { continue }` of Conversion::responses' guard that
