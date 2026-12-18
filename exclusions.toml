@@ -12179,3 +12179,47 @@ text = "d2c9cf9ca4cb468b"
 category = "UB-NATIVE"
 reason = "is_inside tells whether `symbol` names something inside `name`, a package, a service or a message: it is longer than `name` and a dot (`symbol.length() > name.length() + 1`), starts with `name`, and has a dot after it, read with unsafe_get, which checks no bound (`symbol.unsafe_get(name.length()) == '.'`). Its result decides only three shortcuts: defines skips a file whose package does not hold the symbol and compares a service's methods only for a symbol inside the service, and message_defines skips a message that does not hold it. Each is followed by comparisons that decide alone: the symbol is compared with full names, or with a scope and a name (is_member asks for the scope and the name exactly). read_descriptor_set makes each full name inside a package, a message or a service as that name, a dot and the definition's name (Names::join), so a definition with a name never has `name` and a dot alone as its full name, and is_inside taking more symbols as inside only makes a lookup compare more names. The mutant reads `symbol.length() > name.length() + 1 && symbol.has_prefix(name) || symbol.unsafe_get(name.length()) == '.'`: whenever the length test or the prefix fails, it reads the symbol at `name.length()`, which is past the symbol's end whenever the symbol is no longer than `name`, by as many code units as `name` is longer. Any caller gives such an input: on the set of fixtures/protobuf/model/shop.binpb, find_file_containing_symbol(\"shop\") reads one unit past `shop` at shop/common.proto, whose package it is, and find_file_containing_symbol(\"\") reads the empty text at index 4 there; reflection_test's test of names that are not symbols gives both. On wasm-gc that read traps, and protobuf's own tests kill the mutant. Natively it reads memory past the string, whose content is undefined; protobuf's tests passed with it (CI's amd64 runner in the weekly run; applied by hand on arm64), but no test can pin what the native binary reads there. In bounds it takes as inside a symbol with a dot at `name.length()` that does not start with `name`, and `name` and a dot alone, which change the result only for a definition without a name, in a set that protoc refuses (as is_inside's `ROR,>,>=,0` does). Class: UB-NATIVE."
 reviewer = ""
+
+# protobuf/status.mbt, its first part (#529, part 15 of 21 of protobuf's
+# triage for #331): survivors of the weekly run on main at 1db27a17
+# (47934760578) in encode_status and lossy_utf8, which write
+# google.rpc.Status, and its message as UTF-8, for a gRPC error's
+# grpc-status-details-bin. Of the ticket's 33 survivors, 28 are killed by
+# the lines that #529 added to status_test's test of a status without
+# details: a code of 0 and an empty message left out, and only they (3),
+# surrogate pairs (16), surrogates not in a pair (7), and U+D7FF and
+# U+E000 (2). These 3 remain: 2 EQUIVALENT (a pair's arithmetic that
+# changes only bits that its four octets do not write, and a bound that
+# only a unit the branch before takes would cross) and 1 UB-NATIVE (a read
+# one unit past a message that ends with a high surrogate). Two more have
+# no entry: lossy_utf8's `AOR,+=,-=,1` sends the loop back to a pair's
+# high surrogate for ever, so #529's pairs make it run to the time limit,
+# as `DEL,i += 1` did on both backends in the weekly run; encode_status's
+# `INT,0,1,2` waits for the maintainer. The compiler's output differs for
+# each. lossy_utf8 uses an unchecked access (unsafe_get), so the native
+# verdict decides its entries, CI's after merge.
+
+[[exclusion]]
+mutant = "protobuf/status.mbt,lossy_utf8,AOR,-,+,0"
+text = "65a48649de23d9cf"
+category = "EQUIVALENT"
+reason = "lossy_utf8 writes a gRPC status's message as UTF-8 for encode_status, with each surrogate that is not part of a pair as U+FFFD (encode_status's doc comment). For a surrogate pair it makes the code point as RFC 2781, section 2.2 does, `0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)`, and writes it in four octets: `0xF0 | (code >> 18)`, then `0x80 |` each six bits below, each cut to an octet by to_byte. The mutant's `unit + 0xD800` adds `(2 * 0xD800) << 10`, 0x6C00000, to the code point. That sets only bits 22, 23, 25 and 26, above every bit of a code point (U+10FFFF has 21 bits), so it carries into none of them, and the code stays at or above 0x10000, so the same four-octet branch writes it. The three octets after the first take bits 0 to 17, which are the code's. The first takes `0xF0 | (code >> 18)`, where the added bits are bits 4, 5, 7 and 8 of `code >> 18`: 0xF0 already sets bits 4, 5 and 7, and to_byte cuts bit 8. So every octet is the code's for each of the 2^20 pairs, the only input that reaches the line, and nothing else reads `code`. The mutant reads the units the code reads, so natively too. Class: equivalent (the first octet's mask hides the added bits)."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #529's triage", tests = ["none yet; the implementer's own check: run.py --list with #529's pair test (one worker): survived protobuf's 199 tests on wasm-gc and natively (aarch64), and the importers' 1219 on wasm-gc; a model of lossy_utf8 in Python, with Int32 arithmetic: no pair of the 2^20 differs; applied by hand (one edit, taken back at once) with a scratch test (not committed) that hashes encode_status's octets for all 2^20 pairs and for each of the 65,536 code units before and after `a`, U+D7FF, U+D800, U+DBFF, U+DC00, U+DFFF and U+E000: the code's digests, and protobuf's 199 tests passed, on wasm-gc and natively"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/status.mbt,lossy_utf8,INT,0xDC00,0xDBFF,2"
+text = "65a48649de23d9cf"
+category = "EQUIVALENT"
+reason = "lossy_utf8 writes a gRPC status's message as UTF-8 for encode_status, with each surrogate that is not part of a pair as U+FFFD (encode_status's doc comment). Each unit goes to the first test that takes it: a high surrogate, 0xD800 to 0xDBFF (`unit >= 0xD800 && unit <= 0xDBFF`), joins the low one after it or becomes U+FFFD; the `else if` after it takes a low surrogate alone, 0xDC00 to 0xDFFF, and writes U+FFFD in its place. The mutant's `else if unit >= 0xDBFF && unit <= 0xDFFF` also takes 0xDBFF, and no other unit. But 0xDBFF is a high surrogate, which the first test, not mutated, always takes, so the `else if` never sees it: every unit reaches the same branch as with the code, for every message. It reads no unit, so natively too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #529's triage", tests = ["none yet; the implementer's own check: a model of lossy_utf8 in Python: each of the 65,536 code units alone, and before and after `a`, U+D800, U+DC00, U+DFFF and U+E000, gives the code's octets; applied by hand (one edit, taken back at once) with the scratch test of `AOR,-,+,0`'s entry present (all 2^20 pairs and each code unit beside those seven): the code's digests, and protobuf's 199 tests passed, on wasm-gc and natively (aarch64)"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/status.mbt,lossy_utf8,ROR,<,<=,1"
+text = "65a48649de23d9cf"
+category = "UB-NATIVE"
+reason = "lossy_utf8 writes a gRPC status's message as UTF-8 for encode_status, with each surrogate that is not part of a pair as U+FFFD (encode_status's doc comment). After a high surrogate it reads the next unit with unsafe_get, which checks no bound, only when there is one: `i < n && text.unsafe_get(i).to_int() >= 0xDC00 && ...`. The mutant's `i <= n` also reads when the high surrogate is the message's last unit: `text.unsafe_get(n)`, one code unit past its end. When `i < n` it is the code. Any caller gives such an input: encode_status(14, \"a\" and U+D800, []), status_test's older case, or a message of U+DBFF alone, which #529 added. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run: status_test's test of a status without details). Natively it reads memory past the string, whose content is undefined: protobuf's tests passed with it (CI's amd64 runner in the weekly run; applied by hand on arm64, with #529's tests), since the unit read there was no low surrogate, but had it been one, the mutant would join the two into one code point of four octets in place of U+FFFD. No test can pin what the native binary reads there. Class: UB-NATIVE."
+reviewer = ""
