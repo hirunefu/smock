@@ -793,6 +793,23 @@ test "a text body escapes inserted values by the media type of its Content-Type;
       #| "<a href='x'>&\"\\\n"</p>
     ),
   )
+  // An object or an array inserted into a text body is a render error
+  // whatever the body's escaping (templates.md, Escaping and line breaks:
+  // "an object or an array needs `json(x)`"), and its words, as the code
+  // has them for every text template, are those that the maintainer
+  // confirmed on 2026-12-17 (the fifty-ninth round of #275's answers,
+  // point 7, #332): in a body escaped as JSON and in one escaped as
+  // markup, the message ends `write it with json(…)`.
+  inspect(
+    [
+      escaped(Some("application/json"), "${body.a}", "/", request_body~),
+      escaped(Some("text/html"), "${body.a}", "/", request_body~),
+    ].join("\n"),
+    content=(
+      #|500 {"error":"template failed","stub":"s","at":"/response/body","message":"an object or an array cannot be written as text; write it with json(…)"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/body","message":"an object or an array cannot be written as text; write it with json(…)"}
+    ),
+  )
 }
 
 ///|
