@@ -11019,18 +11019,20 @@ reviewer = ""
 # `else` arm, the words `field <name>` of a field that decode_json does
 # not decode yet, is reached by no field, and kept the arm. An
 # UNREACHABLE point entry at 45:9 carries the argument as that answer
-# gives it, and the STR survivor of the arm's words has an EQUIVALENT
-# entry that rests on it, its attempt pending; both have their reviewer
-# empty. The point no longer counts against protobuf's floor.
+# gives it, and its reviewer records the approval. The STR survivor of
+# the arm's words has an EQUIVALENT entry that rests on the argument,
+# with a separate context's attempt and an empty reviewer. The point no
+# longer counts against protobuf's floor.
 #
 # The same round (point 2) approved the argument that print_value's
 # `None` arm after message_of, which prints `{}` for a value of message
 # records, is taken for no field of any set, and kept the arm, which no
 # abort guards. Two UNREACHABLE point entries, at 21:17 and 21:21, carry
-# the argument as that answer gives it, and the STR survivor of its `{}`
-# (ordinal 0) has an EQUIVALENT entry that rests on it, its attempt
-# pending; all three have their reviewer empty. The two points no longer
-# count against protobuf's floor.
+# the argument as that answer gives it, and their reviewer records the
+# approval. The STR survivor of its `{}` (ordinal 0) has an EQUIVALENT
+# entry that rests on the argument, with a separate context's attempt
+# and an empty reviewer. The two points no longer count against
+# protobuf's floor.
 #
 # The same round (point 3) had the `{}` of print_value's last arm, which
 # its comment said was never printed, stated in decode_json's doc comment
@@ -11158,7 +11160,7 @@ text = "024696d7cb9331c8"
 category = "UNREACHABLE"
 reason = "The else arm of the words of a field that decode_json does not decode yet (`\"field \\{field.name}\"`), which no field reaches: not_decoded answers None for every field that is no extension of a message that print_message goes on to print."
 argument = "not_decoded answers Some only for a field whose syntax is Editions (message.mbt, not_decoded). read_field gives a field the syntax of the scope it is read in, and read_message reads its fields in a scope of its own syntax (descriptor.mbt, read_field and read_message), so a field that is no extension has its message's syntax. print_message raises for a message of an editions file before it reads a field (its first lines), so for a field that is no extension not_decoded answers None, and only an extension reaches the raise. The `else` arm, `\"field \\{field.name}\"`, is not reached for any message of any set, its words are shown by no reply or call, and no document gives them."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument on a reading page that gives every entry of this protocol package"
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,DescriptorSet::print_message,STR,\"field \\\\{field.name}\",\"_ield \\\\{field.name}\",0"
@@ -11177,7 +11179,7 @@ text = "080294d5fffd2d38"
 category = "UNREACHABLE"
 reason = "The `None` arm after message_of for a value of message records (`None => out.write_bytes(b\"{}\")`), which no value reaches: a field holds such a value only when its type is Message or Group, for which message_of gives a type."
 argument = "message_of answers None only for a field whose type is neither Message nor Group (lookups.mbt, message_of). A Messages value is made only by scan, for a field of type Message or Group (message.mbt, scan), and by print_map, for a value field of type Message or Group (print_map), and every caller of print_value gives it a field with the value made for that field (print_message, print_map, print_well_known). A field's type does not change once read_descriptor_set has returned. So the `None` arm is not taken for any field of any set, and its `{}` is printed by no message."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument on a reading page that gives every entry of this protocol package"
 
 [[exclusion]]
 file = "protobuf/message.mbt"
@@ -11187,7 +11189,7 @@ text = "080294d5fffd2d38"
 category = "UNREACHABLE"
 reason = "The `None` arm after message_of for a value of message records (`None => out.write_bytes(b\"{}\")`), which no value reaches: a field holds such a value only when its type is Message or Group, for which message_of gives a type."
 argument = "message_of answers None only for a field whose type is neither Message nor Group (lookups.mbt, message_of). A Messages value is made only by scan, for a field of type Message or Group (message.mbt, scan), and by print_map, for a value field of type Message or Group (print_map), and every caller of print_value gives it a field with the value made for that field (print_message, print_map, print_well_known). A field's type does not change once read_descriptor_set has returned. So the `None` arm is not taken for any field of any set, and its `{}` is printed by no message."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument on a reading page that gives every entry of this protocol package"
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,DescriptorSet::print_value,STR,b\"{}\",b\"_}\",0"
