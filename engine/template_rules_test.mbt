@@ -456,6 +456,18 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true]",
   )
+  // templates.md, Structured templates, in the sentence that the
+  // maintainer chose on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 31, #332): "`!` negates the whole condition, its
+  // comparison included: for the body `{"s": "a"}`, `!body.s == 'b'`
+  // holds."
+  inspect(
+    json_body(
+      "[{ \"$if\": \"!body.s == 'b'\", \"then\": true, \"else\": false }]",
+      body="{\"s\": \"a\"}",
+    ),
+    content="[true]",
+  )
   // templates.md, Structured templates: in a condition "strings compare
   // exactly and numbers by value". The literal 9007199254740993.0, written
   // with a fraction, has the value of the integer 9007199254740993 that the

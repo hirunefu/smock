@@ -164,10 +164,12 @@ In `json`:
   `else`. Without `else`, a false condition leaves the member or the array
   element out; at the root of `json`, `else` is required. A condition is
   an expression, optionally negated with `!` and compared with a literal
-  with `==` or `!=`. It is true when the value is present and neither
-  `null` nor `false`; strings compare exactly and numbers by value, as
-  `json` conditions compare them ([How a Stub matches a
-  request](matching.md)), and a string never equals a number.
+  with `==` or `!=`. `!` negates the whole condition, its comparison
+  included: for the body `{"s": "a"}`, `!body.s == 'b'` holds. It is true
+  when the value is present and neither `null` nor `false`; strings
+  compare exactly and numbers by value, as `json` conditions compare them
+  ([How a Stub matches a request](matching.md)), and a string never
+  equals a number.
 - An object with `$each` or `$if` has only the keys listed for it. Other
   keys that start with `$` are reserved: write `$$name` for the key
   `$name`. Keys are never templated.
