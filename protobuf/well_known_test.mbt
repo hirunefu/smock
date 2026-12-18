@@ -510,6 +510,26 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
       #|Int64Value null -> error: must be an integer from -9223372036854775808 to 9223372036854775807: the message is a google.protobuf.Int64Value
     ),
   )
+  // A month or a day of 00, a minute of 60, and an offset whose minute is
+  // 60. RFC 3339, section 5.6: date-month is "01-12", date-mday is "01-28,
+  // 01-29, 01-30, 01-31 based on month/year", time-minute is "00-59", and
+  // time-numoffset is ("+" / "-") time-hour ":" time-minute. The ProtoJSON
+  // format page: a Timestamp "Uses RFC 3339", and "parsers should only
+  // accept the stricter subset format where possible"; docs/grpc/messages.md:
+  // a reply's Timestamp is "A string in RFC 3339 form". encode_json raises
+  // "at the JSON Pointer of the value at fault" for "a value of the wrong
+  // type". No document states the words of the error, so only the refusal
+  // and its JSON Pointer are asserted.
+  let set = hex_set(wellknown_set)
+  for
+    text in [
+      "1970-00-01T00:00:00Z", "1970-01-00T00:00:00Z", "1970-01-01T00:60:00Z", "1970-01-01T00:00:00+00:60",
+    ] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
 }
 
 ///|
