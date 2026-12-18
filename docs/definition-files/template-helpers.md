@@ -397,9 +397,13 @@ arguments by one set of rules:
   a number written as in `json`. Null, an object or an array is an error.
 - A numeric argument is a number, or a string that is a JSON number, as
   `number(x)` reads it. An integer argument is a numeric one without a
-  fraction, so `6`, `6.0` and `'6'` are all 6. An integer too large to
-  hold, such as `1e300`, is out of range, so as a position it clamps as
-  other positions do.
+  fraction, so `6`, `6.0` and `'6'` are all 6. A number that keeps its
+  text, such as an integer of 2^53 or more, or a number beyond a 64-bit
+  float's range, is read by that text, as arithmetic reads it: `1e400` and
+  `1.5e400` are integers, but `1.` followed by 400 zeros and `5e400`,
+  which is 10^400 + 0.5, is not, though its float, an infinity, has no
+  fraction. An integer too large to hold, such as `1e300`, is out of
+  range, so as a position it clamps as other positions do.
 - A value of the wrong kind from the request is an error when the template
   is rendered; the JWT helpers, and the date helpers for a date, give a
   missing value instead. A literal of the wrong kind, such as

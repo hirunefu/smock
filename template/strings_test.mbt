@@ -246,12 +246,15 @@ test "substr gives the code points from a position, a negative one counting from
     ),
   )
   // Positions from a body's numbers beyond a 64-bit float's range, which
-  // keep their text and are the values they write, as matching.md reads
-  // them: "A number beyond a 64-bit float's range is compared exactly
-  // too, by its value". template-helpers.md, "How helpers read their
-  // arguments": "An integer argument is a numeric one without a fraction"
-  // and "An integer too large to hold, such as `1e300`, is out of range,
-  // so as a position it clamps as other positions do". So each integer
+  // keep their text. template-helpers.md, "How helpers read their
+  // arguments": "An integer argument is a numeric one without a
+  // fraction", and, since the maintainer chose the sentence on 2026-12-17
+  // (the fifty-ninth round of #275's answers, point 28, #332), "A number
+  // that keeps its text, such as an integer of 2^53 or more, or a number
+  // beyond a 64-bit float's range, is read by that text, as arithmetic
+  // reads it", though its float, an infinity, has no fraction. There too:
+  // "An integer too large to hold, such as `1e300`, is out of range, so
+  // as a position it clamps as other positions do". So each integer
   // among them clamps, past the end or, when negative, to the start, and
   // each with a fraction is an error. Each exponent moves the point to
   // just past a 5, or one place short of it. The message quotes the
