@@ -272,7 +272,6 @@ fn Parser::cond(self : Parser) -> Cond raise Syntax {
     self.i += 1
   }
   let expr = self.expr()
-  self.skip_space()
   let compare = if self.eat("==") {
     Some((true, self.literal_only("==")))
   } else if self.eat("!=") {
@@ -654,7 +653,6 @@ fn Parser::call(
       self.skip_space()
       let at = self.i
       args.push((at, self.expr(exact=is_arithmetic(name))))
-      self.skip_space()
       if self.eat(")") {
         break
       }

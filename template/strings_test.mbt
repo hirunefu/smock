@@ -202,6 +202,13 @@ test "substr gives the code points from a position, a negative one counting from
         "[${substr('abc', 1, -1)}] [${substr('abc', 5)}] [${substr('abc', 3)}] [${substr('abc', -5)}] [${substr('abc', 1, 10)}] [${substr('abc', -5, 2)}]",
         input=texts,
       ),
+      // template-helpers.md, Strings, substr: "A negative `from` counts
+      // from the end. Positions out of range clamp". From -4, one before
+      // the start of `abc`, the whole text: the line that the maintainer
+      // chose on 2026-12-17 (the fifty-ninth round of #275's answers,
+      // points 10 and 25, #332), when char_offset's stop at the text's
+      // end was deleted.
+      rendered("[${substr('abc', -4)}]", input=texts),
       rendered(
         "[${substr('abc', 1, 1e300)}] [${substr('abc', query.big)}] [${substr('abc', -1e300)}] [${substr('abc', 0, -1e300)}]",
         input=texts,
@@ -224,6 +231,7 @@ test "substr gives the code points from a position, a negative one counting from
       #|東京タ タワー ワー ワ
       #|👍 👍🏽 b
       #|[] [] [] [abc] [bc] [ab]
+      #|[abc]
       #|[bc] [] [abc] []
       #|12345 rue .5 本
       #|none
@@ -238,16 +246,23 @@ test "substr gives the code points from a position, a negative one counting from
     ),
   )
   // Positions from a body's numbers beyond a 64-bit float's range, which
-  // keep their text and are the values they write, as matching.md reads
-  // them: "A number beyond a 64-bit float's range is compared exactly
-  // too, by its value". template-helpers.md, "How helpers read their
-  // arguments": "An integer argument is a numeric one without a fraction"
-  // and "An integer too large to hold, such as `1e300`, is out of range,
-  // so as a position it clamps as other positions do". So each integer
+  // keep their text. template-helpers.md, "How helpers read their
+  // arguments": "An integer argument is a numeric one without a
+  // fraction", and, since the maintainer chose the sentence on 2026-12-17
+  // (the fifty-ninth round of #275's answers, point 28, #332), "A number
+  // that keeps its text, such as an integer of 2^53 or more, or a number
+  // beyond a 64-bit float's range, is read by that text, as arithmetic
+  // reads it", though its float, an infinity, has no fraction. There too:
+  // "An integer too large to hold, such as `1e300`, is out of range, so
+  // as a position it clamps as other positions do". So each integer
   // among them clamps, past the end or, when negative, to the start, and
   // each with a fraction is an error. Each exponent moves the point to
   // just past a 5, or one place short of it. The message quotes the
   // number's text, shown here as x.
+  // The words of `substr(): argument 2 must be an integer, or a string
+  // that is one, not x`, as of the like lines of the first inspect, are
+  // the code's, which the maintainer confirmed as the code has them on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 38, #332).
   let zeros = (n : Int32) => "0".repeat(n)
   let beyond = [
     ("1.(308 zeros)5e309 = 10^309 + 5", "1.\{zeros(308)}5e309"),
@@ -366,6 +381,10 @@ test "indexOf gives the code-point index of the first occurrence at or after a p
   // array is an error", and "A value of the wrong kind from the request
   // is an error when the template is rendered"; Strings: the search is
   // indexOf's second argument, the text includes's first. (#511)
+  // These words, and the count of the arguments from 1, `argument 2` for
+  // indexOf's search, are the code's, which the maintainer confirmed as
+  // the code has them on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 38, #332).
   inspect(
     [
       rendered("${indexOf('abc', body.list)}", input=texts),
@@ -522,18 +541,19 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
   // quotation-mark *char quotation-mark`, a letter unescaped. So n
   // letters a take 3n bytes of strings, n - 1 commas and two brackets,
   // 4n + 1: 262,143 take 1,048,573, within 1 MiB, and 262,144 take
-  // 1,048,577, one byte more, an error. The words after the pointer are
-  // not pinned here. (#511)
+  // 1,048,577, one byte more, an error. (#511)
+  // The words after the pointer, `split(): the result takes more than 1
+  // MiB`, as in the first inspect, are the code's, which the maintainer
+  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 38, #332).
   inspect(
     [
       rendered("${len(split(padEnd('', 262143, 'a'), ''))}", input=texts),
       rendered("${len(split(padEnd('', 262144, 'a'), ''))}", input=texts),
-    ]
-    .map(line => line.split(": ").take(1).join(""))
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|262143
-      #|error at /response/body
+      #|error at /response/body: split(): the result takes more than 1 MiB
     ),
   )
   // And at exactly 1 MiB: ß takes two bytes in UTF-8 (RFC 3629, section 3:
@@ -556,18 +576,19 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
   // those letters and an empty text: `["a…a",""]`,
   // by RFC 8259's sections 5 and 7 as above, takes 1 + (1,048,569 + 2) +
   // 1 + 2 + 1 = 1,048,576 bytes, within 1 MiB; with one letter more it
-  // takes 1,048,577, an error. The words after the pointer are not pinned
-  // here. (#512)
+  // takes 1,048,577, an error. (#512)
+  // The words after the pointer, `split(): the result takes more than 1
+  // MiB`, as in the first inspect, are the code's, which the maintainer
+  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 38, #332).
   inspect(
     [
       rendered("${len(split(padStart('::', 1048571, 'a'), '::'))}", input=texts),
       rendered("${len(split(padStart('::', 1048572, 'a'), '::'))}", input=texts),
-    ]
-    .map(line => line.split(": ").take(1).join(""))
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|2
-      #|error at /response/body
+      #|error at /response/body: split(): the result takes more than 1 MiB
     ),
   )
 }

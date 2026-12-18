@@ -65,6 +65,10 @@ test "divide rounds half to even at 10 decimal places, and a zero divisor is a r
       // A quotient of exactly 10^35, with no other digit: "Numbers have at
       // most 18 digits before the point" and "A result beyond them is an
       // error too" (template-helpers.md, "Arithmetic").
+      // The words of `divide(): the result has more than 18 digits before
+      // the point`, here as in the lines above, are the code's, which the
+      // maintainer confirmed as the code has them on 2026-12-17 (the
+      // fifty-ninth round of #275's answers, point 38, #332).
       rendered("${divide(100000000000000000, 0.000000000000000001)}"),
       // A divisor with a digit at 10^17, the first of the 18 before the
       // point: `divide(a, b)` is "`a ÷ b`, rounded half to even at 10
@@ -319,6 +323,10 @@ test "a number literal is taken as written, with every digit a float would lose,
       // literal from 0 to 18", and "A number literal in an argument is
       // taken as written, with every digit, even those a 64-bit float
       // would lose".
+      // The words of `toFixed(): argument 2 must be an integer literal
+      // from 0 to 18`, here as in the line above, are the code's, which
+      // the maintainer confirmed as the code has them on 2026-12-17 (the
+      // fifty-ninth round of #275's answers, point 38, #332).
       rendered("${toFixed(1, 1e-400)}"),
     ].join("\n"),
     content=(
@@ -352,6 +360,11 @@ test "a wrong argument count, or a literal that is not numeric, is a load error"
       // The number of toFixed, its first argument, as any other helper's:
       // template-helpers.md, "How helpers read their arguments": "A literal
       // of the wrong kind ... is an error when the files are loaded".
+      // The words of `<helper>(): argument N must be a number, or a string
+      // that is one, not <value>`, here as in the lines above, are the
+      // code's, which the maintainer confirmed as the code has them on
+      // 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
+      // #332).
       rendered("${toFixed('abc', 2)}"),
     ].join("\n"),
     content=(
@@ -422,6 +435,11 @@ test "inputs and results have at most 18 digits before the point and 18 after, a
       ),
       // A product of exactly 10^35, with no other digit: "A result beyond
       // them is an error too" (template-helpers.md, "Arithmetic").
+      // The words of `<helper>(): the result has more than 18 digits
+      // before the point` (or `after`), here as in the lines above, are
+      // the code's, which the maintainer confirmed as the code has them on
+      // 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
+      // #332).
       rendered("${multiply('500000000000000000', '200000000000000000')}"),
       // Two factors with 18 digits after the point each, 2^18 × 10^-18
       // and 5^18 × 10^-18, whose exact product, 10^18 × 10^-36, is
@@ -521,6 +539,11 @@ test "a result whose kept text has a fraction is not an integer, though its floa
       // from 2^52 = 4503599627370496 on. template-helpers.md, "Arithmetic":
       // "Where an integer is taken, a result is the decimal it writes, so
       // one with a fraction is not an integer, however small".
+      // The words of `substr(): argument 2 must be an integer, or a string
+      // that is one, not <value>`, here as in the first line, are the
+      // code's, which the maintainer confirmed as the code has them on
+      // 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
+      // #332).
       rendered("${substr('abcdef', add(4503599627370496, '0.5'))}"),
     ].join("\n"),
     content=(

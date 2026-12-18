@@ -124,6 +124,66 @@ test "a number member meets a value whose text is a JSON number of equal value, 
 }
 
 ///|
+test "a number member that keeps the text 1e-1000000000000000000 does not meet the value 1e1000000000000000000, whose exponent is not its own" {
+  // A member that a caller makes with Json::number, whose kept text is
+  // valid JSON number syntax, in a Variable given to Context::new. A member
+  // meets the value when "the text is a JSON number of equal value"
+  // (template-helpers.md, Arrays, find), compared as json conditions
+  // compare numbers, and "a number with such an exponent matches only a
+  // number with the same exponent" (matching.md, How a Stub matches a
+  // request): the value's exponent is 10^18, the member's -10^18. So the
+  // member does not meet it, read as its float 0 or as the number its text
+  // writes, and the call is missing: the test that the maintainer chose on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 20, #332).
+  let vars : Map[String, Json] = {
+    "x": [{ "v": Json::number(0.0, repr="1e-1000000000000000000") }],
+  }
+  let found = match
+    @template.Text::parse(
+      "${json(find(vars.x, 'v', '1e1000000000000000000') ?? 'none')}",
+      pointer="/response/body",
+      kind=Body(Plain),
+    ) {
+    Ok(text) =>
+      text.render(
+        @template.Context::new(
+          orders,
+          now=nine,
+          rand=@template.helper_generator(1),
+          vars~,
+        ),
+      ) catch {
+        RenderError(at~, message~) => "error at \{at}: \{message}"
+      }
+    Err(problem) => "problem at \{problem.pointer}: \{problem.message}"
+  }
+  inspect(
+    found,
+    content=(
+      #|"none"
+    ),
+  )
+}
+
+///|
+test "same_number finds 0 kept as 0.00 and -0 kept as -0.00 the same, numbers by their value" {
+  // find compares a number member with the value by same_number, and no
+  // value of find keeps the text of a zero, so the pair goes to
+  // same_number itself, as a caller of the public function gives it: two
+  // zeros whose kept texts are valid JSON number syntax. same_number
+  // tells "Whether two parsed JSON numbers, `a` and `b`, have the same
+  // value", and json conditions compare "numbers by their value"
+  // (matching.md, How a Stub matches a request): 0 and -0 are the same
+  // value, read as floats or as the exact decimals their texts write. The
+  // test that the maintainer chose on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 20, #332).
+  inspect(
+    @template.same_number(0.0, Some("0.00"), -0.0, Some("-0.00")),
+    content="true",
+  )
+}
+
+///|
 /// A request whose body holds flags of every kind of JSON value.
 let flags : @template.Input = {
   meth: "GET",

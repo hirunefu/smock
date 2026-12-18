@@ -80,6 +80,25 @@ test "a call may be followed by steps, as a reference may; a step into what is n
       #|error at /response/json/$each: $each walks an array, not a number
     ),
   )
+  // templates.md, Errors when loading, checks "an index in `[ ]`, an
+  // integer from 0 to 999999999 without leading zeros" when the files are
+  // loaded: the bound that the maintainer confirmed on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 2, #332), the boundary
+  // ledger's L96. At the bound the template loads, and the step past the
+  // end of the request's two `body.items` gives a missing value, so `??`
+  // applies (Missing values and render errors: "a body path that leads
+  // nowhere"). One past it is a load error at the index's first character,
+  // column 14, with the line that the same answer gives.
+  inspect(
+    [
+      rendered("${body.items[999999999] ?? 'none'}"),
+      rendered("${body.items[1000000000] ?? 'none'}"),
+    ].join("\n"),
+    content=(
+      #|none
+      #|problem at /response/body: template: column 14: an index is an integer from 0 to 999999999
+    ),
+  )
 }
 
 ///|
@@ -194,19 +213,19 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
   // their arguments": "A helper's result may take at most 1 MiB of UTF-8
   // ... A larger one is an error, found before it is built". abc 349,525
   // times takes 1,048,575 bytes: with its a, 1 MiB, which len() counts in
-  // code points; with its ab, one byte more, an error. The words after
-  // the pointer are not pinned here. (#511)
-  let up_to_pointer = (line : String) => line.split(": ").take(1).join("")
+  // code points; with its ab, one byte more, an error. (#511)
+  // The words after the pointer, `<helper>(): the result takes more than 1
+  // MiB`, here and in the two inspects below, are the code's, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 38, #332).
   inspect(
     [
       rendered("${len(padStart('', 1048576, 'abc'))}"),
       rendered("${len(padEnd('', 1048577, 'abc'))}"),
-    ]
-    .map(up_to_pointer)
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|1048576
-      #|error at /response/body
+      #|error at /response/body: padEnd(): the result takes more than 1 MiB
     ),
   )
   // So is substr's: template-helpers.md, Strings: substr gives "The code
@@ -217,12 +236,10 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
     [
       rendered("${len(substr(bodyText, 1))}", input=of_size(1024 * 1024 + 1)),
       rendered("${len(substr(bodyText, 0))}", input=of_size(1024 * 1024 + 1)),
-    ]
-    .map(up_to_pointer)
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|1048576
-      #|error at /response/body
+      #|error at /response/body: substr(): the result takes more than 1 MiB
     ),
   )
   // And so is the text that replace and replaceAll give back unchanged:
@@ -240,13 +257,11 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
         "${len(replaceAll(bodyText, '', 'y'))}",
         input=of_size(1024 * 1024 + 1),
       ),
-    ]
-    .map(up_to_pointer)
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|1048576
-      #|error at /response/body
-      #|error at /response/body
+      #|error at /response/body: replace(): the result takes more than 1 MiB
+      #|error at /response/body: replaceAll(): the result takes more than 1 MiB
     ),
   )
 }

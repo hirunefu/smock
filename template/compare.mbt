@@ -7,10 +7,13 @@
 /// Whether two parsed JSON numbers, `a` and `b`, have the same value.
 ///
 /// The parser keeps a number's source text, `a_text` or `b_text`, when its
-/// Double cannot hold it: an integer above 2^53, or a number beyond a
+/// Double cannot hold it: an integer of 2^53 or more, or a number beyond a
 /// Double's range, which becomes an infinity. Two such numbers are compared
 /// by their text, as exact decimals, so that two 64-bit IDs that differ in
-/// their last digit differ. Any other pair is compared by their Doubles.
+/// their last digit differ, except that a number whose exponent has more
+/// than 18 digits is the same only as one with the same exponent:
+/// `1e1000000000000000000` is not `10e999999999999999999`. Any other pair
+/// is compared by their Doubles.
 pub fn same_number(
   a : Double,
   a_text : String?,
@@ -30,9 +33,10 @@ pub fn same_number(
 /// `same_number` finds them the same. Two numbers that kept their source
 /// text, `a_text` and `b_text`, are ordered by it, as exact decimals, so
 /// that two 64-bit IDs that differ in their last digit order exactly; only
-/// two whose exponents both have more than 18 digits, far beyond a
-/// Double's range, are ordered by their digits alone. Any other pair is
-/// ordered by their Doubles.
+/// two whose exponents both have more than 18 digits and the same sign, far
+/// beyond a Double's range, are ordered as if those exponents were the
+/// same: by where the point stands among their digits, then by the digits.
+/// Any other pair is ordered by their Doubles.
 pub fn compare_numbers(
   a : Double,
   a_text : String?,
@@ -177,7 +181,7 @@ fn scan_number(text : String) -> NumberParts {
   let mut fraction_digits = 0
   let mut in_fraction = false
   let exponent = StringBuilder()
-  let mut exponent_digits = 0
+  let mut exponent_kept = false
   let mut exponent_negative = false
   let mut in_exponent = false
   for c in text {
@@ -188,9 +192,9 @@ fn scan_number(text : String) -> NumberParts {
       'e' | 'E' => in_exponent = true
       _ if in_exponent =>
         // Leading zeros do not count.
-        if exponent_digits > 0 || c != '0' {
+        if exponent_kept || c != '0' {
           exponent.write_char(c)
-          exponent_digits += 1
+          exponent_kept = true
         }
       _ => {
         digits.write_char(c)

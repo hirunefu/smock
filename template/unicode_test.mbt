@@ -238,21 +238,20 @@ test "uppercase, lowercase and trim take a number or a boolean as its text, and 
   // wrong as a whole" the column "is the first character of the reference
   // or the call". So one argument renders (template-helpers.md: digits,
   // which have no case, "stay as they are"), and none or two are a
-  // problem at column 3. The words after the column are not pinned here.
-  // (#511)
-  let up_to_column = (line : String) => line.split(": ").take(3).join(": ")
+  // problem at column 3. (#511)
+  // The words after the column, `lowercase() takes 1 argument, not <n>`,
+  // are the code's, which the maintainer confirmed as the code has them on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 38, #332).
   inspect(
     [
       rendered("${lowercase('42')}", input=spaced),
       rendered("${lowercase()}", input=spaced),
       rendered("${lowercase('A', 'b')}", input=spaced),
-    ]
-    .map(up_to_column)
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|42
-      #|problem at /response/body: template: column 3
-      #|problem at /response/body: template: column 3
+      #|problem at /response/body: template: column 3: lowercase() takes 1 argument, not 0
+      #|problem at /response/body: template: column 3: lowercase() takes 1 argument, not 2
     ),
   )
 }
@@ -298,20 +297,21 @@ test "a case mapping that takes more bytes of UTF-8 than its text, and a trimmed
   // 0041; by RFC 3629, section 3, 0250 takes two octets, 2C6F three and
   // 0041 one. So 349,525 ɐ and then a take 699,051 bytes, and in upper
   // case 349,525 x 3 + 1 = 1,048,576, within 1 MiB; with one a more,
-  // 1,048,577, an error. The words after the pointer are not pinned here.
-  // (#512)
+  // 1,048,577, an error. (#512)
+  // The words after the pointer, `uppercase(): the result takes more than
+  // 1 MiB`, as above, are the code's, which the maintainer confirmed as
+  // the code has them on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 38, #332).
   let exact = holding("ɐ".repeat(349525) + "a")
   let over = holding("ɐ".repeat(349525) + "aa")
   inspect(
     [
       rendered("${len(uppercase(body.s))}", input=exact),
       rendered("${len(uppercase(body.s))}", input=over),
-    ]
-    .map(line => line.split(": ").take(1).join(""))
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|349526
-      #|error at /response/body
+      #|error at /response/body: uppercase(): the result takes more than 1 MiB
     ),
   )
 }

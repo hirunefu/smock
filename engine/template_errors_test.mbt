@@ -120,6 +120,10 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // template-helpers.md, Conversions, gives range two, `range(a, b)`. The
   // column is the call's first character, by the sentence quoted above.
   // (#502)
+  // The words of `<helper>() takes <n> arguments, not <m>`, here as in the
+  // lines above, are the code's, which the maintainer confirmed as the
+  // code has them on 2026-12-17 (the fifty-ninth round of #275's answers,
+  // point 38, #332).
   inspect(
     template_problems(
       ["${range(1)}", "${range(1, 2, 3)}"]
@@ -152,38 +156,37 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // character by the sentence quoted above. template-helpers.md, Fake
   // data, gives fake.uuid(), fake.bool(), fake.word(), fake.firstName(),
   // fake.lastName(), fake.name() and fake.email() no argument, fake.hex(n)
-  // and fake.words(n) one, and fake.decimal(min, max, places) three. No
-  // document gives the words of these messages, so each line is cut after
-  // its column. (#509)
+  // and fake.words(n) one, and fake.decimal(min, max, places) three.
+  // (#509)
+  // No document gives the words of these messages, `<helper>() takes
+  // <what>, not <n>`: each line is whole, as the code has it, since the
+  // maintainer confirmed the words on 2026-12-17 (the fifty-ninth round of
+  // #275's answers, point 38, #332).
   inspect(
-    up_to_column(
-      template_problems(
-        [
-          "${fake.uuid(1)}", "${fake.bool(true)}", "${fake.word(1)}", "${fake.firstName('a')}",
-          "${fake.lastName('a')}", "${fake.name(null)}", "${fake.email('a')}", "${fake.hex()}",
-          "${fake.hex(8, 9)}", "${fake.words()}", "${fake.words(2, 3)}", "${fake.decimal(1, 2)}",
-          "${fake.decimal(1, 2, 2, 4)}",
-        ]
-        .mapi((i, body) => {
-          templated(i, "body: \{Json::string(body).stringify()}")
-        })
-        .join(""),
-      ),
+    template_problems(
+      [
+        "${fake.uuid(1)}", "${fake.bool(true)}", "${fake.word(1)}", "${fake.firstName('a')}",
+        "${fake.lastName('a')}", "${fake.name(null)}", "${fake.email('a')}", "${fake.hex()}",
+        "${fake.hex(8, 9)}", "${fake.words()}", "${fake.words(2, 3)}", "${fake.decimal(1, 2)}",
+        "${fake.decimal(1, 2, 2, 4)}",
+      ]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
     ),
     content=(
-      #|m.yaml: /stubs/0/response/body: template: column 3
-      #|m.yaml: /stubs/1/response/body: template: column 3
-      #|m.yaml: /stubs/2/response/body: template: column 3
-      #|m.yaml: /stubs/3/response/body: template: column 3
-      #|m.yaml: /stubs/4/response/body: template: column 3
-      #|m.yaml: /stubs/5/response/body: template: column 3
-      #|m.yaml: /stubs/6/response/body: template: column 3
-      #|m.yaml: /stubs/7/response/body: template: column 3
-      #|m.yaml: /stubs/8/response/body: template: column 3
-      #|m.yaml: /stubs/9/response/body: template: column 3
-      #|m.yaml: /stubs/10/response/body: template: column 3
-      #|m.yaml: /stubs/11/response/body: template: column 3
-      #|m.yaml: /stubs/12/response/body: template: column 3
+      #|m.yaml: /stubs/0/response/body: template: column 3: fake.uuid() takes no arguments, not 1
+      #|m.yaml: /stubs/1/response/body: template: column 3: fake.bool() takes no arguments, not 1
+      #|m.yaml: /stubs/2/response/body: template: column 3: fake.word() takes no arguments, not 1
+      #|m.yaml: /stubs/3/response/body: template: column 3: fake.firstName() takes no arguments, not 1
+      #|m.yaml: /stubs/4/response/body: template: column 3: fake.lastName() takes no arguments, not 1
+      #|m.yaml: /stubs/5/response/body: template: column 3: fake.name() takes no arguments, not 1
+      #|m.yaml: /stubs/6/response/body: template: column 3: fake.email() takes no arguments, not 1
+      #|m.yaml: /stubs/7/response/body: template: column 3: fake.hex() takes 1 argument, not 0
+      #|m.yaml: /stubs/8/response/body: template: column 3: fake.hex() takes 1 argument, not 2
+      #|m.yaml: /stubs/9/response/body: template: column 3: fake.words() takes 1 argument, not 0
+      #|m.yaml: /stubs/10/response/body: template: column 3: fake.words() takes 1 argument, not 2
+      #|m.yaml: /stubs/11/response/body: template: column 3: fake.decimal() takes 3 arguments, not 2
+      #|m.yaml: /stubs/12/response/body: template: column 3: fake.decimal() takes 3 arguments, not 4
     ),
   )
   // fake.decimal(min, max, places) gives "A number from `min` to `max`"
@@ -191,56 +194,68 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // load error, as `${fake.int(5, 1)}` is above, at the call's first
   // character: the call is wrong as a whole. A minimum equal to the
   // maximum loads. templates.md, Errors when loading, checks "the kinds
-  // and bounds of its literal arguments" when the files are loaded. No
-  // document gives the message's words, so the line is cut after its
-  // column. (#509)
+  // and bounds of its literal arguments" when the files are loaded.
+  // (#509)
+  // Fake data states the rule since the maintainer chose its sentence on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 33, #332):
+  // "For `fake.int` and `fake.decimal`, `min` must not exceed `max`: a call
+  // where it does, such as `fake.int(5, 1)`, is an error when the files are
+  // loaded." No document gives the message's words, `<helper>(): the
+  // minimum <min> exceeds the maximum <max>`: the line is whole, as the
+  // code has it, since the maintainer confirmed the words on the same day
+  // (point 38).
   inspect(
-    up_to_column(
-      template_problems(
-        ["${fake.decimal(1, 1, 2)}", "${fake.decimal(5, 1, 2)}"]
-        .mapi((i, body) => {
-          templated(i, "body: \{Json::string(body).stringify()}")
-        })
-        .join(""),
-      ),
+    template_problems(
+      ["${fake.decimal(1, 1, 2)}", "${fake.decimal(5, 1, 2)}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
     ),
     content=(
-      #|m.yaml: /stubs/1/response/body: template: column 3
+      #|m.yaml: /stubs/1/response/body: template: column 3: fake.decimal(): the minimum 5 exceeds the maximum 1
     ),
   )
   // fake.pick takes "1 to 100 literals" (template-helpers.md, Fake data):
   // a call of 100 loads, and one of 101 is a load error at the call's
   // first character, as `${fake.pick()}` is above; templates.md, Errors
   // when loading, checks "the number of arguments of each call" when the
-  // files are loaded. The boundary ledger's L65d. No document gives the
-  // message's words, so the line is cut after its column. (#509)
+  // files are loaded. The boundary ledger's L65d. (#509)
+  // No document gives the message's words, `fake.pick() takes 1 to 100
+  // literals, not <n>`: the line is whole, as the code has it, since the
+  // maintainer confirmed the words on 2026-12-17 (the fifty-ninth round of
+  // #275's answers, point 38, #332).
   let pick = (n : Int32) => {
     "${fake.pick(\{Array::makei(n, i => i.to_string()).join(", ")})}"
   }
   inspect(
-    up_to_column(
-      template_problems(
-        [pick(100), pick(101)]
-        .mapi((i, body) => {
-          templated(i, "body: \{Json::string(body).stringify()}")
-        })
-        .join(""),
-      ),
+    template_problems(
+      [pick(100), pick(101)]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
     ),
     content=(
-      #|m.yaml: /stubs/1/response/body: template: column 3
+      #|m.yaml: /stubs/1/response/body: template: column 3: fake.pick() takes 1 to 100 literals, not 101
     ),
   )
-}
-
-///|
-/// Each line of `problems` cut after its column, as `<file>: <pointer>:
-/// template: column <n>`, for a problem whose words no document gives.
-fn up_to_column(problems : String) -> String {
-  problems
-  .split("\n")
-  .map(line => line.split(": ").take(4).join(": "))
-  .join("\n")
+  // Two load errors whose words and columns no document gives, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 3, #332). A number with a
+  // leading zero is reported at its first character, as templates.md,
+  // Errors when loading, has it: "For a literal that is not well-formed,
+  // such as the number `1e` in `${1e}`, the column is the literal's first
+  // character". A `.` with no name after it, also when `(` follows, is
+  // reported at the character after the dot.
+  inspect(
+    template_problems(
+      ["${01}", "${body.(1)}", "${body. (1)}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 3: a number has no leading zeros
+      #|m.yaml: /stubs/1/response/body: template: column 8: expected a name after .
+      #|m.yaml: /stubs/2/response/body: template: column 8: expected a name after .
+    ),
+  )
 }
 
 ///|
@@ -340,12 +355,12 @@ test "a template of several lines is reported with the line and the column of th
     ),
   )
   // templates.md, Errors when loading: the message "gives the column of
-  // the problem in a one-line string, or its line and column in a text of
-  // several lines"; for an unknown helper the column "is the first
+  // the problem in a text with no line feed, or its line and column in a
+  // text with one"; for an unknown helper the column "is the first
   // character of ... the call", as in its example `template: column 3:
   // unknown helper "fake.phone": not one of the helpers smock has`. A
-  // text of two lines, written with \n in a YAML string, is not a
-  // one-line string, whichever of its lines the problem is on. (#514)
+  // text of two lines, written with \n in a YAML string, has a line feed,
+  // whichever of its lines the problem is on. (#514)
   inspect(
     template_problems(
       (
@@ -514,6 +529,11 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // iteration more is past it, when the files are loaded (templates.md:
   // "one response runs at most 10,000 loop iterations in all", and "Bounds
   // that literals give are checked when the files are loaded"). (#502)
+  // The words of `template: its loops run at least <n> times; one
+  // response runs at most 10000 loop iterations`, here as for 10201
+  // above, are the code's, which the maintainer confirmed as the code has
+  // them on 2026-12-17 (the fifty-ninth round of #275's answers, point
+  // 38, #332).
   let empty = "{ $each: \"range(3, 1)\", as: i, do: 1 }"
   let ten_thousand = "{ $each: \"range(1, 1000)\", as: i, do: { $each: \"range(1, 9)\", as: j, do: 1 } }"
   let one = "{ $each: \"range(1, 1)\", as: i, do: 1 }"
@@ -534,28 +554,20 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // condition. Errors when loading: "These are checked when the files are
   // loaded: every name, loop variable and helper", at "the first character
   // of the reference": column 3 of "${loop.index}", and column 1 of a
-  // condition, written without ${ }. Each line is cut after its column:
-  // the words of the message are the code's. (#513)
-  let through_column = (problems : String) => {
-    problems
-    .split("\n")
-    .map(line => {
-      line.split(": ").take(4).map(part => part.to_owned()).collect().join(": ")
-    })
-    .collect()
-    .join("\n")
-  }
+  // condition, written without ${ }. (#513)
+  // The words of the message, `loop.index is only inside $each`, as in a
+  // text template in the first test, are the code's, which the maintainer
+  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 38, #332).
   inspect(
-    through_column(
-      template_problems(
-        templated(
-          0, "json: { a: \"${loop.index}\", b: { $if: \"loop.index == 0\", then: 1 } }",
-        ),
+    template_problems(
+      templated(
+        0, "json: { a: \"${loop.index}\", b: { $if: \"loop.index == 0\", then: 1 } }",
       ),
     ),
     content=(
-      #|m.yaml: /stubs/0/response/json/a: template: column 3
-      #|m.yaml: /stubs/0/response/json/b/$if: template: column 1
+      #|m.yaml: /stubs/0/response/json/a: template: column 3: loop.index is only inside $each
+      #|m.yaml: /stubs/0/response/json/b/$if: template: column 1: loop.index is only inside $each
     ),
   )
   // A $if without else whose `then` holds no loop runs no loop iteration,
@@ -577,6 +589,11 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // loop, every response runs no loop iteration, though `else` holds loops
   // over literal ranges of 10,001 iterations in all: no response passes
   // "at most 10,000 loop iterations in all", and the file loads. (#513)
+  // Missing values and render errors says how loops count when the files
+  // are loaded since the maintainer chose its sentence on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 35, #332): "a `$if` counts
+  // its branch with fewer iterations, whatever its condition, or none
+  // without `else`". Here `then` counts none, so the $if counts none.
   inspect(
     template_problems(
       templated(
@@ -591,8 +608,11 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // more than 10^19 iterations in all: past "one response runs at most
   // 10,000 loop iterations in all", which "Bounds that literals give are
   // checked when the files are loaded" makes a load error, at the `json`
-  // whose loops they are. The line is cut after `template`: the count the
-  // message gives is the code's. (#513)
+  // whose loops they are. (#513)
+  // The count stops growing at 2^40, so the message gives at least
+  // 1099511627776 times: the whole line as the code has it, which the
+  // maintainer confirmed on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 5, #332).
   let mut nested = "1"
   for name in ["g", "f", "e", "d", "c", "b"] {
     nested = "{ $each: \"range(1, 1000)\", as: \{name}, do: \{nested} }"
@@ -601,14 +621,10 @@ test "a structured template that does not parse is reported at the JSON Pointer 
     templated(0, "json: { $each: \"range(1, 10)\", as: a, do: \{nested} }"),
   )
   inspect(
-    problems
-    .split("\n")
-    .map(line => {
-      line.split(": ").take(3).map(part => part.to_owned()).collect().join(": ")
-    })
-    .collect()
-    .join("\n"),
-    content="m.yaml: /stubs/0/response/json: template",
+    problems,
+    content=(
+      #|m.yaml: /stubs/0/response/json: template: its loops run at least 1099511627776 times; one response runs at most 10000 loop iterations
+    ),
   )
 }
 

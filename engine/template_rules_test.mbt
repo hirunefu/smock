@@ -176,6 +176,32 @@ test "in a text template, ${ } inserts a value, $${ writes ${, and a $ before an
       #|a $b ${c} $$d X $ it'sq"'\ 1.5 -20 true false null X$
     ),
   )
+  // templates.md, Inserting values: "White space (spaces, tabs, line feeds
+  // and carriage returns) may stand ... after a call's `(`, ... and inside
+  // the `[ ]` of a step, around its index or quoted name", the sentence
+  // that the maintainer chose on 2026-12-17 (the fifty-ninth round of
+  // #275's answers, point 1, #332). So the spaces inside each `[ ]` below
+  // are taken, around the index 0 and after the quoted name 'items', and
+  // `fake.uuid( )` is the call `fake.uuid()`: under the same seed, a Stub
+  // whose body is the one gives what a Stub whose body is the other gives.
+  let steps = one_response(
+    (
+      #|{ "status": 200, "template": true, "body": "${body.items[ 0 ]} ${body['items' ][1]}" }
+    ),
+  ).body("/", body="{\"items\": [10, 20], \"a\": true}")
+  let uuid = (call : String) => {
+    one_response(
+      "{ \"status\": 200, \"template\": true, \"body\": \"${\{call}}\" }",
+      fault="{ \"seed\": 42 }",
+    ).body("/")
+  }
+  inspect(
+    "\{steps}\nfake.uuid( ) as fake.uuid(): \{uuid("fake.uuid( )") == uuid("fake.uuid()")}",
+    content=(
+      #|10 20
+      #|fake.uuid( ) as fake.uuid(): true
+    ),
+  )
 }
 
 ///|
@@ -430,6 +456,18 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true]",
   )
+  // templates.md, Structured templates, in the sentence that the
+  // maintainer chose on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 31, #332): "`!` negates the whole condition, its
+  // comparison included: for the body `{"s": "a"}`, `!body.s == 'b'`
+  // holds."
+  inspect(
+    json_body(
+      "[{ \"$if\": \"!body.s == 'b'\", \"then\": true, \"else\": false }]",
+      body="{\"s\": \"a\"}",
+    ),
+    content="[true]",
+  )
   // templates.md, Structured templates: in a condition "strings compare
   // exactly and numbers by value". The literal 9007199254740993.0, written
   // with a fraction, has the value of the integer 9007199254740993 that the
@@ -442,12 +480,26 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true,false]",
   )
+  // The same body against 9007199254740992.0, one less as written: numbers
+  // compare "by value, as `json` conditions compare them" (templates.md,
+  // Structured templates), and of those, matching.md says "Against a
+  // number written with a fraction or an exponent, such as
+  // `9007199254740992.0`, such an integer is compared as a 64-bit float
+  // holds it, so those two are equal". The maintainer chose these words on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 30, #332).
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.id == 9007199254740992.0\", \"then\": true, \"else\": false }]",
+      body="{\"id\": 9007199254740993}",
+    ),
+    content="[true]",
+  )
   // templates.md: "A condition is an expression" (Structured templates),
   // and an expression may be "a helper call" (Inserting values).
   // fake.decimal(1, 1, 2) is the number 1 written with two decimals, 1.00,
   // and fake.decimal(-2, -2, 1) is -2.0 (template-helpers.md, Fake data: "A
-  // number from `min` to `max` in steps of 10^-places, written with exactly
-  // `places` decimals"). In a condition "strings compare exactly and
+  // number from `min` to `max` in steps of 10^-places, ..., written with
+  // exactly `places` decimals"). In a condition "strings compare exactly and
   // numbers by value" (Structured templates), so each equals the literal
   // of its integer, and != does not hold. (#509)
   inspect(
@@ -462,12 +514,26 @@ test "a condition is true when its value is present and neither null nor false; 
   // So a condition may end in white space after the literal it is compared
   // with, as an expression may before `}`: it holds as it does without the
   // space. (#513)
+  // Inserting values says so since the maintainer chose its sentence on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 1, #332):
+  // "White space (spaces, tabs, line feeds and carriage returns) may stand
+  // ... at the start and the end of the expression of `$each` and `$if`".
   inspect(
     json_body(
       "[{ \"$if\": \"body.s == 'a' \", \"then\": true, \"else\": false }, { \"$if\": \"body.s != 'b' \", \"then\": true, \"else\": false }]",
       body="{\"s\": \"a\"}",
     ),
     content="[true,true]",
+  )
+  // The same sentence: white space may stand "before and after ... a
+  // condition's `!`". So ` !body.a` negates `body.a`, which is true, and
+  // the $if gives its else, 2.
+  inspect(
+    json_body(
+      "{ \"$if\": \" !body.a\", \"then\": 1, \"else\": 2 }",
+      body="{\"items\": [10, 20], \"a\": true}",
+    ),
+    content="2",
   )
 }
 
@@ -531,13 +597,19 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
     ),
   )
   // template-helpers.md, Fake data: fake.decimal(min, max, places) gives "A
-  // number from `min` to `max` in steps of 10^-places, written with exactly
-  // `places` decimals". The same document writes a zero with no minus:
-  // toFixed writes its numbers "as `fake.decimal` writes its numbers", and
-  // writes `toFixed(-0.001, 2)` as `0.00` (Arithmetic). So
+  // number from `min` to `max` in steps of 10^-places, ..., written with
+  // exactly `places` decimals". The same document writes a zero with no
+  // minus: toFixed writes its numbers "as `fake.decimal` writes its
+  // numbers", and writes `toFixed(-0.001, 2)` as `0.00` (Arithmetic). So
   // fake.decimal(0, 0, 1) is 0.0, and every draw of fake.decimal(-1, 0, 1)
   // is one of the eleven steps from -1.0 to 0.0; 1000 draws show each of
   // them. (#509)
+  // The row says that each step is equally likely, and how zero is
+  // written, since the maintainer chose its words on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 34, #332): "A number
+  // from `min` to `max` in steps of 10^-places, each equally likely,
+  // written with exactly `places` decimals, such as `104.30`; zero is
+  // written without a minus, so `fake.decimal(0, 0, 2)` is `0.00`."
   let steps = [
     "-1.0", "-0.9", "-0.8", "-0.7", "-0.6", "-0.5", "-0.4", "-0.3", "-0.2", "-0.1",
     "0.0",
@@ -751,6 +823,23 @@ test "a text body escapes inserted values by the media type of its Content-Type;
       #|<p title="<a href='x'>&"\
       #|"><a href='x'>&"\
       #| "<a href='x'>&\"\\\n"</p>
+    ),
+  )
+  // An object or an array inserted into a text body is a render error
+  // whatever the body's escaping (templates.md, Escaping and line breaks:
+  // "an object or an array needs `json(x)`"), and its words, as the code
+  // has them for every text template, are those that the maintainer
+  // confirmed on 2026-12-17 (the fifty-ninth round of #275's answers,
+  // point 7, #332): in a body escaped as JSON and in one escaped as
+  // markup, the message ends `write it with json(…)`.
+  inspect(
+    [
+      escaped(Some("application/json"), "${body.a}", "/", request_body~),
+      escaped(Some("text/html"), "${body.a}", "/", request_body~),
+    ].join("\n"),
+    content=(
+      #|500 {"error":"template failed","stub":"s","at":"/response/body","message":"an object or an array cannot be written as text; write it with json(…)"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/body","message":"an object or an array cannot be written as text; write it with json(…)"}
     ),
   )
 }
@@ -1007,8 +1096,11 @@ test "bounds from the request are checked when rendering:range gives at most 100
   // `{"id":"42","lang":"ja","requestId":"req-7"}`): for 500,000 x,
   // 1,000,004 bytes together, within 1 MiB
   // (1,048,576 bytes); for 600,000 x, 1,200,004, past it, though each
-  // event alone is within it, at the second event's `json`. The 500's
-  // body is cut before its message, whose words are the code's. (#513)
+  // event alone is within it, at the second event's `json`. (#513)
+  // The 500's message, `the rendered body or events take more than 1 MiB`,
+  // as in the first inspect, has the code's words, which the maintainer
+  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 38, #332).
   let events = one_response(
     (
       #|{ "status": 200, "template": true,
@@ -1017,16 +1109,17 @@ test "bounds from the request are checked when rendering:range gives at most 100
   )
   let outcome = (text : String) => {
     let body = events.body("/", body=text)
-    match body.find(",\"message\"") {
-      Some(i) if body.has_prefix("500") => body[:i].to_owned()
-      _ => "\{body.split("\n").count()} events"
+    if body.has_prefix("500") {
+      body
+    } else {
+      "\{body.split("\n").count()} events"
     }
   }
   inspect(
     [outcome("x".repeat(500_000)), outcome("x".repeat(600_000))].join("\n"),
     content=(
       #|2 events
-      #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json"
+      #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json","message":"the rendered body or events take more than 1 MiB"}
     ),
   )
 }

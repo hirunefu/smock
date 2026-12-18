@@ -618,9 +618,9 @@ test "a json condition compares numbers by their exact value, even integers abov
     ),
   ])
   // matching.md: "Integers are compared exactly however many digits they
-  // have, so a 64-bit ID such as `9007199254740993` matches only itself. A
-  // number beyond a 64-bit float's range is compared exactly too, by its
-  // value".
+  // have, so a 64-bit ID such as `9007199254740993` matches only itself",
+  // and "A number beyond a 64-bit float's range is compared exactly too,
+  // by its value".
   inspect(
     winners(h, [
       ("POST", "/", [], "{\"id\":9007199254740993}"),
