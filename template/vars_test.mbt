@@ -356,6 +356,29 @@ test "the next rendering for a request reads its own Variables, draws on from th
       #|a render error
     ),
   )
+  // templates.md, Missing values and render errors: "A response rendered
+  // after a Stub's Variables or writes gives the same messages about its
+  // bounds as any other response", the sentence that the maintainer chose
+  // on 2026-12-17 (the fifty-ninth round of #275's answers, point 4, #332).
+  // The engine renders such a response in a `next()`. So with `more=x`,
+  // `loops` run past the bound in a `next()` gives the message it gives in
+  // a `Context::new`. The words are not pinned.
+  let message = (context : @template.Context) => {
+    ignore(
+      loops.render(context) catch {
+        RenderError(message~, ..) => return message
+      },
+    )
+    "rendered"
+  }
+  let more_x = { ..with_body, query: [("more", "x")], }
+  let in_new = message(
+    @template.Context::new(more_x, now=0, rand=@template.helper_generator(1)),
+  )
+  let in_next = message(
+    @template.Context::new(more_x, now=0, rand=@template.helper_generator(1)).next(),
+  )
+  inspect("same message: \{in_new == in_next}", content="same message: true")
 }
 
 ///|

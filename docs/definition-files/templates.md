@@ -238,7 +238,9 @@ result takes at most 1 MiB, an arithmetic helper's numbers have at most 18
 digits before the point and 18 after, and a rendered body, or all the events
 of a response together, takes at most 1 MiB. So does an [LLM
 reply](llm-responses.md#the-size-bound) once encoded. Bounds that literals
-give are checked when the files are loaded.
+give are checked when the files are loaded. A response rendered after a
+Stub's Variables or writes gives the same messages about its bounds as any
+other response.
 
 When a template cannot be rendered for a request, the client gets status
 500, `Content-Type: application/json` and `{"error":"template
