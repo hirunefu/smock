@@ -385,6 +385,25 @@ test "replies in the printed forms have protoc's bytes, and so do replies in eve
       @hex.encode(seconds_and_nanos(seconds, 0)),
     )
   }
+  // The 1st of March, the day after the last of February: in 2000, the
+  // day after its 29th above, and in 2100, a centennial year that 400 does
+  // not divide, so no leap year (RFC 3339, section 2, "leap year", and
+  // Appendix C). 2000-03-01 is one day after 2000-02-29: 11,017 days after
+  // the epoch, 951,868,800 seconds. 2100-03-01 is 130 years of 365 days
+  // and 32 leap days (1972 to 2096, 2000 among them), then 31 days of
+  // January and 28 of February: 47,541 days, 4,107,542,400 seconds. The
+  // same sources as above, and the same bytes.
+  for
+    case in [
+      ("2000-03-01T00:00:00Z", 951868800L),
+      ("2100-03-01T00:00:00Z", 4107542400L),
+    ] {
+    let (text, seconds) = case
+    assert_eq(
+      known_reply("google.protobuf.Timestamp", "\"\{text}\""),
+      @hex.encode(seconds_and_nanos(seconds, 0)),
+    )
+  }
 }
 
 ///|
