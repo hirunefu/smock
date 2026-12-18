@@ -238,7 +238,6 @@ fn parse_parts(chars : Array[Char], scope : Scope) -> Array[Part] raise Syntax {
       Some(_) => ()
     }
     let expr = parser.expr()
-    parser.skip_space()
     match parser.peek() {
       Some('}') => parser.i += 1
       Some('=') | Some('!') if parser.peek(offset=1) == Some('=') =>
