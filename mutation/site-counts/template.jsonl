@@ -15,7 +15,7 @@
 {"file":"template/arithmetic.mbt","definition":"ArithmeticHelper::name","text":"84235f41c2ae1cd1","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"template/arithmetic.mbt","definition":"arithmetic_helper","text":"2ccd524e52e369e3","pinned":{"BODY":1,"IFC":1,"DEL":4,"INT":7},"full":{"BODY":1,"IFC":2,"DEL":4,"INT":16}}
 {"file":"template/arithmetic.mbt","definition":"is_arithmetic","text":"ac2c8207d50d5b47","pinned":{"BODY":1},"full":{"BODY":1}}
-{"file":"template/arithmetic.mbt","definition":"exact_literal","text":"1b9cfe997836c65b","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":3}}
+{"file":"template/arithmetic.mbt","definition":"exact_literal","text":"436526c174c507be","pinned":{"BODY":1},"full":{"BODY":1,"IFC":1}}
 {"file":"template/arithmetic.mbt","definition":"CallSite::numeric","text":"e534587c71c458fb","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":1}}
 {"file":"template/arithmetic.mbt","definition":"decimal_value","text":"c47379ecf6235ece","pinned":{"IFC":1,"AOR":1,"INT":1},"full":{"IFC":2,"AOR":1,"INT":2}}
 {"file":"template/arithmetic.mbt","definition":"arithmetic_value","text":"c2b84b761cd37364","pinned":{"BODY":1,"IFC":1,"LCR":1,"INT":7},"full":{"BODY":1,"IFC":2,"LCR":1,"INT":10}}
