@@ -576,18 +576,19 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
   // those letters and an empty text: `["a…a",""]`,
   // by RFC 8259's sections 5 and 7 as above, takes 1 + (1,048,569 + 2) +
   // 1 + 2 + 1 = 1,048,576 bytes, within 1 MiB; with one letter more it
-  // takes 1,048,577, an error. The words after the pointer are not pinned
-  // here. (#512)
+  // takes 1,048,577, an error. (#512)
+  // The words after the pointer, `split(): the result takes more than 1
+  // MiB`, as in the first inspect, are the code's, which the maintainer
+  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 38, #332).
   inspect(
     [
       rendered("${len(split(padStart('::', 1048571, 'a'), '::'))}", input=texts),
       rendered("${len(split(padStart('::', 1048572, 'a'), '::'))}", input=texts),
-    ]
-    .map(line => line.split(": ").take(1).join(""))
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|2
-      #|error at /response/body
+      #|error at /response/body: split(): the result takes more than 1 MiB
     ),
   )
 }

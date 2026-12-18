@@ -1096,8 +1096,11 @@ test "bounds from the request are checked when rendering:range gives at most 100
   // `{"id":"42","lang":"ja","requestId":"req-7"}`): for 500,000 x,
   // 1,000,004 bytes together, within 1 MiB
   // (1,048,576 bytes); for 600,000 x, 1,200,004, past it, though each
-  // event alone is within it, at the second event's `json`. The 500's
-  // body is cut before its message, whose words are the code's. (#513)
+  // event alone is within it, at the second event's `json`. (#513)
+  // The 500's message, `the rendered body or events take more than 1 MiB`,
+  // as in the first inspect, has the code's words, which the maintainer
+  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 38, #332).
   let events = one_response(
     (
       #|{ "status": 200, "template": true,
@@ -1106,16 +1109,17 @@ test "bounds from the request are checked when rendering:range gives at most 100
   )
   let outcome = (text : String) => {
     let body = events.body("/", body=text)
-    match body.find(",\"message\"") {
-      Some(i) if body.has_prefix("500") => body[:i].to_owned()
-      _ => "\{body.split("\n").count()} events"
+    if body.has_prefix("500") {
+      body
+    } else {
+      "\{body.split("\n").count()} events"
     }
   }
   inspect(
     [outcome("x".repeat(500_000)), outcome("x".repeat(600_000))].join("\n"),
     content=(
       #|2 events
-      #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json"
+      #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json","message":"the rendered body or events take more than 1 MiB"}
     ),
   )
 }

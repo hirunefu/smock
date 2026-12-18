@@ -297,20 +297,21 @@ test "a case mapping that takes more bytes of UTF-8 than its text, and a trimmed
   // 0041; by RFC 3629, section 3, 0250 takes two octets, 2C6F three and
   // 0041 one. So 349,525 ɐ and then a take 699,051 bytes, and in upper
   // case 349,525 x 3 + 1 = 1,048,576, within 1 MiB; with one a more,
-  // 1,048,577, an error. The words after the pointer are not pinned here.
-  // (#512)
+  // 1,048,577, an error. (#512)
+  // The words after the pointer, `uppercase(): the result takes more than
+  // 1 MiB`, as above, are the code's, which the maintainer confirmed as
+  // the code has them on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 38, #332).
   let exact = holding("ɐ".repeat(349525) + "a")
   let over = holding("ɐ".repeat(349525) + "aa")
   inspect(
     [
       rendered("${len(uppercase(body.s))}", input=exact),
       rendered("${len(uppercase(body.s))}", input=over),
-    ]
-    .map(line => line.split(": ").take(1).join(""))
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|349526
-      #|error at /response/body
+      #|error at /response/body: uppercase(): the result takes more than 1 MiB
     ),
   )
 }
