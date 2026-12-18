@@ -360,12 +360,12 @@ test "a template of several lines is reported with the line and the column of th
     ),
   )
   // templates.md, Errors when loading: the message "gives the column of
-  // the problem in a one-line string, or its line and column in a text of
-  // several lines"; for an unknown helper the column "is the first
+  // the problem in a text with no line feed, or its line and column in a
+  // text with one"; for an unknown helper the column "is the first
   // character of ... the call", as in its example `template: column 3:
   // unknown helper "fake.phone": not one of the helpers smock has`. A
-  // text of two lines, written with \n in a YAML string, is not a
-  // one-line string, whichever of its lines the problem is on. (#514)
+  // text of two lines, written with \n in a YAML string, has a line feed,
+  // whichever of its lines the problem is on. (#514)
   inspect(
     template_problems(
       (

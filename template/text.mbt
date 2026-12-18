@@ -5,9 +5,9 @@
 ///|
 /// A problem in a template, found when it is parsed: a JSON Pointer to the
 /// field it is in, within the Stub, and a message that starts with
-/// `template:`. In a text template of several lines, the message gives the
-/// line and the column (from 1) of the problem, and in a one-line string
-/// its column.
+/// `template:`. In a text template with a line feed, even one that only
+/// ends it, the message gives the line and the column (from 1) of the
+/// problem, and in a text with none its column.
 #derive(Debug, Eq)
 pub(all) struct Problem {
   pointer : String

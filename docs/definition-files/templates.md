@@ -322,7 +322,9 @@ to whoever can send requests to smock or read its Journal.
 A template problem found when the files are loaded is reported with the
 file and the JSON Pointer of the field (for a body file, of `bodyFile`), and
 a message that starts with `template:` and gives the column of the problem
-in a one-line string, or its line and column in a text of several lines:
+in a text with no line feed, or its line and column in a text with one,
+even when its only line feed ends it, as a body file's last line feed
+usually does:
 
 ```text
 users.yaml: /stubs/0/response/json/id: template: column 3: unknown helper "fake.phone": not one of the helpers smock has
