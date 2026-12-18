@@ -171,6 +171,11 @@ test "an Any that holds a type the set lacks, or whose type URL names no type, c
     dynamic("google.protobuf.Any", any_of("helloworld.HelloRequest", hello)),
     dynamic("google.protobuf.Any", any_of("type.googleapis.com/", hello)),
     dynamic("google.protobuf.Any", any_of("", hello)),
+    // A value of one octet is a value too: the Any is not empty, and no type
+    // URL names its type, as with the five octets of the line before.
+    // protobuf's README: "an Any whose type the set lacks cannot be printed
+    // or read. An empty Any prints as `{}`."
+    dynamic("google.protobuf.Any", any_of("", b"\x00")),
     dynamic("google.protobuf.Any", b""),
     // Any URL prefix will do: the type is named after the last /.
     dynamic(
@@ -189,6 +194,7 @@ test "an Any that holds a type the set lacks, or whose type URL names no type, c
       #|error: octet 0: the Any holds the type missing.Greeting, which the Descriptor set does not define, so it cannot be printed
       #|error: octet 0: the Any's type URL "helloworld.HelloRequest" names no type: it must end in / and the type's full name, such as "type.googleapis.com/helloworld.HelloRequest"
       #|error: octet 0: the Any's type URL "type.googleapis.com/" names no type: it must end in / and the type's full name, such as "type.googleapis.com/helloworld.HelloRequest"
+      #|error: octet 0: the Any has a value but no type URL, so it cannot be printed
       #|error: octet 0: the Any has a value but no type URL, so it cannot be printed
       #|{}
       #|{"@type":"example.com/types/helloworld.HelloRequest","name":"Tom"}
