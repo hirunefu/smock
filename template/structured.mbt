@@ -398,8 +398,9 @@ fn least_iterations(node : Node) -> Int64 {
 }
 
 ///|
-/// Where iteration counts stop growing: 2^40, so that a product of two of
-/// them still fits in an `Int64`.
+/// Where iteration counts stop growing: 2^40, so that a loop's number of
+/// values, at most 1000, times one more than such a count still fits in an
+/// `Int64`.
 let saturated : Int64 = 1L << 40
 
 ///|
