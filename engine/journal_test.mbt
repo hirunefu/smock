@@ -1050,9 +1050,9 @@ test "a query or a filter that does not have the shape of the Admin API document
   // every problem, each with a JSON Pointer into it (RFC 6901: "/mock" for
   // the member mock). The JournalFilter schema of openapi/admin.json gives
   // mock at least one character and allows no other member.
-  // No source states the order of the problems, so the pointers are
-  // sorted before they are shown: core's String order, shortest first,
-  // puts /mock before /extra whatever order they are found in.
+  // The pointers are sorted before they are shown: core's String order,
+  // shortest first, puts /mock before /extra whatever order they are
+  // found in.
   let filters = [
     "{}", "{ \"mock\": \"users\", \"method\": \"GET\" }", "{ \"mock\": \"\" }", "{ \"mock\": \"\", \"extra\": 1 }",
   ]
