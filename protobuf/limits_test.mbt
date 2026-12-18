@@ -527,6 +527,24 @@ let utf8_cases : Array[Bytes] = [
   b"\xed\xbf\xbf", b"\xf0\x80\x80\x80", b"\xf0\x8f\xbf\xbf", b"\xf4\x90\x80\x80",
   b"\xf5\x80\x80\x80", b"\xff", b"\xfe\xfe", b"\xc3", b"\xe2\x82", b"\xf0\x9f\x98",
   b"x\xe2\x82", b"\xe2\x82x", b"\xf0\x9f\x98x", b"\xc3\xc3\xa9", b"\xe2\x28\xa1",
+  // The first and the last character of each row of the Unicode Standard's
+  // Table 3-7, "Well-Formed UTF-8 Byte Sequences" (section 3.9.3): U+0080
+  // and U+07FF (C2..DF, 80..BF), U+0800 and U+0FFF (E0, A0..BF, 80..BF),
+  // U+1000 and U+CFFF (E1..EC, 80..BF, 80..BF), U+D000 and U+D7FF (ED,
+  // 80..9F, 80..BF), U+E000 and U+FFFF (EE..EF, 80..BF, 80..BF), U+10000
+  // and U+3FFFF (F0, 90..BF, 80..BF, 80..BF), U+40000 and U+FFFFF (F1..F3,
+  // 80..BF, 80..BF, 80..BF), and U+100000 and U+10FFFF (F4, 80..8F, 80..BF,
+  // 80..BF). Each is UTF-8, so it prints as itself, and a proto3 string
+  // takes it.
+   b"\xc2\x80", b"\xdf\xbf", b"\xe0\xa0\x80", b"\xe0\xbf\xbf", b"\xe1\x80\x80", b"\xec\xbf\xbf",
+  b"\xed\x80\x80", b"\xed\x9f\xbf", b"\xee\x80\x80", b"\xef\xbf\xbf", b"\xf0\x90\x80\x80",
+  b"\xf0\xbf\xbf\xbf", b"\xf1\x80\x80\x80", b"\xf3\xbf\xbf\xbf", b"\xf4\x80\x80\x80",
+  b"\xf4\x8f\xbf\xbf",
+  // C0, which no row has after a first octet, as the second, the third and
+  // the fourth octet: what comes before it is the start of a well-formed
+  // sequence, a maximal subpart (section 3.9.6, D93b), so it prints as one
+  // U+FFFD, and C0 as another.
+   b"\xc2\xc0", b"\xe1\x80\xc0", b"\xf1\x80\x80\xc0",
 ]
 
 ///|
