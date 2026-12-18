@@ -216,9 +216,9 @@ Three calls in one Session answer `{"visits":1}`, `{"visits":2}` and
 - `key` names one item of a keyed bucket. It is a text template, always
   parsed, and its output is compared as a [key text](#keys-and-key-texts).
   Only a keyed bucket takes it ([Writes by key](#writes-by-key)).
-- Each key and each value is bounded as a rendered body is: at most 1 MiB
-  of output, and at most 10,000 loop iterations. Past either is a render
-  error.
+- Each key and each value is bounded as a rendered body is, each on its
+  own, apart from the others and the response: at most 1 MiB of output,
+  and at most 10,000 loop iterations. Past either is a render error.
 - A counter is a `set` with a helper, as above. `merge` and `append` keep
   the rest of the bucket: `{ op: append, bucket: cart, value: "${body}" }`
   adds the request's body to a cart.
