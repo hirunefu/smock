@@ -602,6 +602,11 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // loop, every response runs no loop iteration, though `else` holds loops
   // over literal ranges of 10,001 iterations in all: no response passes
   // "at most 10,000 loop iterations in all", and the file loads. (#513)
+  // Missing values and render errors says how loops count when the files
+  // are loaded since the maintainer chose its sentence on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 35, #332): "a `$if` counts
+  // its branch with fewer iterations, whatever its condition, or none
+  // without `else`". Here `then` counts none, so the $if counts none.
   inspect(
     template_problems(
       templated(
