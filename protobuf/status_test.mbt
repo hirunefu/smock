@@ -96,6 +96,20 @@ test "without details, the status holds its code and its message; an empty messa
   // Field 1, the code 14; field 2, "a" and U+FFFD.
   inspect(status_of(14, "a\{high}", []), content="080e120461efbfbd")
   inspect(status_of(13, "", []), content="080d")
+  // A code of 0 and an empty message are left out, "as fields at their
+  // defaults are" (encode_status's doc comment), and only they.
+  // status.proto, a proto3 file, has `int32 code = 1;` and
+  // `string message = 2;`, and the proto3 Language Guide, "Default Field
+  // Values", says "if a scalar message field is set to its default, the
+  // value will not be serialized on the wire", the default being zero for
+  // numeric types and the empty string for strings. A tag is
+  // `(field_number << 3) | wire_type` (the encoding guide): 08 for field 1,
+  // a VARINT, and 12 for field 2, a LEN. So OK without a message is the
+  // empty Status, a message of one character is written, and so is the
+  // code 1, CANCELLED.
+  inspect(status_of(0, "", []), content="")
+  inspect(status_of(0, "a", []), content="120161")
+  inspect(status_of(1, "", []), content="0801")
 }
 
 ///|
