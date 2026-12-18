@@ -573,6 +573,14 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
     fault(set, "wellknown.Known", { "at": "1970-01-01T 1:00:00Z" }),
     "error at /at",
   )
+  // An empty string as a Duration. duration.proto, "JSON Mapping": a
+  // Duration is "a string ... where the string ends in the suffix "s"
+  // (indicating seconds) and is preceded by the number of seconds"; the
+  // ProtoJSON format page: "the suffix "s" is required";
+  // docs/grpc/messages.md: a reply's Duration is "A string of seconds, with
+  // 0 to 9 fractional digits, then `s`". So "" has neither, and is refused
+  // at its JSON Pointer, as above.
+  assert_eq(fault(set, "wellknown.Known", { "ttl": "" }), "error at /ttl")
 }
 
 ///|
