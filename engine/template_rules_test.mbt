@@ -176,6 +176,32 @@ test "in a text template, ${ } inserts a value, $${ writes ${, and a $ before an
       #|a $b ${c} $$d X $ it'sq"'\ 1.5 -20 true false null X$
     ),
   )
+  // templates.md, Inserting values: "White space (spaces, tabs, line feeds
+  // and carriage returns) may stand ... after a call's `(`, ... and inside
+  // the `[ ]` of a step, around its index or quoted name", the sentence
+  // that the maintainer chose on 2026-12-17 (the fifty-ninth round of
+  // #275's answers, point 1, #332). So the spaces inside each `[ ]` below
+  // are taken, around the index 0 and after the quoted name 'items', and
+  // `fake.uuid( )` is the call `fake.uuid()`: under the same seed, a Stub
+  // whose body is the one gives what a Stub whose body is the other gives.
+  let steps = one_response(
+    (
+      #|{ "status": 200, "template": true, "body": "${body.items[ 0 ]} ${body['items' ][1]}" }
+    ),
+  ).body("/", body="{\"items\": [10, 20], \"a\": true}")
+  let uuid = (call : String) => {
+    one_response(
+      "{ \"status\": 200, \"template\": true, \"body\": \"${\{call}}\" }",
+      fault="{ \"seed\": 42 }",
+    ).body("/")
+  }
+  inspect(
+    "\{steps}\nfake.uuid( ) as fake.uuid(): \{uuid("fake.uuid( )") == uuid("fake.uuid()")}",
+    content=(
+      #|10 20
+      #|fake.uuid( ) as fake.uuid(): true
+    ),
+  )
 }
 
 ///|
@@ -462,12 +488,26 @@ test "a condition is true when its value is present and neither null nor false; 
   // So a condition may end in white space after the literal it is compared
   // with, as an expression may before `}`: it holds as it does without the
   // space. (#513)
+  // Inserting values says so since the maintainer chose its sentence on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 1, #332):
+  // "White space (spaces, tabs, line feeds and carriage returns) may stand
+  // ... at the start and the end of the expression of `$each` and `$if`".
   inspect(
     json_body(
       "[{ \"$if\": \"body.s == 'a' \", \"then\": true, \"else\": false }, { \"$if\": \"body.s != 'b' \", \"then\": true, \"else\": false }]",
       body="{\"s\": \"a\"}",
     ),
     content="[true,true]",
+  )
+  // The same sentence: white space may stand "before and after ... a
+  // condition's `!`". So ` !body.a` negates `body.a`, which is true, and
+  // the $if gives its else, 2.
+  inspect(
+    json_body(
+      "{ \"$if\": \" !body.a\", \"then\": 1, \"else\": 2 }",
+      body="{\"items\": [10, 20], \"a\": true}",
+    ),
+    content="2",
   )
 }
 

@@ -93,6 +93,14 @@ string operators and no user-defined functions:
 `add(a, b)`. The words `for`, `if`, `else`, `end`, `each` and `params` are
 reserved.
 
+White space (spaces, tabs, line feeds and carriage returns) may stand after
+`${` and before `}`, at the start and the end of the expression of `$each`
+and `$if`, before and after `??`, `==`, `!=` and a condition's `!`, after a
+call's `(`, before and after its commas and before its `)`, and inside the
+`[ ]` of a step, around its index or quoted name. Between a helper's name
+and its `(` only spaces and tabs may stand. None may stand inside a name, a
+number or an operator, before a step's `.` or `[`, or after a `.`.
+
 | Name | Value |
 |---|---|
 | `method` | The request method, such as `GET`. |
