@@ -174,7 +174,7 @@
 {"file":"template/strings.mbt","definition":"replaced","text":"331df740d70d2e29","pinned":{"BODY":1,"IFC":4,"NOT":1,"DEL":9,"AOR":9,"INT":7},"full":{"BODY":1,"IFC":8,"NOT":1,"DEL":9,"AOR":9,"INT":12}}
 {"file":"template/strings.mbt","definition":"split_text","text":"de8bf03a02054b30","pinned":{"BODY":1,"IFC":3,"DEL":9,"AOR":16,"INT":11},"full":{"BODY":1,"IFC":6,"DEL":9,"AOR":16,"INT":24}}
 {"file":"template/strings.mbt","definition":"joined","text":"21caad93e4c03d49","pinned":{"BODY":1,"ROR":2,"IFC":4,"DEL":6,"AOR":4,"INT":6},"full":{"BODY":1,"ROR":2,"IFC":7,"DEL":6,"AOR":4,"INT":8}}
-{"file":"template/strings.mbt","definition":"char_offset","text":"e4524eee247ad2f9","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":2,"DEL":1,"AOR":3,"INT":7},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":2,"DEL":1,"AOR":3,"INT":11}}
+{"file":"template/strings.mbt","definition":"char_offset","text":"c0970cf1c86791ae","pinned":{"BODY":1,"ROR":1,"IFC":1,"LCR":2,"DEL":1,"AOR":3,"INT":7},"full":{"BODY":1,"ROR":1,"IFC":2,"LCR":2,"DEL":1,"AOR":3,"INT":11}}
 {"file":"template/strings.mbt","definition":"case_mapped","text":"aa8976c27cc02598","pinned":{"BODY":1,"IFC":2,"DEL":3,"AOR":1,"INT":1},"full":{"BODY":1,"IFC":4,"DEL":3,"AOR":1,"INT":2}}
 {"file":"template/strings.mbt","definition":"trimmed","text":"f5b35fe4a8331e1c","pinned":{"BODY":1,"ROR":3,"IFC":5,"LCR":1,"NOT":1,"DEL":7,"AOR":5,"INT":16},"full":{"BODY":1,"ROR":3,"IFC":10,"LCR":1,"NOT":1,"DEL":7,"AOR":5,"INT":26}}
 {"file":"template/structured.mbt","definition":"impl Eq for Structured with equal","text":"489c953632c80c39","pinned":{"BODY":1,"LCR":1},"full":{"BODY":1,"LCR":1}}

@@ -202,6 +202,13 @@ test "substr gives the code points from a position, a negative one counting from
         "[${substr('abc', 1, -1)}] [${substr('abc', 5)}] [${substr('abc', 3)}] [${substr('abc', -5)}] [${substr('abc', 1, 10)}] [${substr('abc', -5, 2)}]",
         input=texts,
       ),
+      // template-helpers.md, Strings, substr: "A negative `from` counts
+      // from the end. Positions out of range clamp". From -4, one before
+      // the start of `abc`, the whole text: the line that the maintainer
+      // chose on 2026-12-17 (the fifty-ninth round of #275's answers,
+      // points 10 and 25, #332), when char_offset's stop at the text's
+      // end was deleted.
+      rendered("[${substr('abc', -4)}]", input=texts),
       rendered(
         "[${substr('abc', 1, 1e300)}] [${substr('abc', query.big)}] [${substr('abc', -1e300)}] [${substr('abc', 0, -1e300)}]",
         input=texts,
@@ -224,6 +231,7 @@ test "substr gives the code points from a position, a negative one counting from
       #|東京タ タワー ワー ワ
       #|👍 👍🏽 b
       #|[] [] [] [abc] [bc] [ab]
+      #|[abc]
       #|[bc] [] [abc] []
       #|12345 rue .5 本
       #|none

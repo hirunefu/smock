@@ -498,15 +498,13 @@ fn joined(
 
 ///|
 /// The offset, in UTF-16 code units, `chars` code points of `text` after
-/// the offset `from`, or the end of `text` when fewer follow it. It steps
-/// over a lone surrogate as one code point, but `text` has none: smock's
-/// strings are well-formed (see the top of this file).
+/// the offset `from`. At least `chars` code points follow `from`, as
+/// `substring` and `index_of` make sure. It steps over a lone surrogate as
+/// one code point, but `text` has none: smock's strings are well-formed
+/// (see the top of this file).
 fn char_offset(text : String, chars : Int32, from : Int32) -> Int32 {
   let mut offset = from
   for _ in 0..<chars {
-    if offset >= text.length() {
-      break
-    }
     offset += if text[offset].is_leading_surrogate() &&
       offset + 1 < text.length() &&
       text[offset + 1].is_trailing_surrogate() {
