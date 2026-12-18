@@ -116,6 +116,19 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
       (1709251199L, 0),
       (-2208988800L, 0),
       (4107542400L, 0),
+      // timestamp.proto: the count is "relative to an epoch at UTC midnight
+      // on January 1, 1970, in the proleptic Gregorian calendar", and "All
+      // minutes are 60 seconds long", so a day is 86,400 seconds. 2000-03-01,
+      // a second after 2000-02-29T23:59:59Z above, is 30 years of 365 days
+      // and 7 leap days (1972 to 1996), then 31 days of January and 29 of
+      // February, after the epoch: 11,017 days. 1970-01-31 is 30 days after
+      // the epoch, and 3,600 seconds an hour. Each prints as "{year}-{month}-
+      // {day}T{hour}:{min}:{sec}Z", every part zero-padded (timestamp.proto,
+      // "JSON Mapping"), and as a Duration of that many seconds, "3s" for 3
+      // seconds with 0 nanoseconds (duration.proto, "JSON Mapping").
+      (951868800L, 0),
+      (2592000L, 0),
+      (3600L, 0),
     ] {
     let (seconds, nanos) = case
     let input = seconds_and_nanos(seconds, nanos)
@@ -137,6 +150,9 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
       #|1709251199 0: "2024-02-29T23:59:59Z" "1709251199s"
       #|-2208988800 0: "1900-01-01T00:00:00Z" "-2208988800s"
       #|4107542400 0: "2100-03-01T00:00:00Z" "4107542400s"
+      #|951868800 0: "2000-03-01T00:00:00Z" "951868800s"
+      #|2592000 0: "1970-01-31T00:00:00Z" "2592000s"
+      #|3600 0: "1970-01-01T01:00:00Z" "3600s"
     ),
   )
 }
