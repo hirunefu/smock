@@ -525,6 +525,13 @@ test "messages nest 100 deep and no deeper through an Any, a Struct and its Valu
         listed_values(50, number_value(1.0)),
       ),
       dynamic_depth("google.protobuf.Value", listed_values(50, empty_list)),
+      // A Document's Any is a level, and so is the Document it holds, which
+      // is no well-known type: the 50th Any at depth 99 and its Document at
+      // 100, then the 51st Any at 101. The gRPC guide's "Nesting": "Each
+      // nested message is a level, and so is each group, each map entry and
+      // the message an Any holds."
+      dynamic_depth("dynamic.Document", documents(50, b"")),
+      dynamic_depth("dynamic.Document", documents(51, b"")),
     ].join("\n"),
     content=(
       #|decoded
@@ -533,8 +540,24 @@ test "messages nest 100 deep and no deeper through an Any, a Struct and its Valu
       #|messages nest deeper than 100
       #|decoded
       #|messages nest deeper than 100
+      #|decoded
+      #|messages nest deeper than 100
     ),
   )
+}
+
+///|
+/// A dynamic.Document whose attachment (field 7) is an Any of a
+/// dynamic.Document, `levels` times, the last Document being `last`.
+fn documents(levels : Int32, last : Bytes) -> Bytes {
+  let mut message = last
+  for _ in 0..<levels {
+    let inner = message
+    message = nested(w => {
+      message_field(w, 7, any_of("type.googleapis.com/dynamic.Document", inner))
+    })
+  }
+  message
 }
 
 ///|
