@@ -663,8 +663,9 @@ same. The Journal entry itself keeps the body's bytes, in base64, up to
 `--journal-body-limit`, and the Near miss in it cuts the body to the same
 limit. It also keeps the values taken from a form or an XML body up to that
 limit in total: each value counts its bytes and 32 more, the value that
-reaches the limit is cut there, and the values after it are left out. So
-even a body of many empty fields adds little to an entry.
+reaches the limit is cut there, at the start of the character the limit
+would split, and the values after it are left out. So even a body of many
+empty fields adds little to an entry.
 
 `noMatch.headers` adds header fields to the response when no Stub
 matches, such as CORS headers. Without them, a browser client that calls
