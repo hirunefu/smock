@@ -44,46 +44,31 @@ test "the startup entry carries further fields after the build" {
 }
 
 ///|
-/// The sample line `line`, `name{pairs} value`, with its label pairs in
-/// lexical order, since the Prometheus text format gives them no order.
-fn sorted_pairs(line : StringView) -> String {
-  guard line.find("{") is Some(open) && line.find("} ") is Some(close) else {
-    return line.to_owned()
-  }
-  let pairs = line[open + 1:close]
-    .split(",")
-    .map(pair => pair.to_owned())
-    .collect()
-  pairs.sort_by((a, b) => a.lexical_compare(b))
-  "\{line[:open]}{\{pairs.join(",")}}\{line[close + 1:]}"
-}
-
-///|
 test "the build-info metric is a gauge that is always 1 and carries the version, the commit and the toolchain as labels" {
   // register_metric's doc comment: `smock_build_info` is "a gauge that
   // is always 1 and carries the version, the commit and the toolchain as
   // labels"; admin-api.md, Metrics: "`smock_build_info` carries the
-  // version, commit and toolchain as labels". The Prometheus text format
-  // (version 0.0.4, as metrics.mbt names it) writes the metric's `# TYPE`
-  // line before its first sample, and a sample as the metric's name, its
-  // label pairs `name="value"` in braces, separated by commas, then its
-  // value, "a float represented as required by Go's ParseFloat()": 1 is
-  // `1`. The format gives the label pairs no order, so they are sorted
-  // here, and the `# HELP` line, whose words no document states, is left
-  // out. (#338)
+  // version, commit and toolchain as labels". openapi/admin.json, the
+  // description of `GET /metrics` (getMetrics): "`smock_build_info` is
+  // always 1 and carries the build as labels: `version`, `commit` and
+  // `toolchain`, the same as `smock --version` and the status"; the
+  // `text/plain` example of its 200 response gives the whole render of
+  // the metric: the `# HELP` line with its words, the `# TYPE` line, and
+  // the sample with its labels in the order version, commit, toolchain
+  // and the value `1`, with no timestamp, each line ending in a line
+  // feed. The example is the source of the words and the order, as the
+  // maintainer decided on 2026-12-17 (the sixtieth round of #275's
+  // answers, point 3, #338). Its version is 0.1.0, where `sample`'s is
+  // 1.2.3; its commit and toolchain are `sample`'s. (#338)
   let registry = @metrics.Registry()
   sample.register_metric(registry)
-  let lines = []
-  for line in registry.render().split("\n") {
-    if line != "" && !line.has_prefix("# HELP ") {
-      lines.push(sorted_pairs(line))
-    }
-  }
   inspect(
-    lines.join("\n"),
+    registry.render(),
     content=(
+      #|# HELP smock_build_info The smock build: its version, commit and MoonBit toolchain, as labels. Always 1.
       #|# TYPE smock_build_info gauge
-      #|smock_build_info{commit="0123456789ab",toolchain="moonc v0.10.20+65efd5b93",version="1.2.3"} 1
+      #|smock_build_info{version="1.2.3",commit="0123456789ab",toolchain="moonc v0.10.20+65efd5b93"} 1
+      #|
     ),
   )
 }
