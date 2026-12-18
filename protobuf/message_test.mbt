@@ -455,6 +455,36 @@ test "control characters are escaped as JSON escapes them" {
       #|{"name":"a\u0000\u001f\t\r\b\f/z"}
     ),
   )
+  // Every control character, U+0000 to U+001F, between two letters. A
+  // string is a JSON string (decode_json's doc comment: "compact JSON text
+  // in UTF-8", and "a string is a JSON string"; the ProtoJSON format page,
+  // protobuf.dev: a string field's JSON is a string). RFC 8259, section 7:
+  // "All Unicode characters may be placed within the quotation marks,
+  // except for the characters that MUST be escaped: quotation mark,
+  // reverse solidus, and the control characters (U+0000 through U+001F)",
+  // and such a character "may be represented as a six-character sequence:
+  // a reverse solidus, followed by the lowercase letter u, followed by four
+  // hexadecimal digits that encode the character's code point". So a JSON
+  // parser reads the name back as it was sent. No form of the digits is
+  // pinned: "The hexadecimal letters A through F can be uppercase or
+  // lowercase."
+  let controls = StringBuilder()
+  controls.write_char('a')
+  for code in 0..<0x20 {
+    controls.write_char(code.unsafe_to_char())
+  }
+  controls.write_char('z')
+  let controls = controls.to_string()
+  let text = decoded(
+    greeter_set,
+    "helloworld.HelloRequest",
+    nested(w => string_field(w, 1, controls)),
+  )
+  let json = @json.parse(text) catch { err => fail("not JSON: \{err}") }
+  guard json is Object(members) && members.get("name") is Some(String(name)) else {
+    fail("no name: \{text}")
+  }
+  assert_eq(name, controls)
 }
 
 ///|
