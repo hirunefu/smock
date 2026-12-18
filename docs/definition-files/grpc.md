@@ -200,8 +200,8 @@ stubs:
   message of the type is a problem at the JSON Pointer of the value at
   fault: an unknown key, a value of the wrong type or out of its type's
   range, `null` in a repeated field, two members of one oneof, and both
-  spellings of one field in one object. The first such value of each
-  reply is reported:
+  spellings of one field in one object, the last two at the key that
+  comes later. The first such value of each reply is reported:
 
   ```text
   greeter.yaml: /stubs/0/response/json/mesage: is not a field of helloworld.HelloReply
