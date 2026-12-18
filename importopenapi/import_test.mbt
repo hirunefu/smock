@@ -1368,6 +1368,33 @@ test "callbacks and webhooks get one warning each; security, links, descriptions
 }
 
 ///|
+test "callbacks and webhooks that are not objects with a member get no warning, and the operation is imported" {
+  // `callbacks` and `webhooks` are not imported, with a warning for each
+  // operation whose `callbacks` is an object with a member and one when
+  // `webhooks` is (docs/openapi/what-is-generated.md, the top table's rows
+  // `callbacks` and `webhooks`; the use-case ledger's rows M156 and M157).
+  // Here `webhooks` is an empty object and the operation's `callbacks` a
+  // number, so neither gets a warning, and the operation is imported. The
+  // maintainer confirmed this as the code has it on 2026-12-17 (the
+  // sixty-third round of #275's answers, point 4, #335).
+  inspect(
+    stubs_of(
+      (
+        #|{
+        #|  "openapi": "3.1.0",
+        #|  "webhooks": {},
+        #|  "paths": { "/pets": { "get": { "callbacks": 5, "responses": { "200": {} } } } }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.GET /pets.200: GET /pets -> 200
+      #|
+    ),
+  )
+}
+
+///|
 test "a document with no operation to import gives a file without Stubs, with a warning among the document-level ones" {
   // Its warning `webhooks are not imported: <reason>` reads as
   // docs/openapi/what-is-generated.md says below its table (the use-case
