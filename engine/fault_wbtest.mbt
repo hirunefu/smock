@@ -5,11 +5,12 @@
 ///|
 test "the polar method keeps a pair only when its s is above 0 and below 1" {
   // Source: the polar method's condition, as the English Wikipedia's
-  // article "Marsaglia polar method" states it in its first paragraph,
-  // which cites G. Marsaglia and T. A. Bray, "A Convenient Method for
-  // Generating Normal Variables", SIAM Review 6(3), 260-264 (1964): it
-  // chooses "random points (x, y) in the square -1 < x < 1, -1 < y < 1
-  // until 0 < s = x^2 + y^2 < 1". So a pair whose s is 0 or 1 is drawn
+  // article "Marsaglia polar method" states it in its lead, which cites
+  // G. Marsaglia and T. A. Bray, "A Convenient Method for Generating
+  // Normal Variables", SIAM Review 6(3), 260-264 (1964): it chooses
+  // "random points (x, y) in the square -1 < x < 1, -1 < y < 1 until
+  // 0 < s = x^2 + y^2 < 1" (the article's minus signs and squares are
+  // written here in ASCII). So a pair whose s is 0 or 1 is drawn
   // again, and a pair whose s is the smallest Double above 0 or the
   // largest Double below 1 is kept. A white-box test of a private
   // function's own result is the exception that the maintainer granted for
