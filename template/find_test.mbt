@@ -166,6 +166,24 @@ test "a number member that keeps the text 1e-1000000000000000000 does not meet t
 }
 
 ///|
+test "same_number finds 0 kept as 0.00 and -0 kept as -0.00 the same, numbers by their value" {
+  // find compares a number member with the value by same_number, and no
+  // value of find keeps the text of a zero, so the pair goes to
+  // same_number itself, as a caller of the public function gives it: two
+  // zeros whose kept texts are valid JSON number syntax. same_number
+  // tells "Whether two parsed JSON numbers, `a` and `b`, have the same
+  // value", and json conditions compare "numbers by their value"
+  // (matching.md, How a Stub matches a request): 0 and -0 are the same
+  // value, read as floats or as the exact decimals their texts write. The
+  // test that the maintainer chose on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 20, #332).
+  inspect(
+    @template.same_number(0.0, Some("0.00"), -0.0, Some("-0.00")),
+    content="true",
+  )
+}
+
+///|
 /// A request whose body holds flags of every kind of JSON value.
 let flags : @template.Input = {
   meth: "GET",
