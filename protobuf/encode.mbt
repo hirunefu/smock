@@ -47,27 +47,37 @@ let no_oneofs : FixedArray[Int32] = []
 /// proto name or its JSON name. `null` leaves a field unset, but sets
 /// `null_value` in a google.protobuf.Value, and a NullValue. Integers are
 /// numbers or strings, in decimal, with an exponent or a fraction of
-/// zeros if need be, and 64-bit integers are exact at any size. Floats
-/// and doubles are numbers or strings, or `"NaN"`, `"Infinity"` and
-/// `"-Infinity"`. bytes are base64, standard or URL-safe, with or without
-/// padding. An enum is the name of one of its values, or its number: any
-/// number of an open enum, as a proto3 enum is, and a number that a closed
-/// enum, as a proto2 enum is, defines. A map is an object whose keys are
-/// the map's keys written as strings: integers in decimal, and `true` and
-/// `false`. Every singular field of a proto2 message is written whenever
-/// it is set, and a message must give each of its required fields. The
-/// well-known types are read in their ProtoJSON forms; an Any's type is
-/// the type of this set that its `@type` names.
+/// zeros if need be, and 64-bit integers are exact at any size as
+/// strings, as numbers written in digits alone and as numbers beyond a
+/// 64-bit float's range; any other number is read as the 64-bit float
+/// nearest it. Floats and doubles are numbers or strings, or `"NaN"`,
+/// `"Infinity"` and `"-Infinity"`. bytes are base64, standard or URL-safe,
+/// with or without padding. An enum is the name of one of its values, or
+/// its number: any number of an open enum, as a proto3 enum is, and a
+/// number that a closed enum, as a proto2 enum is, defines. A map is an
+/// object whose keys are the map's keys written as strings: integers in
+/// decimal, and `true` and `false`. An integer key may be written as its
+/// type's values are, such as `"1.0"` or `"1e0"` for 1. Unlike protoc,
+/// which writes one entry per key, it writes two keys of one value, such
+/// as `"1"` and `"1.0"`, as two entries, in the object's order; a client
+/// keeps the later, since "if there are duplicate map keys the last key
+/// seen is used" (protobuf's Language Guide, Maps). Every singular field
+/// of a proto2 message is written whenever it is set, and a message must
+/// give each of its required fields. The well-known types are read in
+/// their ProtoJSON forms; an Any's type is the type of this set that its
+/// `@type` names.
 ///
 /// Raises `EncodeError`, at the JSON Pointer of the value at fault, for
 /// JSON that is not such a message: one that is not an object, a key that
 /// names no field, a field given by both its names, two members of one
 /// oneof, `null` in a repeated field or as a map value but of a Value or a
-/// NullValue, a value of the wrong type or out of its type's range, a
-/// message without one of its required fields, an Any whose type this set
-/// does not define, and messages nested deeper than 100. It also raises
-/// for a type it does not encode: a type of an editions file, not yet, and
-/// a MessageSet.
+/// NullValue, a value of the wrong type or out of its type's range, such
+/// as a string that holds a surrogate not in a pair, which UTF-8 cannot
+/// write, a message without one of its required fields, an Any whose type
+/// this set does not define, a map field whose entry type lacks its key or
+/// its value, and messages nested deeper than 100. It also raises for a
+/// type it does not encode: a type of an editions file, not yet, and a
+/// MessageSet.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,
@@ -288,8 +298,9 @@ fn pointer_of(key : String) -> String {
 
 ///|
 /// Writes `json`, the value of `field`, a field of `message`, at nesting
-/// depth `depth`. `null` leaves it unset. Raises at the JSON Pointer of the
-/// value at fault, from `json`.
+/// depth `depth`. Its callers give it no `null` that leaves the field unset:
+/// write_message leaves such a field unset first. Raises at the JSON Pointer
+/// of the value at fault, from `json`.
 fn DescriptorSet::write_field(
   self : DescriptorSet,
   writer : Writer,
@@ -298,10 +309,6 @@ fn DescriptorSet::write_field(
   json : Json,
   depth : Int32,
 ) -> Unit raise EncodeError {
-  // `null` leaves a field unset, but sets a Value or a NullValue.
-  if json is Null && (field.label is Repeated || !self.takes_null(field)) {
-    return
-  }
   if field.label is Repeated {
     match self.message_of(field) {
       Some(entry) if entry.map_entry =>
@@ -715,8 +722,8 @@ fn sort_entries(
 fn code_point_compare(a : String, b : String) -> Int32 {
   let length = if a.length() < b.length() { a.length() } else { b.length() }
   for i in 0..<length {
-    let x = a.unsafe_get(i).to_int()
-    let y = b.unsafe_get(i).to_int()
+    let x = a[i].to_int()
+    let y = b[i].to_int()
     if x != y {
       return code_point_rank(x) - code_point_rank(y)
     }
@@ -773,8 +780,10 @@ fn Writer::utf8(self : Writer, text : String) -> Unit raise Unfit {
     } else if unit < 0x800 {
       octets += 2
     } else if unit >= 0xD800 && unit < 0xDC00 {
+      // `i + 1 < length` keeps the read of the next unit inside `text`; it
+      // is checked all the same, so that a wrong bound aborts natively too.
       guard i + 1 < length &&
-        text.unsafe_get(i + 1).to_int() >= 0xDC00 &&
+        text[i + 1].to_int() >= 0xDC00 &&
         text.unsafe_get(i + 1).to_int() < 0xE000 else {
         raise Unfit
       }
@@ -1033,8 +1042,8 @@ fn integer_of_text(
   let mut fraction = 0
   let mut exponent = 0
   let mut exponent_sign = 1
-  let negative = text.length() > 0 &&
-    text.unsafe_get(0).to_int() == '-'.to_int()
+  // is_number_text takes no empty text, so the text has a first unit.
+  let negative = text.unsafe_get(0).to_int() == '-'.to_int()
   // 0 in the integer, 1 in the fraction, 2 in the exponent.
   let mut part = 0
   for i in 0..<text.length() {
@@ -1182,9 +1191,9 @@ fn floating(json : Json) -> Double raise Unfit {
 fn base64_octets(text : String) -> Bytes raise Unfit {
   let mut length = text.length()
   // Padding, when there is some, makes whole groups of four.
-  if length % 4 == 0 &&
-    length > 0 &&
-    text.unsafe_get(length - 1).to_int() == '='.to_int() {
+  // `length > 0` keeps the read of the last unit inside `text`; it is
+  // checked all the same, so that a wrong bound aborts natively too.
+  if length % 4 == 0 && length > 0 && text[length - 1].to_int() == '='.to_int() {
     length -= 1
     if text.unsafe_get(length - 1).to_int() == '='.to_int() {
       length -= 1

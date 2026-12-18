@@ -10,8 +10,9 @@
 // printed (`Output::reserve`, `Output::wrapped`). Together they take up to
 // four times a text that has outgrown the first, and under three times
 // the limit. What the decoder holds meanwhile to print the message, views
-// of the input beyond one a field, is counted too, against the same limit
-// on its own.
+// of the input beyond one a field and the copies, repaired, of a proto2
+// map's string keys that are not UTF-8, is counted too, against the same
+// limit on its own.
 //
 // The JSON values printed are counted as well, against a bound that
 // follows the size of the message (`values_bound`), and printing stops

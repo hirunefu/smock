@@ -396,3 +396,176 @@ test "a message that does not parse is an error at the octet where it breaks" {
     content="error: octet 0: wire type 7 is not a protobuf wire type",
   )
 }
+
+// A message value where a set gives a type another shape than protobuf's.
+// decode_json's doc comment: "A message value prints as `{}` in three
+// places where a set gives a type another shape: the value of a map
+// field's entry, when the entry holds it and its type's value field is a
+// repeated message or group, which protoc refuses; a type named as a
+// wrapper, such as `google.protobuf.Int64Value`, whose field 1 is a message
+// or a group, when it holds no field 1 or that field is repeated; and a
+// type named `google.protobuf.Value` whose last held field by number is a
+// repeated message or group." The maintainer confirmed it on 2026-12-17
+// (the sixty-second round of #275's answers, point 3, #331). Each set is
+// written field by field, and each message is decoded in both forms, as
+// decode_canonical_json prints the rest "as `decode_json` prints it".
+
+///|
+/// A FieldDescriptorProto named `name`, numbered `number`, with the label
+/// `label` (1 optional, 3 repeated) and the type `type_` (9 string, 11
+/// message), naming `type_name` if it is not empty.
+fn shaped_field(
+  name : String,
+  number : UInt64,
+  label : UInt64,
+  type_ : UInt64,
+  type_name~ : String = "",
+) -> Bytes {
+  nested(w => {
+    string_field(w, 1, name)
+    varint_field(w, 3, number)
+    varint_field(w, 4, label)
+    varint_field(w, 5, type_)
+    if type_name != "" {
+      string_field(w, 6, type_name)
+    }
+  })
+}
+
+///|
+/// A message `Inner` of one string field `s`, numbered 1.
+fn inner_message() -> Bytes {
+  nested(w => {
+    string_field(w, 1, "Inner")
+    message_field(w, 2, shaped_field("s", 1, 1, 9))
+  })
+}
+
+///|
+/// `input` decoded as a message of the type whose full name is `name` in
+/// the set `bytes`, by decode_json, then by decode_canonical_json, a line
+/// each, or the error that stops it.
+fn in_both_forms(bytes : Bytes, name : String, input : Bytes) -> String {
+  let set = @protobuf.read_descriptor_set(bytes) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard set.find_message(name) is Some(message) else {
+    abort("no message \{name}")
+  }
+  let plain = @utf8.decode(
+    @protobuf.decode_json(set, message, input[:], limit=no_limit),
+  ) catch {
+    err => "error: \{err}"
+  }
+  let canonical = @utf8.decode(
+    @protobuf.decode_canonical_json(set, message, input[:], limit=no_limit),
+  ) catch {
+    err => "error: \{err}"
+  }
+  "\{plain}\n\{canonical}"
+}
+
+///|
+test "a map entry's value that is a repeated message prints as {}, whatever it holds" {
+  // t.M has `repeated E m = 1`, where E has the option map_entry, a string
+  // key 1 and a repeated value 2 of t.Inner. One entry, with the key "a"
+  // and a value whose s is "x" (0a 08, then 0a 01 61 and 12 03 0a 01 78).
+  let entry = nested(w => {
+    string_field(w, 1, "E")
+    message_field(w, 2, shaped_field("key", 1, 1, 9))
+    message_field(w, 2, shaped_field("value", 2, 3, 11, type_name=".t.Inner"))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let set = set_of([
+    file_proto("m.proto", package_name="t", body=w => {
+      message_field(w, 4, inner_message())
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "M")
+          message_field(w, 2, shaped_field("m", 1, 3, 11, type_name=".t.M.E"))
+          message_field(w, 3, entry)
+        }),
+      )
+    }),
+  ])
+  inspect(
+    in_both_forms(set, "t.M", b"\x0a\x08\x0a\x01a\x12\x03\x0a\x01x"),
+    content=(
+      #|{"m":{"a":{}}}
+      #|{"m":{"a":{}}}
+    ),
+  )
+}
+
+///|
+test "a wrapper whose field 1 is a message prints as {} when it holds no field 1" {
+  // A set whose google.protobuf.Int64Value has a message, a
+  // google.protobuf.Inner, as field 1, given a message with no record.
+  let set = set_of([
+    file_proto(
+      "google/protobuf/wrappers.proto",
+      package_name="google.protobuf",
+      body=w => {
+        message_field(w, 4, inner_message())
+        message_field(
+          w,
+          4,
+          nested(w => {
+            string_field(w, 1, "Int64Value")
+            message_field(
+              w,
+              2,
+              shaped_field(
+                "value",
+                1,
+                1,
+                11,
+                type_name=".google.protobuf.Inner",
+              ),
+            )
+          }),
+        )
+      },
+    ),
+  ])
+  inspect(
+    in_both_forms(set, "google.protobuf.Int64Value", b""),
+    content=(
+      #|{}
+      #|{}
+    ),
+  )
+}
+
+///|
+test "a Value whose held field is a repeated message prints as {}" {
+  // A set whose google.protobuf.Value has one field, a repeated
+  // google.protobuf.Inner numbered 1, given one record of it whose s is "x"
+  // (0a 03 0a 01 78).
+  let set = set_of([
+    file_proto("google/protobuf/struct.proto", package_name="google.protobuf", body=w => {
+      message_field(w, 4, inner_message())
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "Value")
+          message_field(
+            w,
+            2,
+            shaped_field("items", 1, 3, 11, type_name=".google.protobuf.Inner"),
+          )
+        }),
+      )
+    }),
+  ])
+  inspect(
+    in_both_forms(set, "google.protobuf.Value", b"\x0a\x03\x0a\x01x"),
+    content=(
+      #|{}
+      #|{}
+    ),
+  )
+}

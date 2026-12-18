@@ -251,6 +251,66 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1119 octets
     ),
   )
+  // The repaired copy of a proto2 map's string key that is not UTF-8. The
+  // guide, the same paragraph: "For a string key of a proto2 map that is
+  // not UTF-8, it also counts the key's octets once it is repaired, with
+  // U+FFFD, 3 octets, for each bad sequence", which the maintainer
+  // confirmed on 2026-12-17 (the sixty-second round of #275's answers,
+  // point 4, #331). A proto2 shipping.Parcel whose notes hold 10 entries,
+  // keys ff 61 to ff 6a with the value "", takes 1,120 for the entries, 64
+  // and 48 each, and 40 for the keys repaired, U+FFFD's 3 octets and the
+  // letter each: 1,160. Each key prints as U+FFFD and its letter.
+  let unrepaired = @buffer.Buffer()
+  for n in 0..<10 {
+    unrepaired.write_bytes(b"\x52\x06\x0a\x02\xff")
+    unrepaired.write_byte((0x61 + n).to_byte())
+    unrepaired.write_bytes(b"\x12\x00")
+  }
+  let parcel = (input : @buffer.Buffer, limit : Int32) => {
+    bounded(shipping_set, "shipping.Parcel", input.to_bytes(), limit~)
+  }
+  inspect(
+    [parcel(unrepaired, 1160), parcel(unrepaired, 1159)].join("\n"),
+    content=(
+      #|{"history":[],"weights":[],"sizes":[],"orders":[],"states":{},"tags":[],"notes":{"�a":"","�b":"","�c":"","�d":"","�e":"","�f":"","�g":"","�h":"","�i":"","�j":""},"byId":{}}
+      #|error: the decoded message passes the limit of 1159 octets
+    ),
+  )
+  // The entries that a closed enum leaves out go with the map too. The
+  // guide, the same paragraph: "It lets go of the notes of a map's
+  // entries, those that a closed enum leaves out included, once it has
+  // printed the map", which the maintainer confirmed on 2026-12-17 (the
+  // sixty-second round of #275's answers, point 5, #331). A Parcel whose
+  // states hold 10 entries, keys "a" to "j" each with 9, which the closed
+  // enum State does not define, then whose notes hold 10 entries, keys
+  // "a" to "j" with "", holds the states' 1,120 only until it has printed
+  // the states, so it prints at the notes' 1,120, and not one below.
+  let left_out = @buffer.Buffer()
+  for n in 0..<10 {
+    left_out.write_bytes(b"\x3a\x05\x0a\x01")
+    left_out.write_byte((0x61 + n).to_byte())
+    left_out.write_bytes(b"\x10\x09")
+  }
+  for n in 0..<10 {
+    left_out.write_bytes(b"\x52\x05\x0a\x01")
+    left_out.write_byte((0x61 + n).to_byte())
+    left_out.write_bytes(b"\x12\x00")
+  }
+  let parcel_length = (limit : Int32) => {
+    let text = parcel(left_out, limit)
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [parcel_length(1120), parcel_length(1119)].join("\n"),
+    content=(
+      #|162 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
 }
 
 ///|

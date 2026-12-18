@@ -430,16 +430,16 @@ is:
 | Field | In `json` |
 |---|---|
 | Any field | Its name as the `.proto` file spells it, such as `user_id`, or its JSON name, such as `userId`. Giving both in one object is a problem. |
-| `int32`, `sint32`, `sfixed32`, `uint32`, `fixed32` | A number or a string, in its type's range: `7` or `"7"`. An exponent or a fraction of zeros is fine, such as `1e3` or `"100.0"`. |
-| `int64`, `sint64`, `sfixed64`, `uint64`, `fixed64` | The same, exact at any size: `"9223372036854775807"`, or the number, whose digits smock keeps. |
+| `int32`, `sint32`, `sfixed32`, `uint32`, `fixed32` | A number or a string, in its type's range: `7` or `"7"`. An exponent or a fraction of zeros is fine, such as `1e3` or `"100.0"`. A number with a fraction or an exponent within the range of a 64-bit float, about 1.8e308 either way, is read as the float nearest it, so a fraction that the float does not keep is lost: `1.0000000000000001` gives 1. A number beyond that range is read by its digits, as a string is. |
+| `int64`, `sint64`, `sfixed64`, `uint64`, `fixed64` | The same, exact at any size: `"9223372036854775807"`, or the number written in digits alone, whose digits smock keeps. A number with a fraction or an exponent within a 64-bit float's range is read as the float nearest it, as ProtoJSON reads a number for a 64-bit integer, so past 2^53 it may give another integer: `9007199254740993.0` gives 9007199254740992, and `18446744073709551615.0` is out of range. One beyond that range is read by its digits, as a string is. |
 | `float`, `double` | A number or a string, or `"NaN"`, `"Infinity"` or `"-Infinity"`. A `float` is rounded to the nearest 32-bit float, and one beyond its range is a problem. |
 | `bool` | `true` or `false`. |
 | `string` | A string. |
-| `bytes` | A string in base64, standard or URL-safe, with or without its padding. |
+| `bytes` | A string in base64, standard or URL-safe, with or without its padding. Bits after its last octet are ignored, so `"QR=="` gives the octet of `"QQ=="`. |
 | An enum | The name of a value, such as `ACTIVE`, or a number, which may name no value, as an open enum allows. A closed enum, as a proto2 enum is, takes only the numbers it defines. |
 | A message | An object. |
 | A repeated field | An array. `null` in it is a problem, but in a list of Values or NullValues. |
-| A map | An object whose keys are the map's keys as strings: integers in decimal, such as `"-1"`, and `"true"` and `"false"`. A `null` value is a problem, but in a map of Values or NullValues. |
+| A map | An object whose keys are the map's keys as strings: integers in decimal, such as `"-1"`, and `"true"` and `"false"`. An integer key may be written as its type's values are, such as `"1.0"` or `"1e0"` for 1. A `null` value is a problem, but in a map of Values or NullValues. |
 | A oneof | One of its members. Two members in one object are a problem, but a member that is `null` does not count. |
 | A proto2 group | An object, as for a message. |
 | A proto2 extension | Its full name in brackets, such as `"[shop.priority]": 3`. It must name an extension of the set that extends the type. |
@@ -453,6 +453,14 @@ is:
 | `google.protobuf.ListValue` | An array of any JSON values, `null` included. |
 | `google.protobuf.NullValue` | `null`, or its name `NULL_VALUE`, or its number. |
 | `google.protobuf.Any` | An object of `"@type"`, a type URL that names a type of the set, and the message it holds ([Any](#any)). |
+
+A number written as a string, for an integer, `float` or `double` field,
+a wrapper of one, or an integer map key, must be written as JSON writes a
+number, but its digits may start with zeros: an optional `-`, one digit or
+more, then optionally `.` and one digit or more, then optionally `e` or
+`E`, an optional `+` or `-` and one digit or more, with nothing before or
+after it. So `"007"` is 7, and `"1."`, `".5"`, `"+1"`, `" 1"` and `"1e"`
+are problems.
 
 `null` leaves a field unset, but sets a Value or a NullValue field
 ([JSON values](#json-values-struct-value-listvalue-and-nullvalue)). A key
@@ -499,8 +507,15 @@ smock encodes the reply as protoc encodes it:
 - Repeated scalars of a proto3 message are packed, unless the field says
   `packed = false`. Those of a proto2 message are packed only when the
   field says `packed = true`.
-- Map entries are sorted by key, each with its key and its value.
+- Map entries are sorted by key, each with its key and its value: integer
+  keys by their value, bool keys `false` then `true`, and string keys in
+  the order of Unicode code points, as in a message's text.
 - A group goes between its start and end tags.
+
+Unlike protoc, which writes one entry per key, smock writes two keys of
+one value, such as `"1"` and `"1.0"`, as two entries, in the object's
+order; a client keeps the later, since "if there are duplicate map keys
+the last key seen is used" (protobuf's Language Guide, Maps).
 
 It sends what a gRPC server sends:
 
