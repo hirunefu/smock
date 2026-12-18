@@ -22,12 +22,16 @@ Stub without `request` matches every request of its Mock.
 | `body` | a string: the body is exactly this text in UTF-8. `{ "pattern": … }`: the pattern matches the whole body. `{ "json": … }`: the body parses as JSON and contains the given value, which may hold patterns and [operators](#operators-in-json-conditions). `{ "form": … }`: the Content-Type says the body is a form, and each listed [field](#form-fields) meets its condition. `{ "xml": … }`: the body parses as XML, and the value at each [path](#xml-bodies) meets its condition. |
 
 Query parameters are decoded as HTML forms encode them: `%20` and `+` both
-stand for a space, so `?q=a+b` meets `"query": { "q": "a b" }`. A parameter
-without `=` has the empty value. When a parameter or a header is repeated,
-the condition holds when any one of its values matches. Each header field
-line is one value: a client or proxy that joins repeated values into one
-line, such as `X-Tag: b, a`, sends the value `b, a`, which `"X-Tag": "a"`
-does not match; a pattern such as `{ "pattern": "(.*, )?a(, .*)?" }` does.
+stand for a space, so `?q=a+b` meets `"query": { "q": "a b" }`. Query
+parameters and form fields are parsed as the WHATWG URL Standard parses
+application/x-www-form-urlencoded, and their bytes are decoded by the
+WHATWG Encoding Standard's UTF-8 decoder, which writes U+FFFD for each
+error it finds, so `%E0%80%80` gives three. A parameter without `=` has
+the empty value. When a parameter or a header is repeated, the condition
+holds when any one of its values matches. Each header field line is one
+value: a client or proxy that joins repeated values into one line, such
+as `X-Tag: b, a`, sends the value `b, a`, which `"X-Tag": "a"` does not
+match; a pattern such as `{ "pattern": "(.*, )?a(, .*)?" }` does.
 
 A `json` condition is a subset match:
 
@@ -663,8 +667,9 @@ same. The Journal entry itself keeps the body's bytes, in base64, up to
 `--journal-body-limit`, and the Near miss in it cuts the body to the same
 limit. It also keeps the values taken from a form or an XML body up to that
 limit in total: each value counts its bytes and 32 more, the value that
-reaches the limit is cut there, and the values after it are left out. So
-even a body of many empty fields adds little to an entry.
+reaches the limit is cut there, at the start of the character the limit
+would split, and the values after it are left out. So even a body of many
+empty fields adds little to an entry.
 
 `noMatch.headers` adds header fields to the response when no Stub
 matches, such as CORS headers. Without them, a browser client that calls

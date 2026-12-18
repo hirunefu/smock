@@ -385,7 +385,8 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
     // Two values of 9,009 iterations each, 18,018 in all: both are
     // written, since each value is bounded on its own (variables.md,
     // "When Variables are written": "Each value is bounded as a rendered
-    // body is: at most 1 MiB of compact JSON, and at most 10,000 loop
+    // body is, on its own, apart from the other values and the response:
+    // at most 1 MiB of compact JSON, and at most 10,000 loop
     // iterations").
     journaled(h.send("POST", "/two")),
   ]

@@ -418,8 +418,9 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
   lines.push(xml.stats())
   // Values of 18 bytes, 50 each: the twentieth reaches the limit exactly,
   // so the five after it are left out (matching.md, "When no Stub
-  // matches": "the value that reaches the limit is cut there, and the
-  // values after it are left out"). The body, 525 bytes, is whole; the
+  // matches": "the value that reaches the limit is cut there, at the start
+  // of the character the limit would split, and the values after it are
+  // left out"). The body, 525 bytes, is whole; the
   // entry counts 256, two for each of the 420 code units of POST, /,
   // HTTP/1.1, the Content-Type field, the Mock m, the Stub f and the
   // values kept, the body, and 32 for each of the 20 values.
@@ -742,6 +743,37 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
       #|{"encoding":"utf-8","data":"","size":4,"truncated":true}
     ),
   )
+  // "Whatever the body, the cut is made at the limit and moved back one
+  // byte at a time, at most three bytes, while the first byte it leaves
+  // out is from 0x80 to 0xBF, so a body that is not UTF-8 may keep up to
+  // three bytes fewer than the limit" (admin-api.md, The Journal): five
+  // 0x80 bytes, which are not UTF-8, under the limit of 4 keep one byte,
+  // 0x80, shown in base64. The maintainer confirmed this cut as the code
+  // has it on 2026-12-17 (the fifty-eighth round of #275's answers, point
+  // 2, #333).
+  let not_utf8 = h.engine.handle(
+    {
+      meth: "POST",
+      target: "/users",
+      version: "HTTP/1.1",
+      headers: [],
+      body: b"\x80\x80\x80\x80\x80",
+    },
+    session=Some("not-utf8"),
+    now=h.now,
+    rand=h.rand,
+  )
+  h.engine.commit(not_utf8.journal.unwrap())
+  guard h.query(Some("not-utf8"))
+    is { "entries": [{ "request": { "body": body, .. }, .. }], .. } else {
+    fail("no body")
+  }
+  inspect(
+    body.stringify(),
+    content=(
+      #|{"encoding":"base64","data":"gA==","size":5,"truncated":true}
+    ),
+  )
 }
 
 ///|
@@ -972,6 +1004,12 @@ test "a query or a filter that does not have the shape of the Admin API document
       }
     }
   }
+  // "The problems come in the order in which `json` writes the members
+  // they are about" (JournalQuery::from_json's doc comment, and
+  // JournalFilter::from_json's, which reads `filter`), the sentence that
+  // the maintainer chose on 2026-12-17 (the fifty-eighth round of #275's
+  // answers, point 22, #333): /filter/query before /filter/body,
+  // /filter/since before /filter/until, and /filter/mock before /limit.
   inspect(
     out.join("\n"),
     content=(
@@ -1013,9 +1051,9 @@ test "a query or a filter that does not have the shape of the Admin API document
   // every problem, each with a JSON Pointer into it (RFC 6901: "/mock" for
   // the member mock). The JournalFilter schema of openapi/admin.json gives
   // mock at least one character and allows no other member.
-  // No source states the order of the problems, so the pointers are
-  // sorted before they are shown: core's String order, shortest first,
-  // puts /mock before /extra whatever order they are found in.
+  // The pointers are sorted before they are shown: core's String order,
+  // shortest first, puts /mock before /extra whatever order they are
+  // found in.
   let filters = [
     "{}", "{ \"mock\": \"users\", \"method\": \"GET\" }", "{ \"mock\": \"\" }", "{ \"mock\": \"\", \"extra\": 1 }",
   ]

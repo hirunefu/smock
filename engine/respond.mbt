@@ -653,7 +653,7 @@ fn render_body(
 fn template_failed(
   stub : String,
   error : TemplateError,
-  grpc~ : Bool = false,
+  grpc~ : Bool,
 ) -> ResponsePlan {
   if grpc {
     return grpc_failure(Internal, template_failed_message)

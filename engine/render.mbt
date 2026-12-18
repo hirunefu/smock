@@ -844,11 +844,7 @@ fn render_crud(
           data_writes.push({
             op: write_op,
             bucket: bucket.name,
-            key: if op is Create {
-              None
-            } else {
-              call.key
-            },
+            key: call.key,
             value: if op is Create {
               Some(item)
             } else {
@@ -969,15 +965,7 @@ fn preview_writes(
     variables[name] = values[i]
     after[name] = values[i]
   }
-  {
-    variables,
-    writes: shown,
-    context: if writes.length() == 0 {
-      last.next(vars=after)
-    } else {
-      last.next(vars=after, copies~)
-    },
-  }
+  { variables, writes: shown, context: last.next(vars=after, copies~), }
 }
 
 ///|

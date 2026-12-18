@@ -414,3 +414,76 @@ test "at the bound: a set that would take the count above it writes nothing and 
     ),
   )
 }
+
+///|
+/// A String of the UTF-16 code units `units`, which, unlike a literal, can
+/// hold a lone surrogate.
+fn code_units(units : Array[Int32]) -> String {
+  let out = StringBuilder()
+  for unit in units {
+    out.write_char(unit.unsafe_to_char())
+  }
+  out.to_string()
+}
+
+///|
+test "a Session key counts each lone surrogate in it as three bytes, through a request, a Variable set and a copy set" {
+  // The maintainer confirmed on 2026-12-17 that a Session key with a lone
+  // surrogate counts three bytes for it against the state bound (the
+  // fifty-eighth round of #275's answers, point 25, #333). UTF-8 has no
+  // form for a lone surrogate (RFC 3629, section 3), so it counts as
+  // U+FFFD, three bytes, would; a surrogate pair counts the four bytes of
+  // its character, as variables.md, The state bound, says: "Names,
+  // Session keys and JSON count their bytes in UTF-8".
+  //
+  // Each key goes to engines of its own. With K its bytes, the space of
+  // shop and the key counts 4 + K + 64, and then `count: 1`, written by a
+  // request, 86 (5 + 64 + 1 + 16); `a: 1`, set through the Admin API, 82
+  // (1 + 64 + 1 + 16); the copy of visits set to 7, 87 (6 + 64 + 1 + 16).
+  let keys = [
+    // A lone surrogate counts 3: K = 3.
+    ("D800, a high surrogate alone", [0xD800]),
+    ("DC00, a low surrogate alone", [0xDC00]),
+    // Two units that are no pair: K = 6, whichever is a surrogate.
+    (
+      "D7FF DC00, the character before the surrogates, then a low one",
+      [0xD7FF, 0xDC00],
+    ),
+    ("DC00 DC00, two low surrogates", [0xDC00, 0xDC00]),
+    ("D800 DBFF, two high surrogates", [0xD800, 0xDBFF]),
+    (
+      "D800 E000, a high surrogate, then the character after them",
+      [0xD800, 0xE000],
+    ),
+    // A pair is one character of four bytes: K = 4.
+    ("D800 DC00, the pair of U+10000", [0xD800, 0xDC00]),
+    ("DBFF DFFF, the pair of U+10FFFF", [0xDBFF, 0xDFFF]),
+  ]
+  let out = []
+  for entry in keys {
+    let (label, units) = entry
+    let key = code_units(units)
+    let by_request = harness([shop_state])
+    let status = by_request.send("POST", "/count", session=key).plan.status
+    let by_variable = harness([shop_state])
+    let variable = by_variable.set_variable("shop", Some(key), "a", "1")
+    let by_copy = data_harness()
+    let copy = done(by_copy.set_data(Some(key), "visits", "7"))
+    out.push(
+      "\{label}: request \{status}, \{by_request.state_bytes()} bytes; Variable \{variable}, \{by_variable.state_bytes()} bytes; copy \{copy}, \{by_copy.state_bytes()} bytes",
+    )
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|D800, a high surrogate alone: request 204, 157 bytes; Variable set, 153 bytes; copy done, 158 bytes
+      #|DC00, a low surrogate alone: request 204, 157 bytes; Variable set, 153 bytes; copy done, 158 bytes
+      #|D7FF DC00, the character before the surrogates, then a low one: request 204, 160 bytes; Variable set, 156 bytes; copy done, 161 bytes
+      #|DC00 DC00, two low surrogates: request 204, 160 bytes; Variable set, 156 bytes; copy done, 161 bytes
+      #|D800 DBFF, two high surrogates: request 204, 160 bytes; Variable set, 156 bytes; copy done, 161 bytes
+      #|D800 E000, a high surrogate, then the character after them: request 204, 160 bytes; Variable set, 156 bytes; copy done, 161 bytes
+      #|D800 DC00, the pair of U+10000: request 204, 158 bytes; Variable set, 154 bytes; copy done, 159 bytes
+      #|DBFF DFFF, the pair of U+10FFFF: request 204, 158 bytes; Variable set, 154 bytes; copy done, 159 bytes
+    ),
+  )
+}

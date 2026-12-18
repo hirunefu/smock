@@ -482,7 +482,7 @@ fn truncate(body : Bytes, limit : Int32) -> Bytes {
   if body.length() <= limit {
     return body
   }
-  let mut end = if limit < 0 { 0 } else { limit }
+  let mut end = limit
   // A UTF-8 sequence takes at most four bytes.
   while end > 0 && end > limit - 3 && (body[end].to_int() & 0xC0) == 0x80 {
     end -= 1
@@ -680,7 +680,8 @@ pub fn InvalidQuery::message(self : InvalidQuery) -> String {
 /// `until` are RFC 3339 date-times.
 ///
 /// Raises `InvalidQuery` with every problem, each with a JSON Pointer into
-/// `json`.
+/// `json`. The problems come in the order in which `json` writes the
+/// members they are about.
 pub fn JournalFilter::from_json(
   json : Json,
 ) -> JournalFilter raise InvalidQuery {
@@ -798,7 +799,8 @@ let default_limit : Int32 = 100
 /// optional `after`, a sequence number from 0 to 2^53 - 1.
 ///
 /// Raises `InvalidQuery` with every problem, each with a JSON Pointer into
-/// `json`.
+/// `json`. The problems come in the order in which `json` writes the
+/// members they are about.
 pub fn JournalQuery::from_json(json : Json) -> JournalQuery raise InvalidQuery {
   let problems = []
   guard json is Object(members) else {

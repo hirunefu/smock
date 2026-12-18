@@ -146,7 +146,7 @@ fn member_bytes(name : String, value : Json) -> Int64 {
 fn state_limit_reached(
   stub : String,
   message : String,
-  grpc~ : Bool = false,
+  grpc~ : Bool,
 ) -> ResponsePlan {
   if grpc {
     return grpc_failure(ResourceExhausted, "state limit reached")

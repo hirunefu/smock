@@ -504,8 +504,9 @@ test "a key that fails to render writes nothing and gives the template failure a
   // bytes, then the value {"note":"…"} with 1 MiB - 11 characters, exactly
   // 1 MiB of output, 1 MiB + 4 bytes in all, is applied, in the Session s
   // (data-buckets.md, "Writing buckets: `dataWrites`": "Each key and each
-  // value is bounded as a rendered body is: at most 1 MiB of output, and
-  // at most 10,000 loop iterations").
+  // value is bounded as a rendered body is, each on its own, apart from
+  // the others and the response: at most 1 MiB of output, and at most
+  // 10,000 loop iterations").
   let noted = h.send(
     "POST",
     "/note",
