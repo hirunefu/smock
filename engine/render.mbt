@@ -965,15 +965,7 @@ fn preview_writes(
     variables[name] = values[i]
     after[name] = values[i]
   }
-  {
-    variables,
-    writes: shown,
-    context: if writes.length() == 0 {
-      last.next(vars=after)
-    } else {
-      last.next(vars=after, copies~)
-    },
-  }
+  { variables, writes: shown, context: last.next(vars=after, copies~), }
 }
 
 ///|
