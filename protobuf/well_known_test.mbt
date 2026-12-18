@@ -426,6 +426,24 @@ test "a well-known type as a method's whole reply is read in its form too" {
     lines.map(same => same.to_string()).join(" "),
     content="true true true true true true true true",
   )
+  // A path at the ends of each kind of character that a path in
+  // lowerCamelCase holds: the letters a and z, A and Z, and the digits 0
+  // and 9. field_mask.proto, "JSON Encoding of Field Masks": "Fields name
+  // in each path are converted to/from lower-camel naming conventions",
+  // such as "user.displayName" for the path "user.display_name". The
+  // ProtoJSON format page, "Non-Round Trippable FieldMasks": "When parsing
+  // the JSON FieldMask back, the parser has to convert the camelCase path
+  // segments back to snake_case", and a digit stays as it is ("When
+  // converting x0 back to snake_case, it remains x0"). docs/grpc/messages.md:
+  // a reply's FieldMask is "A string of paths in lowerCamelCase, joined by
+  // commas". So the one path is written with an underscore and the lower
+  // case letter for A and for Z, and the rest as it is.
+  assert_eq(
+    reply("FieldMask", "\"zone0.line9.userAddress.timeZone\""),
+    @hex.encode(
+      nested(w => string_field(w, 1, "zone0.line9.user_address.time_zone")),
+    ),
+  )
 }
 
 ///|
