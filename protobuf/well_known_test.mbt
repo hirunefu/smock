@@ -243,14 +243,14 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
   for input in [seconds_and_nanos(0, -1_000_000_000), seconds_and_nanos(-1, 1)] {
     assert_true(duration(input).has_prefix("error: "))
   }
-  // A path at the ends of each kind of octet that a field's name in
-  // lowerCamelCase holds prints: the letters a and z, the digits 0 and 9,
-  // and an underscore before a or z, which becomes A or Z. The ProtoJSON
-  // format page, "Non-Round Trippable FieldMasks": "When representing a
-  // `FieldMask` in JSON, the original field names are converted from
-  // `snake_case` to `lowerCamelCase`"; docs/grpc/messages.md: a field's
-  // JSON name is "its name in lowerCamelCase, such as `inStock` for
-  // `in_stock`", and a FieldMask prints "a string of its paths in
+  // A path that holds octets at the ends of their kinds prints: the
+  // letter z, the digits 0 and 9, and an underscore before a or z, which
+  // becomes A or Z. It holds no plain a: its one a follows an underscore.
+  // The ProtoJSON format page, "Non-Round Trippable FieldMasks": "When
+  // representing a `FieldMask` in JSON, the original field names are
+  // converted from `snake_case` to `lowerCamelCase`"; docs/grpc/messages.md:
+  // a field's JSON name is "its name in lowerCamelCase, such as `inStock`
+  // for `in_stock`", and a FieldMask prints "a string of its paths in
   // lowerCamelCase, joined by commas".
   inspect(
     mask("zone0.line9.user_address.time_zone"),
