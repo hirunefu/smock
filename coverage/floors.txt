@@ -38,7 +38,7 @@ serverparsers 0
 settings 0
 template 44
 testcerts 0
-unicode 1
+unicode 0
 usage 0
 watch 0
 xml 0
