@@ -690,11 +690,11 @@ api/petstore.json: /paths/~1pets/get/responses/200/content/application~1xml: war
   `/pets`.
 - Errors have no `warning:`. An error is what makes a faithful file
   impossible, such as invalid JSON, an unsupported version, a reference
-  that cannot be followed, a malformed path, a field of the wrong type or
-  IDs that collide. The Path Item under a malformed path key is not read,
-  so its references are not followed and its own problems are not
-  reported. A warning names a part of the document that was left out or
-  changed; the file still serves the rest.
+  that cannot be followed, a malformed path, many fields of the wrong
+  type or IDs that collide. The Path Item under a malformed path key is
+  not read, so its references are not followed and its own problems are
+  not reported. A warning names a part of the document that was left out
+  or changed; the file still serves the rest.
 - An operation that is left out, because smock's RE2 refuses its path
   pattern ([Limits](#limits)) or because an earlier operation already
   answers its method and path ([IDs and conditions that
