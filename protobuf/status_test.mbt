@@ -118,6 +118,31 @@ test "without details, the status holds its code and its message; an empty messa
     status_of(14, "\u{10000}\u{10FFFF}", []),
     content="080e1208f0908080f48fbfbf",
   )
+  // The bounds of the table's shorter rows: U+007F, the last code point of
+  // one octet ("0000 0000-0000 007F | 0xxxxxxx"), 7f; U+0080 and U+07FF,
+  // the first and the last of two ("0000 0080-0000 07FF | 110xxxxx
+  // 10xxxxxx"), c280 and dfbf; U+0800 and U+FFFF, the first and the last
+  // of three ("0000 0800-0000 FFFF | 1110xxxx 10xxxxxx 10xxxxxx"), e0a080
+  // and efbfbf. The Unicode Standard's UTF-8 encoding form gives the same
+  // octets (section 3.9.3, D92: "as specified in Table 3-6 and Table 3-7";
+  // Table 3-6, "UTF-8 Bit Distribution", "00000yyy yyxxxxxx | 110yyyyy
+  // 10xxxxxx" and "zzzzyyyy yyxxxxxx | 1110zzzz 10yyyyyy 10xxxxxx").
+  inspect(
+    [
+      status_of(14, "\u{7F}", []),
+      status_of(14, "\u{80}", []),
+      status_of(14, "\u{7FF}", []),
+      status_of(14, "\u{800}", []),
+      status_of(14, "\u{FFFF}", []),
+    ].join("\n"),
+    content=(
+      #|080e12017f
+      #|080e1202c280
+      #|080e1202dfbf
+      #|080e1203e0a080
+      #|080e1203efbfbf
+    ),
+  )
   // A surrogate not in a pair is written as U+FFFD, efbfbd (encode_status's
   // doc comment: "A surrogate of `message` that is not part of a pair,
   // which UTF-8 cannot hold, is written as U+FFFD"; the gRPC guide, "The
