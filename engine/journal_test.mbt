@@ -1003,6 +1003,12 @@ test "a query or a filter that does not have the shape of the Admin API document
       }
     }
   }
+  // "The problems come in the order in which `json` writes the members
+  // they are about" (JournalQuery::from_json's doc comment, and
+  // JournalFilter::from_json's, which reads `filter`), the sentence that
+  // the maintainer chose on 2026-12-17 (the fifty-eighth round of #275's
+  // answers, point 22, #333): /filter/query before /filter/body,
+  // /filter/since before /filter/until, and /filter/mock before /limit.
   inspect(
     out.join("\n"),
     content=(
