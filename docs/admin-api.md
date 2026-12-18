@@ -401,7 +401,8 @@ curl -H "Authorization: Bearer change-me" -H "baggage: smock-session=checkout-42
   be missing. Requests without a Session have their own count. A Session's
   count is kept until that Session, or everything, is reset (a reset of one
   Mock keeps it), so the counts grow with the number of Sessions whose
-  entries were evicted.
+  entries were evicted. Apart from those counts, smock keeps nothing of an
+  entry once it is evicted or a reset removes it.
 - `--journal off` records nothing, and a Mock with `"journal": false`
   ([Turning the Journal off for a
   Mock](definition-files/matching.md#turning-the-journal-off-for-a-mock))
