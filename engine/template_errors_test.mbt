@@ -611,8 +611,11 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // more than 10^19 iterations in all: past "one response runs at most
   // 10,000 loop iterations in all", which "Bounds that literals give are
   // checked when the files are loaded" makes a load error, at the `json`
-  // whose loops they are. The line is cut after `template`: the count the
-  // message gives is the code's. (#513)
+  // whose loops they are. (#513)
+  // The count stops growing at 2^40, so the message gives at least
+  // 1099511627776 times: the whole line as the code has it, which the
+  // maintainer confirmed on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 5, #332).
   let mut nested = "1"
   for name in ["g", "f", "e", "d", "c", "b"] {
     nested = "{ $each: \"range(1, 1000)\", as: \{name}, do: \{nested} }"
@@ -621,14 +624,10 @@ test "a structured template that does not parse is reported at the JSON Pointer 
     templated(0, "json: { $each: \"range(1, 10)\", as: a, do: \{nested} }"),
   )
   inspect(
-    problems
-    .split("\n")
-    .map(line => {
-      line.split(": ").take(3).map(part => part.to_owned()).collect().join(": ")
-    })
-    .collect()
-    .join("\n"),
-    content="m.yaml: /stubs/0/response/json: template",
+    problems,
+    content=(
+      #|m.yaml: /stubs/0/response/json: template: its loops run at least 1099511627776 times; one response runs at most 10000 loop iterations
+    ),
   )
 }
 

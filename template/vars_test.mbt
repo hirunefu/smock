@@ -248,8 +248,11 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
   // loops nested five deep, each over 1000 values, runs more than 10^21
   // iterations in all, past "at most 10,000 loop iterations" (variables.md:
   // "Each value is bounded as a rendered body is"), so it is a problem of
-  // the value. The line is cut after `template`: the count the message
-  // gives is the code's. (#513)
+  // the value. (#513)
+  // The count stops growing at 2^40, so the message gives at least
+  // 1099511627776 times: the whole line as the code has it, which the
+  // maintainer confirmed on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 5, #332).
   let mut nest : Json = Json::number(1)
   for name in ["e", "d", "c", "b", "a"] {
     nest = Json::object({
@@ -270,12 +273,14 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
       role="a Variable's value",
     ) {
     Ok(_) => "valid"
-    Err(problems) =>
-      problems
-      .map(p => "\{p.pointer}: \{p.message}".split(": ").take(2).join(": "))
-      .join("\n")
+    Err(problems) => problems.map(p => "\{p.pointer}: \{p.message}").join("\n")
   }
-  inspect(problems, content="/variables/v: template")
+  inspect(
+    problems,
+    content=(
+      #|/variables/v: template: its loops run at least 1099511627776 times; one value runs at most 10000 loop iterations
+    ),
+  )
 }
 
 ///|
