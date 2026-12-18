@@ -60,23 +60,25 @@ test "the JSON is counted as it is printed: a message whose JSON passes the limi
   // so an Int32Value that holds nothing is `0`, an int32's default. It is
   // printed at a limit of 1 and refused at 0. Below 0 no text is within
   // the limit, and the text returned "never takes more than `limit`
-  // octets", so it is refused there too (the refusal is checked, not the
-  // limit that the error then names).
+  // octets", so it is refused there too, down to the most negative limit
+  // (the refusal is checked, not the limit that the error then names).
   let wrapper = (limit : Int32) => {
     bounded(wellknown_set, "google.protobuf.Int32Value", b"", limit~)
   }
+  let below = [-1, -2, -0x8000_0000].map(limit => {
+    let refused = wrapper(limit).has_prefix(
+      "error: the decoded message passes the limit of ",
+    )
+    "\{limit}: \{refused}"
+  })
   inspect(
-    [
-      wrapper(1),
-      wrapper(0),
-      wrapper(-1)
-      .has_prefix("error: the decoded message passes the limit of ")
-      .to_string(),
-    ].join("\n"),
+    [wrapper(1), wrapper(0), ..below].join("\n"),
     content=(
       #|0
       #|error: the decoded message passes the limit of 0 octets
-      #|true
+      #|-1: true
+      #|-2: true
+      #|-2147483648: true
     ),
   )
 }
