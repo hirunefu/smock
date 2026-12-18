@@ -485,6 +485,42 @@ test "control characters are escaped as JSON escapes them" {
     fail("no name: \{text}")
   }
   assert_eq(name, controls)
+  // A proto2 string need not be UTF-8, and is printed repaired, "with
+  // U+FFFD for each bad sequence" (decode_json's doc comment), but it is a
+  // JSON string all the same: its quotation mark, reverse solidus and
+  // control characters are escaped as any string's (RFC 8259, section 7,
+  // above). A shipping.Parcel, proto2, holds such a string as its label
+  // (field 8), as its one tag (field 9, repeated) and as the key and the
+  // value of its one note (field 10, a map<string, string>), each of which
+  // a JSON parser reads back as it was sent.
+  let proto2 = "q\"b\\" + controls
+  let text = decoded(
+    shipping_set,
+    "shipping.Parcel",
+    nested(w => {
+      string_field(w, 8, proto2)
+      string_field(w, 9, proto2)
+      message_field(
+        w,
+        10,
+        nested(w => {
+          string_field(w, 1, proto2)
+          string_field(w, 2, proto2)
+        }),
+      )
+    }),
+  )
+  let json = @json.parse(text) catch { err => fail("not JSON: \{err}") }
+  guard json is Object(members) &&
+    members.get("label") is Some(String(label)) &&
+    members.get("tags") is Some(Array([String(tag)])) &&
+    members.get("notes") is Some(Object(notes)) else {
+    fail("no label, tag or notes: \{text}")
+  }
+  assert_eq(label, proto2)
+  assert_eq(tag, proto2)
+  assert_eq(notes.keys().collect(), [proto2])
+  assert_true(notes.get(proto2) is Some(String(note)) && note == proto2)
 }
 
 ///|
