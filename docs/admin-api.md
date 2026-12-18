@@ -313,7 +313,10 @@ curl localhost:8080/users/1                                           # 200, fro
 - Ephemeral Stubs live in the process that received them, until a reset or
   a restart. They survive a [reload](definition-files.md#reloading) of
   the Definition files, except those of a Mock the new files no longer
-  declare.
+  declare. Once the last Ephemeral Stub of a Mock and Session is deleted,
+  or a reset or a reload removes them, smock keeps nothing of them, so
+  Sessions that add Ephemeral Stubs and delete them again leave nothing of
+  them behind.
 - Adding and deleting an Ephemeral Stub, setting a Scenario's state,
   setting and deleting a Variable, setting a Data bucket, dropping a copy
   and resetting each write a log entry (`Ephemeral Stub added`,
