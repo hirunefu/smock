@@ -222,6 +222,17 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
       #|error: octet 1: a path of the FieldMask has no lowerCamelCase form, which ProtoJSON prints: a path may hold lower-case letters, digits, dots, and underscores each followed by a lower-case letter
     ),
   )
+  // An underscore before `{`, the octet after z, has no lowerCamelCase
+  // form: lowerCamelCase writes the letter after an underscore in upper
+  // case, and `{` is no letter, so no path in lowerCamelCase reads back as
+  // `foo_{`. The ProtoJSON format page, "Non-Round Trippable FieldMasks":
+  // a FieldMask "cannot be used to represent field names that are not
+  // losslessly convertible between `snake_case` and `camelCase`";
+  // docs/grpc/messages.md: "A message that holds one of these values
+  // cannot be printed", among them "A FieldMask with a path that has no
+  // lowerCamelCase form, such as `user__name`". No document states the
+  // words of the error, so only the refusal is asserted.
+  assert_true(mask("foo_{").has_prefix("error: "))
   // duration.proto, `nanos`: "a non-zero value for the `nanos` field must
   // be of the same sign as the `seconds` field. Must be from -999,999,999
   // to +999,999,999 inclusive." The README: "its seconds and nanoseconds
