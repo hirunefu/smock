@@ -46,7 +46,9 @@ and "lognormal"`. One that gives more than one gets, for example, `has
 exceed "max" (50)`, which gives the two values.
 
 `probability`, from 0 to 1, is the share of matched requests that are
-delayed. Without it, every matched request is.
+delayed. Without it, every matched request is. For a Stub without
+`fault`, or whose `fault` has no `delay`, smock does not wait before the
+status line.
 
 ## Connection Faults
 
