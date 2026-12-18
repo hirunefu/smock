@@ -426,12 +426,13 @@ test "a well-known type as a method's whole reply is read in its form too" {
     lines.map(same => same.to_string()).join(" "),
     content="true true true true true true true true",
   )
-  // A path at the ends of each kind of character that a path in
-  // lowerCamelCase holds: the letters a and z, A and Z, and the digits 0
-  // and 9. field_mask.proto, "JSON Encoding of Field Masks": "Fields name
-  // in each path are converted to/from lower-camel naming conventions",
-  // such as "user.displayName" for the path "user.display_name". The
-  // ProtoJSON format page, "Non-Round Trippable FieldMasks": "When parsing
+  // A path that holds characters at the ends of their kinds, as a path in
+  // lowerCamelCase holds them: the letter z, A and Z, and the digits 0 and
+  // 9. It holds no lower-case a (`a,bC.dE` above has one).
+  // field_mask.proto, "JSON Encoding of Field Masks": "Fields name in each
+  // path are converted to/from lower-camel naming conventions", such as
+  // "user.displayName" for the path "user.display_name". The ProtoJSON
+  // format page, "Non-Round Trippable FieldMasks": "When parsing
   // the JSON FieldMask back, the parser has to convert the camelCase path
   // segments back to snake_case", and a digit stays as it is ("When
   // converting x0 back to snake_case, it remains x0"). docs/grpc/messages.md:
