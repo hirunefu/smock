@@ -231,6 +231,26 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/1/response/body: template: column 3
     ),
   )
+  // Two load errors whose words and columns no document gives, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 3, #332). A number with a
+  // leading zero is reported at its first character, as templates.md,
+  // Errors when loading, has it: "For a literal that is not well-formed,
+  // such as the number `1e` in `${1e}`, the column is the literal's first
+  // character". A `.` with no name after it, also when `(` follows, is
+  // reported at the character after the dot.
+  inspect(
+    template_problems(
+      ["${01}", "${body.(1)}", "${body. (1)}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 3: a number has no leading zeros
+      #|m.yaml: /stubs/1/response/body: template: column 8: expected a name after .
+      #|m.yaml: /stubs/2/response/body: template: column 8: expected a name after .
+    ),
+  )
 }
 
 ///|
