@@ -177,7 +177,7 @@ fn scan_number(text : String) -> NumberParts {
   let mut fraction_digits = 0
   let mut in_fraction = false
   let exponent = StringBuilder()
-  let mut exponent_digits = 0
+  let mut exponent_kept = false
   let mut exponent_negative = false
   let mut in_exponent = false
   for c in text {
@@ -188,9 +188,9 @@ fn scan_number(text : String) -> NumberParts {
       'e' | 'E' => in_exponent = true
       _ if in_exponent =>
         // Leading zeros do not count.
-        if exponent_digits > 0 || c != '0' {
+        if exponent_kept || c != '0' {
           exponent.write_char(c)
-          exponent_digits += 1
+          exponent_kept = true
         }
       _ => {
         digits.write_char(c)
