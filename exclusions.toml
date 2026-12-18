@@ -7406,6 +7406,13 @@ reviewer = ""
 # run of engine on that tip: 30 entries, six of them in this block.
 # The maintainer read them and accepted them on 2026-12-17 (the
 # fifty-eighth round of #275's answers).
+#
+# The same round (point 15) approved the argument of an UNREACHABLE
+# point entry for expected's arm `Has(Any) => Exists(true)` (near_miss.mbt
+# 449:17, 6:17 in the definition), which no input reaches and no test
+# covers. The arm stays, and its mutant's entry stays EQUIVALENT; the
+# point entry follows that entry, with the approved argument and an
+# empty reviewer.
 
 [[exclusion]]
 mutant = "engine/keyed.mbt,new_key,ROR,>=,>,0"
@@ -7540,6 +7547,16 @@ category = "EQUIVALENT"
 reason = "`expected` gives what a failed value condition expects, for the Near miss. Here its arm `Has(Any) => Exists(true)` gives `Exists(false)`. That arm is never reached: a Stub's conditions come from the reader of @definitions, which makes `Has(Exact(_))`, `Has(Pattern(_))`, `Exists(_)`, or `Not(_)` of one of these (File::read_value_condition), never `Has(Any)`; ValueTest's `Any` is only the test that ValueCondition::value_test gives for `$exists` (its doc comment: \"A Stub writes `$exists: true` as `Exists(true)`, not as a condition that has this test\"). ValueCondition and ValueTest are read-only types of @definitions, so no other package, engine's tests included, can make one (the compiler refuses `@definitions.ValueCondition::Has(@definitions.ValueTest::Any)` in an engine test: \"Cannot create values of the read-only type\"). So the two agree for every condition a Near miss explains. The arm stays for the match to be exhaustive. expected runs for each failed value condition of a Near miss that is explained (the request path, for unmatched requests)."
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #495's entries and wrote none of its tests, on ticket/333-engine at ffabafb0", tests = ["read every construction of ValueCondition::Has in smock: definitions' read.mbt and grpc_conditions.mbt make only Has(Exact(_)) and Has(Pattern(_)); ValueCondition and ValueTest are `pub enum`, so read-only outside definitions, and no function of definitions wraps a ValueTest in Has", "a scratch engine test (not committed) of `@definitions.ValueCondition::Has(@definitions.ValueTest::Any)`: the compiler refuses it, \"Cannot create values of the read-only type\", for Has and for Any", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test j: the Near miss of ten Stubs whose header, query or cookie condition is `$exists: true`, `$exists: false`, `$not` of either, `$not` of a value or `$not` of `$not` of `$exists: true`, each sent without and with the name, and of an Ephemeral Stub with `$exists: true` and `$not` of `$exists: false`: the status, Smock-Near-Miss and the Near miss as JSON", "run.py --list of #495's 22 entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch files copied into engine/ while it ran: 700 tests of engine (its 686 and the 14 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
+reviewer = ""
+
+[[exclusion]]
+file = "engine/near_miss.mbt"
+definition = "expected"
+position = "6:17"
+text = "83c61f6d3585accd"
+category = "UNREACHABLE"
+reason = "The arm `Has(Any) => Exists(true)`, which would show a condition whose test is `Any` as `$exists: true` in a Near miss: no input reaches it, since no Stub has a condition `Has(Any)`. The arm stays for the match to be exhaustive."
+argument = "Only definitions can build ValueCondition and ValueTest (they are read-only outside their package), and it builds `Has` only with `Exact` or `Pattern`, so no input reaches the arm."
 reviewer = ""
 
 [[exclusion]]
