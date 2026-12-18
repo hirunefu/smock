@@ -361,6 +361,30 @@ test "replies in the printed forms have protoc's bytes, and so do replies in eve
     known_reply("google.protobuf.Timestamp", "\"1969-12-31T00:00:00-23:59\""),
     @hex.encode(seconds_and_nanos(-60, 0)),
   )
+  // The 29th of February in 2000, a centennial year that 400 divides, and
+  // in 2024, a year that 4 divides and 100 does not: both leap years (RFC
+  // 3339, section 2, "leap year", and Appendix C's leap_year), whose
+  // February has 29 days (section 5.7). timestamp.proto counts seconds
+  // from "an epoch at UTC midnight on January 1, 1970, in the proleptic
+  // Gregorian calendar", and "All minutes are 60 seconds long", so a day
+  // is 86,400 seconds. 2000-02-29 is 30 years of 365 days and 7 leap days
+  // (1972 to 1996), then 31 days of January and 28 of February, after the
+  // epoch: 11,016 days, 951,782,400 seconds. 2024-02-29 is 54 years of 365
+  // days and 13 leap days (1972 to 2020, 2000 among them), then 31 and 28
+  // days: 19,782 days; its 23:59:59 is 86,399 seconds more, so
+  // 1,709,251,199 seconds. docs/grpc/messages.md: a reply's Timestamp is
+  // "A string in RFC 3339 form". The bytes are the seconds with no nanos.
+  for
+    case in [
+      ("2000-02-29T00:00:00Z", 951782400L),
+      ("2024-02-29T23:59:59Z", 1709251199L),
+    ] {
+    let (text, seconds) = case
+    assert_eq(
+      known_reply("google.protobuf.Timestamp", "\"\{text}\""),
+      @hex.encode(seconds_and_nanos(seconds, 0)),
+    )
+  }
 }
 
 ///|
@@ -616,6 +640,20 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
       "error at /at",
     )
   }
+  // The 29th of February in 1900, a centennial year that 400 does not
+  // divide, which is no leap year. RFC 3339, section 2: a leap year is "a
+  // year whose number is divisible by four an integral number of times,
+  // except that if it is a centennial year (i.e. divisible by one hundred)
+  // it shall also be divisible by four hundred an integral number of
+  // times", as Appendix C's leap_year computes it; section 5.7: 28 is the
+  // largest day of "February, normal". The 29th of February in 2000 and in
+  // 2024, leap years, is read (the test of replies in every form ProtoJSON
+  // reads, above). The same sources as the first refusals above, and the
+  // same assertion.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "1900-02-29T00:00:00Z" }),
+    "error at /at",
+  )
 }
 
 ///|
