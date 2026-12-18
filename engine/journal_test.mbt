@@ -418,8 +418,9 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
   lines.push(xml.stats())
   // Values of 18 bytes, 50 each: the twentieth reaches the limit exactly,
   // so the five after it are left out (matching.md, "When no Stub
-  // matches": "the value that reaches the limit is cut there, and the
-  // values after it are left out"). The body, 525 bytes, is whole; the
+  // matches": "the value that reaches the limit is cut there, at the start
+  // of the character the limit would split, and the values after it are
+  // left out"). The body, 525 bytes, is whole; the
   // entry counts 256, two for each of the 420 code units of POST, /,
   // HTTP/1.1, the Content-Type field, the Mock m, the Stub f and the
   // values kept, the body, and 32 for each of the 20 values.
