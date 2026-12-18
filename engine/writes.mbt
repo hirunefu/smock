@@ -365,32 +365,23 @@ fn WorkingCopies::reach(
       return i
     }
   }
-  let copy = match self.stored {
-    Some(stored) => stored.values.get(name)
-    None => None
-  }
-  match copy {
-    Some(value) => {
-      let counted = match self.stored {
-        Some(stored) => stored.bytes.get(name).unwrap_or(0L)
-        None => 0L
-      }
-      self.reached.push({
-        name,
-        value,
-        source: Stored,
-        bytes: counted,
-        before: counted,
-      })
-    }
-    None =>
-      self.reached.push({
-        name,
-        value: initial,
-        source: Initial,
-        bytes: 0L,
-        before: 0L,
-      })
+  if self.stored is Some(stored) && stored.values.get(name) is Some(value) {
+    let counted = stored.bytes.get(name).unwrap_or(0L)
+    self.reached.push({
+      name,
+      value,
+      source: Stored,
+      bytes: counted,
+      before: counted,
+    })
+  } else {
+    self.reached.push({
+      name,
+      value: initial,
+      source: Initial,
+      bytes: 0L,
+      before: 0L,
+    })
   }
   self.reached.length() - 1
 }
