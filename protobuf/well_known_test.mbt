@@ -600,6 +600,22 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
   // 0 to 9 fractional digits, then `s`". So "" has neither, and is refused
   // at its JSON Pointer, as above.
   assert_eq(fault(set, "wellknown.Known", { "ttl": "" }), "error at /ttl")
+  // A day after the last of its month: the 32nd of January, the 31st of
+  // April, and the 30th of February in 2024, a leap year. RFC 3339, section
+  // 5.7: "The maximum value varies based on the month and year", 31 for
+  // January, 30 for April and 29 for "February, leap year"; section 2: a
+  // leap year is "a year whose number is divisible by four", and 2024 is
+  // no centennial year. The same sources as the first refusals above, and
+  // the same assertion.
+  for
+    text in [
+      "1970-01-32T00:00:00Z", "1970-04-31T00:00:00Z", "2024-02-30T00:00:00Z",
+    ] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
 }
 
 ///|
