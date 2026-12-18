@@ -386,15 +386,19 @@ curl -H "Authorization: Bearer change-me" -H "baggage: smock-session=checkout-42
 - The Journal is one ring buffer per process, bounded by entry count and by
   bytes (`--journal-max-entries`, `--journal-max-bytes`), and keeps at most
   4 KiB of each body (`--journal-body-limit`), cut at a character boundary
-  when the body is UTF-8. The Near miss of an entry keeps the values of
-  form fields and XML paths up to the same limit in total, each counting
-  32 bytes more, so that many small values cannot outgrow the bound. When
-  the Journal is full, the oldest entries are evicted, and smock counts
-  the evicted entries of each Session: `evicted` in the query's result
-  says how many of the calling Session's entries may be missing. Requests
-  without a Session have their own count. A Session's count is kept until
-  that Session, or everything, is reset (a reset of one Mock keeps it), so
-  the counts grow with the number of Sessions whose entries were evicted.
+  when the body is UTF-8. Whatever the body, the cut is made at the limit
+  and moved back one byte at a time, at most three bytes, while the first
+  byte it leaves out is from 0x80 to 0xBF, so a body that is not UTF-8 may
+  keep up to three bytes fewer than the limit. The Near miss of an entry
+  keeps the values of form fields and XML paths up to the same limit in
+  total, each counting 32 bytes more, so that many small values cannot
+  outgrow the bound. When the Journal is full, the oldest entries are
+  evicted, and smock counts the evicted entries of each Session: `evicted`
+  in the query's result says how many of the calling Session's entries may
+  be missing. Requests without a Session have their own count. A Session's
+  count is kept until that Session, or everything, is reset (a reset of one
+  Mock keeps it), so the counts grow with the number of Sessions whose
+  entries were evicted.
 - `--journal off` records nothing, and a Mock with `"journal": false`
   ([Turning the Journal off for a
   Mock](definition-files/matching.md#turning-the-journal-off-for-a-mock))

@@ -742,6 +742,37 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
       #|{"encoding":"utf-8","data":"","size":4,"truncated":true}
     ),
   )
+  // "Whatever the body, the cut is made at the limit and moved back one
+  // byte at a time, at most three bytes, while the first byte it leaves
+  // out is from 0x80 to 0xBF, so a body that is not UTF-8 may keep up to
+  // three bytes fewer than the limit" (admin-api.md, The Journal): five
+  // 0x80 bytes, which are not UTF-8, under the limit of 4 keep one byte,
+  // 0x80, shown in base64. The maintainer confirmed this cut as the code
+  // has it on 2026-12-17 (the fifty-eighth round of #275's answers, point
+  // 2, #333).
+  let not_utf8 = h.engine.handle(
+    {
+      meth: "POST",
+      target: "/users",
+      version: "HTTP/1.1",
+      headers: [],
+      body: b"\x80\x80\x80\x80\x80",
+    },
+    session=Some("not-utf8"),
+    now=h.now,
+    rand=h.rand,
+  )
+  h.engine.commit(not_utf8.journal.unwrap())
+  guard h.query(Some("not-utf8"))
+    is { "entries": [{ "request": { "body": body, .. }, .. }], .. } else {
+    fail("no body")
+  }
+  inspect(
+    body.stringify(),
+    content=(
+      #|{"encoding":"base64","data":"gA==","size":5,"truncated":true}
+    ),
+  )
 }
 
 ///|
