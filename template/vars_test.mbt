@@ -219,8 +219,9 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
       #|/variables/v: template: its loops run at least 12000 times; one value runs at most 10000 loop iterations
     ),
   )
-  // variables.md: "Each value is bounded as a rendered body is: at most
-  // 1 MiB of compact JSON". A string with text beside its ${...} gives a
+  // variables.md: "Each value is bounded as a rendered body is, on its
+  // own, apart from the other values and the response: at most 1 MiB of
+  // compact JSON". A string with text beside its ${...} gives a
   // string too (templates.md, Structured templates: "Any other string
   // gives a string, each value written as text"), which counts as any
   // string does: 1,000 strings of x and the 1,100 x of query.text take
