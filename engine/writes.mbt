@@ -683,7 +683,7 @@ fn WorkingCopies::store(
 fn data_write_failed(
   stub : String,
   error : DataError,
-  grpc~ : Bool = false,
+  grpc~ : Bool,
 ) -> ResponsePlan {
   if grpc {
     return grpc_failure(Internal, "data write failed")

@@ -7670,6 +7670,10 @@ reviewer = ""
 # run of engine on that tip: 30 entries, three of them in this block.
 # The maintainer read them and accepted them on 2026-12-17 (the
 # fifty-eighth round of #275's answers).
+#
+# The same round (point 8) deleted the default `grpc~ : Bool = false`
+# of template_failed and of state_limit_reached, which no call used, so
+# each call must pass it; their two entries went with it.
 
 [[exclusion]]
 mutant = "engine/render.mbt,Engine::render,IFC,sample.data.is_empty(),false,0"
@@ -7826,15 +7830,6 @@ adversarial = { context = "a separate agent context of #275's step 3, stage 2, o
 reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48085594108"
 
 [[exclusion]]
-mutant = "engine/respond.mbt,template_failed,BOOL,false,true,0"
-text = "6138352eb03ab21a"
-category = "EQUIVALENT"
-reason = "template_failed's parameter `grpc~ : Bool = false` has a default. Here the default becomes `true`. template_failed is private to engine, and each of its four callers (engine.mbt and render.mbt, two each) passes `grpc=grpc is Some(_)`, so the default is never used. The compiler's output has no function of its own for it. Code no call uses: the default is a deletion candidate."
-compiler_output = "not compared"
-adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #496's entries and wrote none of its tests, on ticket/333-engine at 711397e1", tests = ["read template_failed's four callers (two in engine.mbt, two in render.mbt): each passes `grpc=grpc is Some(_)`, and template_failed is private, so nothing reaches the default", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test f: HTTP template failures of a response and of a Variable, served with and without a Session and rendered (500 template failed), and gRPC ones called and rendered (INTERNAL template failed); test b's gRPC failures", "run.py --list of #496's 17 EQUIVALENT entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch file copied into engine/ while it ran: 694 tests of engine (its 686 and the 8 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
-reviewer = ""
-
-[[exclusion]]
 mutant = "engine/respond.mbt,grpc_failure,INT,1,2,0"
 text = "13d73359d0dfc5f1"
 category = "ARID"
@@ -7848,15 +7843,6 @@ category = "EQUIVALENT"
 reason = "session_of reads each list member of a Baggage field `s` of length n with `while start <= n`, a member being s[start:end] up to the next comma, `start = end + 1` after it. Here `<=` becomes `<`, which differs only for the turn with `start == n`: an empty field, or the empty member after a trailing comma. That turn's member is s[n:n], empty, so is_ows_only is true and it is skipped, as empty members are (the doc comment: \"Empty members are skipped, as in any HTTP list\"); the turn changes nothing, and the loop ends after it either way."
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #496's entries and wrote none of its tests, on ticket/333-engine at 711397e1", tests = ["read session_of: `start == n` comes only for an empty field or after a trailing comma, and its member s[n:n] is empty, so it is skipped, as the doc comment says empty members are; W3C Baggage, 3.3.1 (list members)", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test d: session_of on 21 sets of Baggage fields: empty, `,`, a space, `,,`; the member with a trailing comma, comma and space, and two commas; a leading comma; `x`; `=`; an empty value; an empty field before and after the member; `,` before the member with a trailing comma; another member with trailing commas and spaces; properties then a comma; a member without `=` after it; a trailing tab; a member without key after it, then a second field; a leading comma with a field of one comma", "run.py --list of #496's 17 EQUIVALENT entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch file copied into engine/ while it ran: 694 tests of engine (its 686 and the 8 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
-reviewer = ""
-
-[[exclusion]]
-mutant = "engine/state.mbt,state_limit_reached,BOOL,false,true,0"
-text = "a9fb3cd140da1e71"
-category = "EQUIVALENT"
-reason = "state_limit_reached's parameter `grpc~ : Bool = false` has a default. Here the default becomes `true`. state_limit_reached is private to engine, and each of its two callers (engine.mbt and render.mbt) passes `grpc=grpc is Some(_)`, so the default is never used. The compiler's output has no function of its own for it. Code no call uses: the default is a deletion candidate."
-compiler_output = "not compared"
-adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #496's entries and wrote none of its tests, on ticket/333-engine at 711397e1", tests = ["read state_limit_reached's two callers (engine.mbt and render.mbt): each passes `grpc=grpc is Some(_)`, and it is private to engine, so nothing reaches the default", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test f: writes of a 300-character value and a 300-character Variable over a state bound of 100 bytes, over HTTP with and without a Session (507 state limit reached) and over gRPC (RESOURCE_EXHAUSTED), and their renderings, which apply no bound", "run.py --list of #496's 17 EQUIVALENT entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch file copied into engine/ while it ran: 694 tests of engine (its 686 and the 8 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
 reviewer = ""
 
 # engine/store.mbt (#497, part 9 of 12 of engine's triage for #333):
@@ -8130,6 +8116,10 @@ reviewer = ""
 # run of engine on that tip: 30 entries, four of them in this block.
 # The maintainer read them and accepted them on 2026-12-17 (the
 # fifty-eighth round of #275's answers).
+#
+# The same round (point 8) deleted data_write_failed's default
+# `grpc~ : Bool = false`, which no call used, so each call must pass
+# it; its entry went with it.
 
 [[exclusion]]
 mutant = "engine/variables.mbt,render_values,INT,0,-1,1"
@@ -8247,15 +8237,6 @@ reason = "WorkingCopies::undo undoes the changes recorded on the space's stored 
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #500's entries and wrote none of its tests, on ticket/333-engine at 93c784e1", tests = ["read every call of undo: apply_writes' errdefer (write_state then never gets the copies), write_state's refusal at the bound, crud_apply's errdefer (crud_write and render_crud then drop the copies) and crud_write's refusal at the bound; each is the last use of its working copies, so `changes` is never read after it", "a scratch black-box test of engine (not committed), its snapshots filled on the code (a line per step with the status and a digest of the reply and the Journal entry, and every space's Variables and copies every 50 steps): three runs of 400 random steps over 24 random Stubs of one to five writes (whole sets, merges, a merge of an object holding an array, appends of the body's values and of `len(data.arr)`, a merge of `data.obj` into itself, keyed appends with and without a key, set, merge and remove by key, a whole keyed set, uuid keys), some also writing one or two Variables, with random bodies whose fields make each write apply, fail to render or fail to apply, in four spaces; with a CRUD Stub's creates, replaces, updates, deletes and lists, Admin API sets (valid and invalid) and drops of copies, Session resets, Variable sets, and Admin renders of a random Stub and of the CRUD Stub with a Session's copies and Variables as the sample's data and vars; at bounds of 64 MiB, 2,500 and 1,200 bytes (of the random Stubs' requests, 162 applied all their writes, 237 failed to render one, 245 failed to apply one and 109 were refused with 507); after every step the count equalled data-buckets.md's rule worked out from the Admin API's lists (each space its Mock name, Session key and 64; each copy and Variable its name, 64, and its compact JSON as smock writes it plus 16 for each JSON value): no mismatch in 1,200 steps", "a scratch black-box test of engine (not committed), its snapshot filled on the code: three Stubs of six to nine writes to the same buckets (on a keyed bucket an append, a merge by key, a set by key, an append and a remove by key; a whole set, a merge, and a merge of an object holding an array, a set of [] then two appends, a whole keyed set then a merge by key; and a Variable with merges, sets and appends around each other), each ending in a merge by key that applies or fails at will; four bodies, each sent in a fresh Session (the initial values) and in two Sessions holding the copies that earlier requests left and copies set through the Admin API, twice, at seven bounds from 600 bytes to 64 MiB (47 requests applied all their writes, 319 failed to apply one, 306 were refused with 507): every reply, Journal entry and space, and the count equal to data-buckets.md's rule after each request and each set; and the Admin render of each Stub with each body, with and without sample data", "run.py --list of #500's 14 entries (one worker, 4G) with the two scratch files in engine/ (693 tests: engine's 686 and 7 scratch ones): survived, and the importers' 63 (settings) killed none. The scratch files are sensitive to the counts: with the comma of merge_members' added member changed from 1 to 2 by hand (writes.mbt restored after), their four write tests failed"] }
 reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48085594108"
-
-[[exclusion]]
-mutant = "engine/writes.mbt,data_write_failed,BOOL,false,true,0"
-text = "e0e7fa36f90ea4a4"
-category = "EQUIVALENT"
-reason = "data_write_failed builds the answer to a request whose data write could not be applied: gRPC's INTERNAL `data write failed` when `grpc` holds, else 500 with the JSON body. Here the parameter's default, `grpc~ : Bool = false`, becomes `true`. Both callers pass `grpc` (`grpc=grpc is Some(_)`, in Engine::handle at the match decision and in Engine::render), and no test calls it, so the default is never taken: the same answer for every request and rendering. They differ nowhere. The default decides nothing, so it is a deletion candidate (#500's points for the maintainer). The comparison of the compiler's output cannot compare it: the output has no function of its own for data_write_failed, which is inlined into its callers."
-compiler_output = "not compared"
-adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #500's entries and wrote none of its tests, on ticket/333-engine at 93c784e1", tests = ["read both callers, Engine::handle at the match decision and Engine::render: each passes `grpc=grpc is Some(_)`; the function is private, has no other caller, and no test calls it", "engine's tests that reach both values of `grpc` through both callers, unchanged on the branch: data_writes_test (a write that fails to apply, at the match decision), data_render_test (the same in a rendering), grpc_failures_test (a gRPC call's INTERNAL `data write failed`) and grpc_render_test (the same in a rendering): passed with the mutant", "a scratch black-box test of engine (not committed), its snapshots filled on the code (a line per step with the status and a digest of the reply and the Journal entry, and every space's Variables and copies every 50 steps): three runs of 400 random steps over 24 random Stubs of one to five writes (whole sets, merges, a merge of an object holding an array, appends of the body's values and of `len(data.arr)`, a merge of `data.obj` into itself, keyed appends with and without a key, set, merge and remove by key, a whole keyed set, uuid keys), some also writing one or two Variables, with random bodies whose fields make each write apply, fail to render or fail to apply, in four spaces; with a CRUD Stub's creates, replaces, updates, deletes and lists, Admin API sets (valid and invalid) and drops of copies, Session resets, Variable sets, and Admin renders of a random Stub and of the CRUD Stub with a Session's copies and Variables as the sample's data and vars; at bounds of 64 MiB, 2,500 and 1,200 bytes (of the random Stubs' requests, 162 applied all their writes, 237 failed to render one, 245 failed to apply one and 109 were refused with 507); after every step the count equalled data-buckets.md's rule worked out from the Admin API's lists (each space its Mock name, Session key and 64; each copy and Variable its name, 64, and its compact JSON as smock writes it plus 16 for each JSON value): no mismatch in 1,200 steps", "run.py --list of #500's 14 entries (one worker, 4G) with the two scratch files in engine/ (693 tests: engine's 686 and 7 scratch ones): survived, and the importers' 63 (settings) killed none. The scratch files are sensitive to the counts: with the comma of merge_members' added member changed from 1 to 2 by hand (writes.mbt restored after), their four write tests failed"] }
-reviewer = ""
 
 # template/arguments.mbt, arithmetic.mbt and compare.mbt (#501, part 1 of
 # 14 of template's triage for #332): survivors of the weekly run on main
