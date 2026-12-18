@@ -155,6 +155,19 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
       #|3600 0: "1970-01-01T01:00:00Z" "3600s"
     ),
   )
+  // A Duration of 0 seconds and -1 nanos, the negative Duration nearest 0:
+  // duration.proto, `nanos`: "Durations less than one second are
+  // represented with a 0 `seconds` field and a positive or negative `nanos`
+  // field". docs/grpc/messages.md: a Duration prints "the fewest fractional
+  // digits of 0, 3, 6 and 9 that hold their nanoseconds", such as
+  // `"0.000000001s"`, and "A negative Duration starts with `-`, such as
+  // `"-0.500s"`".
+  inspect(
+    decoded(wellknown_set, "google.protobuf.Duration", seconds_and_nanos(0, -1)),
+    content=(
+      #|"-0.000000001s"
+    ),
+  )
 }
 
 ///|
