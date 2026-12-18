@@ -225,7 +225,6 @@ fn shift_of(text : String) -> Result[Shift, String?] {
   while i < c.length() {
     if c[i] == 'T' && !time {
       time = true
-      last = 2
       i += 1
       guard i < c.length() else { return Err(None) }
       continue
@@ -270,7 +269,7 @@ fn shift_of(text : String) -> Result[Shift, String?] {
     last = unit
     i += 1
   }
-  guard last >= 0 && (!time || last > 2) else { return Err(None) }
+  guard last >= 0 else { return Err(None) }
   Ok({
     months: sign * (amounts[0] * 12L + amounts[1]),
     days: sign * amounts[2],
