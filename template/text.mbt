@@ -188,21 +188,21 @@ pub fn Text::parse(
 /// Where the character at `at` is in `chars`: `line L, column C: ` when the
 /// text has several lines, otherwise `column C: `.
 fn position(chars : Array[Char], at : Int32) -> String {
-  let mut line = 1
-  let mut column = 1
-  let mut lines = 1
+  let mut line = 1L
+  let mut column = 1L
+  let mut several = false
   for i, c in chars {
     if c == '\n' {
-      lines += 1
+      several = true
       if i < at {
-        line += 1
-        column = 1
+        line += 1L
+        column = 1L
       }
     } else if i < at {
-      column += 1
+      column += 1L
     }
   }
-  if lines > 1 {
+  if several {
     "line \{line}, column \{column}: "
   } else {
     "column \{column}: "
