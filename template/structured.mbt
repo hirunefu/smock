@@ -319,9 +319,6 @@ fn parse_directive(
     if !ok {
       return Static(Json::null())
     }
-    if literal_range(expr) is Some(count) && count > max_range {
-      return problem(directive_at, "range gives at most \{max_range} values")
-    }
     Each(expr, name, body, directive_at)
   } else {
     let mut cond = {

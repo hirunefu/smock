@@ -185,7 +185,7 @@
 {"file":"template/structured.mbt","definition":"max_iterations","text":"55b1e4e2183e2df0","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"template/structured.mbt","definition":"Structured::parse","text":"a1bb6feae0443283","pinned":{"ROR":1,"IFC":3,"DEL":1,"BOOL":4},"full":{"ROR":1,"IFC":6,"DEL":1,"BOOL":4}}
 {"file":"template/structured.mbt","definition":"parse_node","text":"cadd9a1df0cc1300","pinned":{"IFC":4,"LCR":1,"DEL":4,"INT":2},"full":{"IFC":8,"LCR":1,"DEL":4,"INT":2}}
-{"file":"template/structured.mbt","definition":"parse_directive","text":"a4deb1542300a16b","pinned":{"ROR":2,"IFC":13,"LCR":2,"NOT":8,"DEL":5,"BOOL":5,"INT":2},"full":{"ROR":2,"IFC":25,"LCR":2,"NOT":8,"DEL":5,"BOOL":5,"INT":4}}
+{"file":"template/structured.mbt","definition":"parse_directive","text":"3777dda78ba748bb","pinned":{"ROR":1,"IFC":12,"LCR":2,"NOT":8,"DEL":5,"BOOL":5,"INT":2},"full":{"ROR":1,"IFC":24,"LCR":2,"NOT":8,"DEL":5,"BOOL":5,"INT":4}}
 {"file":"template/structured.mbt","definition":"least_iterations","text":"fab9c9d8fd03a6fa","pinned":{"BODY":1,"ROR":2,"IFC":2,"AOR":2,"INT":4},"full":{"BODY":1,"ROR":2,"IFC":4,"AOR":2,"INT":8}}
 {"file":"template/structured.mbt","definition":"saturated","text":"3ea7b6f2c9cdc6d1","pinned":{"INT":2},"full":{"INT":5}}
 {"file":"template/structured.mbt","definition":"saturated_sum","text":"adee44e93f999e13","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":1,"AOR":1,"INT":1},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":1,"AOR":1,"INT":2}}
