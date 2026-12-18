@@ -10198,7 +10198,8 @@ reviewer = ""
 # approved the argument of an UNREACHABLE point entry for its return
 # (72:5, 16:5 in the definition), unicode's one uncovered point. The
 # point entry follows the guard's three mutant entries, which stay
-# EQUIVALENT; it carries the approved argument and an empty reviewer.
+# EQUIVALENT; it carries the approved argument, and its reviewer
+# records the approval, as the round's page said it would.
 # The reasons of the three now say that the round keeps the guard, in
 # place of calling it a deletion candidate. A changed reason is read
 # again, so the two of them that the sample drew have an empty
@@ -10320,7 +10321,7 @@ text = "c50bf091265d2292"
 category = "UNREACHABLE"
 reason = "The return for a code point that no run starts at or before, which upper and lower, mapped's only callers, never pass."
 argument = "mapped is private to unicode, and its only callers, upper and lower, call it only for a code point of 0x80 or above: each returns before the call when `code < 0x80`. unicode/data.mbt, which scripts/gen-unicode-data.py writes from the Unicode Character Database 18.0.0 that format version 1 pins, and which CI's Unicode data workflow checks against it, starts upper_runs with the run (0x0061, 0x007A, 1, -32) and lower_runs with (0x0041, 0x005A, 1, 32), so a run starts at or before every code point that mapped is given, and the search never ends with `low` 0. The return stays so that mapped gives `c` itself, as its doc comment says, for a table whose first run starts after 0x80, which only another version of the data could give."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument in the sixtieth round"
 
 [[exclusion]]
 mutant = "unicode/unicode.mbt,mapped,AOR,-,+,1"
