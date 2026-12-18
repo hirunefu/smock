@@ -325,6 +325,26 @@ test "a group's records are read up to its end tag, nested groups included, and 
     outcome(b"\x0a\x00", not_a_group),
     content="error: octet 0: field 1 has wire type LEN, not SGROUP",
   )
+  // After the group, the start tag is still the last tag read, as group's
+  // doc comment says, so `expect` checks its wire type and an error names
+  // its octet, not the end tag's: protobuf's README lists "a tag whose wire
+  // type is not the one `expect` asks for", shown as in its example,
+  // "octet 0: field 2 has wire type VARINT, not LEN", at the tag's octet.
+  // Field 3, the varint 7; then field 1, a group whose start tag is at
+  // octet 2, holding field 2, the varint 1, with its end tag at octet 5.
+  let expect_after_group = (reader : @protobuf.Reader) => {
+    reader.tag() |> ignore
+    reader.skip()
+    reader.tag() |> ignore
+    reader.group() |> ignore
+    reader.expect(StartGroup)
+    reader.expect(Len)
+    "expected"
+  }
+  inspect(
+    outcome(b"\x18\x07\x0b\x10\x01\x0c", expect_after_group),
+    content="error: octet 2: field 1 has wire type SGROUP, not LEN",
+  )
 }
 
 ///|
