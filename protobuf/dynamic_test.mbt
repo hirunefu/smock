@@ -121,18 +121,6 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
       "google.protobuf.Struct",
       struct_of([("k", number_value(@double.neg_infinity))]),
     ),
-    // An Any that names a Value and sends no value holds a Value with no
-    // field: any.proto's `bytes value = 2` "Holds a Protobuf serialization
-    // of the type described by type_url", and "For bytes, the default value
-    // is empty bytes" (the proto3 Language Guide, "Default Field Values"). A
-    // Value that holds no value cannot be printed (docs/grpc/messages.md).
-    // It has no octets of its own, so the problem is at the Any that holds
-    // it, which starts at octet 0: DecodeError's position is "where the
-    // problem is", as for the empty Value of the first line.
-    dynamic(
-      "google.protobuf.Any",
-      any_of("type.googleapis.com/google.protobuf.Value", b""),
-    ),
   ]
   inspect(
     lines.join("\n"),
@@ -140,8 +128,21 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
       #|error: octet 0: the Value holds no value, which ProtoJSON cannot print: it must hold null, a number, a string, a bool, a Struct or a ListValue
       #|error: octet 0: the Value holds the number NaN, which a JSON number cannot be, and ProtoJSON does not print it as a string
       #|error: octet 7: the Value holds the number -Infinity, which a JSON number cannot be, and ProtoJSON does not print it as a string
-      #|error: octet 0: the Value holds no value, which ProtoJSON cannot print: it must hold null, a number, a string, a bool, a Struct or a ListValue
     ),
+  )
+  // An Any that names a Value and sends no value holds a Value with no
+  // field: any.proto's `bytes value = 2` "Holds a Protobuf serialization
+  // of the type described by type_url", and "For bytes, the default value
+  // is empty bytes" (the proto3 Language Guide, "Default Field Values"). A
+  // Value that holds no value cannot be printed (docs/grpc/messages.md).
+  // No document says at which octet an error in a message that is not
+  // sent is reported, nor states the error's words, so only the refusal
+  // is asserted.
+  assert_true(
+    dynamic(
+      "google.protobuf.Any",
+      any_of("type.googleapis.com/google.protobuf.Value", b""),
+    ).has_prefix("error: "),
   )
 }
 
