@@ -498,8 +498,8 @@ test "a condition is true when its value is present and neither null nor false; 
   // and an expression may be "a helper call" (Inserting values).
   // fake.decimal(1, 1, 2) is the number 1 written with two decimals, 1.00,
   // and fake.decimal(-2, -2, 1) is -2.0 (template-helpers.md, Fake data: "A
-  // number from `min` to `max` in steps of 10^-places, written with exactly
-  // `places` decimals"). In a condition "strings compare exactly and
+  // number from `min` to `max` in steps of 10^-places, ..., written with
+  // exactly `places` decimals"). In a condition "strings compare exactly and
   // numbers by value" (Structured templates), so each equals the literal
   // of its integer, and != does not hold. (#509)
   inspect(
@@ -597,13 +597,19 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
     ),
   )
   // template-helpers.md, Fake data: fake.decimal(min, max, places) gives "A
-  // number from `min` to `max` in steps of 10^-places, written with exactly
-  // `places` decimals". The same document writes a zero with no minus:
-  // toFixed writes its numbers "as `fake.decimal` writes its numbers", and
-  // writes `toFixed(-0.001, 2)` as `0.00` (Arithmetic). So
+  // number from `min` to `max` in steps of 10^-places, ..., written with
+  // exactly `places` decimals". The same document writes a zero with no
+  // minus: toFixed writes its numbers "as `fake.decimal` writes its
+  // numbers", and writes `toFixed(-0.001, 2)` as `0.00` (Arithmetic). So
   // fake.decimal(0, 0, 1) is 0.0, and every draw of fake.decimal(-1, 0, 1)
   // is one of the eleven steps from -1.0 to 0.0; 1000 draws show each of
   // them. (#509)
+  // The row says that each step is equally likely, and how zero is
+  // written, since the maintainer chose its words on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 34, #332): "A number
+  // from `min` to `max` in steps of 10^-places, each equally likely,
+  // written with exactly `places` decimals, such as `104.30`; zero is
+  // written without a minus, so `fake.decimal(0, 0, 2)` is `0.00`."
   let steps = [
     "-1.0", "-0.9", "-0.8", "-0.7", "-0.6", "-0.5", "-0.4", "-0.3", "-0.2", "-0.1",
     "0.0",

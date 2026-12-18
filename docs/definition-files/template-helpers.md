@@ -37,7 +37,7 @@ an error when the files are loaded.
 |---|---|---|
 | `fake.uuid()` | none | A version 4 UUID in lower case. |
 | `fake.int(min, max)` | integer literals from -(2^53 - 1) to 2^53 - 1 | An integer from `min` to `max`, both included, each equally likely. |
-| `fake.decimal(min, max, places)` | integer literals from -10^9 to 10^9; `places` from 1 to 6 | A number from `min` to `max` in steps of 10^-places, written with exactly `places` decimals, such as `104.30`. |
+| `fake.decimal(min, max, places)` | integer literals from -10^9 to 10^9; `places` from 1 to 6 | A number from `min` to `max` in steps of 10^-places, each equally likely, written with exactly `places` decimals, such as `104.30`; zero is written without a minus, so `fake.decimal(0, 0, 2)` is `0.00`. |
 | `fake.bool()` | none | `true` or `false`. |
 | `fake.pick(v1, …, vn)` | 1 to 100 literals | One of them, with its type. |
 | `fake.hex(n)` | `n` from 1 to 64 | `n` lower-case hex digits. |
