@@ -216,6 +216,24 @@ test "bytes are standard base64 with padding" {
       #|"" "Zg==" "Zm8=" "Zm9v" "Zm9vYg==" "+/+/"
     ),
   )
+  // The last two of RFC 4648's test vectors (section 10): BASE64("fooba")
+  // = "Zm9vYmE=" and BASE64("foobar") = "Zm9vYmFy". Five octets are a
+  // group of three, then two octets with one "=" (section 4, case 3).
+  // docs/grpc/messages.md: bytes print as "a string of standard base64,
+  // with padding".
+  inspect(
+    [b"fooba", b"foobar"]
+    .map(octets => {
+      printed("aBytes", w => {
+        w.tag(12, Len)
+        w.length_delimited(octets)
+      })
+    })
+    .join(" "),
+    content=(
+      #|"Zm9vYmE=" "Zm9vYmFy"
+    ),
+  )
 }
 
 ///|
