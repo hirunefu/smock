@@ -444,6 +444,25 @@ test "the last value of a field wins, and unknown fields, and fields sent with a
     decoded(greeter_set, "helloworld.HelloRequest", message),
     content="{\"name\":\"Tom\"}",
   )
+  // A well-known type is read the same way. A FieldMask is `repeated string
+  // paths = 1` (field_mask.proto), "encoded as a single string where paths
+  // are separated by a comma" (its "JSON Encoding of Field Masks"). Beside
+  // the paths "a" and "b", this one sends field 2 as a varint, field 1 as a
+  // varint, and field 3 as a string, none of which is a path. decode_json's
+  // doc comment: "Unknown fields, and fields sent with another wire type
+  // than their type's, are skipped"; the ProtoJSON format page: "ProtoJSON
+  // implementations generally do not propagate unknown fields."
+  let mask = nested(w => {
+    string_field(w, 1, "a")
+    varint_field(w, 2, 5)
+    varint_field(w, 1, 7)
+    string_field(w, 3, "x")
+    string_field(w, 1, "b")
+  })
+  inspect(
+    decoded(wellknown_set, "google.protobuf.FieldMask", mask),
+    content="\"a,b\"",
+  )
 }
 
 ///|
