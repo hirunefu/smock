@@ -149,6 +149,17 @@ test "a tag gives the field number, and the wire type for the value that follows
     outcome(b"\xf8\xff\xff\xff\x0f\x00", read),
     content="536870911 VARINT",
   )
+  // A group's start and end tags. The encoding guide, "Message Structure",
+  // names the six wire types: 3 is SGROUP, "group start (deprecated)", and
+  // 4 is EGROUP, "group end (deprecated)"; a tag is
+  // `(field_number << 3) | wire_type`, so field 5 gives 0x2b and 0x2c.
+  // WireType shows each "by its name in protobuf's documentation".
+  let tag_alone = (reader : @protobuf.Reader) => {
+    let field = reader.tag()
+    "\{field} \{reader.wire_type()}"
+  }
+  inspect(outcome(b"\x2b", tag_alone), content="5 SGROUP")
+  inspect(outcome(b"\x2c", tag_alone), content="5 EGROUP")
 }
 
 ///|
