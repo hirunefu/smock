@@ -37,6 +37,9 @@ from one distribution, in whole milliseconds:
 | `"uniform": { "min": 50, "max": 150 }` | a whole number of milliseconds from `min` to `max`, both included, each equally likely. `min` must not exceed `max`. |
 | `"lognormal": { "median": 80, "sigma": 0.6 }` | log-normal: half the delays are below `median`, and `sigma`, the standard deviation of the delay's natural logarithm, sets how long the tail of slow responses is. |
 
+A `sigma` too large for a 64-bit float, such as `1e400`, is taken as
+infinite: each delay it draws is then 0 or 2147483647 ms, the longest.
+
 A delay that gives no distribution gets `needs one of "fixed", "uniform"
 and "lognormal"`. One that gives more than one gets, for example, `has
 "fixed" and "uniform"; give exactly one of "fixed", "uniform" and
