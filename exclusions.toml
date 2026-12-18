@@ -215,7 +215,7 @@ reviewer = "the maintainer, 2026-11-18, in the sample drawn with seed 20261118"
 file = "engine/render.mbt"
 definition = "render_crud"
 position = "22:5"
-text = "fc3dc0cac698596e"
+text = "490a4bbcc5930c6e"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a CRUD Stub serves a keyed bucket of its Mock\"."
 reviewer = ""
@@ -7674,6 +7674,12 @@ reviewer = ""
 # The same round (point 8) deleted the default `grpc~ : Bool = false`
 # of template_failed and of state_limit_reached, which no call used, so
 # each call must pass it; their two entries went with it.
+#
+# The same round (point 12) deleted render_crud's branch on a create for
+# the key it shows, which is now `key: call.key` (crud_call gives a
+# create no key), and its entry (IFC `op is Create`, ordinal 0) went
+# with it. render_crud's UNREACHABLE point entry at its abort, 22:5,
+# has the new text.
 
 [[exclusion]]
 mutant = "engine/render.mbt,Engine::render,IFC,sample.data.is_empty(),false,0"
@@ -7691,15 +7697,6 @@ category = "EQUIVALENT"
 reason = "For a rendered gRPC error, call_answer checks that the details fit google.rpc.Status: `else if !part.details.is_empty() && part.encoded_status is None`, it calls set.encode_status and discards the bytes, answering INTERNAL `template failed` only on an EncodeError. Here `&&` becomes `||`, so encode_status also runs for an error without details, and for details as written that were encoded when the files loaded (plan_response sets encoded_status only from `Written(details, encoded)`). encode_status raises only in its loop over the details (protobuf/status.mbt: the code is a varint, the message goes through lossy_utf8), so without details it cannot raise; written details with an encoded status were encoded at load by the same function with the same descriptor set (definitions/grpc_details.mbt, read_details), and what can raise depends only on the details and the set, so it succeeds again. The plan and the template error are the same."
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #496's entries and wrote none of its tests, on ticket/333-engine at 711397e1", tests = ["read call_answer, plan_response's gRPC part, read_details (definitions/grpc_details.mbt: details as written load only when encode_status succeeds with the Mock's set, and with `template` on they are always Templated) and DescriptorSet::encode_status (protobuf/status.mbt: it raises only in its loop over the details, and the message goes through lossy_utf8); so the extra calls, for no details or for details encoded at load, cannot raise", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test b: 20 gRPC Stubs of a Mock with the details set (helloworld with error_details.proto), each rendered through Engine::render with the seeds 7 and 3 and called through Engine::handle, for 8 sets of metadata: templated replies and errors whose reply, message, trailers and details each draw a uuid (all four; message and details; trailers and details), a templated message from metadata that holds a lone U+D800 or U+DC00, is empty or is not ASCII; UNAUTHENTICATED alone; written errors without details, with two details, and with a detail and no message; templated details whose `@type` renders a known type, an unknown one and one their fields do not fit; templated `-bin` metadata; Variables or a write first; a `responses` Stub with a templated reply, a templated error and a written error, each index rendered; smock's own INTERNAL for a failed message, a reply that does not fit HelloReply and a failed Variable: whole renderings and plans, the encoded status included", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test f: smock's own RESOURCE_EXHAUSTED and INTERNAL, without details, to gRPC writes over a state bound of 100 bytes and to failing templates, called and rendered", "run.py --list of #496's 17 EQUIVALENT entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch file copied into engine/ while it ran: 694 tests of engine (its 686 and the 8 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
-reviewer = ""
-
-[[exclusion]]
-mutant = "engine/render.mbt,render_crud,IFC,op is Create,false,0"
-text = "fc3dc0cac698596e"
-category = "EQUIVALENT"
-reason = "render_crud shows a CRUD write in `dataWrites` with `key: if op is Create { None } else { call.key }`. Here `op is Create` becomes `false`, so a create shows `call.key`. call is crud_call(crud, incoming), which gives `key: None` for a List or a Create (engine/crud.mbt), op being the operation crud.operation gives for the same method and path. So a create shows no key either way. Redundant code: the branch decides nothing, a deletion candidate."
-compiler_output = "differs"
-adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #496's entries and wrote none of its tests, on ticket/333-engine at 711397e1", tests = ["read render_crud, crud_call (its key is None for List and Create, from the same Crud::operation of the same method and path) and CrudCall, whose fields cannot change after crud_call", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test e: the CRUD Stub `orders` and a second on `/t`, rendered for 17 samples (creates with the key 5, without a key, with the key \"x\", with an existing item's key, with a body that is not JSON and with an array; POST at `/api/v1/orders/` and at an item path; replace, update and delete of an existing and a missing item; a read; a list), each without data, with one item and with an empty bucket: every create shows `key: null` in dataWrites, as on the code", "run.py --list of #496's 17 EQUIVALENT entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch file copied into engine/ while it ran: 694 tests of engine (its 686 and the 8 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
 reviewer = ""
 
 [[exclusion]]

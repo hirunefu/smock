@@ -844,11 +844,7 @@ fn render_crud(
           data_writes.push({
             op: write_op,
             bucket: bucket.name,
-            key: if op is Create {
-              None
-            } else {
-              call.key
-            },
+            key: call.key,
             value: if op is Create {
               Some(item)
             } else {

@@ -165,7 +165,7 @@
 {"file":"engine/render.mbt","definition":"spelled_out","text":"2492be23eed426c2","pinned":{"BODY":1,"ROR":1,"IFC":2,"DEL":2,"AOR":1,"INT":5},"full":{"BODY":1,"ROR":1,"IFC":4,"DEL":2,"AOR":1,"INT":6}}
 {"file":"engine/render.mbt","definition":"Engine::render","text":"be907505b941e4e9","pinned":{"ROR":2,"IFC":3,"LCR":2,"DEL":3,"INT":4},"full":{"ROR":2,"IFC":6,"LCR":2,"DEL":3,"INT":6}}
 {"file":"engine/render.mbt","definition":"call_answer","text":"2b1d574ffa2a19a3","pinned":{"ROR":1,"IFC":4,"LCR":1,"NOT":1,"INT":2},"full":{"ROR":1,"IFC":9,"LCR":1,"NOT":1,"INT":2}}
-{"file":"engine/render.mbt","definition":"render_crud","text":"fc3dc0cac698596e","pinned":{"IFC":3,"DEL":2},"full":{"IFC":7,"DEL":2}}
+{"file":"engine/render.mbt","definition":"render_crud","text":"490a4bbcc5930c6e","pinned":{"IFC":2,"DEL":2},"full":{"IFC":5,"DEL":2}}
 {"file":"engine/render.mbt","definition":"preview_writes","text":"cfdda6e520903c5d","pinned":{"IFC":3,"DEL":7,"INT":3},"full":{"IFC":6,"DEL":7,"INT":4}}
 {"file":"engine/render.mbt","definition":"check_sample_data","text":"1ac0ae7130b91404","pinned":{"BODY":1,"IFC":2,"NOT":1},"full":{"BODY":1,"IFC":4,"NOT":1}}
 {"file":"engine/render.mbt","definition":"Engine::file_stub","text":"c5e3cb9e4aa10427","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
