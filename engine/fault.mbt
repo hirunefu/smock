@@ -95,10 +95,18 @@ fn standard_normal(g : @prng.Generator) -> Double {
     let u = 2.0 * g.double() - 1.0
     let v = 2.0 * g.double() - 1.0
     let s = u * u + v * v
-    if s > 0.0 && s < 1.0 {
+    if polar_keeps(s) {
       return u * (-2.0 * @math.ln(s) / s).sqrt()
     }
   }
+}
+
+///|
+/// Whether Marsaglia's polar method keeps a pair of draws `u` and `v`
+/// whose `u * u + v * v` is `s`: only when `s` is above 0 and below 1, so
+/// that the pair lies inside the unit circle and is not its centre.
+fn polar_keeps(s : Double) -> Bool {
+  s > 0.0 && s < 1.0
 }
 
 ///|

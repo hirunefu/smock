@@ -60,7 +60,8 @@
 {"file":"engine/fault.mbt","definition":"with_faults","text":"791897a62d48ef87","pinned":{"IFC":1},"full":{"IFC":2}}
 {"file":"engine/fault.mbt","definition":"decide_faults","text":"c4edf8cc21485fbc","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"INT":2},"full":{"BODY":1,"ROR":2,"IFC":5,"LCR":1,"INT":4}}
 {"file":"engine/fault.mbt","definition":"sample","text":"91ee7993c5ed15cc","pinned":{"BODY":1,"AOR":5,"INT":1},"full":{"BODY":1,"AOR":5,"INT":2}}
-{"file":"engine/fault.mbt","definition":"standard_normal","text":"d36b24d1b42d7070","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"AOR":10},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"AOR":10}}
+{"file":"engine/fault.mbt","definition":"standard_normal","text":"172de8ebb2cb1d72","pinned":{"BODY":1,"IFC":1,"AOR":10},"full":{"BODY":1,"IFC":2,"AOR":10}}
+{"file":"engine/fault.mbt","definition":"polar_keeps","text":"f2a97bf634314df6","pinned":{"BODY":1,"ROR":2,"LCR":1},"full":{"BODY":1,"ROR":2,"LCR":1}}
 {"file":"engine/fault.mbt","definition":"milliseconds","text":"fa8086ce9bf6cab6","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"engine/fault.mbt","definition":"Outcome::without_fault","text":"240ef6934c8cbcbc","pinned":{"IFC":2,"DEL":3},"full":{"IFC":3,"DEL":3}}
 {"file":"engine/journal.mbt","definition":"JournalSettings::JournalSettings","text":"c32c611ce7019bcb","pinned":{"BOOL":1,"AOR":3,"INT":6},"full":{"BOOL":1,"AOR":3,"INT":18}}
