@@ -184,10 +184,10 @@ grammar, but for an empty value. A name holds one or more of `0-9`, `a-z`,
 `_`, `-` and `.`, and gRPC keeps `content-type`, `te` and every name that
 starts with `grpc-` for itself. The value of ASCII metadata holds
 characters from 0x20 to 0x7E, and may be empty, which gRPC's grammar does
-not allow. Binary metadata has a name that ends with `-bin`, and its value
-is standard base64, padded or not, which gRPC sends without its padding. A
-call's binary metadata loses its padding too, so that padded and unpadded
-clients look alike.
+not allow but its receivers accept. Binary metadata has a name that ends
+with `-bin`, and its value is standard base64, padded or not, which gRPC
+sends without its padding. A call's binary metadata loses its padding too,
+so that padded and unpadded clients look alike.
 
 - `@grpc.is_metadata_name(name)` tells a name of the grammar, given in
   lower case; `@grpc.is_reserved_name(name)` one that gRPC keeps.

@@ -42,8 +42,8 @@ responses](../importing-openapi.md#selecting-responses)).
 | A response's `headers` | Each header in `headers`, after the `Content-Type`, with its example or a sample of its schema, on every Stub of the response ([Response headers](#response-headers)). |
 | Parameters, request bodies, `Content-Type`, `Accept` and `security` | No condition, so a request without a documented parameter still gets the documented answer. A path parameter's schema does not narrow its pattern either. |
 | `deprecated: true` | The operation is imported like any other. In YAML, the Stub's comment says `deprecated`. No `Deprecation` header is added, since the document does not declare one. |
-| `callbacks` | Not imported, with one warning per operation. |
-| `webhooks` | Not imported, with one warning: they are requests the API sends, not ones it answers. |
+| `callbacks` | Not imported, with one warning for each operation whose `callbacks` is an object with a member. |
+| `webhooks` | Not imported, with one warning when `webhooks` is an object with a member: they are requests the API sends, not ones it answers. |
 | `security`, `links`, descriptions, tags and `x-` extensions | Nothing, and no warning. |
 | A `$ref` to a Path Item, a Response, a Header, an Example or, as 3.2 allows, a Media Type, in the same document or in another file under `--ref-dir` | Followed, as if the part it names were written in place (see [References and bundling](references-and-yaml.md#references-and-bundling)). In 3.0 and 3.1, which allow no reference in place of a Media Type, a `$ref` in a media type is ignored, with a warning, and the rest of it is read as written. |
 | A `$ref` in a schema | Followed too, into other files as well. A recursive schema gives a finite sample ([Schema references and recursion](#schema-references-and-recursion)). |
@@ -294,9 +294,11 @@ response:
 ```
 
 - **One media type.** It is `application/json`, with any parameters, else
-  the first `+json` type, else the first key. Media types are compared
-  case-insensitively, without their parameters. The response's other
-  media types are left out, with a warning.
+  the first `+json` type, else the first key. Here, and in telling a
+  range or a JSON media type below, media types are compared
+  case-insensitively, without their parameters and without the spaces and
+  tabs around them. The response's other media types are left out, with
+  a warning.
 - **Content-Type.** It is written in `headers`, with the key as the
   document writes it. It is not written for plain `application/json` with
   a `json` body, since smock sends that Content-Type itself, nor for a
