@@ -341,6 +341,26 @@ test "replies in the printed forms have protoc's bytes, and so do replies in eve
     ),
     @hex.encode(fixture(known_defaults)),
   )
+  // The largest offsets either way, 23 hours and 59 minutes. RFC 3339,
+  // section 5.6: time-numoffset is ("+" / "-") time-hour ":" time-minute,
+  // time-hour "00-23" and time-minute "00-59"; section 4.2: "the
+  // equivalent time in UTC can be determined by subtracting the offset
+  // from the local time". So 1970-01-02T00:00:00+23:59 is
+  // 1970-01-01T00:01:00Z, 60 seconds after the epoch, and
+  // 1969-12-31T00:00:00-23:59 is 1969-12-31T23:59:00Z, 60 seconds before
+  // it (timestamp.proto: seconds since the epoch, "All minutes are 60
+  // seconds long"). docs/grpc/messages.md: a reply's Timestamp may have "an
+  // offset such as `+09:00`", within its range "once the offset is taken
+  // off". The bytes are the Timestamp's seconds with no nanos, as
+  // seconds_and_nanos writes them.
+  assert_eq(
+    known_reply("google.protobuf.Timestamp", "\"1970-01-02T00:00:00+23:59\""),
+    @hex.encode(seconds_and_nanos(60, 0)),
+  )
+  assert_eq(
+    known_reply("google.protobuf.Timestamp", "\"1969-12-31T00:00:00-23:59\""),
+    @hex.encode(seconds_and_nanos(-60, 0)),
+  )
 }
 
 ///|
