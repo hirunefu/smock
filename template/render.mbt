@@ -12,7 +12,9 @@ pub(all) suberror RenderError {
 }
 
 ///|
-/// The request a response is rendered for, as templates see it.
+/// The request a response is rendered for, as templates see it. Its
+/// strings are well-formed UTF-16, as smock's decoders give them: none
+/// holds a lone surrogate.
 pub(all) struct Input {
   meth : String
   /// The percent-decoded path without the query, as conditions compare it.
@@ -98,8 +100,9 @@ pub fn helper_generator(draw : UInt64) -> @prng.Generator {
 /// values of the Data buckets `data.NAME` reads, each by name: by default,
 /// none. `copies` are the copies of those buckets that the request's
 /// Session holds, by name, which `data.NAME` reads in place of their
-/// initial values: by default, none. The bounds on loop iterations and on
-/// output count for this rendering alone.
+/// initial values: by default, none. The strings in `vars`, `data` and
+/// `copies` are well-formed UTF-16 too, as JSON in UTF-8 gives them. The
+/// bounds on loop iterations and on output count for this rendering alone.
 pub fn Context::new(
   input : Input,
   now~ : Int64,
