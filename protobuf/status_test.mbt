@@ -118,6 +118,40 @@ test "without details, the status holds its code and its message; an empty messa
     status_of(14, "\u{10000}\u{10FFFF}", []),
     content="080e1208f0908080f48fbfbf",
   )
+  // A surrogate not in a pair is written as U+FFFD, efbfbd (encode_status's
+  // doc comment: "A surrogate of `message` that is not part of a pair,
+  // which UTF-8 cannot hold, is written as U+FFFD"; the gRPC guide, "The
+  // message": "A lone surrogate ... has no UTF-8 form, so smock encodes
+  // U+FFFD in its place: it goes out as `%EF%BF%BD`"). What a pair is,
+  // RFC 2781, 2.2: "2) Determine if W1 is between 0xD800 and 0xDBFF. If
+  // not, the sequence is in error" and "3) If there is no W2 (that is, the
+  // sequence ends with W1), or if W2 is not between 0xDC00 and 0xDFFF, the
+  // sequence is in error." So a high surrogate before `a`, before a high
+  // one and before U+E000 (ee8080) is not in a pair, nor is the first or
+  // the last low surrogate alone, nor two low ones, nor the last high one
+  // alone. The high one at the end comes last, as the older case's does.
+  let last_high = (0xDBFF).unsafe_to_char()
+  let low = (0xDC00).unsafe_to_char()
+  let last_low = (0xDFFF).unsafe_to_char()
+  inspect(
+    [
+      status_of(14, "\{high}a", []),
+      status_of(14, "\{high}\{last_high}", []),
+      status_of(14, "\{high}\u{E000}", []),
+      status_of(14, "\{low}", []),
+      status_of(14, "\{last_low}", []),
+      status_of(14, "\{low}\{low}", []),
+    ].join("\n"),
+    content=(
+      #|080e1204efbfbd61
+      #|080e1206efbfbdefbfbd
+      #|080e1206efbfbdee8080
+      #|080e1203efbfbd
+      #|080e1203efbfbd
+      #|080e1206efbfbdefbfbd
+    ),
+  )
+  inspect(status_of(14, "\{last_high}", []), content="080e1203efbfbd")
   // Field 1, the code 14; field 2, "a" and U+FFFD.
   inspect(status_of(14, "a\{high}", []), content="080e120461efbfbd")
   inspect(status_of(13, "", []), content="080d")
