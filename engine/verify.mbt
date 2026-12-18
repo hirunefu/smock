@@ -96,10 +96,9 @@ pub fn VerifyRequest::from_json(
       (_, Some((_, check_of))) =>
         match value {
           Number(n, ..) if n == n.floor() && n >= 0.0 => {
-            // No count reaches the largest Int, so a larger N checks the
-            // same as it.
-            let largest = @int.MAX_VALUE
-            let n = if n >= largest.to_double() { largest } else { n.to_int() }
+            // Core's Double::to_int saturates at the largest Int, so a larger
+            // N checks the same as it.
+            let n = n.to_int()
             check = Some(check_of(n))
           }
           _ =>
