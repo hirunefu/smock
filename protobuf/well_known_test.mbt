@@ -545,6 +545,14 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
       "error at /at",
     )
   }
+  // An hour written with a space for its first digit. RFC 3339, section
+  // 5.6: time-hour is 2DIGIT, and RFC 2234, the ABNF that the section
+  // names, has DIGIT = %x30-39, the digits 0 to 9. The same sources as
+  // above, and the same assertion.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "1970-01-01T 1:00:00Z" }),
+    "error at /at",
+  )
 }
 
 ///|
