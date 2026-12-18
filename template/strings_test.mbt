@@ -541,18 +541,19 @@ test "split gives an array of strings, which a step can read, $each can walk, a 
   // quotation-mark *char quotation-mark`, a letter unescaped. So n
   // letters a take 3n bytes of strings, n - 1 commas and two brackets,
   // 4n + 1: 262,143 take 1,048,573, within 1 MiB, and 262,144 take
-  // 1,048,577, one byte more, an error. The words after the pointer are
-  // not pinned here. (#511)
+  // 1,048,577, one byte more, an error. (#511)
+  // The words after the pointer, `split(): the result takes more than 1
+  // MiB`, as in the first inspect, are the code's, which the maintainer
+  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
+  // of #275's answers, point 38, #332).
   inspect(
     [
       rendered("${len(split(padEnd('', 262143, 'a'), ''))}", input=texts),
       rendered("${len(split(padEnd('', 262144, 'a'), ''))}", input=texts),
-    ]
-    .map(line => line.split(": ").take(1).join(""))
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|262143
-      #|error at /response/body
+      #|error at /response/body: split(): the result takes more than 1 MiB
     ),
   )
   // And at exactly 1 MiB: ß takes two bytes in UTF-8 (RFC 3629, section 3:

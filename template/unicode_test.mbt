@@ -238,21 +238,20 @@ test "uppercase, lowercase and trim take a number or a boolean as its text, and 
   // wrong as a whole" the column "is the first character of the reference
   // or the call". So one argument renders (template-helpers.md: digits,
   // which have no case, "stay as they are"), and none or two are a
-  // problem at column 3. The words after the column are not pinned here.
-  // (#511)
-  let up_to_column = (line : String) => line.split(": ").take(3).join(": ")
+  // problem at column 3. (#511)
+  // The words after the column, `lowercase() takes 1 argument, not <n>`,
+  // are the code's, which the maintainer confirmed as the code has them on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 38, #332).
   inspect(
     [
       rendered("${lowercase('42')}", input=spaced),
       rendered("${lowercase()}", input=spaced),
       rendered("${lowercase('A', 'b')}", input=spaced),
-    ]
-    .map(up_to_column)
-    .join("\n"),
+    ].join("\n"),
     content=(
       #|42
-      #|problem at /response/body: template: column 3
-      #|problem at /response/body: template: column 3
+      #|problem at /response/body: template: column 3: lowercase() takes 1 argument, not 0
+      #|problem at /response/body: template: column 3: lowercase() takes 1 argument, not 2
     ),
   )
 }

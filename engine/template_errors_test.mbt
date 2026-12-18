@@ -156,38 +156,37 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // character by the sentence quoted above. template-helpers.md, Fake
   // data, gives fake.uuid(), fake.bool(), fake.word(), fake.firstName(),
   // fake.lastName(), fake.name() and fake.email() no argument, fake.hex(n)
-  // and fake.words(n) one, and fake.decimal(min, max, places) three. No
-  // document gives the words of these messages, so each line is cut after
-  // its column. (#509)
+  // and fake.words(n) one, and fake.decimal(min, max, places) three.
+  // (#509)
+  // No document gives the words of these messages, `<helper>() takes
+  // <what>, not <n>`: each line is whole, as the code has it, since the
+  // maintainer confirmed the words on 2026-12-17 (the fifty-ninth round of
+  // #275's answers, point 38, #332).
   inspect(
-    up_to_column(
-      template_problems(
-        [
-          "${fake.uuid(1)}", "${fake.bool(true)}", "${fake.word(1)}", "${fake.firstName('a')}",
-          "${fake.lastName('a')}", "${fake.name(null)}", "${fake.email('a')}", "${fake.hex()}",
-          "${fake.hex(8, 9)}", "${fake.words()}", "${fake.words(2, 3)}", "${fake.decimal(1, 2)}",
-          "${fake.decimal(1, 2, 2, 4)}",
-        ]
-        .mapi((i, body) => {
-          templated(i, "body: \{Json::string(body).stringify()}")
-        })
-        .join(""),
-      ),
+    template_problems(
+      [
+        "${fake.uuid(1)}", "${fake.bool(true)}", "${fake.word(1)}", "${fake.firstName('a')}",
+        "${fake.lastName('a')}", "${fake.name(null)}", "${fake.email('a')}", "${fake.hex()}",
+        "${fake.hex(8, 9)}", "${fake.words()}", "${fake.words(2, 3)}", "${fake.decimal(1, 2)}",
+        "${fake.decimal(1, 2, 2, 4)}",
+      ]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
     ),
     content=(
-      #|m.yaml: /stubs/0/response/body: template: column 3
-      #|m.yaml: /stubs/1/response/body: template: column 3
-      #|m.yaml: /stubs/2/response/body: template: column 3
-      #|m.yaml: /stubs/3/response/body: template: column 3
-      #|m.yaml: /stubs/4/response/body: template: column 3
-      #|m.yaml: /stubs/5/response/body: template: column 3
-      #|m.yaml: /stubs/6/response/body: template: column 3
-      #|m.yaml: /stubs/7/response/body: template: column 3
-      #|m.yaml: /stubs/8/response/body: template: column 3
-      #|m.yaml: /stubs/9/response/body: template: column 3
-      #|m.yaml: /stubs/10/response/body: template: column 3
-      #|m.yaml: /stubs/11/response/body: template: column 3
-      #|m.yaml: /stubs/12/response/body: template: column 3
+      #|m.yaml: /stubs/0/response/body: template: column 3: fake.uuid() takes no arguments, not 1
+      #|m.yaml: /stubs/1/response/body: template: column 3: fake.bool() takes no arguments, not 1
+      #|m.yaml: /stubs/2/response/body: template: column 3: fake.word() takes no arguments, not 1
+      #|m.yaml: /stubs/3/response/body: template: column 3: fake.firstName() takes no arguments, not 1
+      #|m.yaml: /stubs/4/response/body: template: column 3: fake.lastName() takes no arguments, not 1
+      #|m.yaml: /stubs/5/response/body: template: column 3: fake.name() takes no arguments, not 1
+      #|m.yaml: /stubs/6/response/body: template: column 3: fake.email() takes no arguments, not 1
+      #|m.yaml: /stubs/7/response/body: template: column 3: fake.hex() takes 1 argument, not 0
+      #|m.yaml: /stubs/8/response/body: template: column 3: fake.hex() takes 1 argument, not 2
+      #|m.yaml: /stubs/9/response/body: template: column 3: fake.words() takes 1 argument, not 0
+      #|m.yaml: /stubs/10/response/body: template: column 3: fake.words() takes 1 argument, not 2
+      #|m.yaml: /stubs/11/response/body: template: column 3: fake.decimal() takes 3 arguments, not 2
+      #|m.yaml: /stubs/12/response/body: template: column 3: fake.decimal() takes 3 arguments, not 4
     ),
   )
   // fake.decimal(min, max, places) gives "A number from `min` to `max`"
@@ -195,49 +194,46 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // load error, as `${fake.int(5, 1)}` is above, at the call's first
   // character: the call is wrong as a whole. A minimum equal to the
   // maximum loads. templates.md, Errors when loading, checks "the kinds
-  // and bounds of its literal arguments" when the files are loaded. No
-  // document gives the message's words, so the line is cut after its
-  // column. (#509)
+  // and bounds of its literal arguments" when the files are loaded.
+  // (#509)
   // Fake data states the rule since the maintainer chose its sentence on
   // 2026-12-17 (the fifty-ninth round of #275's answers, point 33, #332):
   // "For `fake.int` and `fake.decimal`, `min` must not exceed `max`: a call
   // where it does, such as `fake.int(5, 1)`, is an error when the files are
-  // loaded."
+  // loaded." No document gives the message's words, `<helper>(): the
+  // minimum <min> exceeds the maximum <max>`: the line is whole, as the
+  // code has it, since the maintainer confirmed the words on the same day
+  // (point 38).
   inspect(
-    up_to_column(
-      template_problems(
-        ["${fake.decimal(1, 1, 2)}", "${fake.decimal(5, 1, 2)}"]
-        .mapi((i, body) => {
-          templated(i, "body: \{Json::string(body).stringify()}")
-        })
-        .join(""),
-      ),
+    template_problems(
+      ["${fake.decimal(1, 1, 2)}", "${fake.decimal(5, 1, 2)}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
     ),
     content=(
-      #|m.yaml: /stubs/1/response/body: template: column 3
+      #|m.yaml: /stubs/1/response/body: template: column 3: fake.decimal(): the minimum 5 exceeds the maximum 1
     ),
   )
   // fake.pick takes "1 to 100 literals" (template-helpers.md, Fake data):
   // a call of 100 loads, and one of 101 is a load error at the call's
   // first character, as `${fake.pick()}` is above; templates.md, Errors
   // when loading, checks "the number of arguments of each call" when the
-  // files are loaded. The boundary ledger's L65d. No document gives the
-  // message's words, so the line is cut after its column. (#509)
+  // files are loaded. The boundary ledger's L65d. (#509)
+  // No document gives the message's words, `fake.pick() takes 1 to 100
+  // literals, not <n>`: the line is whole, as the code has it, since the
+  // maintainer confirmed the words on 2026-12-17 (the fifty-ninth round of
+  // #275's answers, point 38, #332).
   let pick = (n : Int32) => {
     "${fake.pick(\{Array::makei(n, i => i.to_string()).join(", ")})}"
   }
   inspect(
-    up_to_column(
-      template_problems(
-        [pick(100), pick(101)]
-        .mapi((i, body) => {
-          templated(i, "body: \{Json::string(body).stringify()}")
-        })
-        .join(""),
-      ),
+    template_problems(
+      [pick(100), pick(101)]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
     ),
     content=(
-      #|m.yaml: /stubs/1/response/body: template: column 3
+      #|m.yaml: /stubs/1/response/body: template: column 3: fake.pick() takes 1 to 100 literals, not 101
     ),
   )
   // Two load errors whose words and columns no document gives, which the
@@ -260,16 +256,6 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/2/response/body: template: column 8: expected a name after .
     ),
   )
-}
-
-///|
-/// Each line of `problems` cut after its column, as `<file>: <pointer>:
-/// template: column <n>`, for a problem whose words no document gives.
-fn up_to_column(problems : String) -> String {
-  problems
-  .split("\n")
-  .map(line => line.split(": ").take(4).join(": "))
-  .join("\n")
 }
 
 ///|
