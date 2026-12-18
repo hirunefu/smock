@@ -9757,13 +9757,19 @@ reviewer = ""
 # A scratch test killed each of the four through each route but
 # engine's, which are read. They stay pending, with empty reviewers, as
 # point 10's triage left them.
+#
+# The same round (point 27) kept split_text's capacity hint ARID and
+# corrected its reason: only code inside template could read the
+# array's room, since no public function of template hands that array to
+# a caller. The text is unchanged, so the entry is not stale; it was a
+# drawn entry, so it is read again.
 
 [[exclusion]]
 mutant = "template/strings.mbt,split_text,INT,1,2,1"
 text = "de8bf03a02054b30"
 category = "ARID"
-reason = "A capacity hint: split, for a separator that is not empty, counts the separator's occurrences (`count`), checks the array's compact JSON against the 1 MiB bound from that count, and then makes the array it fills with `Array(capacity=count + 1)`; the mutant asks for `count + 2`. The array grows as it is pushed to and holds the `count + 1` texts pushed, so every text, the bound and the JSON written are the same. Where it DOES differ: the array's room, one more, which core's public Array::capacity reads on the array that `split` gives a structured template to insert whole. No byte written changes, nothing in smock reads `capacity()`, and no document gives that room, as for the five stream capacities that the fifty-second round kept as ARID."
-reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48597298896"
+reason = "A capacity hint: split, for a separator that is not empty, counts the separator's occurrences (`count`), checks the array's compact JSON against the 1 MiB bound from that count, and then makes the array it fills with `Array(capacity=count + 1)`; the mutant asks for `count + 2`. The array grows as it is pushed to and holds the `count + 1` texts pushed, so every text, the bound and the JSON written are the same. Where it DOES differ: the array's room, one more, which only code inside template could read with core's Array::capacity: no public function of template hands that array to a caller (Structured::render writes bytes, Structured::render_value reads them back into new arrays, and a text template writes the array with json()). No byte written changes, nothing in smock reads `capacity()`, and no document gives that room, as for the five stream capacities that the fifty-second round kept as ARID."
+reviewer = ""
 
 [[exclusion]]
 mutant = "template/strings.mbt,joined,INT,1,0,0"
