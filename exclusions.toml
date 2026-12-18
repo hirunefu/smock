@@ -7683,8 +7683,14 @@ reviewer = ""
 # writes, whose context is now `last.next(vars=after, copies~)` for
 # every Stub, and its two entries (IFC `writes.length() == 0` and INT
 # `0` to `-1`, ordinal 1) went with it. Its call of check_write_buckets
-# stays, by the same answer, and its entry is stale with the new text
-# until it is triaged again.
+# stays, by the same answer, as what keeps preview_writes' documented
+# check. Its entry, stale with the new text, was triaged again on it:
+# run alone by key (run.py --mutant), the mutant survives engine's 686
+# tests and settings' 63 on wasm-gc, and the compiler's output differs.
+# Its argument holds on the new text, and its reason now says that the
+# call is kept by that answer, in place of calling it a deletion
+# candidate; it is proposed again, its attempt pending. It was not a
+# drawn entry.
 
 [[exclusion]]
 mutant = "engine/render.mbt,Engine::render,IFC,sample.data.is_empty(),false,0"
@@ -7706,11 +7712,11 @@ reviewer = ""
 
 [[exclusion]]
 mutant = "engine/render.mbt,preview_writes,DEL,check_write_buckets(writes\\, buckets),,0"
-text = "cfdda6e520903c5d"
+text = "cfc16271a0411517"
 category = "EQUIVALENT"
-reason = "preview_writes is called only by Engine::render (`smock render` and the Admin render operation), for a Stub that file_stub found among the Definition files' Mocks, with that Mock's buckets. It starts with check_write_buckets(writes, buckets), which raises ApplyFailed when a write names a bucket the Mock no longer has, writes with `key` to a bucket without `key`, or merges without `key` into a keyed bucket: cases that only an Ephemeral Stub after a reload can reach. Here the call is deleted. The load refuses each of those writes in a Definition file, and both check_write_buckets' and preview_writes' doc comments say a Stub from the Definition files always passes. So the call never raises, and nothing else depends on it. Redundant code here: a deletion candidate."
+reason = "preview_writes is called only by Engine::render (`smock render` and the Admin render operation), for a Stub that file_stub found among the Definition files' Mocks, with that Mock's buckets. It starts with check_write_buckets(writes, buckets), which raises ApplyFailed when a write names a bucket the Mock no longer has, writes with `key` to a bucket without `key`, or merges without `key` into a keyed bucket: cases that only an Ephemeral Stub after a reload can reach. Here the call is deleted. The load refuses each of those writes in a Definition file, and both check_write_buckets' and preview_writes' doc comments say a Stub from the Definition files always passes. So the call never raises, and nothing else depends on it. The call is kept by the fifty-eighth round of #275's answers (2026-12-17, point 12), as what keeps preview_writes' documented check: its doc comment says that the writes' buckets are checked before anything renders, as `check_write_buckets` does at the match decision."
 compiler_output = "differs"
-adversarial = { context = "a separate agent context of #275's step 3, stage 2, on 2026-12-08, which proposed none of #496's entries and wrote none of its tests, on ticket/333-engine at 711397e1", tests = ["read check_write_buckets and read_data_write (definitions/writes.mbt): the load reports a bucket the Mock does not declare, a `key` on a write to an unkeyed bucket (and `append` takes no key), and `merge` without `key` into a keyed bucket; file_stub finds Stubs only in the served snapshot's Mocks, which no Ephemeral Stub joins, and a reload reads every Stub again against the new buckets", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test a: 12 Stubs of a Mock with a plain, an object and an array bucket and two keyed buckets (one with `uuid` keys), rendered through Engine::render for 8 samples (none, `data: {}`, one bucket, two buckets, both keyed buckets, a `visits` that is no number with `vars`, `vars` alone, every bucket at its initial value): Stubs that read every bucket in a templated header and `json`, or in a text body; Variables only, reading `data` and drawing uuids; Variables and a `set`; a `merge`; two `append`s, one getting a new `uuid` key; keyed `set`, `merge`, `append` and `remove`; a keyed write that fails; Variables or a write with a response as written: the whole rendering, compact", "a scratch black-box test file of engine (not committed), whose snapshots were filled on the code and read by hand: test a2: a Stub that writes with `key` to a keyed bucket, rendered; reloads that take `key` from that bucket and give it to another, the Stub rewritten to fit, then drop the bucket, the Stub rendered after each with and without sample data; an Ephemeral Stub that writes with `key`, rendered after each step (no Stub from the Definition files has its ID) and served (after the reloads, the request path's own check answers 500 data write failed)", "run.py --list of #496's 17 EQUIVALENT entries (one worker, 4G, the runner's work directory in this context's scratch folder), with the scratch file copied into engine/ while it ran: 694 tests of engine (its 686 and the 8 scratch ones), then the importers' 63 (settings; cmd/smock and server build only natively and give no credit): survived both"] }
+adversarial = { context = "pending: a separate agent context, after #333's fifty-eighth round (ticket/333-round-58) proposed it again on preview_writes' text without the branch for no writes (point 12), which keeps this call", tests = ["none yet; the proposer's own check: read preview_writes as it is once its branch for no writes is deleted (the fifty-eighth round's point 12); its only caller, Engine::render, which renders only a Stub that file_stub finds among the Definition files' Mocks and passes that Mock's buckets; and check_write_buckets' and preview_writes' doc comments. Run alone by key (run.py --mutant, one worker, 2G): it survives engine's 686 tests and the importers' 63 (settings) on wasm-gc, and the compiler's output differs; preview_writes' nine other pinned mutants, run the same way, are killed"] }
 reviewer = ""
 
 [[exclusion]]
