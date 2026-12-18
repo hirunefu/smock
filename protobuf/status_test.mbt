@@ -93,6 +93,31 @@ test "details go in the order given, a map's entries sorted, and any type of the
 ///|
 test "without details, the status holds its code and its message; an empty message is left out, and a lone surrogate is written as U+FFFD" {
   let high = (0xD800).unsafe_to_char()
+  // A surrogate pair is one code point: RFC 2781, 2.2, "Construct a
+  // 20-bit unsigned integer U', taking the 10 low-order bits of W1 as its
+  // 10 high-order bits and the 10 low-order bits of W2 as its 10 low-order
+  // bits." and "Add 0x10000 to U' to obtain the character value U." UTF-8
+  // writes it in four octets (RFC 3629, section 3: "0001 0000-0010 FFFF |
+  // 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx"). gRPC's own test message goes
+  // out as "%09%0Atest with whitespace%0D%0Aand Unicode BMP %E2%98%BA and
+  // non-BMP %F0%9F%98%88%09%0A" (docs/grpc/metadata-and-status.md, "The
+  // message"), and the Status "has the code and the message of
+  // grpc-status and grpc-message" ("Error details"): these 62 octets,
+  // U+1F608 (D83D DE08) among them.
+  inspect(
+    status_of(
+      14,
+      "\t\ntest with whitespace\r\nand Unicode BMP ☺ and non-BMP 😈\t\n",
+      [],
+    ),
+    content="080e123e090a74657374207769746820776869746573706163650d0a616e6420556e69636f646520424d5020e298ba20616e64206e6f6e2d424d5020f09f9888090a",
+  )
+  // The first and the last code points of four octets: U+10000 (D800
+  // DC00) and U+10FFFF (DBFF DFFF), by RFC 3629's table.
+  inspect(
+    status_of(14, "\u{10000}\u{10FFFF}", []),
+    content="080e1208f0908080f48fbfbf",
+  )
   // Field 1, the code 14; field 2, "a" and U+FFFD.
   inspect(status_of(14, "a\{high}", []), content="080e120461efbfbd")
   inspect(status_of(13, "", []), content="080d")
