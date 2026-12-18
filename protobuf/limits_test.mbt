@@ -608,6 +608,29 @@ test "a proto2 string that is not UTF-8 prints as UTF-8 decoders repair it, U+FF
       strict.has_prefix("error: ") && strict.contains("not UTF-8"),
       !good,
     )
+    // An Any's type URL is a proto3 string too (any.proto: `string type_url
+    // = 1`, in a proto3 file). The octets come before its last `/`, after
+    // which it names helloworld.HelloRequest, so only they can make it
+    // fail: "The prefix is arbitrary" (any.proto), and the README names an
+    // Any's type "after its last `/`" and prints the URL as `@type`.
+    let typed = bounded(
+      dynamic_set,
+      "google.protobuf.Any",
+      nested(w => {
+        w.tag(1, Len)
+        w.length_delimited(octets + b"/helloworld.HelloRequest")
+        message_field(w, 2, nested(w => string_field(w, 1, "Tom")))
+      }),
+      limit=no_limit,
+    )
+    if good {
+      assert_eq(
+        typed,
+        "{\"@type\":\"\{lossy}/helloworld.HelloRequest\",\"name\":\"Tom\"}",
+      )
+    } else {
+      assert_true(typed.has_prefix("error: ") && typed.contains("not UTF-8"))
+    }
   }
 }
 
