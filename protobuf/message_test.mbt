@@ -321,6 +321,69 @@ test "a message is decoded into compact JSON, each field under its JSON name" {
       #|{"shelf":"A\"1\\é\n","inStock":true}
     ),
   )
+  // A json_name is the key as the .proto file gives it, whatever its
+  // characters. The ProtoJSON format (protobuf.dev, "Field names as JSON
+  // keys"): "If the json_name field option is specified, the specified
+  // value will be used as the key instead." protoc keeps a json_name as
+  // its string literal spells it, and writes it into the set. Its checks
+  // of a json_name (protobuf's descriptor.cc at v36.2, the pinned
+  // protoc's) refuse only one that holds a NUL ("json_name cannot have
+  // embedded null characters."), one that starts with "[" and ends with
+  // "]", and one that another field's JSON name has. A set written field
+  // by field, as protoc writes this proto3 file in package n:
+  //   message Named {
+  //     string quoted = 1 [json_name = "\"q"];
+  //     string slashed = 2 [json_name = "a\\b"];
+  //     string unit = 3 [json_name = "u\x1f"];
+  //     string accented = 4 [json_name = "é"];
+  //   }
+  // A quote first, a backslash, U+001F (the last character that JSON must
+  // escape) and a letter past ASCII. The text is JSON (decode_json's doc
+  // comment: "compact JSON text in UTF-8, an object with one member per
+  // field, in field-number order, under the field's JSON name"), so a
+  // JSON parser reads it back (RFC 8259, section 7: "the characters that
+  // MUST be escaped: quotation mark, reverse solidus, and the control
+  // characters (U+0000 through U+001F)"), and its keys are the four JSON
+  // names, in field-number order. Each field is at its default, "".
+  let named = (name : String, number : UInt64, json_name : String) => {
+    nested(w => {
+      string_field(w, 1, name)
+      varint_field(w, 3, number)
+      varint_field(w, 4, 1)
+      varint_field(w, 5, 9)
+      string_field(w, 10, json_name)
+    })
+  }
+  let named_set = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("named.proto", package_name="n", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("Named", body=w => {
+            message_field(w, 2, named("quoted", 1, "\"q"))
+            message_field(w, 2, named("slashed", 2, "a\\b"))
+            message_field(w, 2, named("unit", 3, "u\u{1f}"))
+            message_field(w, 2, named("accented", 4, "é"))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard named_set.find_message("n.Named") is Some(message) else {
+    abort("no Named")
+  }
+  let text = @utf8.decode(
+    @protobuf.decode_json(named_set, message, b""[:], limit=no_limit),
+  ) catch {
+    err => fail("not UTF-8: \{err}")
+  }
+  let json = @json.parse(text) catch { err => fail("not JSON: \{err}") }
+  guard json is Object(members) else { fail("not an object: \{text}") }
+  assert_eq(members.keys().collect(), ["\"q", "a\\b", "u\u{1f}", "é"])
+  assert_true(members.values().all(value => value is String("")))
 }
 
 ///|
