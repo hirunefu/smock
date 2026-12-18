@@ -17,7 +17,12 @@ A mapping is written as runs, each the first and the last code point of
 the run, the step between the code points it maps (1, or 2 where upper
 and lower case alternate), and what each one's mapping adds to them. The
 runs are in order and do not overlap. Before it writes anything, the
-script checks the runs against the data for every code point.
+script checks the runs against the data for every code point. It also
+fails unless the simple upper-case mappings below 0x80 are those of a to
+z alone, each to the code point 32 below, and the simple lower-case ones
+those of A to Z alone, each to the one 32 above, which upper's and
+lower's short way in unicode/unicode.mbt assumes: it maps ASCII without
+reading the runs.
 
 usage: python3 scripts/gen-unicode-data.py [--check] [UCD_DIR]
   UCD_DIR  a directory with VERSION's UnicodeData.txt and PropList.txt;
@@ -127,6 +132,22 @@ def check_runs(name, run_list, mapping):
             sys.exit(f"gen-unicode-data: {name}: the runs map {code:04X} wrongly")
 
 
+def check_ascii(upper, lower):
+    """Exits unless the mappings below 0x80 are a to z alone in upper, each
+    32 down, and A to Z alone in lower, each 32 up: upper and lower in
+    unicode/unicode.mbt map ASCII so, without reading the runs."""
+    if {c: m for c, m in upper.items() if c < 0x80} != {
+        c: c - 32 for c in range(0x61, 0x7B)
+    } or {c: m for c, m in lower.items() if c < 0x80} != {
+        c: c + 32 for c in range(0x41, 0x5B)
+    }:
+        sys.exit(
+            "gen-unicode-data: the simple mappings below 0x80 are not a to z"
+            " and A to Z alone, which upper's and lower's short way in"
+            " unicode/unicode.mbt assumes"
+        )
+
+
 def lines(rows):
     """The rows, each a run or a range, as the lines of a MoonBit array
     literal of tuples: code points in hex, the step and the delta in
@@ -143,6 +164,7 @@ def source(files):
     unicode_data = files["UnicodeData.txt"].decode("utf-8")
     prop_list = files["PropList.txt"].decode("utf-8")
     upper, lower = case_mappings(unicode_data)
+    check_ascii(upper, lower)
     upper_runs, lower_runs = runs(upper), runs(lower)
     check_runs("upper", upper_runs, upper)
     check_runs("lower", lower_runs, lower)
