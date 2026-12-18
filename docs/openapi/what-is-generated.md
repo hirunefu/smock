@@ -294,9 +294,11 @@ response:
 ```
 
 - **One media type.** It is `application/json`, with any parameters, else
-  the first `+json` type, else the first key. Media types are compared
-  case-insensitively, without their parameters. The response's other
-  media types are left out, with a warning.
+  the first `+json` type, else the first key. Here, and in telling a
+  range or a JSON media type below, media types are compared
+  case-insensitively, without their parameters and without the spaces and
+  tabs around them. The response's other media types are left out, with
+  a warning.
 - **Content-Type.** It is written in `headers`, with the key as the
   document writes it. It is not written for plain `application/json` with
   a `json` body, since smock sends that Content-Type itself, nor for a

@@ -301,12 +301,21 @@ test "a JSON media type gives json; under a range, a value that is not a string 
   // fifty-seventh round of #275's answers, point 8, #335). So under `*`,
   // a range, the number 2 gives `json` and no Content-Type; under `text`,
   // the string "a" gives `body`, with the Content-Type `text`.
+  //
+  // "Here, and in telling a range or a JSON media type below, media types
+  // are compared case-insensitively, without their parameters and without
+  // the spaces and tabs around them" (What is generated, Bodies, "One media
+  // type"). The maintainer confirmed this as the code has it on 2026-12-17
+  // (the sixty-third round of #275's answers, point 5, #335). So ` * `,
+  // with a space on each side, is the range `*` too: the number 3 gives
+  // `json` and no Content-Type.
   inspect(
     responses_of(
       (
         #|{
         #|  "201": { "content": { "*": { "schema": { "const": 2 } } } },
-        #|  "202": { "content": { "text": { "schema": { "const": "a" } } } }
+        #|  "202": { "content": { "text": { "schema": { "const": "a" } } } },
+        #|  "203": { "content": { " * ": { "schema": { "const": 3 } } } }
         #|}
       ),
     ),
@@ -316,6 +325,9 @@ test "a JSON media type gives json; under a range, a value that is not a string 
       #|  headers:
       #|    Content-Type: text
       #|  body: a
+      #|response:
+      #|  status: 203
+      #|  json: 3
       #|response:
       #|  status: 201
       #|  json: 2
