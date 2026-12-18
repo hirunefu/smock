@@ -152,6 +152,12 @@ test "without details, the status holds its code and its message; an empty messa
     ),
   )
   inspect(status_of(14, "\{last_high}", []), content="080e1203efbfbd")
+  // U+D7FF and U+E000, the code points on either side of the surrogates,
+  // are themselves (RFC 2781, 2.2: "1) If W1 < 0xD800 or W1 > 0xDFFF, the
+  // character value U is the value of W1."), in three octets (RFC 3629,
+  // section 3: "0000 0800-0000 FFFF | 1110xxxx 10xxxxxx 10xxxxxx").
+  inspect(status_of(14, "\u{D7FF}", []), content="080e1203ed9fbf")
+  inspect(status_of(14, "\u{E000}", []), content="080e1203ee8080")
   // Field 1, the code 14; field 2, "a" and U+FFFD.
   inspect(status_of(14, "a\{high}", []), content="080e120461efbfbd")
   inspect(status_of(13, "", []), content="080d")
