@@ -530,6 +530,21 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
       "error at /at",
     )
   }
+  // A fraction with no offset after it, an offset with seconds, and Z with
+  // an offset after it. RFC 3339, section 5.6: full-time is partial-time
+  // time-offset, time-offset is "Z" / time-numoffset, and time-numoffset is
+  // ("+" / "-") time-hour ":" time-minute; timestamp.proto, "JSON Mapping":
+  // "the timezone is required". The same sources as above, and the same
+  // assertion.
+  for
+    text in [
+      "1970-01-01T00:00:00.5", "1970-01-01T09:00:00+09:00:00", "1970-01-01T00:00:00Z+09:00",
+    ] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
 }
 
 ///|
