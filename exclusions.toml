@@ -567,6 +567,16 @@ reviewer = "the maintainer, 2026-11-18"
 # their own (quoted_list's INT 0 to -1 and 0 to 1 in #470's block,
 # has_method_form's IFC and BOOL in #472's). A separate agent context
 # tries to reach each point after the context that proposed it.
+#
+# The maintainer approved the three arguments on 2026-12-17 (#334), on
+# the reading page of the sixty-third round of #275's answers: the arms
+# stay as they are, and none becomes an abort. Three places of their
+# words that the page named are corrected with that approval (the line
+# of File::read_body_condition's `match`, `map` among the readers of
+# the three arrays, and the `no_conditions()` that File::read_stub
+# starts from); no conclusion changes. quoted_list's 5:10 is also the
+# one entry that the seed 48801398815 drew from definitions' batch of
+# four since 3c140324.
 
 [[exclusion]]
 file = "definitions/read.mbt"
@@ -575,8 +585,8 @@ position = "4:10"
 text = "15f665aec4a5b929"
 category = "UNREACHABLE"
 reason = "The arm for no word (`0 => \"\"`), which no caller reaches: every caller of quoted_list gives it two words or more."
-argument = "quoted_list is private to definitions, and no test calls it. It has three callers, all in definitions/read.mbt. (1) listed_body_kinds, a top-level value (line 1317), quotes body_kinds (line 1313), the four kinds of body condition: `json`, `pattern`, `form` and `xml`. (2) File::read_body_condition quotes `given`, the kinds of body condition that the object holds (line 1298), only in the `_` arm of `match given.length()` (line 1305), after the arms for 0 and 1, so only for two kinds or more. (3) File::read_operator quotes `operators` (line 1600), which OperatorPosition::operators gives (line 1527): json_operators (line 1543), four operators, or value_operators (line 1537), two. body_kinds, json_operators and value_operators are private top-level arrays, and no code of the package changes them: it only reads them (filter, contains, search_by and an index), and another package cannot reach them. So quoted_list is always given two words or more, and the arm for no word is never taken."
-reviewer = ""
+argument = "quoted_list is private to definitions, and no test calls it. It has three callers, all in definitions/read.mbt. (1) listed_body_kinds, a top-level value (line 1317), quotes body_kinds (line 1313), the four kinds of body condition: `json`, `pattern`, `form` and `xml`. (2) File::read_body_condition quotes `given`, the kinds of body condition that the object holds (line 1298), only in the `_` arm of `match given.length()` (line 1299; the call is on line 1305), after the arms for 0 and 1, so only for two kinds or more. (3) File::read_operator quotes `operators` (line 1600), which OperatorPosition::operators gives (line 1527): json_operators (line 1543), four operators, or value_operators (line 1537), two. body_kinds, json_operators and value_operators are private top-level arrays, and no code of the package changes them: it only reads them (filter, contains, search_by, map and an index), and another package cannot reach them. So quoted_list is always given two words or more, and the arm for no word is never taken."
+reviewer = "the maintainer, 2026-12-17, who approved this argument on the reading page of round 63"
 
 [[exclusion]]
 file = "definitions/read.mbt"
@@ -585,8 +595,8 @@ position = "5:10"
 text = "15f665aec4a5b929"
 category = "UNREACHABLE"
 reason = "The arm for one word (`1 => quoted[0]`), which no caller reaches: every caller of quoted_list gives it two words or more."
-argument = "quoted_list is private to definitions, and no test calls it. It has three callers, all in definitions/read.mbt. (1) listed_body_kinds, a top-level value (line 1317), quotes body_kinds (line 1313), the four kinds of body condition: `json`, `pattern`, `form` and `xml`. (2) File::read_body_condition quotes `given`, the kinds of body condition that the object holds (line 1298), only in the `_` arm of `match given.length()` (line 1305), after the arms for 0 and 1, so only for two kinds or more. (3) File::read_operator quotes `operators` (line 1600), which OperatorPosition::operators gives (line 1527): json_operators (line 1543), four operators, or value_operators (line 1537), two. body_kinds, json_operators and value_operators are private top-level arrays, and no code of the package changes them: it only reads them (filter, contains, search_by and an index), and another package cannot reach them. So quoted_list is always given two words or more, and the arm for one word is never taken."
-reviewer = ""
+argument = "quoted_list is private to definitions, and no test calls it. It has three callers, all in definitions/read.mbt. (1) listed_body_kinds, a top-level value (line 1317), quotes body_kinds (line 1313), the four kinds of body condition: `json`, `pattern`, `form` and `xml`. (2) File::read_body_condition quotes `given`, the kinds of body condition that the object holds (line 1298), only in the `_` arm of `match given.length()` (line 1299; the call is on line 1305), after the arms for 0 and 1, so only for two kinds or more. (3) File::read_operator quotes `operators` (line 1600), which OperatorPosition::operators gives (line 1527): json_operators (line 1543), four operators, or value_operators (line 1537), two. body_kinds, json_operators and value_operators are private top-level arrays, and no code of the package changes them: it only reads them (filter, contains, search_by, map and an index), and another package cannot reach them. So quoted_list is always given two words or more, and the arm for one word is never taken."
+reviewer = "the maintainer, 2026-12-17, who approved this argument on the reading page of round 63"
 
 [[exclusion]]
 file = "definitions/warnings.mbt"
@@ -595,8 +605,8 @@ position = "2:37"
 text = "9f04668fc3006838"
 category = "UNREACHABLE"
 reason = "The else arm of the guard `guard path.has_prefix(\"/\") else { return false }`, which no caller reaches: has_method_form is given only the exact path of a Stub, which starts with `/`."
-argument = "has_method_form is private to definitions, and no test calls it. Its one caller is Snapshot::warnings (definitions/warnings.mbt, line 81), which gives it the exact path of an HTTP Stub of one of the Snapshot's Mocks (the pattern `request: { path: Some(Has(Exact(path))), .. }`, line 77). A Snapshot is built only by ValidSet::snapshot (definitions/definitions.mbt): either one Mock with no Stub (line 1419), or the Mocks with the Stubs that the Reader kept (lines 1448 and 1501). The Reader keeps a Stub only in Reader::declare_stub (definitions/read.mbt, line 278), which Reader::read_file calls with each Stub that File::read_stub reads from a Definition file (lines 329 and 330). Snapshot and ValidSet have private fields, and Snapshot, Mock and Stub are `pub`, not `pub(all)`, so no other package can build one: another package gets a Snapshot only from load, or from validate and ValidSet::snapshot. No test of the package builds one either. File::read_stub sets a Stub's request conditions in three places: File::read_conditions (line 709), unpadded_conditions (line 753) and File::grpc_conditions (line 759). Only File::read_conditions sets a path. In its arm for `path` (lines 1219 to 1229) it keeps a string as an exact path only when the string starts with `/` (`String(value) if value.has_prefix(\"/\")`); any other string is the problem `must start with /`, and a set with a problem does not load (validate, definitions/definitions.mbt, line 1399). The other two copy the conditions with only their headers (definitions/grpc_conditions.mbt, line 45) or their body (line 219) changed. So every path that has_method_form is given starts with `/`, and the guard's else arm is never taken."
-reviewer = ""
+argument = "has_method_form is private to definitions, and no test calls it. Its one caller is Snapshot::warnings (definitions/warnings.mbt, line 81), which gives it the exact path of an HTTP Stub of one of the Snapshot's Mocks (the pattern `request: { path: Some(Has(Exact(path))), .. }`, line 77). A Snapshot is built only by ValidSet::snapshot (definitions/definitions.mbt): either one Mock with no Stub (line 1419), or the Mocks with the Stubs that the Reader kept (lines 1448 and 1501). The Reader keeps a Stub only in Reader::declare_stub (definitions/read.mbt, line 278), which Reader::read_file calls with each Stub that File::read_stub reads from a Definition file (lines 329 and 330). Snapshot and ValidSet have private fields, and Snapshot, Mock and Stub are `pub`, not `pub(all)`, so no other package can build one: another package gets a Snapshot only from load, or from validate and ValidSet::snapshot. No test of the package builds one either. File::read_stub starts a Stub's request conditions as `no_conditions()` (line 676), which gives no path, and sets them in three places: File::read_conditions (line 709), unpadded_conditions (line 753) and File::grpc_conditions (line 759). Only File::read_conditions sets a path. In its arm for `path` (lines 1219 to 1229) it keeps a string as an exact path only when the string starts with `/` (`String(value) if value.has_prefix(\"/\")`); any other string is the problem `must start with /`, and a set with a problem does not load (validate, definitions/definitions.mbt, line 1399). The other two copy the conditions with only their headers (definitions/grpc_conditions.mbt, line 45) or their body (line 219) changed. So every path that has_method_form is given starts with `/`, and the guard's else arm is never taken."
+reviewer = "the maintainer, 2026-12-17, who approved this argument on the reading page of round 63"
 
 # watch's two uncovered points that only a failed call on a file already
 # open reaches (#347, L1): the arm of Stamp::note_file for a file whose
