@@ -11931,3 +11931,178 @@ reason = "write_json_string writes octets as a JSON string. With `repair` (a pro
 compiler_output = "not compared"
 adversarial = { context = "pending: a separate agent context, after #526's triage", tests = ["none yet; the implementer's own check, as for repaired_length's `INT,0,-1,2` in this block: a scratch black-box test of 65,536 strings as a proto2 Parcel's label, tag, note key and value (printed with repair, read back as decode_lossy's text), as the key of its states left out by the closed enum and as a proto3 name, and json_names and Any URLs past ASCII at every limit. run.py --list (one worker, 4G) with it present: this mutant survived protobuf's 201 tests and the importers' 1219; the 4 controls were killed"] }
 reviewer = ""
+
+# protobuf/output.mbt and protobuf/printed.mbt (#527, part 13 of 21 of
+# protobuf's triage for #331): survivors of the weekly run on main at
+# 1db27a17 (47934760578) in the text that decode_json and
+# decode_canonical_json print into (Output) and in the checks of a value
+# of a condition in its printed form (printed_value, printed_message,
+# printed_wanted, number_of). Of the ticket's 34 survivors, 5 were killed
+# by the branch's tests before this triage, and 4 are killed by tests that
+# #527 extended: output_wbtest's test of the buffers (a write that ends
+# past the limit), limits_test's one-octet JSON at limits from 1 down to
+# the most negative (2), and well_known_test's Durations with a zero
+# before the seconds. These 17 remain: 14 EQUIVALENT (tests moved by one
+# where both sides give the same value, in Output::new's clamps and room,
+# reserve's size and bound's room; a slice's start of -1, which the slice
+# clamps to 0; the room that reserve sets after a new buffer, which only
+# saves calls; two depths and a flag that the arms printed_message
+# reaches never read; and a guard that integer_bits repeats and a branch
+# whose text is never raised, deletion candidates) and 3 ARID (two
+# capacity hints and an abort message). 8 others have no entry and are
+# left to the maintainer on #527: Output::new's clamps of a negative
+# limit and of 2^31 - 1, which no document states, reserve's buffers at
+# an odd limit, which its comments describe otherwise, and the text that
+# integers_wanted gives a map key of another type.
+# Output runs for each gRPC message that smock decodes, and the printed
+# checks at load, for each value of a condition on a gRPC message. The
+# compiler's output differs for each. Output::reserve uses an unchecked
+# access (unsafe_blit), so the native verdict decides its two entries,
+# CI's after merge; wasm-gc decides the others.
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::new,INT,0,1,0"
+text = "04ba6f2d34e2ef09"
+category = "EQUIVALENT"
+reason = "Output::new makes the output that decode_json and decode_canonical_json print into, and that printed_value and printed_message print a value's printed form into. It first clamps the limit it is given: a limit below 0 is taken as 0, and one above 2^31 - 2 (0x7FFF_FFFE), which is only 2^31 - 1, as 2^31 - 2, so that the text may pass the limit by an octet while an Any's object is printed: `if limit < 0 { 0 } else if limit > 0x7FFF_FFFE { 0x7FFF_FFFE } else { limit }`. The mutant tests `limit < 1`, which differs from `limit < 0` only for a limit of 0, and takes it as 0, the limit itself. So every limit is taken as before, and the text, the buffers and the errors are the same for every input. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check: read Output::new, reserve, bound, write_byte, write_bytes, write_ascii, hold, wrapped, unwrap and to_bytes, and their callers (decode_json, decode_canonical_json, printed_value, printed_message): only output.mbt reads an output's room, most, limit and buffer; a scratch white-box test of protobuf (never committed, removed after) that runs 22 scripts of writes (an octet at a time, several at once, ASCII, wrapped and unwrap, nested, hold and release_to) on outputs of every limit from -3 to 11 and 15, 16, 17, 31, 32, 33, 2^31 - 2 and 2^31 - 1, with room for -1 to 40 octets: 6,732 runs, each giving its text, its error, the lengths of the buffers made and the octets held, pinned as a digest taken on the code. run.py --list (one worker, 4G) of #527's 15 entries that wasm-gc decides and 5 controls, with it and the black-box scratch test of printed_wanted's entry present: this mutant survived protobuf's 201 tests (199 and the 2 scratch ones) and the importers' 1219 (definitions, engine, importopenapi, serverparsers, settings); the controls Output::new `IFC,capacity < limit,false,0` and Output::bound `IFC,self.data.length() < most,false,0` were killed by the white-box scratch test and by committed tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::new,ROR,<,<=,0"
+text = "04ba6f2d34e2ef09"
+category = "EQUIVALENT"
+reason = "Output::new makes the output that decode_json and decode_canonical_json print into, and that printed_value and printed_message print a value's printed form into. It first clamps the limit it is given: a limit below 0 is taken as 0, and one above 2^31 - 2 (0x7FFF_FFFE), which is only 2^31 - 1, as 2^31 - 2, so that the text may pass the limit by an octet while an Any's object is printed: `if limit < 0 { 0 } else if limit > 0x7FFF_FFFE { 0x7FFF_FFFE } else { limit }`. The mutant tests `limit <= 0`, which differs from `limit < 0` only for a limit of 0, and takes it as 0, the limit itself. So every limit is taken as before, and the text, the buffers and the errors are the same for every input. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block: the white-box scratch test of 6,732 runs pinned on the code. run.py --list (one worker, 4G) with it present: this mutant survived protobuf's 201 tests and the importers' 1219; the 2 controls of Output were killed"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::new,INT,0x7FFF_FFFE,0x7FFFFFFD,0"
+text = "04ba6f2d34e2ef09"
+category = "EQUIVALENT"
+reason = "Output::new makes the output that decode_json and decode_canonical_json print into, and that printed_value and printed_message print a value's printed form into. It first clamps the limit it is given: a limit below 0 is taken as 0, and one above 2^31 - 2 (0x7FFF_FFFE), which is only 2^31 - 1, as 2^31 - 2, so that the text may pass the limit by an octet while an Any's object is printed: `if limit < 0 { 0 } else if limit > 0x7FFF_FFFE { 0x7FFF_FFFE } else { limit }`. The mutant tests `limit > 0x7FFFFFFD`, which differs from `limit > 0x7FFF_FFFE` only for a limit of 2^31 - 2, and takes it as 2^31 - 2, the limit itself. So every limit is taken as before, and the text, the buffers and the errors are the same for every input. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block: the white-box scratch test of 6,732 runs pinned on the code, limits of 2^31 - 2 and 2^31 - 1 among them. run.py --list (one worker, 4G) with it present: this mutant survived protobuf's 201 tests and the importers' 1219; the 2 controls of Output were killed"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::new,ROR,>,>=,0"
+text = "04ba6f2d34e2ef09"
+category = "EQUIVALENT"
+reason = "Output::new makes the output that decode_json and decode_canonical_json print into, and that printed_value and printed_message print a value's printed form into. It first clamps the limit it is given: a limit below 0 is taken as 0, and one above 2^31 - 2 (0x7FFF_FFFE), which is only 2^31 - 1, as 2^31 - 2, so that the text may pass the limit by an octet while an Any's object is printed: `if limit < 0 { 0 } else if limit > 0x7FFF_FFFE { 0x7FFF_FFFE } else { limit }`. The mutant tests `limit >= 0x7FFF_FFFE`, which differs from `limit > 0x7FFF_FFFE` only for a limit of 2^31 - 2, and takes it as 2^31 - 2, the limit itself. So every limit is taken as before, and the text, the buffers and the errors are the same for every input. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block: the white-box scratch test of 6,732 runs pinned on the code, limits of 2^31 - 2 and 2^31 - 1 among them. run.py --list (one worker, 4G) with it present: this mutant survived protobuf's 201 tests and the importers' 1219; the 2 controls of Output were killed"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::new,ROR,<,<=,2"
+text = "04ba6f2d34e2ef09"
+category = "EQUIVALENT"
+reason = "Output::new makes the output that decode_json and decode_canonical_json print into, and that printed_value and printed_message print a value's printed form into. Its first buffer holds `capacity` octets, the size hint when it is from 0 to below the limit, or else the limit and one octet; the room the text has at first is the smaller of the buffer and the limit: `room: if capacity < limit { capacity } else { limit }`. The mutant tests `capacity <= limit`, which differs only where the two are equal, and there both arms give the same number. So the room is the same, and the text, the buffers and the errors are the same for every input. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block: the white-box scratch test of 6,732 runs pinned on the code, with room for -1 to 40 octets at limits from -3 to 33. run.py --list (one worker, 4G) with it present: this mutant survived protobuf's 201 tests and the importers' 1219; the 2 controls of Output were killed"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::reserve,ROR,>,>=,2"
+text = "f7f0a54242c4d1f7"
+category = "EQUIVALENT"
+reason = "Output::reserve makes room for octets of text that are written next. When they pass the buffer, it makes a larger one, of the larger of two sizes, twice the last buffer (or the limit, once the last holds half of it) and the octets needed: `let size = if doubled > needed { doubled } else { needed }`. The mutant tests `doubled >= needed`, which differs only where the two are equal, and there both arms give the same size. So the buffers are the same, and the text and the errors are the same for every input. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block, the white-box scratch test of 6,732 runs: not run with run.py, since Output::reserve uses an unchecked access (unsafe_blit) and the importers' native pass does not fit the machine (arm64); applied by hand instead (one edit, reverted at once) with both scratch tests present, protobuf's 201 tests passed on wasm-gc and natively (2G); the control reserve `ROR,>=,>,1` (`size > self.limit`), applied the same way, failed the white-box scratch test. The weekly run on main (47934760578) saw it survive on wasm-gc and natively (x86_64)"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::reserve,DEL,self.bound(self.most),,0"
+text = "f7f0a54242c4d1f7"
+category = "EQUIVALENT"
+reason = "An output keeps a room, where write_byte must next call reserve: the end of its buffer, or the most octets the text may take for now, whichever comes first. write_byte writes without a call while the text is short of the room. reserve tests the limit against the most the text may take and the octets written, never against the room, and makes a larger buffer only when the octets needed pass the buffer's end. After it makes one, it sets the room again (`self.bound(self.most)`), to the new buffer's end or to the most. Without that, the room stays where it was, within the old buffer, until wrapped or unwrap next sets it, so write_byte calls reserve for each octet past it: each call finds the limit and the buffer as the code would and does what the code's write_byte does without one, so it raises at the same octet and makes the same buffers. The text, the buffers and the errors are the same for every input; only a call of reserve is added for each octet written past the old room. It differs nowhere, called alone too, but in what it costs. Class: equivalent; cost only, not a deletion candidate."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block, the white-box scratch test of 6,732 runs: not run with run.py, since Output::reserve uses an unchecked access (unsafe_blit) and the importers' native pass does not fit the machine (arm64); applied by hand instead (one edit, reverted at once) with both scratch tests present, protobuf's 201 tests passed on wasm-gc and natively (2G); the control reserve `ROR,>=,>,1` (`size > self.limit`), applied the same way, failed the white-box scratch test. The weekly run on main (47934760578) saw it survive on wasm-gc and natively (x86_64)"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::bound,ROR,<,<=,0"
+text = "0c6e46f754592393"
+category = "EQUIVALENT"
+reason = "Output::bound sets the most octets the text may take for now, and the room, where write_byte must next call reserve: the smaller of the buffer's end and that most, `self.room = if self.data.length() < most { self.data.length() } else { most }`. The mutant tests `self.data.length() <= most`, which differs only where the two are equal, and there both arms give the same number. So the room is the same, and the text, the buffers and the errors are the same for every input. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block: the white-box scratch test of 6,732 runs pinned on the code, wrapped and unwrap among the writes. run.py --list (one worker, 4G) with it present: this mutant survived protobuf's 201 tests and the importers' 1219; the 2 controls of Output were killed"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/output.mbt,Output::to_bytes,INT,0,-1,0"
+text = "16f1f60e14ab0f18"
+category = "EQUIVALENT"
+reason = "Output::to_bytes gives the text printed so far, a copy of the buffer's octets from 0 to the text's length: `Bytes::from_array(self.data[0:self.length])`. The mutant slices from -1. A slice of a FixedArray, `arr[start:end]`, is core's FixedArray::clamped_view, which pulls a start below 0 up to 0 (clamp_offset). So the slice, and the text, are the same for every output. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check, as for Output::new's `INT,0,1,0` in this block: read FixedArray::clamped_view and clamp_offset in core (moon 0.1.20261104); the white-box scratch test of 6,732 runs pinned on the code, each giving its text. run.py --list (one worker, 4G) with it present: this mutant survived protobuf's 201 tests and the importers' 1219; the 2 controls of Output were killed"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,DescriptorSet::printed_value,INT,4,5,0"
+text = "d1286c7c638f2595"
+category = "ARID"
+reason = "A capacity hint. printed_value checks a bytes value of a condition: it prints the octets that the string reads as in standard base64 with padding, in quotes, and compares that with the string. The output it prints into is made with a size hint of the string's length and 4 (`Output::new(size_hint=text.length() + 4, limit=unbounded)`); the mutant's hint is the length and 5. Output::new makes its first buffer of that many octets, and the buffer then grows as the text is written; whether the text passes the limit is tested against the limit and the octets written, never against the buffer, and the text returned is a copy of the octets written. So the printed form, and the value or the error printed_value gives, are the same; the first buffer is one octet larger."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,DescriptorSet::printed_value,IFC,json is (Number(_) | String(_)),true,0"
+text = "d1286c7c638f2595"
+category = "EQUIVALENT"
+reason = "printed_value checks a value of an integer field of a condition (int32 to sfixed64, as its last arm takes them): it first refuses any JSON value but a number or a string, `guard json is (Number(_) | String(_)) else { raise unfit }`, then reads the value with integer_bits and raises the same `unfit` when that raises. integer_bits reads a number or a string, and raises for any other JSON value (its last arm, `_ => raise Unfit`). With the guard always passing, true, false, null, an array and an object reach integer_bits, which raises, so printed_value raises the same NotOfType, with the same text of what the field takes. The value or the error is the same for every field and value. It differs nowhere, called alone too. Class: redundant code: the guard is a deletion candidate, and this mutant goes with it, alone."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check: read printed_value, printed_message, printed_wanted, wanted, wanted_message, integer_bits, write_well_known and print_well_known, and the callers of the printed checks (definitions/grpc_conditions.mbt, at load); a scratch black-box test of protobuf (never committed, removed after) that gives 57 JSON texts (true, false, null, arrays, objects, integers and floats at and past the ranges, strings of numbers, base64 standard and URL-safe, with and without padding and with bits after the last octet, Durations and Timestamps in and out of their printed forms, FieldMasks, enum names, NaN and the infinities) to printed_value for every field of wellknown.Known, wellknown.Lease and replies.Everything (every scalar type, enums, messages, wrappers, maps, lists), and to printed_message for 17 well-known types: 4,275 results, each the value or the error with its text, pinned as a digest taken on the code. run.py --list (one worker, 4G) of #527's 15 entries that wasm-gc decides and 5 controls, with it and the white-box scratch test of Output's entries present: this mutant survived protobuf's 201 tests (199 and the 2 scratch ones) and the importers' 1219 (definitions, engine, importopenapi, serverparsers, settings); the controls printed_value `LCR,&&,||,0`, printed_message `INT,1,2,0` and printed_wanted's STR of \"a string of standard base64, with padding\" were killed by the black-box scratch test and by committed tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,DescriptorSet::printed_message,INT,0,1,0"
+text = "f3f39a8440338a47"
+category = "EQUIVALENT"
+reason = "printed_message checks a value of a message type in a condition. For a Timestamp, a Duration or a FieldMask, it encodes the string as ProtoJSON reads it (write_well_known, given a depth of 0), then prints it as decode_json does (print_well_known, given a depth of 0 and `canonical=false`), and compares the two. It reaches these calls for those three types alone: for any other it returns or raises before them. write_well_known's arms for the three parse the string (write_timestamp_of, write_duration_of, write_field_mask_of), and print_well_known's print the seconds and nanos or the paths; neither reads the depth or `canonical`. The mutant gives write_well_known a depth of 1. So the printed form, and the value or the error printed_message gives, are the same for every type and value. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check: read printed_value, printed_message, printed_wanted, wanted, wanted_message, integer_bits, write_well_known and print_well_known, and the callers of the printed checks (definitions/grpc_conditions.mbt, at load); a scratch black-box test of protobuf (never committed, removed after) that gives 57 JSON texts (true, false, null, arrays, objects, integers and floats at and past the ranges, strings of numbers, base64 standard and URL-safe, with and without padding and with bits after the last octet, Durations and Timestamps in and out of their printed forms, FieldMasks, enum names, NaN and the infinities) to printed_value for every field of wellknown.Known, wellknown.Lease and replies.Everything (every scalar type, enums, messages, wrappers, maps, lists), and to printed_message for 17 well-known types: 4,275 results, each the value or the error with its text, pinned as a digest taken on the code. run.py --list (one worker, 4G) of #527's 15 entries that wasm-gc decides and 5 controls, with it and the white-box scratch test of Output's entries present: this mutant survived protobuf's 201 tests (199 and the 2 scratch ones) and the importers' 1219 (definitions, engine, importopenapi, serverparsers, settings); the controls printed_value `LCR,&&,||,0`, printed_message `INT,1,2,0` and printed_wanted's STR of \"a string of standard base64, with padding\" were killed by the black-box scratch test and by committed tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,DescriptorSet::printed_message,INT,16,17,0"
+text = "f3f39a8440338a47"
+category = "ARID"
+reason = "A capacity hint. printed_message checks a Timestamp, a Duration or a FieldMask of a condition by printing it as decode_json does and comparing that with the string. The output it prints into is made with a size hint of the string's length and 16 (`Output::new(size_hint=text.length() + 16, limit=unbounded)`); the mutant's hint is the length and 17. Output::new makes its first buffer of that many octets, and the buffer then grows as the text is written; whether the text passes the limit is tested against the limit and the octets written, never against the buffer, and the text returned is a copy of the octets written. So the printed form, and the value or the error printed_message gives, are the same; the first buffer is one octet larger."
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,DescriptorSet::printed_message,INT,0,1,1"
+text = "f3f39a8440338a47"
+category = "EQUIVALENT"
+reason = "printed_message checks a value of a message type in a condition. For a Timestamp, a Duration or a FieldMask, it encodes the string as ProtoJSON reads it (write_well_known, given a depth of 0), then prints it as decode_json does (print_well_known, given a depth of 0 and `canonical=false`), and compares the two. It reaches these calls for those three types alone: for any other it returns or raises before them. write_well_known's arms for the three parse the string (write_timestamp_of, write_duration_of, write_field_mask_of), and print_well_known's print the seconds and nanos or the paths; neither reads the depth or `canonical`. The mutant gives print_well_known a depth of 1. So the printed form, and the value or the error printed_message gives, are the same for every type and value. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check: read printed_value, printed_message, printed_wanted, wanted, wanted_message, integer_bits, write_well_known and print_well_known, and the callers of the printed checks (definitions/grpc_conditions.mbt, at load); a scratch black-box test of protobuf (never committed, removed after) that gives 57 JSON texts (true, false, null, arrays, objects, integers and floats at and past the ranges, strings of numbers, base64 standard and URL-safe, with and without padding and with bits after the last octet, Durations and Timestamps in and out of their printed forms, FieldMasks, enum names, NaN and the infinities) to printed_value for every field of wellknown.Known, wellknown.Lease and replies.Everything (every scalar type, enums, messages, wrappers, maps, lists), and to printed_message for 17 well-known types: 4,275 results, each the value or the error with its text, pinned as a digest taken on the code. run.py --list (one worker, 4G) of #527's 15 entries that wasm-gc decides and 5 controls, with it and the white-box scratch test of Output's entries present: this mutant survived protobuf's 201 tests (199 and the 2 scratch ones) and the importers' 1219 (definitions, engine, importopenapi, serverparsers, settings); the controls printed_value `LCR,&&,||,0`, printed_message `INT,1,2,0` and printed_wanted's STR of \"a string of standard base64, with padding\" were killed by the black-box scratch test and by committed tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,DescriptorSet::printed_message,BOOL,false,true,0"
+text = "f3f39a8440338a47"
+category = "EQUIVALENT"
+reason = "printed_message checks a value of a message type in a condition. For a Timestamp, a Duration or a FieldMask, it encodes the string as ProtoJSON reads it (write_well_known, given a depth of 0), then prints it as decode_json does (print_well_known, given a depth of 0 and `canonical=false`), and compares the two. It reaches these calls for those three types alone: for any other it returns or raises before them. write_well_known's arms for the three parse the string (write_timestamp_of, write_duration_of, write_field_mask_of), and print_well_known's print the seconds and nanos or the paths; neither reads the depth or `canonical`. The mutant gives print_well_known `canonical=true`, as decode_canonical_json does. So the printed form, and the value or the error printed_message gives, are the same for every type and value. It differs nowhere, called alone too. Class: equivalent."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check: read printed_value, printed_message, printed_wanted, wanted, wanted_message, integer_bits, write_well_known and print_well_known, and the callers of the printed checks (definitions/grpc_conditions.mbt, at load); a scratch black-box test of protobuf (never committed, removed after) that gives 57 JSON texts (true, false, null, arrays, objects, integers and floats at and past the ranges, strings of numbers, base64 standard and URL-safe, with and without padding and with bits after the last octet, Durations and Timestamps in and out of their printed forms, FieldMasks, enum names, NaN and the infinities) to printed_value for every field of wellknown.Known, wellknown.Lease and replies.Everything (every scalar type, enums, messages, wrappers, maps, lists), and to printed_message for 17 well-known types: 4,275 results, each the value or the error with its text, pinned as a digest taken on the code. run.py --list (one worker, 4G) of #527's 15 entries that wasm-gc decides and 5 controls, with it and the white-box scratch test of Output's entries present: this mutant survived protobuf's 201 tests (199 and the 2 scratch ones) and the importers' 1219 (definitions, engine, importopenapi, serverparsers, settings); the controls printed_value `LCR,&&,||,0`, printed_message `INT,1,2,0` and printed_wanted's STR of \"a string of standard base64, with padding\" were killed by the black-box scratch test and by committed tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,DescriptorSet::printed_wanted,IFC,well_known_form(message) is Some(Wrapper(index)),false && (well_known_form(message) is Some(Wrapper(index))),0"
+text = "7879f5136489eb27"
+category = "EQUIVALENT"
+reason = "printed_wanted gives the text of what a field's values must be, for the NotOfType that printed_value raises, its one caller. For a message field whose type is a wrapper, such as BytesValue, it gives the text of the wrapped field (`Some(message) if well_known_form(message) is Some(Wrapper(index)) => self.printed_wanted(message.fields[index])`), and for any other field of a message type wanted's text. The mutant never takes that branch, so a wrapper field gets wanted's text for the message type. But printed_value raises its own NotOfType for a message field only when the set lacks the field's type (`None => raise unfit`), where the branch is not taken either; when the type is there, it hands the value to printed_message, which hands a wrapper's value to printed_value for the wrapped field, whose own text is then raised (for a BytesValue, \"a string of standard base64, with padding\", as before). The branch's text is made and never raised, so the value or the error is the same for every field and value. It differs nowhere, called alone too. Class: redundant code: printed_wanted's arm for a message field (`Message => match self.message_of(field) { ... }`), whose other branch gives what the arm after it gives, is a deletion candidate; this mutant goes with it, alone."
+compiler_output = "differs"
+adversarial = { context = "pending: a separate agent context, after #527's triage", tests = ["none yet; the implementer's own check: read printed_value, printed_message, printed_wanted, wanted, wanted_message, integer_bits, write_well_known and print_well_known, and the callers of the printed checks (definitions/grpc_conditions.mbt, at load); a scratch black-box test of protobuf (never committed, removed after) that gives 57 JSON texts (true, false, null, arrays, objects, integers and floats at and past the ranges, strings of numbers, base64 standard and URL-safe, with and without padding and with bits after the last octet, Durations and Timestamps in and out of their printed forms, FieldMasks, enum names, NaN and the infinities) to printed_value for every field of wellknown.Known, wellknown.Lease and replies.Everything (every scalar type, enums, messages, wrappers, maps, lists), and to printed_message for 17 well-known types: 4,275 results, each the value or the error with its text, pinned as a digest taken on the code. run.py --list (one worker, 4G) of #527's 15 entries that wasm-gc decides and 5 controls, with it and the white-box scratch test of Output's entries present: this mutant survived protobuf's 201 tests (199 and the 2 scratch ones) and the importers' 1219 (definitions, engine, importopenapi, serverparsers, settings); the controls printed_value `LCR,&&,||,0`, printed_message `INT,1,2,0` and printed_wanted's STR of \"a string of standard base64, with padding\" were killed by the black-box scratch test and by committed tests"] }
+reviewer = ""
+
+[[exclusion]]
+mutant = "protobuf/printed.mbt,number_of,STR,\"\\\\{text} is not a JSON number\",\"\\\\{text}_is not a JSON number\",0"
+text = "aa6fa5137018e310"
+category = "ARID"
+reason = "An abort message: the message of the abort after `@json.parse(text)` in number_of, \"\\{text} is not a JSON number\", becomes \"\\{text}_is not a JSON number\". The arm is one that an invariant guards (number_of is given a number as decode_json prints one, which the JSON parser always reads), which this list accepts as UNREACHABLE (the point number_of 3:10, reviewed on 2026-11-18). No input reaches it, and no caller reads an abort's message."
+reviewer = ""
