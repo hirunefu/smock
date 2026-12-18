@@ -311,6 +311,36 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1119 octets
     ),
   )
+  // A key repaired counts its octets in UTF-8, the key's good characters
+  // as they are: U+007F, the last character of one octet, counts 1 (the
+  // Unicode Standard, section 3.9, Table 3-7: U+0000..U+007F is the one
+  // octet 00..7F), and U+FFFD for a bad sequence 3. A Parcel whose states
+  // hold 10 entries, keys 7f ff 61 to 7f ff 6a (U+007F, the bad octet ff
+  // and a letter: 5 octets repaired), each with 9, which State does not
+  // define, holds 1,120 for the entries and 50 for the keys repaired until
+  // it has printed the states, which it leaves empty: 1,170. It prints as
+  // an empty Parcel, 93 octets, at that limit and not one below.
+  let with_delete = @buffer.Buffer()
+  for n in 0..<10 {
+    with_delete.write_bytes(b"\x3a\x07\x0a\x03\x7f\xff")
+    with_delete.write_byte((0x61 + n).to_byte())
+    with_delete.write_bytes(b"\x10\x09")
+  }
+  let delete_length = (limit : Int32) => {
+    let text = parcel(with_delete, limit)
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [delete_length(1170), delete_length(1169)].join("\n"),
+    content=(
+      #|93 octets
+      #|error: the decoded message passes the limit of 1169 octets
+    ),
+  )
 }
 
 ///|
