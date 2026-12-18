@@ -215,6 +215,28 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
     shipped("shipping.Crate", "{\"bag\": {}}"),
     content="error: /bag: smock does not encode shipping.Bag: it is a MessageSet, whose extensions use another wire form",
   )
+  // Nor is an Any that holds one. encode_json's doc comment: "an Any's
+  // type is the type of this set that its `@type` names", and "It also
+  // raises for a type it does not encode: a type of an editions file, not
+  // yet, and a MessageSet." The set holds the files of shipping.proto's set
+  // and of dynamic.proto's, both protoc's, which share no file, so it holds
+  // google.protobuf.Any beside labels.Label and shipping.Bag. No document
+  // says at which JSON Pointer, so only the refusal is asserted.
+  let both = hex_set(shipping_set + dynamic_set)
+  guard both.find_message("google.protobuf.Any") is Some(any) else {
+    abort("no message google.protobuf.Any")
+  }
+  for name in ["labels.Label", "shipping.Bag"] {
+    let json = Json::object(
+      Map::from_array([("@type", Json::string("type.googleapis.com/\{name}"))]),
+    )
+    let refused = try both.encode_json(any, json) catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused)
+  }
 }
 
 ///|

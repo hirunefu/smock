@@ -216,6 +216,24 @@ test "bytes are standard base64 with padding" {
       #|"" "Zg==" "Zm8=" "Zm9v" "Zm9vYg==" "+/+/"
     ),
   )
+  // The last two of RFC 4648's test vectors (section 10): BASE64("fooba")
+  // = "Zm9vYmE=" and BASE64("foobar") = "Zm9vYmFy". Five octets are a
+  // group of three, then two octets with one "=" (section 4, case 3).
+  // docs/grpc/messages.md: bytes print as "a string of standard base64,
+  // with padding".
+  inspect(
+    [b"fooba", b"foobar"]
+    .map(octets => {
+      printed("aBytes", w => {
+        w.tag(12, Len)
+        w.length_delimited(octets)
+      })
+    })
+    .join(" "),
+    content=(
+      #|"Zm9vYmE=" "Zm9vYmFy"
+    ),
+  )
 }
 
 ///|
@@ -303,6 +321,69 @@ test "a message is decoded into compact JSON, each field under its JSON name" {
       #|{"shelf":"A\"1\\é\n","inStock":true}
     ),
   )
+  // A json_name is the key as the .proto file gives it, whatever its
+  // characters. The ProtoJSON format (protobuf.dev, "Field names as JSON
+  // keys"): "If the json_name field option is specified, the specified
+  // value will be used as the key instead." protoc keeps a json_name as
+  // its string literal spells it, and writes it into the set. Its checks
+  // of a json_name (protobuf's descriptor.cc at v36.2, the pinned
+  // protoc's) refuse only one that holds a NUL ("json_name cannot have
+  // embedded null characters."), one that starts with "[" and ends with
+  // "]", and one that another field's JSON name has. A set written field
+  // by field, as protoc writes this proto3 file in package n:
+  //   message Named {
+  //     string quoted = 1 [json_name = "\"q"];
+  //     string slashed = 2 [json_name = "a\\b"];
+  //     string unit = 3 [json_name = "u\x1f"];
+  //     string accented = 4 [json_name = "é"];
+  //   }
+  // A quote first, a backslash, U+001F (the last character that JSON must
+  // escape) and a letter past ASCII. The text is JSON (decode_json's doc
+  // comment: "compact JSON text in UTF-8, an object with one member per
+  // field, in field-number order, under the field's JSON name"), so a
+  // JSON parser reads it back (RFC 8259, section 7: "the characters that
+  // MUST be escaped: quotation mark, reverse solidus, and the control
+  // characters (U+0000 through U+001F)"), and its keys are the four JSON
+  // names, in field-number order. Each field is at its default, "".
+  let named = (name : String, number : UInt64, json_name : String) => {
+    nested(w => {
+      string_field(w, 1, name)
+      varint_field(w, 3, number)
+      varint_field(w, 4, 1)
+      varint_field(w, 5, 9)
+      string_field(w, 10, json_name)
+    })
+  }
+  let named_set = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("named.proto", package_name="n", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("Named", body=w => {
+            message_field(w, 2, named("quoted", 1, "\"q"))
+            message_field(w, 2, named("slashed", 2, "a\\b"))
+            message_field(w, 2, named("unit", 3, "u\u{1f}"))
+            message_field(w, 2, named("accented", 4, "é"))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard named_set.find_message("n.Named") is Some(message) else {
+    abort("no Named")
+  }
+  let text = @utf8.decode(
+    @protobuf.decode_json(named_set, message, b""[:], limit=no_limit),
+  ) catch {
+    err => fail("not UTF-8: \{err}")
+  }
+  let json = @json.parse(text) catch { err => fail("not JSON: \{err}") }
+  guard json is Object(members) else { fail("not an object: \{text}") }
+  assert_eq(members.keys().collect(), ["\"q", "a\\b", "u\u{1f}", "é"])
+  assert_true(members.values().all(value => value is String("")))
 }
 
 ///|
@@ -363,6 +444,25 @@ test "the last value of a field wins, and unknown fields, and fields sent with a
     decoded(greeter_set, "helloworld.HelloRequest", message),
     content="{\"name\":\"Tom\"}",
   )
+  // A well-known type is read the same way. A FieldMask is `repeated string
+  // paths = 1` (field_mask.proto), "encoded as a single string where paths
+  // are separated by a comma" (its "JSON Encoding of Field Masks"). Beside
+  // the paths "a" and "b", this one sends field 2 as a varint, field 1 as a
+  // varint, and field 3 as a string, none of which is a path. decode_json's
+  // doc comment: "Unknown fields, and fields sent with another wire type
+  // than their type's, are skipped"; the ProtoJSON format page: "ProtoJSON
+  // implementations generally do not propagate unknown fields."
+  let mask = nested(w => {
+    string_field(w, 1, "a")
+    varint_field(w, 2, 5)
+    varint_field(w, 1, 7)
+    string_field(w, 3, "x")
+    string_field(w, 1, "b")
+  })
+  inspect(
+    decoded(wellknown_set, "google.protobuf.FieldMask", mask),
+    content="\"a,b\"",
+  )
 }
 
 ///|
@@ -374,6 +474,72 @@ test "control characters are escaped as JSON escapes them" {
       #|{"name":"a\u0000\u001f\t\r\b\f/z"}
     ),
   )
+  // Every control character, U+0000 to U+001F, between two letters. A
+  // string is a JSON string (decode_json's doc comment: "compact JSON text
+  // in UTF-8", and "a string is a JSON string"; the ProtoJSON format page,
+  // protobuf.dev: a string field's JSON is a string). RFC 8259, section 7:
+  // "All Unicode characters may be placed within the quotation marks,
+  // except for the characters that MUST be escaped: quotation mark,
+  // reverse solidus, and the control characters (U+0000 through U+001F)",
+  // and such a character "may be represented as a six-character sequence:
+  // a reverse solidus, followed by the lowercase letter u, followed by four
+  // hexadecimal digits that encode the character's code point". So a JSON
+  // parser reads the name back as it was sent. No form of the digits is
+  // pinned: "The hexadecimal letters A through F can be uppercase or
+  // lowercase."
+  let controls = StringBuilder()
+  controls.write_char('a')
+  for code in 0..<0x20 {
+    controls.write_char(code.unsafe_to_char())
+  }
+  controls.write_char('z')
+  let controls = controls.to_string()
+  let text = decoded(
+    greeter_set,
+    "helloworld.HelloRequest",
+    nested(w => string_field(w, 1, controls)),
+  )
+  let json = @json.parse(text) catch { err => fail("not JSON: \{err}") }
+  guard json is Object(members) && members.get("name") is Some(String(name)) else {
+    fail("no name: \{text}")
+  }
+  assert_eq(name, controls)
+  // A proto2 string need not be UTF-8, and is printed repaired, "with
+  // U+FFFD for each bad sequence" (decode_json's doc comment), but it is a
+  // JSON string all the same: its quotation mark, reverse solidus and
+  // control characters are escaped as any string's (RFC 8259, section 7,
+  // above). A shipping.Parcel, proto2, holds such a string as its label
+  // (field 8), as its one tag (field 9, repeated) and as the key and the
+  // value of its one note (field 10, a map<string, string>), each of which
+  // a JSON parser reads back as it was sent.
+  let proto2 = "q\"b\\" + controls
+  let text = decoded(
+    shipping_set,
+    "shipping.Parcel",
+    nested(w => {
+      string_field(w, 8, proto2)
+      string_field(w, 9, proto2)
+      message_field(
+        w,
+        10,
+        nested(w => {
+          string_field(w, 1, proto2)
+          string_field(w, 2, proto2)
+        }),
+      )
+    }),
+  )
+  let json = @json.parse(text) catch { err => fail("not JSON: \{err}") }
+  guard json is Object(members) &&
+    members.get("label") is Some(String(label)) &&
+    members.get("tags") is Some(Array([String(tag)])) &&
+    members.get("notes") is Some(Object(notes)) else {
+    fail("no label, tag or notes: \{text}")
+  }
+  assert_eq(label, proto2)
+  assert_eq(tag, proto2)
+  assert_eq(notes.keys().collect(), [proto2])
+  assert_true(notes.get(proto2) is Some(String(note)) && note == proto2)
 }
 
 ///|

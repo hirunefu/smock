@@ -54,6 +54,33 @@ test "the JSON is counted as it is printed: a message whose JSON passes the limi
       #|error: the decoded message passes the limit of 218 octets
     ),
   )
+  // The shortest JSON a message prints is one octet: a wrapper prints as
+  // the value it wraps (decode_json's doc comment; ProtoJSON: "Wrappers
+  // use the same representation in JSON as the wrapped primitive type"),
+  // so an Int32Value that holds nothing is `0`, an int32's default. It is
+  // printed at a limit of 1 and refused at 0. Below 0 no text is within
+  // the limit, and the text returned "never takes more than `limit`
+  // octets", so it is refused there too, down to the most negative limit
+  // (the refusal is checked, not the limit that the error then names).
+  let wrapper = (limit : Int32) => {
+    bounded(wellknown_set, "google.protobuf.Int32Value", b"", limit~)
+  }
+  let below = [-1, -2, -0x8000_0000].map(limit => {
+    let refused = wrapper(limit).has_prefix(
+      "error: the decoded message passes the limit of ",
+    )
+    "\{limit}: \{refused}"
+  })
+  inspect(
+    [wrapper(1), wrapper(0), ..below].join("\n"),
+    content=(
+      #|0
+      #|error: the decoded message passes the limit of 0 octets
+      #|-1: true
+      #|-2: true
+      #|-2147483648: true
+    ),
+  )
 }
 
 ///|
@@ -311,6 +338,36 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1119 octets
     ),
   )
+  // A key repaired counts its octets in UTF-8, the key's good characters
+  // as they are: U+007F, the last character of one octet, counts 1 (the
+  // Unicode Standard, section 3.9, Table 3-7: U+0000..U+007F is the one
+  // octet 00..7F), and U+FFFD for a bad sequence 3. A Parcel whose states
+  // hold 10 entries, keys 7f ff 61 to 7f ff 6a (U+007F, the bad octet ff
+  // and a letter: 5 octets repaired), each with 9, which State does not
+  // define, holds 1,120 for the entries and 50 for the keys repaired until
+  // it has printed the states, which it leaves empty: 1,170. It prints as
+  // an empty Parcel, 93 octets, at that limit and not one below.
+  let with_delete = @buffer.Buffer()
+  for n in 0..<10 {
+    with_delete.write_bytes(b"\x3a\x07\x0a\x03\x7f\xff")
+    with_delete.write_byte((0x61 + n).to_byte())
+    with_delete.write_bytes(b"\x10\x09")
+  }
+  let delete_length = (limit : Int32) => {
+    let text = parcel(with_delete, limit)
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [delete_length(1170), delete_length(1169)].join("\n"),
+    content=(
+      #|93 octets
+      #|error: the decoded message passes the limit of 1169 octets
+    ),
+  )
 }
 
 ///|
@@ -468,6 +525,13 @@ test "messages nest 100 deep and no deeper through an Any, a Struct and its Valu
         listed_values(50, number_value(1.0)),
       ),
       dynamic_depth("google.protobuf.Value", listed_values(50, empty_list)),
+      // A Document's Any is a level, and so is the Document it holds, which
+      // is no well-known type: the 50th Any at depth 99 and its Document at
+      // 100, then the 51st Any at 101. The gRPC guide's "Nesting": "Each
+      // nested message is a level, and so is each group, each map entry and
+      // the message an Any holds."
+      dynamic_depth("dynamic.Document", documents(50, b"")),
+      dynamic_depth("dynamic.Document", documents(51, b"")),
     ].join("\n"),
     content=(
       #|decoded
@@ -476,8 +540,24 @@ test "messages nest 100 deep and no deeper through an Any, a Struct and its Valu
       #|messages nest deeper than 100
       #|decoded
       #|messages nest deeper than 100
+      #|decoded
+      #|messages nest deeper than 100
     ),
   )
+}
+
+///|
+/// A dynamic.Document whose attachment (field 7) is an Any of a
+/// dynamic.Document, `levels` times, the last Document being `last`.
+fn documents(levels : Int32, last : Bytes) -> Bytes {
+  let mut message = last
+  for _ in 0..<levels {
+    let inner = message
+    message = nested(w => {
+      message_field(w, 7, any_of("type.googleapis.com/dynamic.Document", inner))
+    })
+  }
+  message
 }
 
 ///|
@@ -497,6 +577,24 @@ let utf8_cases : Array[Bytes] = [
   b"\xed\xbf\xbf", b"\xf0\x80\x80\x80", b"\xf0\x8f\xbf\xbf", b"\xf4\x90\x80\x80",
   b"\xf5\x80\x80\x80", b"\xff", b"\xfe\xfe", b"\xc3", b"\xe2\x82", b"\xf0\x9f\x98",
   b"x\xe2\x82", b"\xe2\x82x", b"\xf0\x9f\x98x", b"\xc3\xc3\xa9", b"\xe2\x28\xa1",
+  // The first and the last character of each row of the Unicode Standard's
+  // Table 3-7, "Well-Formed UTF-8 Byte Sequences" (section 3.9.3): U+0080
+  // and U+07FF (C2..DF, 80..BF), U+0800 and U+0FFF (E0, A0..BF, 80..BF),
+  // U+1000 and U+CFFF (E1..EC, 80..BF, 80..BF), U+D000 and U+D7FF (ED,
+  // 80..9F, 80..BF), U+E000 and U+FFFF (EE..EF, 80..BF, 80..BF), U+10000
+  // and U+3FFFF (F0, 90..BF, 80..BF, 80..BF), U+40000 and U+FFFFF (F1..F3,
+  // 80..BF, 80..BF, 80..BF), and U+100000 and U+10FFFF (F4, 80..8F, 80..BF,
+  // 80..BF). Each is UTF-8, so it prints as itself, and a proto3 string
+  // takes it.
+   b"\xc2\x80", b"\xdf\xbf", b"\xe0\xa0\x80", b"\xe0\xbf\xbf", b"\xe1\x80\x80", b"\xec\xbf\xbf",
+  b"\xed\x80\x80", b"\xed\x9f\xbf", b"\xee\x80\x80", b"\xef\xbf\xbf", b"\xf0\x90\x80\x80",
+  b"\xf0\xbf\xbf\xbf", b"\xf1\x80\x80\x80", b"\xf3\xbf\xbf\xbf", b"\xf4\x80\x80\x80",
+  b"\xf4\x8f\xbf\xbf",
+  // C0, which no row has after a first octet, as the second, the third and
+  // the fourth octet: what comes before it is the start of a well-formed
+  // sequence, a maximal subpart (section 3.9.6, D93b), so it prints as one
+  // U+FFFD, and C0 as another.
+   b"\xc2\xc0", b"\xe1\x80\xc0", b"\xf1\x80\x80\xc0",
 ]
 
 ///|
@@ -533,6 +631,29 @@ test "a proto2 string that is not UTF-8 prints as UTF-8 decoders repair it, U+FF
       strict.has_prefix("error: ") && strict.contains("not UTF-8"),
       !good,
     )
+    // An Any's type URL is a proto3 string too (any.proto: `string type_url
+    // = 1`, in a proto3 file). The octets come before its last `/`, after
+    // which it names helloworld.HelloRequest, so only they can make it
+    // fail: "The prefix is arbitrary" (any.proto), and the README names an
+    // Any's type "after its last `/`" and prints the URL as `@type`.
+    let typed = bounded(
+      dynamic_set,
+      "google.protobuf.Any",
+      nested(w => {
+        w.tag(1, Len)
+        w.length_delimited(octets + b"/helloworld.HelloRequest")
+        message_field(w, 2, nested(w => string_field(w, 1, "Tom")))
+      }),
+      limit=no_limit,
+    )
+    if good {
+      assert_eq(
+        typed,
+        "{\"@type\":\"\{lossy}/helloworld.HelloRequest\",\"name\":\"Tom\"}",
+      )
+    } else {
+      assert_true(typed.has_prefix("error: ") && typed.contains("not UTF-8"))
+    }
   }
 }
 

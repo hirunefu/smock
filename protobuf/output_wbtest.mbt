@@ -85,6 +85,30 @@ test "the text's buffers double from the room it starts with, and the one that w
       #|limit 0, room for 0: 1; 1 in all
     ),
   )
+  // The octet past the limit may also end a longer write, as `true` or a
+  // number does when it ends the message of an Any that `decode_json`
+  // prints: the write fills the last buffer to its end, and still no
+  // buffer follows it. decode_json's doc comment: the buffers take "under
+  // three times `limit`, since the largest is made once". So the buffers
+  // are those of the first line above, with the same limit and room.
+  let out = Output::new(size_hint=0, limit=1000)
+  let made = [out.data]
+  while out.length < 997 {
+    out.write_byte(b'x')
+    note_buffer(out, made)
+  }
+  let _ = out.wrapped()
+  out.write_bytes(b"true")
+  note_buffer(out, made)
+  let mut sum = 0
+  for buffer in made {
+    sum += buffer.length()
+  }
+  let lengths = made.map(buffer => buffer.length().to_string()).join(", ")
+  inspect(
+    "\{out.length} octets: \{lengths}; \{sum} in all",
+    content="1001 octets: 0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1001; 2024 in all",
+  )
 }
 
 ///|

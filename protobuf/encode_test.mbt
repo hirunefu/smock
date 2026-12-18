@@ -1082,4 +1082,79 @@ test "messages may nest 100 deep in the top one, and no deeper" {
     encoded(dynamic_set, "google.protobuf.Value", lists(50, Json::array([]))),
     "error: \{pointer.to_string()}: nests messages deeper than 100",
   )
+  // An Any is a level, and so is the message it holds ("Each nested message
+  // is a level, and so is each group, each map entry and the message an Any
+  // holds", docs/grpc/unmatched-and-refused-calls.md, "The decoder's
+  // limits"). An Any that holds an Any gives it as "value", and one that
+  // holds a HelloRequest gives its fields beside "@type" (the ProtoJSON
+  // format page, "Any"). `levels` Anys of an Any around an Any of a
+  // HelloRequest:
+  fn anys_json(levels : Int32) -> Json {
+    let mut json : Json = {
+      "@type": "type.googleapis.com/helloworld.HelloRequest",
+      "name": "Tom",
+    }
+    for _ in 0..<levels {
+      json = {
+        "@type": "type.googleapis.com/google.protobuf.Any",
+        "value": json,
+      }
+    }
+    json
+  }
+
+  // 100 Anys put the HelloRequest at depth 100: the message that the
+  // decoder reads, 100 deep, in limits_test, whose octets the encoder
+  // writes. 101 put it at depth 101: an error, at the JSON Pointer of the
+  // 101st Any, whose members are the HelloRequest's fields, the value of
+  // each of the 100 around it.
+  let hello = any_of(
+    "type.googleapis.com/helloworld.HelloRequest",
+    nested(w => string_field(w, 1, "Tom")),
+  )
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Any", anys_json(99)),
+    @hex.encode(anys(99, hello)),
+  )
+  let values = StringBuilder()
+  for _ in 0..<100 {
+    values.write_string("/value")
+  }
+  assert_eq(
+    fault(dynamic, "google.protobuf.Any", anys_json(100)),
+    "error at \{values.to_string()}",
+  )
+  // The same through a dynamic.Document, whose attachment is an Any that
+  // holds the next Document, which is no well-known type and gives its
+  // fields beside "@type". `levels` Documents around an empty one:
+  fn documents_json(levels : Int32) -> Json {
+    let mut fields : Map[String, Json] = Map::from_array([])
+    for _ in 0..<levels {
+      let any : Map[String, Json] = Map::from_array([
+        ("@type", Json::string("type.googleapis.com/dynamic.Document")),
+      ])
+      for key, value in fields {
+        any[key] = value
+      }
+      fields = Map::from_array([("attachment", Json::object(any))])
+    }
+    Json::object(fields)
+  }
+
+  // 50 put the 50th Any at depth 99 and its Document at 100, as limits_test
+  // decodes them; 51 put the 51st Any at depth 101: an error at its JSON
+  // Pointer, the attachment of each of the 50 Documents around it and its
+  // own.
+  assert_eq(
+    encoded(dynamic_set, "dynamic.Document", documents_json(50)),
+    @hex.encode(documents(50, b"")),
+  )
+  let attachments = StringBuilder()
+  for _ in 0..<51 {
+    attachments.write_string("/attachment")
+  }
+  assert_eq(
+    fault(dynamic, "dynamic.Document", documents_json(51)),
+    "error at \{attachments.to_string()}",
+  )
 }

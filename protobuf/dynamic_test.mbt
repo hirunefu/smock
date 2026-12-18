@@ -130,6 +130,20 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
       #|error: octet 7: the Value holds the number -Infinity, which a JSON number cannot be, and ProtoJSON does not print it as a string
     ),
   )
+  // An Any that names a Value and sends no value holds a Value with no
+  // field: any.proto's `bytes value = 2` "Holds a Protobuf serialization
+  // of the type described by type_url", and "For bytes, the default value
+  // is empty bytes" (the proto3 Language Guide, "Default Field Values"). A
+  // Value that holds no value cannot be printed (docs/grpc/messages.md).
+  // No document says at which octet an error in a message that is not
+  // sent is reported, nor states the error's words, so only the refusal
+  // is asserted.
+  assert_true(
+    dynamic(
+      "google.protobuf.Any",
+      any_of("type.googleapis.com/google.protobuf.Value", b""),
+    ).has_prefix("error: "),
+  )
 }
 
 ///|
@@ -194,6 +208,14 @@ test "an Any that holds a type the set lacks, or whose type URL names no type, c
       #|{"@type":"example.com/types/helloworld.HelloRequest","name":"Tom"}
       #|error: octet 48: a length of 5 runs past the end of the input, which has 3 octets left
     ),
+  )
+  // A value of one octet is a value too: the Any is not empty, and no type
+  // URL names its type, as with the five octets of `hello` above.
+  // protobuf's README: "an Any whose type the set lacks cannot be printed
+  // or read. An empty Any prints as `{}`." No document states the words of
+  // the error, so only the refusal is asserted.
+  assert_true(
+    dynamic("google.protobuf.Any", any_of("", b"\x00")).has_prefix("error: "),
   )
 }
 
