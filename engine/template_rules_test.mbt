@@ -468,6 +468,20 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true,false]",
   )
+  // The same body against 9007199254740992.0, one less as written: numbers
+  // compare "by value, as `json` conditions compare them" (templates.md,
+  // Structured templates), and of those, matching.md says "Against a
+  // number written with a fraction or an exponent, such as
+  // `9007199254740992.0`, such an integer is compared as a 64-bit float
+  // holds it, so those two are equal". The maintainer chose these words on
+  // 2026-12-17 (the fifty-ninth round of #275's answers, point 30, #332).
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.id == 9007199254740992.0\", \"then\": true, \"else\": false }]",
+      body="{\"id\": 9007199254740993}",
+    ),
+    content="[true]",
+  )
   // templates.md: "A condition is an expression" (Structured templates),
   // and an expression may be "a helper call" (Inserting values).
   // fake.decimal(1, 1, 2) is the number 1 written with two decimals, 1.00,
