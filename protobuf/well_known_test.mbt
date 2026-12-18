@@ -497,6 +497,20 @@ test "a Duration or a Timestamp in a condition must be written as smock prints i
       #|0 -> must be a date and time in RFC 3339 form, from "0001-01-01T00:00:00Z" to "9999-12-31T23:59:59.999999999Z", such as "1970-01-01T00:00:01.500Z"
     ),
   )
+  // A Duration written in as many characters as smock prints it, but not
+  // as it prints it: a zero before the seconds and one fractional digit
+  // fewer. ProtoJSON reads the seconds with their zeros (protobuf's JSON
+  // parser at v36.2, ParseDuration, reads the digits before the point as
+  // an integer, as "01s" above), and smock prints 1.1 s and -0.5 s with
+  // 3 fractional digits ("with 0, 3, 6 or 9 fractional digits, then `s`":
+  // docs/grpc/messages.md), so each names its printed form.
+  inspect(
+    known_values("ttl", ["\"01.10s\"", "\"-00.50s\""]),
+    content=(
+      #|"01.10s" -> must be written "1.100s"
+      #|"-00.50s" -> must be written "-0.500s"
+    ),
+  )
 }
 
 ///|
