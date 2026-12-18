@@ -80,6 +80,25 @@ test "a call may be followed by steps, as a reference may; a step into what is n
       #|error at /response/json/$each: $each walks an array, not a number
     ),
   )
+  // templates.md, Errors when loading, checks "an index in `[ ]`, an
+  // integer from 0 to 999999999 without leading zeros" when the files are
+  // loaded: the bound that the maintainer confirmed on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 2, #332), the boundary
+  // ledger's L96. At the bound the template loads, and the step past the
+  // end of the request's two `body.items` gives a missing value, so `??`
+  // applies (Missing values and render errors: "a body path that leads
+  // nowhere"). One past it is a load error at the index's first character,
+  // column 14, with the line that the same answer gives.
+  inspect(
+    [
+      rendered("${body.items[999999999] ?? 'none'}"),
+      rendered("${body.items[1000000000] ?? 'none'}"),
+    ].join("\n"),
+    content=(
+      #|none
+      #|problem at /response/body: template: column 14: an index is an integer from 0 to 999999999
+    ),
+  )
 }
 
 ///|

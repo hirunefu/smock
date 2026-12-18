@@ -338,6 +338,7 @@ these.
 These are checked when the files are loaded:
 
 - every name, loop variable and helper;
+- an index in `[ ]`, an integer from 0 to 999999999 without leading zeros;
 - an `env` name, which must be listed with `--template-env`;
 - a `data` name, which must be a Data bucket of the Stub's Mock;
 - the names of `variables`;
