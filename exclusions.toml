@@ -6716,8 +6716,10 @@ reviewer = ""
 # output differs. No named source gives a value that tells one from the
 # code, so each is proposed again under its old key, its reason argued
 # on the new text (step 1 now reads the states that the lookups before
-# the match left), its attempt pending and its reviewer empty: three of
-# them were among the four drawn and accepted above, and are read again.
+# the match left) and its reviewer empty: three of them were among the
+# four drawn and accepted above, and are read again. A separate context
+# then tried each again (2026-12-18, on bd75273a), through engine's
+# public functions, and killed none: each attempt is in its entry.
 # Its UNREACHABLE point entry at the abort, at the head of this list,
 # has the new text too.
 
@@ -7171,8 +7173,10 @@ reviewer = ""
 # wasm-gc, and the compiler's output differs. Each now gives the code's
 # bytes for every body and every limit, a negative one included, where
 # before the guard's 0 let it differ there; so each is proposed again,
-# its reason argued on the new text, its attempt pending. Neither was a
-# drawn entry.
+# its reason argued on the new text. Neither was a drawn entry. A
+# separate context then tried each again (2026-12-18, on bd75273a),
+# through engine's public functions, and killed none: each attempt is
+# in its entry.
 #
 # The same round (point 17) put into admin-api.md, The Journal, that
 # apart from the eviction counts smock keeps nothing of an entry once it
@@ -7193,10 +7197,11 @@ reviewer = ""
 # compiler's output is not compared. Each reason now says where the
 # value is stored, that nothing reads it, and where the mutant does
 # differ: in a view of the buffer taken before an eviction or a reset,
-# which only a white-box test can take. Each is proposed with its
-# attempt pending. Two of them (INT `0` to `1`, ordinal 0, and BOOL
-# `false` to `true`, ordinal 1) were drawn entries, so they are read
-# again.
+# which only a white-box test can take. Two of them (INT `0` to `1`,
+# ordinal 0, and BOOL `false` to `true`, ordinal 1) were drawn entries,
+# so they are read again. The adversarial step, a separate context, kept
+# these six (2026-12-18, on bd75273a): none was killed through engine's
+# public functions. Each attempt is in its entry.
 
 [[exclusion]]
 mutant = "engine/journal.mbt,truncate_text,ROR,<=,<,1"
@@ -7616,8 +7621,10 @@ reviewer = ""
 # tests and settings' 63 on wasm-gc, and the compiler's output differs.
 # Its argument holds on the new text, and its reason now says that the
 # call is kept by that answer, in place of calling it a deletion
-# candidate; it is proposed again, its attempt pending. It was not a
-# drawn entry.
+# candidate; it is proposed again. It was not a drawn entry. A separate
+# context then tried it again (2026-12-18, on bd75273a), through
+# engine's public functions, and did not kill it: the attempt is in its
+# entry.
 #
 # The same round (point 7) kept plan_response's three later
 # `context = Some(rendering)`, as what keeps its one rendering whatever
@@ -8061,8 +8068,10 @@ reviewer = ""
 # initial value's `bytes: 0L` under its new ordinal, 1: each, run alone
 # by key (run.py --mutant), survives engine's 686 tests and settings'
 # 63 on wasm-gc, and the compiler's output differs. Their arguments
-# hold on the new text, so each is proposed again, its attempt pending.
-# The `unwrap_or(0L)` default was a drawn entry, so it is read again.
+# hold on the new text, so each is proposed again. The `unwrap_or(0L)`
+# default was a drawn entry, so it is read again. A separate context
+# then tried each again (2026-12-18, on bd75273a), through engine's
+# public functions, and killed none: each attempt is in its entry.
 #
 # The same round (point 13) deleted VerifyRequest::from_json's cap at
 # the largest Int, which is now `let n = n.to_int()`, since core's
