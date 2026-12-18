@@ -530,9 +530,10 @@ test "each value is bounded as a rendered body is: at most 1 MiB of compact JSON
   // iterations each, 18,018 in all, are applied, and so are a Variable and
   // a write of 9,009 each (data-buckets.md, "Writing buckets:
   // `dataWrites`": "Each key and each value is bounded as a rendered body
-  // is: at most 1 MiB of output, and at most 10,000 loop iterations";
-  // variables.md, "When Variables are written": "Each value is bounded as
-  // a rendered body is").
+  // is, each on its own, apart from the others and the response: at most
+  // 1 MiB of output, and at most 10,000 loop iterations"; variables.md,
+  // "When Variables are written": "Each value is bounded as a rendered
+  // body is").
   out.push(
     "two values of 9,009 iterations: \{reply(h.send("POST", "/two-values"))}",
   )
