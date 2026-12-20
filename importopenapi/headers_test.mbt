@@ -393,6 +393,15 @@ test "a Header Object that is not an object, or whose $ref cannot be followed, i
   // ledger's row M154). The maintainer confirmed their words as the code
   // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
   // point 14, #335).
+  //
+  // X-Schema's `schema` is 1, neither an object nor a boolean, so its line
+  // is the error alone, as docs/openapi/what-is-generated.md's Response
+  // headers says: "A header whose value would come from a `schema` that is
+  // neither an object nor a boolean, such as `schema: 5`, or from a
+  // `content`, or a media type of it, that is not an object, is an error,
+  // not left out with that warning, as a body is", the sentence that the
+  // maintainer chose on 2026-12-20 (the sixty-fifth round of #275's
+  // answers, point 22, #335).
   inspect(
     responses_of(
       (
@@ -483,6 +492,14 @@ test "a header described with content takes its value the same way from its medi
       #|
     ),
   )
+  // X-Content's `content` and X-Media-Type's media type are not objects,
+  // so each line is the error alone, as docs/openapi/what-is-generated.md's
+  // Response headers says: "A header whose value would come from a
+  // `schema` that is neither an object nor a boolean, such as `schema: 5`,
+  // or from a `content`, or a media type of it, that is not an object, is
+  // an error, not left out with that warning, as a body is", the sentence
+  // that the maintainer chose on 2026-12-20 (the sixty-fifth round of
+  // #275's answers, point 22, #335).
   inspect(
     responses_of(
       (
