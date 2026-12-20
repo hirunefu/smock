@@ -147,7 +147,7 @@
 {"file":"protobuf/printed.mbt","definition":"DescriptorSet::printed_message","text":"f3f39a8440338a47","pinned":{"BODY":1,"IFC":2,"LCR":1,"BOOL":1,"AOR":3,"INT":9,"STR":1},"full":{"BODY":1,"IFC":6,"LCR":1,"BOOL":1,"AOR":3,"INT":14,"STR":2}}
 {"file":"protobuf/printed.mbt","definition":"printed_json_value","text":"dcac5829588f5e60","pinned":{"BODY":1,"IFC":1,"STR":1},"full":{"BODY":1,"IFC":2,"STR":2}}
 {"file":"protobuf/printed.mbt","definition":"FieldDescriptor::check_printed_key","text":"62d179eb67e690fb","pinned":{"BODY":1,"IFC":2,"NOT":1,"STR":2},"full":{"BODY":1,"IFC":4,"NOT":1,"STR":4}}
-{"file":"protobuf/printed.mbt","definition":"DescriptorSet::printed_wanted","text":"7879f5136489eb27","pinned":{"BODY":1,"IFC":1,"STR":1},"full":{"BODY":1,"IFC":1,"STR":2}}
+{"file":"protobuf/printed.mbt","definition":"DescriptorSet::printed_wanted","text":"4b381432deb32d0e","pinned":{"BODY":1,"STR":1},"full":{"BODY":1,"STR":2}}
 {"file":"protobuf/printed.mbt","definition":"integers_wanted","text":"27d41999e9c5b76e","pinned":{"BODY":1,"STR":5},"full":{"BODY":1,"STR":10}}
 {"file":"protobuf/printed.mbt","definition":"decimal","text":"e9e0abeffff21388","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
 {"file":"protobuf/printed.mbt","definition":"number_of","text":"aa6fa5137018e310","pinned":{"BODY":1,"STR":1},"full":{"BODY":1,"STR":2}}

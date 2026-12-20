@@ -277,13 +277,6 @@ fn DescriptorSet::printed_wanted(
 ) -> String {
   match field.type_ {
     Bytes => "a string of standard base64, with padding"
-    Message =>
-      match self.message_of(field) {
-        // A BytesValue's bytes are printed so too.
-        Some(message) if well_known_form(message) is Some(Wrapper(index)) =>
-          self.printed_wanted(message.fields[index])
-        _ => self.wanted(field)
-      }
     _ => self.wanted(field)
   }
 }
