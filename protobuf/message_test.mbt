@@ -663,6 +663,38 @@ test "a map entry's value that is a repeated message prints as {}, whatever it h
       #|{"m":{"a":{}}}
     ),
   )
+  // The same set and entry with E declaring its value, field 2, before
+  // its key, field 1: the doc comment's first place sets no condition on
+  // the order in which the entry type declares its fields, so the value
+  // prints as {} all the same. The maintainer chose this case on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 37, #331).
+  let value_first = nested(w => {
+    string_field(w, 1, "E")
+    message_field(w, 2, shaped_field("value", 2, 3, 11, type_name=".t.Inner"))
+    message_field(w, 2, shaped_field("key", 1, 1, 9))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let value_first_set = set_of([
+    file_proto("m.proto", package_name="t", body=w => {
+      message_field(w, 4, inner_message())
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "M")
+          message_field(w, 2, shaped_field("m", 1, 3, 11, type_name=".t.M.E"))
+          message_field(w, 3, value_first)
+        }),
+      )
+    }),
+  ])
+  inspect(
+    in_both_forms(value_first_set, "t.M", b"\x0a\x08\x0a\x01a\x12\x03\x0a\x01x"),
+    content=(
+      #|{"m":{"a":{}}}
+      #|{"m":{"a":{}}}
+    ),
+  )
 }
 
 ///|
@@ -703,6 +735,58 @@ test "a wrapper whose field 1 is a message prints as {} when it holds no field 1
       #|{}
     ),
   )
+  // A set whose google.protobuf.Int64Value also has the option map_entry,
+  // with a google.protobuf.Inner as field 1 and `int32 x = 2`, and whose
+  // google.protobuf.M has `repeated Int64Value m = 1`, given one empty
+  // element (0a 00). The doc comment's second place leaves out no type for
+  // its options, so the element, which holds no field 1, prints as {}, in
+  // a list of m's elements. The maintainer chose this case on 2026-12-20
+  // (the sixty-sixth round of #275's answers, point 37, #331).
+  let entry_wrapper = nested(w => {
+    string_field(w, 1, "Int64Value")
+    message_field(
+      w,
+      2,
+      shaped_field("value", 1, 1, 11, type_name=".google.protobuf.Inner"),
+    )
+    message_field(w, 2, shaped_field("x", 2, 1, 5))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let listed = set_of([
+    file_proto(
+      "google/protobuf/wrappers.proto",
+      package_name="google.protobuf",
+      body=w => {
+        message_field(w, 4, inner_message())
+        message_field(w, 4, entry_wrapper)
+        message_field(
+          w,
+          4,
+          nested(w => {
+            string_field(w, 1, "M")
+            message_field(
+              w,
+              2,
+              shaped_field(
+                "m",
+                1,
+                3,
+                11,
+                type_name=".google.protobuf.Int64Value",
+              ),
+            )
+          }),
+        )
+      },
+    ),
+  ])
+  inspect(
+    in_both_forms(listed, "google.protobuf.M", b"\x0a\x00"),
+    content=(
+      #|{"m":[{}]}
+      #|{"m":[{}]}
+    ),
+  )
 }
 
 ///|
@@ -732,6 +816,75 @@ test "a Value whose held field is a repeated message prints as {}" {
     content=(
       #|{}
       #|{}
+    ),
+  )
+  // Two sets whose google.protobuf.Value also has the option map_entry and
+  // is the element type of google.protobuf.M's `repeated Value m = 1`: in
+  // the first, Value has one field, a repeated google.protobuf.Inner
+  // numbered 2, so it has no field 1; in the second, `int32 k = 1` and a
+  // repeated google.protobuf.Inner numbered 3, so it has no field 2. Each
+  // is given one element that holds one empty Inner (0a 02, then 12 00 or
+  // 1a 00). The doc comment's third place leaves out no type for its
+  // options, so the element, whose last held field by number is a
+  // repeated message, prints as {}, in a list of m's elements. The
+  // maintainer chose these cases on 2026-12-20 (the sixty-sixth round of
+  // #275's answers, point 37, #331).
+  let listed_value = (fields : (@protobuf.Writer) -> Unit) => {
+    set_of([
+      file_proto(
+        "google/protobuf/struct.proto",
+        package_name="google.protobuf",
+        body=w => {
+          message_field(w, 4, inner_message())
+          message_field(
+            w,
+            4,
+            nested(w => {
+              string_field(w, 1, "Value")
+              fields(w)
+              message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+            }),
+          )
+          message_field(
+            w,
+            4,
+            nested(w => {
+              string_field(w, 1, "M")
+              message_field(
+                w,
+                2,
+                shaped_field("m", 1, 3, 11, type_name=".google.protobuf.Value"),
+              )
+            }),
+          )
+        },
+      ),
+    ])
+  }
+  let no_key = listed_value(w => {
+    message_field(
+      w,
+      2,
+      shaped_field("items", 2, 3, 11, type_name=".google.protobuf.Inner"),
+    )
+  })
+  let no_value = listed_value(w => {
+    message_field(w, 2, shaped_field("k", 1, 1, 5))
+    message_field(
+      w,
+      2,
+      shaped_field("items", 3, 3, 11, type_name=".google.protobuf.Inner"),
+    )
+  })
+  inspect(
+    in_both_forms(no_key, "google.protobuf.M", b"\x0a\x02\x12\x00") +
+    "\n" +
+    in_both_forms(no_value, "google.protobuf.M", b"\x0a\x02\x1a\x00"),
+    content=(
+      #|{"m":[{}]}
+      #|{"m":[{}]}
+      #|{"m":[{}]}
+      #|{"m":[{}]}
     ),
   )
 }
