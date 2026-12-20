@@ -38,6 +38,12 @@ answers the runner's requests, each a `ConformanceRequest` of protobuf's
   smock/protobuf reads and prints it in one step; and a serialize error
   when it writes the answer after that.
 
+Started with no argument, or with more than one, the testee prints its
+usage to stderr and exits with 2; given a Descriptor set that it cannot
+read, it prints the path and the reason to stderr and exits with 1; once
+its stdin ends where a request would start, before the first or right
+after a whole one, it exits with 0.
+
 ## How it runs
 
 `scripts/check-conformance.sh` builds the testee with moon, then runs the
