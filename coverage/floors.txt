@@ -30,7 +30,7 @@ log 0
 metrics 0
 openssl 0
 prng 0
-protobuf 36
+protobuf 35
 protobuf-conformance 0
 re2 0
 server 2671

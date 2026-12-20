@@ -425,13 +425,10 @@ fn write_timestamp(
   }
   // The civil date of the day, in the proleptic Gregorian calendar: counted
   // in eras of 400 years from 0000-03-01, so that a leap day ends a year.
+  // From 0001-01-01, the first day that `is_timestamp` accepts, the count is
+  // 306 or more, so it is never negative.
   let from_era_start = days + 719468
-  let era = (if from_era_start >= 0 {
-      from_era_start
-    } else {
-      from_era_start - 146096
-    }) /
-    146097
+  let era = from_era_start / 146097
   let day_of_era = from_era_start - era * 146097
   let year_of_era = (
       day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096
