@@ -169,7 +169,8 @@ It raises `DescriptorSetError`:
 
 smock reads a set with another fault that protoc refuses, such as a field
 without a number or a required extension, as its descriptors give it;
-what a reply or a call gives for those definitions is not specified.
+what a reply or a call gives for those definitions is not specified. Nor
+are the problems that a condition on those definitions gets.
 
 ```mbt check
 ///|

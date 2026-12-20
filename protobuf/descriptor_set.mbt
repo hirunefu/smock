@@ -74,7 +74,8 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 /// give for the definitions at fault is not promised, except that
 /// `encode_json` raises at a map field whose entry type lacks its key or
 /// its value, and that `decode_json` prints `{}` where its doc comment
-/// says.
+/// says. What `check_printed_key`, `printed_value` and `printed_message`
+/// raise for those definitions is not promised either.
 pub fn read_descriptor_set(
   input : BytesView,
 ) -> DescriptorSet raise DescriptorSetError {

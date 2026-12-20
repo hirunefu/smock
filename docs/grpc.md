@@ -360,7 +360,8 @@ buf and protoc never write a set with the other problems, but a set put
 together by hand, or joined from two sets, can have them. smock reads a
 set with another fault that protoc refuses, such as a field without a
 number or a required extension, as its descriptors give it; what a reply
-or a call gives for those definitions is not specified. smock checks
+or a call gives for those definitions is not specified. Nor are the
+problems that a condition on those definitions gets. smock checks
 types only when every import is in the set and every name is defined
 once. So a missing import gives one problem, not one for each type the
 missing file defines.
