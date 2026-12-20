@@ -12202,6 +12202,21 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # The maintainer accepted the 2 EQUIVALENT entries on 2026-12-20 (#331),
 # in the sixty-sixth round of #275's answers. The UB-NATIVE entry is not
 # accepted: that round's point 18 replaces it with a checked access.
+#
+# The same round (point 18) made lossy_utf8 read the unit after a high
+# surrogate with a checked access (`text[i]`) in its first test of that
+# unit, in place of unsafe_get; the second test of the same unit, the
+# read that makes the code point and the loop's own read keep
+# unsafe_get. Its ROR mutant `<` to `<=` 1, which reads one unit past a
+# message that ends with a high surrogate, now aborts natively as it
+# traps on wasm-gc: applied by hand, it fails "without details, the
+# status holds its code and its message; an empty message is left out,
+# and a lone surrogate is written as U+FFFD" on wasm-gc, and natively the
+# test program stops with SIGABRT. Its UB-NATIVE entry went. lossy_utf8
+# still calls unsafe_get, so the native verdict still decides its
+# mutants. Its two EQUIVALENT entries, AOR `-` to `+` 0 and INT `0xDC00`
+# to 0xDBFF 2, are stale with the new text until they are triaged again
+# under the same keys.
 
 [[exclusion]]
 mutant = "protobuf/status.mbt,lossy_utf8,AOR,-,+,0"
@@ -12220,13 +12235,6 @@ reason = "lossy_utf8 writes a gRPC status's message as UTF-8 for encode_status, 
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-18, which proposed none of #529's entries and wrote none of its tests, on ticket/331-protobuf after e0d0bb69 (lossy_utf8's text 65a48649de23d9cf)", tests = ["read lossy_utf8: each unit goes to the first test that takes it; the first, not mutated, takes 0xD800 to 0xDBFF, so the mutant's `else if`, which adds 0xDBFF alone to its range, is never reached by it; neither test reads a unit", "a scratch black-box test of protobuf (not committed), field 2 of encode_status's Status compared octet for octet, its expected values from encode_status's doc comment (a surrogate not in a pair is written as U+FFFD), RFC 2781, section 2.2 (which units are a pair) and RFC 3629, section 3, through core's UTF-8 encoder of the message with each surrogate not in a pair as U+FFFD: each of the 1,048,576 code points from U+10000 to U+10FFFF alone in a message; all of them in one message, each pair followed in turn by a, U+DBFF, U+DC00, U+D7FF, U+E000, U+FFFF, U+0080, U+07FF, U+0800, U+D800, U+DFFF, U+007F or nothing; and each of the 65,536 code units in 13 places (alone, before and after a, after and before U+DBFF, between two U+DBFF, after U+D800, before and after U+DC00, before U+DFFF, twice, after two U+DBFF, before U+DBFF and U+DC00): 851,968 messages, U+DBFF among them alone, first, last, between two units, three times, before U+DC00 and as the high half of each pair from U+10FC00 to U+10FFFF. Applied by hand (one edit, taken back at once; git diff empty after), the mutant passed it and protobuf's other tests, 204 in all, on wasm-gc and natively (aarch64); the control lossy_utf8 `INT,0x10000,0x10001,0`, applied by hand, failed its three tests and status_test's test of a status without details, natively", "a scratch test of definitions (not committed), through its load: a Stub's error with the message U+1F608, U+10000, U+10FFFF, U+10FC00, U+10FBFF, `a`, U+D7FF and U+E000 and an ErrorInfo detail, field 2 of the Status in the base64 value of grpc-status-details-bin equal to the message's UTF-8 (docs/grpc/metadata-and-status.md, \"Error details\": the Status has the message of grpc-message). With the mutant applied by hand, definitions' 255 tests (254 and the scratch one) passed on wasm-gc; the control failed the scratch one. A surrogate alone cannot be written in a Stub: the load refuses `\\uDBFF` before `a` (\"invalid escape: a high surrogate must be followed by a low surrogate\")", "not run with run.py: lossy_utf8 reads with unsafe_get and the mutant survives natively, so it goes into no list on this machine; its verdicts through the runner and the importers, native and wasm-gc, are CI's after the merge"] }
 reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry of this protocol package"
-
-[[exclusion]]
-mutant = "protobuf/status.mbt,lossy_utf8,ROR,<,<=,1"
-text = "65a48649de23d9cf"
-category = "UB-NATIVE"
-reason = "lossy_utf8 writes a gRPC status's message as UTF-8 for encode_status, with each surrogate that is not part of a pair as U+FFFD (encode_status's doc comment). After a high surrogate it reads the next unit with unsafe_get, which checks no bound, only when there is one: `i < n && text.unsafe_get(i).to_int() >= 0xDC00 && ...`. The mutant's `i <= n` also reads when the high surrogate is the message's last unit: `text.unsafe_get(n)`, one code unit past its end. When `i < n` it is the code. Any caller gives such an input: encode_status(14, \"a\" and U+D800, []), status_test's older case, or a message of U+DBFF alone, which #529 added. On wasm-gc that read traps, and protobuf's own tests kill the mutant (the weekly run: status_test's test of a status without details). Natively it reads memory past the string, whose content is undefined: protobuf's tests passed with it (CI's amd64 runner in the weekly run; applied by hand on arm64, with #529's tests), since the unit read there was no low surrogate, but had it been one, the mutant would join the two into one code point of four octets in place of U+FFFD. No test can pin what the native binary reads there. Class: UB-NATIVE."
-reviewer = ""
 
 # protobuf/well_known.mbt (#531, part 17 of 21 of protobuf's triage for
 # #331): survivors of the weekly run on main at 1db27a17 (47934760578) in
