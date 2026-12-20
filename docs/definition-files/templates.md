@@ -339,6 +339,10 @@ users.yaml: /stubs/0/response/json/id: template: column 3: unknown helper "fake.
 users.yaml: /stubs/1/response/bodyFile: template: line 3, column 5: unknown helper "fake.nickname": not one of the helpers smock has
 ```
 
+A line feed is the last character of the line it ends, so a problem at a
+line feed, such as a `.` followed by one, is on that line, at the line
+feed's own column.
+
 For a literal that is not well-formed, such as the number `1e` in
 `${1e}`, the column is the literal's first character. For a message that
 says what it found, such as `expected } to end the ${, found "q"`, it is
