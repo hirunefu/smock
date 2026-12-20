@@ -185,7 +185,9 @@ fn enum_defines(
 fn is_inside(symbol : String, name : String) -> Bool {
   symbol.length() > name.length() + 1 &&
   symbol.has_prefix(name) &&
-  symbol.unsafe_get(name.length()) == '.'
+  // The length test keeps the read inside `symbol`; it is checked all the
+  // same, so that a wrong bound aborts natively too.
+  symbol[name.length()] == '.'
 }
 
 ///|
