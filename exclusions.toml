@@ -10842,10 +10842,10 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # The same round (point 3) approved the argument that neither of
 # wanted's two `None` arms is taken, for any field of any set, and kept
 # the arms. Two UNREACHABLE point entries, at 29:17 and 34:17, carry the
-# argument as that answer gives it, and the 2 STR survivors of the arms'
-# words have EQUIVALENT entries that rest on it, each with its attempt
-# pending; all four have their reviewer empty. The two points no longer
-# count against protobuf's floor.
+# argument, with the last sentence that the sixty-sixth round of #275's
+# answers (point 1) gave it, and the 2 STR survivors of the arms' words
+# have EQUIVALENT entries that rest on it. The two points no longer count
+# against protobuf's floor.
 #
 # The maintainer accepted 5 of the 7 entries whose reviewer was empty on
 # 2026-12-20 (#331), in the sixty-sixth round of #275's answers:
@@ -10878,8 +10878,8 @@ position = "29:17"
 text = "e5e386ffba97c1f2"
 category = "UNREACHABLE"
 reason = "The arm for an enum field whose enum type enum_of does not give (`None => \"an enum value\"`), which no field reaches: enum_of gives a type for every field of type Enum, and wanted calls it only in its `Enum` arm."
-argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, lines 72 to 96). wanted matches the field's type, calls enum_of only in its `Enum` arm and message_of only in its `Message | Group` arm, and changes nothing between the match and the call, so neither `None` arm is taken for any field of any set. The words \"an enum value\" and \"an object\" are shown by no reply, and no document gives them."
-reviewer = ""
+argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, lines 72 to 96). wanted matches the field's type, calls enum_of only in its `Enum` arm and message_of only in its `Message | Group` arm, and changes nothing between the match and the call, so neither `None` arm is taken for any field of any set. So neither arm's words reach a user from the arm. No gRPC reply to a call shows \"an enum value\" or \"an object\": a call whose reply does not encode gets `template failed`, and encode_json's errors reach a user as problems, such as a static reply's, which `smock check` reports, and in a templated reply's `templateError`, in a call's Journal entry or a rendering. No problem, `templateError` or document gives \"an enum value\" as what a value must be. \"an object\" comes from other code in those problems and `templateError`s, such as wanted_message's last arm for a message or group field whose type message_of gave, write_map for a map field and encode_json for the top message; docs/grpc/messages.md gives \"an object\" as a message's JSON form."
+reviewer = "the maintainer, 2026-12-20, who approved this argument on a reading page that gives every entry of this protocol package"
 
 [[exclusion]]
 file = "protobuf/encode.mbt"
@@ -10888,8 +10888,8 @@ position = "34:17"
 text = "e5e386ffba97c1f2"
 category = "UNREACHABLE"
 reason = "The arm for a message or group field whose message type message_of does not give (`None => \"an object\"`), which no field reaches: message_of gives a type for every field of type Message or Group, and wanted calls it only in its `Message | Group` arm."
-argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, lines 72 to 96). wanted matches the field's type, calls enum_of only in its `Enum` arm and message_of only in its `Message | Group` arm, and changes nothing between the match and the call, so neither `None` arm is taken for any field of any set. The words \"an enum value\" and \"an object\" are shown by no reply, and no document gives them."
-reviewer = ""
+argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, lines 72 to 96). wanted matches the field's type, calls enum_of only in its `Enum` arm and message_of only in its `Message | Group` arm, and changes nothing between the match and the call, so neither `None` arm is taken for any field of any set. So neither arm's words reach a user from the arm. No gRPC reply to a call shows \"an enum value\" or \"an object\": a call whose reply does not encode gets `template failed`, and encode_json's errors reach a user as problems, such as a static reply's, which `smock check` reports, and in a templated reply's `templateError`, in a call's Journal entry or a rendering. No problem, `templateError` or document gives \"an enum value\" as what a value must be. \"an object\" comes from other code in those problems and `templateError`s, such as wanted_message's last arm for a message or group field whose type message_of gave, write_map for a map field and encode_json for the top message; docs/grpc/messages.md gives \"an object\" as a message's JSON form."
+reviewer = "the maintainer, 2026-12-20, who approved this argument on a reading page that gives every entry of this protocol package"
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,DescriptorSet::wanted,STR,\"an enum value\",\"_n enum value\",0"
