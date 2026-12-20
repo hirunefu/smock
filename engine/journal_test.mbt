@@ -107,12 +107,18 @@ test "a committed entry records the request, its Session, Host and Mock, the Stu
   // A clock set back between the request and its last byte gives no
   // duration below 0: the Admin API document's JournalEntry schema gives
   // durationMs a minimum of 0 (openapi/admin.json).
+  // The entry finished 1 ms before its request was read gets 0: its
+  // durationMs is "How long the response took, ..., or 0 when the clock
+  // reads an earlier time at the last byte than when the request was
+  // read" (openapi/admin.json, JournalEntry), the sentence that the
+  // maintainer chose in the sixty-fifth round of #275's answers (point 6,
+  // #333), on 2026-12-20.
   let _ = h.record("GET", "/users/1", session="test-b", duration_ms=-1)
   guard h.query(Some("test-b"))
     is { "entries": [{ "durationMs": Number(duration, ..), .. }], .. } else {
     fail("no duration")
   }
-  inspect(duration >= 0.0, content="true")
+  inspect(duration, content="0")
 }
 
 ///|
