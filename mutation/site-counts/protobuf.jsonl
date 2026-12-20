@@ -186,7 +186,7 @@
 {"file":"protobuf/well_known.mbt","definition":"digits_end","text":"28edc7ec74d36412","pinned":{"BODY":1,"ROR":3,"IFC":1,"LCR":2,"DEL":1,"AOR":1,"INT":1},"full":{"BODY":1,"ROR":3,"IFC":2,"LCR":2,"DEL":1,"AOR":1,"INT":2}}
 {"file":"protobuf/well_known.mbt","definition":"fraction_at","text":"d7cfaa845c85e7b3","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"DEL":1,"AOR":2,"INT":6},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"DEL":1,"AOR":2,"INT":11}}
 {"file":"protobuf/well_known.mbt","definition":"days_in_month","text":"ec7e616c8dd1746d","pinned":{"BODY":1,"IFC":1,"LCR":2,"INT":16},"full":{"BODY":1,"IFC":2,"LCR":2,"INT":27}}
-{"file":"protobuf/well_known.mbt","definition":"days_from_civil","text":"0de2de7b5f0d551c","pinned":{"BODY":1,"ROR":3,"IFC":3,"AOR":21,"INT":21},"full":{"BODY":1,"ROR":3,"IFC":6,"AOR":21,"INT":51}}
+{"file":"protobuf/well_known.mbt","definition":"days_from_civil","text":"c1fb0cdfdd186ba8","pinned":{"BODY":1,"ROR":2,"IFC":2,"AOR":20,"INT":18},"full":{"BODY":1,"ROR":2,"IFC":4,"AOR":20,"INT":46}}
 {"file":"protobuf/wire.mbt","definition":"impl Show for DecodeError with output","text":"f8fe16e746537717","pinned":{"BODY":1,"STR":3},"full":{"BODY":1,"STR":6}}
 {"file":"protobuf/wire.mbt","definition":"impl Show for WireType with output","text":"43493d53373acfd4","pinned":{"BODY":1,"STR":6},"full":{"BODY":1,"STR":12}}
 {"file":"protobuf/wire.mbt","definition":"max_field_number","text":"b8cc6725ecf23b83","pinned":{"INT":1},"full":{"INT":3}}
