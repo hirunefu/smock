@@ -91,23 +91,24 @@ class UncheckedSitesTest(unittest.TestCase):
                          [(i, unchecked) for i, unchecked, _, _ in BOUNDS])
         self.assertEqual({s["unchecked_access"] for s in lines if "unchecked_access" in s}, {True})
         # In smock, each kind of call that reads or writes without a bounds
-        # check: unsafe_get (protobuf's is_inside), unsafe_blit (its
+        # check: unsafe_get (protobuf's lossy_utf8), unsafe_blit (its
         # Output::reserve), unsafe_read_uint64_le (http1's Parser::scan_head)
         # and unsafe_view (log's write_json_escaped). The mark covers every
         # line of such a definition, its skipped sites too.
-        lines = find_sites(REPO, "protobuf/reflection.mbt", "protobuf/output.mbt", "http1/parser.mbt",
-                           "log/mockoon.mbt", "template/encoding.mbt")
+        lines = find_sites(REPO, "protobuf/status.mbt", "protobuf/reflection.mbt", "protobuf/output.mbt",
+                           "http1/parser.mbt", "log/mockoon.mbt", "template/encoding.mbt")
         definitions = {}
         for s in lines:
             definitions.setdefault(s["definition"], set()).add(s.get("unchecked_access", False))
-        for name in ("is_inside", "Output::reserve", "Parser::scan_head", "write_json_escaped"):
+        for name in ("lossy_utf8", "Output::reserve", "Parser::scan_head", "write_json_escaped"):
             self.assertEqual(definitions[name], {True}, name)
-        # is_member, beside is_inside, reads no character without a check;
+        # protobuf's is_inside reads the character after the name with a
+        # check, and is_member, beside it, reads none without one;
         # template's write_percent_encoded converts with unsafe_to_char, and
         # http1's ascii reinterprets its buffer with
         # unsafe_reinterpret_as_bytes and then slices it with a check:
         # neither reads an array without one.
-        for name in ("is_member", "write_percent_encoded", "ascii"):
+        for name in ("is_inside", "is_member", "write_percent_encoded", "ascii"):
             self.assertEqual(definitions[name], {False}, name)
 
 
