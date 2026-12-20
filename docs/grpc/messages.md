@@ -112,6 +112,13 @@ the Near miss, whichever client sent it. The message
 {"tags":["a","b"],"counts":{"1":3,"2":5,"10":1}}
 ```
 
+In the text, a string, a member's name included, escapes `"` and `\` as
+`\"` and `\\`, a backspace, form feed, line feed, carriage return and tab
+as `\b`, `\f`, `\n`, `\r` and `\t`, and any other character below U+0020
+as `\u00` and two lower-case hex digits, such as `\u001f`. Every other
+character, U+007F, U+2028, U+2029 and `/` included, is written as itself
+in UTF-8.
+
 smock decodes requests, and answers with replies, of every type of a
 proto3 or a proto2 file ([The reply](#the-reply),
 [proto2 types](#proto2-types)). The types of editions files and

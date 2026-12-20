@@ -467,6 +467,15 @@ test "the last value of a field wins, and unknown fields, and fields sent with a
 
 ///|
 test "control characters are escaped as JSON escapes them" {
+  // The form is smock's: "In the text, a string, a member's name included,
+  // escapes `"` and `\` as `\"` and `\\`, a backspace, form feed, line
+  // feed, carriage return and tab as `\b`, `\f`, `\n`, `\r` and `\t`, and
+  // any other character below U+0020 as `\u00` and two lower-case hex
+  // digits, such as `\u001f`. Every other character, U+007F, U+2028,
+  // U+2029 and `/` included, is written as itself in UTF-8"
+  // (docs/grpc/messages.md, "The request message as JSON"; decode_json's
+  // doc comment says the same), as the maintainer decided on 2026-12-20
+  // (the sixty-sixth round of #275's answers, point 16, #331).
   let message = nested(w => string_field(w, 1, "a\u{0}\u{1f}\t\r\u{8}\u{c}/z"))
   inspect(
     decoded(greeter_set, "helloworld.HelloRequest", message),

@@ -69,6 +69,12 @@ let no_runs : Array[BytesView] = []
 ///   `"Infinity"` and `"-Infinity"`.
 /// - A bool is `true` or `false`, a string is a JSON string, and bytes are
 ///   a string of standard base64 with padding.
+/// - A string, a member's name included, escapes `"` and `\` as `\"` and
+///   `\\`, a backspace, form feed, line feed, carriage return and tab as
+///   `\b`, `\f`, `\n`, `\r` and `\t`, and any other character below U+0020
+///   as `\u00` and two lower-case hex digits; every other character,
+///   U+007F, U+2028, U+2029 and `/` included, is written as itself in
+///   UTF-8.
 /// - An enum value is printed by its name, the first one of an alias, or
 ///   by its number when an open enum, as a proto3 enum is, does not define
 ///   it. A closed enum, as a proto2 enum is, keeps such a number as an
