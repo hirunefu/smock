@@ -512,10 +512,11 @@ smock encodes the reply as protoc encodes it:
   the order of Unicode code points, as in a message's text.
 - A group goes between its start and end tags.
 
-Unlike protoc, which writes one entry per key, smock writes two keys of
-one value, such as `"1"` and `"1.0"`, as two entries, in the object's
-order; a client keeps the later, since "if there are duplicate map keys
-the last key seen is used" (protobuf's Language Guide, Maps).
+Two keys of one value, such as `"1"` and `"1.0"`, are two entries of that
+key, in the object's order, as protoc writes two entries of one key that
+a message's text gives it; a client keeps the later, since "if there are
+duplicate map keys the last key seen is used" (protobuf's Language
+Guide, Maps).
 
 It sends what a gRPC server sends:
 
