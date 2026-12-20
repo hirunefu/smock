@@ -12002,6 +12002,14 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # again under its key, with its reason argued on the new text, its
 # attempt pending and its reviewer empty: the maintainer reads them
 # again.
+#
+# The same round (point 15) approved the argument that printed_value's
+# `None` arm after message_of, in its `Message | Group` arm, and its
+# guard after enum_of, in its `Enum` arm, are reached by no field of any
+# set, and kept both, which no abort guards. Two UNREACHABLE point
+# entries, at 29:17 and 52:55, carry the argument as that answer gives
+# it, and their reviewer records the approval. No survivor rests on
+# them. The two points no longer count against protobuf's floor.
 
 [[exclusion]]
 mutant = "protobuf/output.mbt,Output::new,INT,0,1,0"
@@ -12090,6 +12098,26 @@ text = "509a33350f5754d3"
 category = "ARID"
 reason = "A capacity hint. printed_value checks a bytes value of a condition: it prints the octets that the string reads as in standard base64 with padding, in quotes, and compares that with the string. The output it prints into is made with a size hint of the string's length and 4 (`Output::new(size_hint=text.length() + 4, limit=unbounded)`); the mutant's hint is the length and 5. Output::new makes its first buffer of that many octets, and the buffer then grows as the text is written; whether the text passes the limit is tested against the limit and the octets written, never against the buffer, and the text returned is a copy of the octets written. So the printed form, and the value or the error printed_value gives, are the same; the first buffer is one octet larger. The sixty-sixth round of #275's answers (point 12) deleted the guard `json is (Number(_) | String(_))` of printed_value's integer arm, after this site; this site, its ordinal and what the mutant does are as they were."
 reviewer = ""
+
+[[exclusion]]
+file = "protobuf/printed.mbt"
+definition = "DescriptorSet::printed_value"
+position = "29:17"
+text = "509a33350f5754d3"
+category = "UNREACHABLE"
+reason = "The `None` arm after message_of in printed_value's `Message | Group` arm (`None => raise unfit`), which no field reaches: message_of gives a type for every field of type Message or Group."
+argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, message_of and enum_of). printed_value matches the field's type, calls message_of only in its `Message | Group` arm and enum_of only in its `Enum` arm, and changes nothing between the match and the call, so neither `raise unfit` is reached for any field of any set."
+reviewer = "the maintainer, 2026-12-20, who approved this argument on a reading page that gives every entry of this protocol package"
+
+[[exclusion]]
+file = "protobuf/printed.mbt"
+definition = "DescriptorSet::printed_value"
+position = "52:55"
+text = "509a33350f5754d3"
+category = "UNREACHABLE"
+reason = "The guard after enum_of in printed_value's `Enum` arm (`raise unfit`), which no field reaches: enum_of gives a type for every field of type Enum."
+argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, message_of and enum_of). printed_value matches the field's type, calls message_of only in its `Message | Group` arm and enum_of only in its `Enum` arm, and changes nothing between the match and the call, so neither `raise unfit` is reached for any field of any set."
+reviewer = "the maintainer, 2026-12-20, who approved this argument on a reading page that gives every entry of this protocol package"
 
 [[exclusion]]
 mutant = "protobuf/printed.mbt,DescriptorSet::printed_message,INT,0,1,0"
