@@ -81,7 +81,10 @@ let no_oneofs : FixedArray[Int32] = []
 /// its value, given a value other than `null`, and messages nested deeper
 /// than 100. It also raises for a type it does not encode: a type of an
 /// editions file, not yet, and a MessageSet, at the value of that type, or
-/// at the `@type` of an Any that holds one.
+/// at the `@type` of an Any that holds one. A type named
+/// `google.protobuf.Value` that has no member for the kind of a JSON value,
+/// which only a set that gives it another shape than protobuf's has,
+/// refuses that value as a value of the wrong type.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,

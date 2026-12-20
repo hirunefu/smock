@@ -975,3 +975,53 @@ test "a type named as a wrapper with no field 1, or as a Struct or a ListValue w
     ),
   )
 }
+
+///|
+test "a type named google.protobuf.Value refuses a JSON value that it has no member for, as a value of the wrong type" {
+  // encode_json's doc comment: "A type named `google.protobuf.Value` that
+  // has no member for the kind of a JSON value, which only a set that gives
+  // it another shape than protobuf's has, refuses that value as a value of
+  // the wrong type." The maintainer chose it on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 29, #331).
+  // The set of this file, which protoc 36.1 builds, written field by field:
+  //   syntax = "proto3"; package google.protobuf;
+  //   message Value { string string_value = 3; }
+  //   message Holder { Value v = 1; }
+  // An object is a Value's member 5, which this Value lacks, so `{}` is
+  // refused at the Value: at Holder's /v, and at the empty pointer as the
+  // whole reply. A string is its member 3, so "x" is field 3, length 1,
+  // `x` (1a 01 78).
+  let bytes = set_of([
+    file_proto("google/protobuf/struct.proto", package_name="google.protobuf", body=w => {
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "Value")
+          message_field(w, 2, shaped_field("string_value", 3, 1, 9))
+        }),
+      )
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "Holder")
+          message_field(
+            w,
+            2,
+            shaped_field("v", 1, 1, 11, type_name=".google.protobuf.Value"),
+          )
+        }),
+      )
+    }),
+  ])
+  let set = @protobuf.read_descriptor_set(bytes) catch {
+    err => abort("not a set: \{err}")
+  }
+  assert_eq(fault(set, "google.protobuf.Holder", { "v": {} }), "error at /v")
+  assert_eq(fault(set, "google.protobuf.Value", {}), "error at ")
+  guard set.find_message("google.protobuf.Value") is Some(value) else {
+    abort("no message google.protobuf.Value")
+  }
+  assert_eq(@hex.encode(set.encode_json(value, "x")), "1a0178")
+}
