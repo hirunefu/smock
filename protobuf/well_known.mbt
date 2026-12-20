@@ -499,8 +499,8 @@ fn write_fraction(out : Output, nanos : Int32) -> Unit raise DecodeError {
 }
 
 ///|
-/// Writes `value`, 0 or more, in decimal, with zeros before it to make
-/// `width` digits at least.
+/// Writes `value`, 0 or more and of `width` digits or fewer, in decimal,
+/// with zeros before it to make `width` digits.
 fn write_padded(
   out : Output,
   value : Int64,
@@ -508,9 +508,6 @@ fn write_padded(
 ) -> Unit raise DecodeError {
   let mut unit = 1L
   for _ in 1..<width {
-    unit = unit * 10
-  }
-  while value / unit >= 10 {
     unit = unit * 10
   }
   while unit > 0 {
