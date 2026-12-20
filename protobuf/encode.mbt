@@ -78,9 +78,9 @@ let no_oneofs : FixedArray[Int32] = []
 /// as a string that holds a surrogate not in a pair, which UTF-8 cannot
 /// write, a message without one of its required fields, an Any whose type
 /// this set does not define, a map field whose entry type lacks its key or
-/// its value, and messages nested deeper than 100. It also raises for a
-/// type it does not encode: a type of an editions file, not yet, and a
-/// MessageSet.
+/// its value, given a value other than `null`, and messages nested deeper
+/// than 100. It also raises for a type it does not encode: a type of an
+/// editions file, not yet, and a MessageSet.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,

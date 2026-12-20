@@ -505,11 +505,14 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
   // a map: the error is at its JSON Pointer, as EncodeError's `pointer`
   // is "the JSON Pointer of the value at fault". encode_json's doc comment
   // names the error: it raises for "a map field whose entry type lacks its
-  // key or its value". read_descriptor_set's doc comment reads such a set
-  // and promises nothing for its definitions at fault, "except that
-  // `encode_json` raises at a map field whose entry type lacks its key or
-  // its value". The maintainer confirmed both on 2026-12-17 (the
-  // sixty-first round of #275's answers, point 4, #331).
+  // key or its value, given a value other than `null`".
+  // read_descriptor_set's doc comment reads such a set and promises
+  // nothing for its definitions at fault, "except that `encode_json`
+  // raises at a map field whose entry type lacks its key or its value,
+  // given a value other than `null`". The maintainer confirmed both on
+  // 2026-12-17 (the sixty-first round of #275's answers, point 4, #331),
+  // and the words "given a value other than `null`" on 2026-12-20 (the
+  // sixty-sixth round, point 4).
   let counts = nested(w => {
     string_field(w, 1, "counts")
     varint_field(w, 3, 1)
