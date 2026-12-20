@@ -245,7 +245,11 @@ give are checked when the files are loaded. There, a loop over `range`
 with two number literals counts each of its values, and the loops inside
 it once for each; a `$if` counts its branch with fewer iterations,
 whatever its condition, or none without `else`; any other loop counts
-none, nor do the loops inside it. A response that passes the bound
+none, nor do the loops inside it. Each template is counted on its own, the
+response's `json`, each event's, or each templated detail of a gRPC reply,
+though at render all of a response's templates share the bound: two events
+whose loops over literal ranges run 6,000 iterations each load, and every
+request then gets a render error. A response that passes the bound
 otherwise gets a render error. A response rendered after a Stub's
 Variables or writes gives the same messages about its bounds as any other
 response.
