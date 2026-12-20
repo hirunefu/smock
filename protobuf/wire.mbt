@@ -87,7 +87,9 @@ let max_field_number : Int32 = 536870911
 /// A message is read a record at a time: `tag` reads the record's tag and
 /// returns its field number, then one of `varint`, `fixed64`,
 /// `length_delimited` or `fixed32` reads its value, as `wire_type` says, or
-/// `skip` skips it.
+/// `skip` skips it. `wire_type`, `expect`, `group` and `skip` speak of the
+/// last tag read, so a caller reads a tag with `tag` first: what they give
+/// before a call of `tag` has returned is not promised.
 pub struct Reader {
   /// The bytes being read.
   priv input : BytesView
