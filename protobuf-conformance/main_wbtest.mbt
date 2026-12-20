@@ -181,6 +181,10 @@ async test "a read that fails is not the end of the input" {
   // header). A read that fails is no end of the input, so the turn does
   // not say that the input ended: the failure comes out of it, and no
   // response is written, since no request was read.
+  // README.md, "What is here": "A read of its stdin that fails is not the
+  // end of stdin: the testee stops with that failure and writes no answer
+  // for it.", the sentence that the maintainer chose on 2026-12-20 (the
+  // sixty-fifth round of #275's answers, point 4, #347).
   let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
   let output = Sink::{ written: [], }
   let (buffer, _) = @io.pipe()

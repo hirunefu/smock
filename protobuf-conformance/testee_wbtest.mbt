@@ -142,6 +142,11 @@ async test "a request that asks for no output format gives a runtime error" {
   // UNSPECIFIED; runtime_error "should be set if some other error
   // occurred". protobuf's own Python testee, conformance_python.py at
   // release 36.2, answers it with runtime_error too.
+  // README.md, "What is here": "Apart from the requests skipped above,
+  // ... a request whose output format is none of the four (binary, JSON,
+  // JSPB, text) are answered with `runtime_error`", the sentence that the
+  // maintainer chose on 2026-12-20 (the sixty-fifth round of #275's
+  // answers, point 4, #347).
   check_member("no-output-format")
 }
 
@@ -152,6 +157,10 @@ async test "a request without a message gives a runtime error" {
   // runtime_error "should be set if some other error occurred". protobuf's
   // own Python testee, conformance_python.py at release 36.2, answers it
   // with runtime_error too.
+  // README.md, "What is here": "Apart from the requests skipped above,
+  // ... a request without a message, ... are answered with
+  // `runtime_error`", the sentence that the maintainer chose on 2026-12-20
+  // (the sixty-fifth round of #275's answers, point 4, #347).
   check_member("no-payload")
 }
 
@@ -173,6 +182,11 @@ async test "bytes that are not a ConformanceRequest give a runtime error" {
   // parse_error; runtime_error, field 2 of the oneof result, "should be set
   // if some other error occurred". 08 is the tag of field 1 with the varint
   // wire type, which protobuf_payload, a bytes field, does not have.
+  // README.md, "What is here": "Apart from the requests skipped above,
+  // bytes that the testee cannot read as a `ConformanceRequest`, ... are
+  // answered with `runtime_error`", the sentence that the maintainer chose
+  // on 2026-12-20 (the sixty-fifth round of #275's answers, point 4,
+  // #347).
   let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
   let (field, _) = result_member(answer(set, b"\x08"[:]))
   assert_eq(field, 2)
