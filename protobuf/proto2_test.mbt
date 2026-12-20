@@ -39,6 +39,13 @@ test "a message without a required field does not parse, nested ones and a map's
     content="error: octet 6: the message shipping.Order lacks its required field id",
   )
   // An entry of by_id without a value holds an Order without an id too.
+  // DecodeError's doc comment and the README's "The wire format": "A
+  // problem in a message that is not sent, such as the message of an Any
+  // that names its type and sends no value, or the message value that a
+  // map's entry leaves out, is at the first octet of the message that
+  // holds it." So the error is at the entry's first octet, 2. The
+  // maintainer chose it on 2026-12-20 (the sixty-sixth round of #275's
+  // answers, point 26, #331).
   inspect(
     decoded(shipping_set, "shipping.Parcel", b"\x7a\x02\x08\x01"),
     content="error: octet 2: the message shipping.Order lacks its required field id",

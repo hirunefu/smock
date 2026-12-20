@@ -91,7 +91,10 @@ shows as `octet <n>: <message>`:
 
 The offset is in the bytes the reader's input is a view of, so a reader of
 a nested message, made from a view, reports where the problem is in the
-whole input.
+whole input. A problem in a message that is not sent, such as the message
+of an Any that names its type and sends no value, or the message value
+that a map's entry leaves out, is at the first octet of the message that
+holds it.
 
 ```mbt check
 ///|

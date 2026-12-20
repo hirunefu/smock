@@ -135,14 +135,19 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
   // of the type described by type_url", and "For bytes, the default value
   // is empty bytes" (the proto3 Language Guide, "Default Field Values"). A
   // Value that holds no value cannot be printed (docs/grpc/messages.md).
-  // No document says at which octet an error in a message that is not
-  // sent is reported, nor states the error's words, so only the refusal
-  // is asserted.
+  // DecodeError's doc comment and the README's "The wire format": "A
+  // problem in a message that is not sent, such as the message of an Any
+  // that names its type and sends no value, or the message value that a
+  // map's entry leaves out, is at the first octet of the message that
+  // holds it." The maintainer chose it on 2026-12-20 (the sixty-sixth round
+  // of #275's answers, point 26, #331). The Any is the whole input, so the
+  // error is at octet 0; no document states its words, so they are not
+  // asserted.
   assert_true(
     dynamic(
       "google.protobuf.Any",
       any_of("type.googleapis.com/google.protobuf.Value", b""),
-    ).has_prefix("error: "),
+    ).has_prefix("error: octet 0: "),
   )
 }
 

@@ -9,7 +9,11 @@ pub(all) suberror DecodeError {
   /// Bytes that are not protobuf, or not a message the module decodes.
   /// `position` is the offset, from 0, in the bytes the reader's input is a
   /// view of, where the problem is, so a reader of a nested message reports
-  /// offsets in the whole input. `message` says what the problem is.
+  /// offsets in the whole input. A problem in a message that is not sent,
+  /// such as the message of an Any that names its type and sends no value,
+  /// or the message value that a map's entry leaves out, is at the first
+  /// octet of the message that holds it. `message` says what the problem
+  /// is.
   DecodeError(position~ : Int32, message~ : String)
   /// A message whose decoded JSON, or what the decoder holds to print it,
   /// passes `limit` octets, the limit `decode_json` or
