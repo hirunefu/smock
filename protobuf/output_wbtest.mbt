@@ -56,7 +56,7 @@ fn buffers_shown(limit : Int32, size_hint : Int32) -> String raise DecodeError {
 }
 
 ///|
-test "the text's buffers double from the room it starts with, and the one that would hold the limit is the last: it holds the limit and the octet that the text may pass it by, so no buffer follows it" {
+test "the text's buffers double from the room it starts with, and the one that would hold the limit, or at an odd limit all of it but an octet, is the last: it holds the limit and the octet that the text may pass it by, so no buffer follows it" {
   inspect(
     [
       buffers_shown(1000, 0),
@@ -70,6 +70,11 @@ test "the text's buffers double from the room it starts with, and the one that w
       // Nearly three times the limit: the largest buffer under the limit
       // is two octets short of it.
       buffers_shown(1026, 1),
+      // At an odd limit, a buffer of half the limit, rounded down, is
+      // followed by the last: twice it would hold all of the limit but an
+      // octet. output.mbt's header comment says so since 2026-12-20 (the
+      // sixty-sixth round of #275's answers, point 11, #331).
+      buffers_shown(1025, 1),
       // No text may be printed, and the one octet is made: the one limit
       // whose buffers are not under three times it.
       buffers_shown(0, 0),
@@ -82,6 +87,7 @@ test "the text's buffers double from the room it starts with, and the one that w
       #|limit 1000, room for 5000: 1001; 1001 in all
       #|limit 1000, room for -1: 1001; 1001 in all
       #|limit 1026, room for 1: 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 1027; 3074 in all
+      #|limit 1025, room for 1: 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1026; 2049 in all
       #|limit 0, room for 0: 1; 1 in all
     ),
   )

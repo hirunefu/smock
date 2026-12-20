@@ -11982,6 +11982,17 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # wrapper branch made a text that printed_value never raises and whose
 # other branch gave what the arm after it gives, and its one entry went
 # with it (IFC to `false && ...` 0). printed_wanted has no other entry.
+#
+# The same round (point 11) had output.mbt's header comment and
+# Output::reserve's comment say what the code does at an odd limit: the
+# last buffer comes once twice the buffer would hold all of the limit but
+# an octet. output_wbtest's test of the buffers gains the limit 1025,
+# whose buffers are 1 to 512 and then 1,026, which kills reserve's three
+# survivors that had no entry (IFC `self.data.length() >= self.limit / 2`
+# to false 0, INT `2` to 1 0 and ROR `>=` to `>` 0): each makes a buffer
+# of 1,024 before the last. The comment changed reserve's text, so its two
+# entries, ROR `>` to `>=` 2 and DEL `self.bound(self.most)` 0, are stale
+# with it until they are triaged again under the same keys.
 
 [[exclusion]]
 mutant = "protobuf/output.mbt,Output::new,INT,0,1,0"
