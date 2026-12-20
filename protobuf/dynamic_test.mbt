@@ -422,6 +422,10 @@ test "printed values: a NullValue is null, whatever spelling gives it; a Value i
     field("attachment", ["{}", "{\"@type\":5}", "\"x\""]),
     field("values", ["null", "2"]),
   ]
+  // The words for a Value, `a JSON value: null, a number within the range
+  // of a double, ...`, are printed_json_value's and wanted_message's, which
+  // the maintainer confirmed as the code has them on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 32, #331).
   inspect(
     lines.join("\n"),
     content=(

@@ -859,6 +859,20 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /aDouble: must be a number, or "NaN", "Infinity" or "-Infinity": the field a_double of replies.Everything has the type double
     ),
   )
+  // A Value given a number beyond the range of a double, which struct.proto
+  // gives its numbers (`double number_value = 2`), as dynamic.Document's
+  // value. The words for a Value are wanted_message's, which the
+  // maintainer confirmed as the code has them on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 32, #331).
+  let document = @json.parse("{\"value\": 1e400}") catch {
+    err => abort("not JSON: \{err}")
+  }
+  inspect(
+    encoded(dynamic_set, "dynamic.Document", document),
+    content=(
+      #|error: /value: must be a JSON value: null, a number within the range of a double, a string, true or false, an object or an array: the field value of dynamic.Document has the type google.protobuf.Value
+    ),
+  )
   inspect(
     reply("Everything", { "aDouble": "nan" }),
     content=(
