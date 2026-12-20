@@ -747,7 +747,8 @@ reviewer = "the maintainer, 2026-12-20, in the sample drawn with seed 5033649361
 # with a written argument that names that job (CONTRIBUTING.md,
 # "Exclusions"). #275's sixty-fourth round (2026-12-17, point 10) made
 # the start-up the function run, which the package's tests call, and
-# approved the argument.
+# approved the argument. Their reviewer records that approval since the
+# sixty-fifth round of #275's answers (point 23).
 
 [[exclusion]]
 file = "protobuf-conformance/main.mbt"
@@ -757,7 +758,7 @@ text = "2cc16686aeb033a0"
 category = "UNREACHABLE"
 reason = "The call `@sys.exit(code)` in exit, which ends the testee's process with `code`: only main calls exit, and only the testee's own process, which the conformance job starts, runs it."
 argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument in the sixty-fourth round"
 
 [[exclusion]]
 file = "protobuf-conformance/main.mbt"
@@ -767,7 +768,7 @@ text = "1d81a5a2e601ee38"
 category = "UNREACHABLE"
 reason = "The call of exit in main, `exit(run(...))`, which ends the testee's process with the status that run returns: only the testee's own process, which the conformance job starts, runs it."
 argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument in the sixty-fourth round"
 
 [[exclusion]]
 file = "protobuf-conformance/main.mbt"
@@ -777,7 +778,7 @@ text = "1d81a5a2e601ee38"
 category = "UNREACHABLE"
 reason = "The call of run in main, which gives run the process's arguments, stdin and stdout: only the testee's own process, which the conformance job starts, runs it."
 argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument in the sixty-fourth round"
 
 [[exclusion]]
 file = "protobuf-conformance/main.mbt"
@@ -787,7 +788,7 @@ text = "1d81a5a2e601ee38"
 category = "UNREACHABLE"
 reason = "The call `@env.args()` in main, which gives run the process's arguments: only the testee's own process, which the conformance job starts, runs it."
 argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument in the sixty-fourth round"
 
 # The two abort arms that #275's sixty-fourth round (2026-12-17, point
 # 12) put in place of respond's `catch` arms on smock/protobuf's own
