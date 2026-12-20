@@ -202,7 +202,7 @@
 {"file":"protobuf/wire.mbt","definition":"Reader::expect","text":"699049e3653a39ca","pinned":{"BODY":1,"IFC":1,"STR":1},"full":{"BODY":1,"IFC":2,"STR":2}}
 {"file":"protobuf/wire.mbt","definition":"max_depth","text":"c91f3a2119431565","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"protobuf/wire.mbt","definition":"Reader::skip","text":"266570830861c0e0","pinned":{"BODY":1,"INT":1,"STR":1},"full":{"BODY":1,"INT":2,"STR":2}}
-{"file":"protobuf/wire.mbt","definition":"Reader::group","text":"ab2e93882817cf7e","pinned":{"BODY":1,"DEL":5,"INT":1},"full":{"BODY":1,"DEL":5,"INT":2}}
+{"file":"protobuf/wire.mbt","definition":"Reader::group","text":"9633bee4ff4ae27a","pinned":{"BODY":1,"DEL":4,"INT":1},"full":{"BODY":1,"DEL":4,"INT":2}}
 {"file":"protobuf/wire.mbt","definition":"Reader::skip_group","text":"f258e38ddf0dd609","pinned":{"BODY":1,"ROR":1,"IFC":3,"AOR":1,"INT":1,"STR":3},"full":{"BODY":1,"ROR":1,"IFC":6,"AOR":1,"INT":2,"STR":6}}
 {"file":"protobuf/wire.mbt","definition":"Writer::tag","text":"d4568f3d3b0f9007","pinned":{"BODY":1,"DEL":1,"INT":7},"full":{"BODY":1,"DEL":1,"INT":18}}
 {"file":"protobuf/wire.mbt","definition":"Writer::varint","text":"39d84ac2985b00dc","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":3,"INT":5},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":3,"INT":12}}

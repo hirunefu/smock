@@ -302,8 +302,9 @@ pub fn Reader::group(self : Reader) -> BytesView raise DecodeError {
   let start = self.pos
   self.skip_group(field, at, 1)
   let end = self.tag_at
+  // skip_group returns at the end tag of `field`, so `self.field` already
+  // holds it.
   self.tag_at = at
-  self.field = field
   self.wire_type = StartGroup
   self.input[start:end]
 }
