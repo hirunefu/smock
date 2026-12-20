@@ -80,7 +80,8 @@ let no_oneofs : FixedArray[Int32] = []
 /// this set does not define, a map field whose entry type lacks its key or
 /// its value, given a value other than `null`, and messages nested deeper
 /// than 100. It also raises for a type it does not encode: a type of an
-/// editions file, not yet, and a MessageSet.
+/// editions file, not yet, and a MessageSet, at the value of that type, or
+/// at the `@type` of an Any that holds one.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,

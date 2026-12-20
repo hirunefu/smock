@@ -225,10 +225,12 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
   // Nor is an Any that holds one. encode_json's doc comment: "an Any's
   // type is the type of this set that its `@type` names", and "It also
   // raises for a type it does not encode: a type of an editions file, not
-  // yet, and a MessageSet." The set holds the files of shipping.proto's set
-  // and of dynamic.proto's, both protoc's, which share no file, so it holds
-  // google.protobuf.Any beside labels.Label and shipping.Bag. No document
-  // says at which JSON Pointer, so only the refusal is asserted.
+  // yet, and a MessageSet, at the value of that type, or at the `@type` of
+  // an Any that holds one." The maintainer chose that JSON Pointer on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 28, #331).
+  // The set holds the files of shipping.proto's set and of dynamic.proto's,
+  // both protoc's, which share no file, so it holds google.protobuf.Any
+  // beside labels.Label and shipping.Bag.
   let both = hex_set(shipping_set + dynamic_set)
   guard both.find_message("google.protobuf.Any") is Some(any) else {
     abort("no message google.protobuf.Any")
@@ -243,6 +245,7 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
       _ => false
     }
     assert_true(refused)
+    assert_eq(fault(both, "google.protobuf.Any", json), "error at /@type")
   }
 }
 
