@@ -1070,6 +1070,10 @@ test "messages may nest 100 deep in the top one, and no deeper" {
 
   inspect(reply("Everything", chain(101)).has_prefix("error"), content="false")
   let error = reply("Everything", chain(102))
+  // The words are those of a message nested too deep, which the
+  // maintainer confirmed as the code has them on 2026-12-20 at
+  // encoded_message's copy, which raises them here (the sixty-sixth round
+  // of #275's answers, point 30, #331).
   inspect(error.has_suffix(": nests messages deeper than 100"), content="true")
   // A Value as the top message, its JSON `count` arrays, each the only
   // element of the one before, around `last`. A Value and the ListValue
@@ -1149,6 +1153,15 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   assert_eq(
     fault(dynamic, "google.protobuf.Any", anys_json(100)),
     "error at \{values.to_string()}",
+  )
+  // Its words are those of a message nested too deep, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // sixty-first round of #275's answers, point 1, #331), and on
+  // 2026-12-20 at write_any's copy, which raises it here (the sixty-sixth
+  // round of #275's answers, point 30, #331).
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Any", anys_json(100)),
+    "error: \{values.to_string()}: nests messages deeper than 100",
   )
   // The same through a dynamic.Document, whose attachment is an Any that
   // holds the next Document, which is no well-known type and gives its

@@ -400,7 +400,11 @@ test "groups count as messages toward the depth of 100, decoded and encoded" {
   } noraise {
     _ => "encoded"
   }
-  // The 101st group, at the pointer of the value that holds it.
+  // The 101st group, at the pointer of the value that holds it. The words
+  // are those of a message nested too deep, which the maintainer confirmed
+  // as the code has them on 2026-12-20 at encoded_message's copy, which
+  // raises them here (the sixty-sixth round of #275's answers, point 30,
+  // #331).
   let pointer = StringBuilder()
   for _ in 0..<101 {
     pointer.write_string("/g")
