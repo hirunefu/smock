@@ -11971,6 +11971,12 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # the sixty-sixth round of #275's answers: all but printed_value's IFC
 # and printed_wanted's IFC, which that round's points 12 and 13 remove
 # with the guard and the arm they rest on.
+#
+# The same round (point 12) deleted the guard `json is (Number(_) |
+# String(_))` in printed_value's integer arm, which integer_bits repeats
+# with the same error, and its entry went with it (IFC to true 0).
+# printed_value's other entry, INT `4` to 5 0, is stale with the new text
+# until it is triaged again under the same key.
 
 [[exclusion]]
 mutant = "protobuf/output.mbt,Output::new,INT,0,1,0"
@@ -12059,15 +12065,6 @@ text = "d1286c7c638f2595"
 category = "ARID"
 reason = "A capacity hint. printed_value checks a bytes value of a condition: it prints the octets that the string reads as in standard base64 with padding, in quotes, and compares that with the string. The output it prints into is made with a size hint of the string's length and 4 (`Output::new(size_hint=text.length() + 4, limit=unbounded)`); the mutant's hint is the length and 5. Output::new makes its first buffer of that many octets, and the buffer then grows as the text is written; whether the text passes the limit is tested against the limit and the octets written, never against the buffer, and the text returned is a copy of the octets written. So the printed form, and the value or the error printed_value gives, are the same; the first buffer is one octet larger."
 reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry of this protocol package"
-
-[[exclusion]]
-mutant = "protobuf/printed.mbt,DescriptorSet::printed_value,IFC,json is (Number(_) | String(_)),true,0"
-text = "d1286c7c638f2595"
-category = "EQUIVALENT"
-reason = "printed_value checks a value of an integer field of a condition (int32 to sfixed64, as its last arm takes them): it first refuses any JSON value but a number or a string, `guard json is (Number(_) | String(_)) else { raise unfit }`, then reads the value with integer_bits and raises the same `unfit` when that raises. integer_bits reads a number or a string, and raises for any other JSON value (its last arm, `_ => raise Unfit`). With the guard always passing, true, false, null, an array and an object reach integer_bits, which raises, so printed_value raises the same NotOfType, with the same text of what the field takes. The value or the error is the same for every field and value. It differs nowhere, called alone too. Class: redundant code: the guard is a deletion candidate, and this mutant goes with it, alone."
-compiler_output = "differs"
-adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-18, which proposed none of #527's entries and wrote none of its tests, on ticket/331-protobuf after 73f12995 (DescriptorSet::printed_value's text d1286c7c638f2595)", tests = ["read printed_value's last arm and integer_bits (encode.mbt): integer_bits raises Unfit for every JSON value but a number or a string (`_ => raise Unfit`), and printed_value turns that into the same `unfit` that the guard raises; the arm takes only the ten integer types", "a scratch black-box test of protobuf (not committed), its expected values from printed_value's and printed_message's doc comments (NotOfType says what the field takes; \"a wrapper is a value of the type it wraps, as `printed_value` checks it\"): every integer field of replies.Everything and scalars.Every given true, false, null, [], [1] and {}: NotOfType, the same as for the string \"x\"; every wrapper field of wellknown.Known, and its wrapper type through printed_message, given 29 JSON values (true, false, null, [], [1], {}, {\"a\":1}, strings and numbers in and out of each type's range, base64 standard and URL-safe, with and without padding, NaN and Infinity): the same value or error as the wrapped field gives; 476 runs. Passed with this mutant", "a scratch test of definitions (not committed), through its load: ten Stubs of a Mock on wellknown.proto's set (grpc_well_known_test's leases), each giving the nine wrapper fields of wellknown.Known and an element of ids one value in its condition (true, null, [], {}, \"x\", 1.5, \"1\", false, -1, 1e400): the problems pinned as the code gives them (a differential, since no source gives every text). Passed with this mutant", "run.py --list (one worker, 4G, the runner's work directory in this context's scratch folder) of #526's 11 entries, the 12 of #527 that wasm-gc decides and 7 controls, with the scratch tests present: this mutant survived protobuf's 207 tests (199 and the 8 scratch ones) and the importers' 1220 (1219 and the scratch test of definitions: definitions, engine, importopenapi, serverparsers, settings), its compiler output differing; the controls is_utf8 `INT,1,2,0`, repaired_length `INT,3,4,0`, write_json_string `INT,1,2,0`, Output::new `IFC,capacity < limit,false,0`, Output::bound `IFC,self.data.length() < most,false,0`, printed_value `LCR,&&,||,0` and printed_message `INT,1,2,0` were killed and confirmed, each by committed tests and each but printed_value's by a scratch test too"] }
-reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/printed.mbt,DescriptorSet::printed_message,INT,0,1,0"

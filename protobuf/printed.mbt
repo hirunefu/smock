@@ -132,10 +132,11 @@ pub fn DescriptorSet::printed_value(
       }
     }
     type_ => {
-      guard json is (Number(_) | String(_)) else { raise unfit }
       let signed = type_
         is (Int32 | Int64 | SInt32 | SInt64 | SFixed32 | SFixed64)
       let wide = type_ is (Int64 | UInt64 | SInt64 | Fixed64 | SFixed64)
+      // integer_bits refuses any value but a number or a string, and the
+      // same error follows.
       let bits = integer_bits(json, signed~, wide~) catch { _ => raise unfit }
       let printed = decimal(bits, signed~)
       if json is String(_) {
