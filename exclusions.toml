@@ -9303,9 +9303,11 @@ reviewer = ""
 # 14:10), which no value within the documented contracts reaches and no
 # test covers. Both stay, and the arm's mutant entry stays EQUIVALENT;
 # the point entries follow that entry, with the approved argument, which
-# gives its grounds for each of the two kinds of number, and an empty
-# reviewer. Context::reference's `None` after the loop frames stays as
-# it is: it is no uncovered point, so it takes no entry.
+# gives its grounds for each of the two kinds of number, and a reviewer
+# that records the approval, filled in when the maintainer read the
+# argument's English in the sixty-fifth round of #275's answers
+# (point 18). Context::reference's `None` after the loop frames stays
+# as it is: it is no uncovered point, so it takes no entry.
 
 [[exclusion]]
 mutant = "template/fake.mbt,uuid,INT,16,17,0"
@@ -9414,7 +9416,7 @@ text = "25ab654951c0845d"
 category = "UNREACHABLE"
 reason = "The catch of `let parsed = @json.parse(text) catch { _ => Json::null() }`, which gives the match below null when core's parser refuses a number's text, so that the last arm keeps that text: no value within the documented contracts reaches it, since every number within them writes a text that `@json.parse` reads back as a number. Only a number that a caller makes outside them reaches it, such as `Json::number(1.0 / 0.0)` with no text, written `Infinity`, or `Json::number(3.0, repr=\"3e\")`, given through template's public interface (Context::new's `vars`, `data` or `copies`) or engine's (Engine::set_variable, Engine::set_data), or put in the source of a structured template given to Structured::parse. The catch stays, kept by the fifty-ninth round of #275's answers (2026-12-17, point 23), so that such a call reads back as the last arm's comment says rather than aborting."
 argument = "Every number smock makes writes a JSON number. A number that is not finite and keeps no text is put by RFC 8259 and variables.md (a Variable is a named JSON value), and a number whose kept text is no JSON number by the JSON number syntax that core's doc comment of Json::number asks of `repr`, outside the values a Variable, a Data bucket or a structured template holds; within them `@json.parse` reads every text back as a number."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument in the fifty-ninth round"
 
 [[exclusion]]
 file = "template/json.mbt"
@@ -9424,7 +9426,7 @@ text = "25ab654951c0845d"
 category = "UNREACHABLE"
 reason = "The last arm `_ => Json::number(0.0 / 0.0, repr=text)`, which keeps as NaN with its text a number's text that core's parser did not read as a number (its comment: \"Written from a value that is not a JSON number, such as an infinity: it keeps its text.\"): no value within the documented contracts reaches it, since every number within them writes a text that `@json.parse` reads back as a number. Only a number that a caller makes outside them reaches it, as the point entry at 8:47 says. The arm stays, kept by the fifty-ninth round of #275's answers (2026-12-17, point 23), so that such a call reads back rather than aborting; its mutant's entry, AOR `/` to `*`, stays EQUIVALENT."
 argument = "Every number smock makes writes a JSON number. A number that is not finite and keeps no text is put by RFC 8259 and variables.md (a Variable is a named JSON value), and a number whose kept text is no JSON number by the JSON number syntax that core's doc comment of Json::number asks of `repr`, outside the values a Variable, a Data bucket or a structured template holds; within them `@json.parse` reads every text back as a number."
-reviewer = ""
+reviewer = "the maintainer, 2026-12-17, who approved this argument in the fifty-ninth round"
 
 # template/jwt.mbt and template/render.mbt (#510, part 10 of 14 of
 # template's triage for #332): survivors of the weekly run on main at
