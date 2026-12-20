@@ -60,25 +60,24 @@ test "the JSON is counted as it is printed: a message whose JSON passes the limi
   // so an Int32Value that holds nothing is `0`, an int32's default. It is
   // printed at a limit of 1 and refused at 0. Below 0 no text is within
   // the limit, and the text returned "never takes more than `limit`
-  // octets", so it is refused there too, down to the most negative limit
-  // (the refusal is checked, not the limit that the error then names).
+  // octets", so it is refused there too, down to the most negative limit,
+  // with the limit 0: "A negative `limit` is taken as 0, at which no
+  // message fits, ...; `TooLarge` carries the limit so taken"
+  // (decode_json's doc comment; TooLarge's: "0 for a negative one"). The
+  // maintainer confirmed it on 2026-12-20 (the sixty-sixth round of
+  // #275's answers, point 10, #331).
   let wrapper = (limit : Int32) => {
     bounded(wellknown_set, "google.protobuf.Int32Value", b"", limit~)
   }
-  let below = [-1, -2, -0x8000_0000].map(limit => {
-    let refused = wrapper(limit).has_prefix(
-      "error: the decoded message passes the limit of ",
-    )
-    "\{limit}: \{refused}"
-  })
+  let below = [-1, -2, -0x8000_0000].map(limit => "\{limit}: \{wrapper(limit)}")
   inspect(
     [wrapper(1), wrapper(0), ..below].join("\n"),
     content=(
       #|0
       #|error: the decoded message passes the limit of 0 octets
-      #|-1: true
-      #|-2: true
-      #|-2147483648: true
+      #|-1: error: the decoded message passes the limit of 0 octets
+      #|-2: error: the decoded message passes the limit of 0 octets
+      #|-2147483648: error: the decoded message passes the limit of 0 octets
     ),
   )
 }

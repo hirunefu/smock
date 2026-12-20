@@ -13,7 +13,8 @@ pub(all) suberror DecodeError {
   DecodeError(position~ : Int32, message~ : String)
   /// A message whose decoded JSON, or what the decoder holds to print it,
   /// passes `limit` octets, the limit `decode_json` or
-  /// `decode_canonical_json` was given.
+  /// `decode_canonical_json` was given, as they take it: 0 for a negative
+  /// one, and 2^31 - 2 for 2^31 - 1.
   TooLarge(limit~ : Int32)
   /// A message whose decoded JSON holds more than `limit` JSON values, the
   /// most a message of its size may print.

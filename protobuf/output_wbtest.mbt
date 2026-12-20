@@ -194,3 +194,32 @@ test "an object with a member keeps every octet it has when its braces come off,
     content="11 octets, and when the braces come off: error: the decoded message passes the limit of 10 octets",
   )
 }
+
+///|
+test "a limit of 2^31 - 1 is taken as 2^31 - 2: an output with the limit 2^31 - 2 holds 2^31 - 2 octets, and one with the limit 2^31 - 1 refuses 2^31 - 1, naming 2^31 - 2" {
+  // decode_json's doc comment: "a `limit` of 2^31 - 1, the largest an
+  // Int32 holds, as 2^31 - 2, so that the text may pass it by an octet;
+  // `TooLarge` carries the limit so taken" (TooLarge's: "2^31 - 2 for
+  // 2^31 - 1"). The maintainer confirmed it on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 10, #331). What the decoder
+  // holds is "bounded by `limit` too" (the same doc comment), and holding
+  // makes no buffer: each output starts with room for 0 octets, so no
+  // buffer of more than 0 octets is made, where a text near 2^31 octets
+  // would show the same through `decode_json`.
+  let held = (limit : Int32, octets : Int32) => {
+    let out = Output::new(size_hint=0, limit~)
+    let shown = try out.hold(octets) catch {
+      err => "error: \{err}"
+    } noraise {
+      _ => "\{out.held} held"
+    }
+    "limit \{limit}, \{octets} to hold: \{shown}, a buffer of \{out.data.length()}"
+  }
+  inspect(
+    [held(0x7FFF_FFFE, 0x7FFF_FFFE), held(0x7FFF_FFFF, 0x7FFF_FFFF)].join("\n"),
+    content=(
+      #|limit 2147483646, 2147483646 to hold: 2147483646 held, a buffer of 0
+      #|limit 2147483647, 2147483647 to hold: error: the decoded message passes the limit of 2147483646 octets, a buffer of 0
+    ),
+  )
+}
