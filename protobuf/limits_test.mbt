@@ -1077,6 +1077,24 @@ test "the JSON is held to every limit wherever an Any is printed: as the whole m
       #|held: e.List, 316 octets
     ),
   )
+  // decode_json's doc comment: "An Any's type URL is checked against what
+  // is left of `limit` before it is decoded, so the copy decoded from it,
+  // to look up its type or to quote it in an error, is within `limit` too:
+  // one that does not fit raises `TooLarge` before the type it names is
+  // looked up, so before an error for a URL that names no type, a type the
+  // set lacks, or messages nested too deep." The maintainer chose it on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 24, #331).
+  // An Any whose type URL is 64 octets of x, which names no type, with the
+  // limit 32; DecodeError's Show gives the words of `TooLarge`.
+  inspect(
+    bounded_in(
+      set,
+      "google.protobuf.Any",
+      any_of("x".repeat(64), b""),
+      limit=32,
+    ),
+    content="error: the decoded message passes the limit of 32 octets",
+  )
 }
 
 ///|

@@ -147,7 +147,12 @@ let no_runs : Array[BytesView] = []
 /// copies, repaired, of the string keys of a proto2 map that are not
 /// UTF-8, each counted by its length. It allocates nothing for a length
 /// before it has checked it against the octets left, and checks and
-/// repairs UTF-8 with no copy but for those keys.
+/// repairs UTF-8 with no copy but for those keys. An Any's type URL is
+/// checked against what is left of `limit` before it is decoded, so the
+/// copy decoded from it, to look up its type or to quote it in an error,
+/// is within `limit` too: one that does not fit raises `TooLarge` before
+/// the type it names is looked up, so before an error for a URL that names
+/// no type, a type the set lacks, or messages nested too deep.
 ///
 /// The JSON values it prints are bounded by the size of `input`: 32,768
 /// values, and 4 more for each octet. A value is every JSON value of the
