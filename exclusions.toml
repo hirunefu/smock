@@ -10074,8 +10074,9 @@ reviewer = ""
 # from a half-parsed directive, as the fifty-fifth round's point 21 kept
 # parse_templates' `ok`. The reasons of the four entries on `ok` say so
 # in place of calling them a deletion candidate. They were proposed
-# again above, so their reviewers stay empty. A separate context then
-# tried the five again (2026-12-18, on b1a3f2aa), through
+# again above, so their reviewers stayed empty until the sample below,
+# which drew one of them, IFC `!ok` to false of ordinal 0. A separate
+# context then tried the five again (2026-12-18, on b1a3f2aa), through
 # Structured::parse, and killed none: each attempt is in its entry. Four
 # reasons now say that parse_node and parse_directive call parse_node
 # too (ebea8bca).
