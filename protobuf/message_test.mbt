@@ -558,6 +558,10 @@ test "a message that does not parse is an error at the octet where it breaks" {
     decoded(greeter_set, request, b"\x0a\x05Tom"),
     content="error: octet 1: a length of 5 runs past the end of the input, which has 3 octets left",
   )
+  // The words are the template `the field <name> holds octets that are not
+  // UTF-8`, which the maintainer confirmed as the code has them on
+  // 2026-12-20, as one text with all its instances (the sixty-sixth round
+  // of #275's answers, point 25, #331).
   inspect(
     decoded(greeter_set, request, b"\x0a\x02\xc3\x28"),
     content="error: octet 1: the field name holds octets that are not UTF-8",

@@ -651,7 +651,15 @@ test "a proto2 string that is not UTF-8 prints as UTF-8 decoders repair it, U+FF
         "{\"@type\":\"\{lossy}/helloworld.HelloRequest\",\"name\":\"Tom\"}",
       )
     } else {
-      assert_true(typed.has_prefix("error: ") && typed.contains("not UTF-8"))
+      // The words are the template `the field <name> holds octets that are
+      // not UTF-8`, which the maintainer confirmed as the code has them on
+      // 2026-12-20, type_url's instance with the others, as one text (the
+      // sixty-sixth round of #275's answers, point 25, #331). The octet is
+      // not pinned.
+      assert_true(
+        typed.has_prefix("error: octet ") &&
+        typed.has_suffix(": the field type_url holds octets that are not UTF-8"),
+      )
     }
   }
 }
