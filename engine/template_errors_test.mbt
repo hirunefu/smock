@@ -373,6 +373,26 @@ test "a template of several lines is reported with the line and the column of th
       #|m.yaml: /stubs/1/response/body: template: line 1, column 3: unknown helper "fake.phone": not one of the helpers smock has
     ),
   )
+  // templates.md, Errors when loading: "A line feed is the last character
+  // of the line it ends, so a problem at a line feed, such as a `.`
+  // followed by one, is on that line, at the line feed's own column.",
+  // the sentence that the maintainer chose on 2026-12-20 (the sixty-fifth
+  // round of #275's answers, point 13, #332). The body, written with \n
+  // in a YAML string, is `${body.`, a line feed and `}`, and its problem
+  // is at that line feed, the eighth character of line 1: a `.` with no
+  // name after it is reported at the character after the dot, as the
+  // maintainer confirmed on 2026-12-17 (the fifty-ninth round of #275's
+  // answers, point 3, #332).
+  inspect(
+    template_problems(
+      (
+        #|  - { id: s0, mock: m, response: { status: 200, template: true, body: "${body.\n}" } }
+      ),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: line 1, column 8: expected a name after .
+    ),
+  )
 }
 
 ///|

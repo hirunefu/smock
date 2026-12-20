@@ -176,7 +176,8 @@ test "same_number finds 0 kept as 0.00 and -0 kept as -0.00 the same, numbers by
   // (matching.md, How a Stub matches a request): 0 and -0 are the same
   // value, read as floats or as the exact decimals their texts write. The
   // test that the maintainer chose on 2026-12-17 (the fifty-ninth round
-  // of #275's answers, point 20, #332).
+  // of #275's answers, point 20, #332) and confirmed in the sixty-fifth
+  // round (point 19).
   inspect(
     @template.same_number(0.0, Some("0.00"), -0.0, Some("-0.00")),
     content="true",

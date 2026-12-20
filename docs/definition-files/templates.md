@@ -245,7 +245,11 @@ give are checked when the files are loaded. There, a loop over `range`
 with two number literals counts each of its values, and the loops inside
 it once for each; a `$if` counts its branch with fewer iterations,
 whatever its condition, or none without `else`; any other loop counts
-none, nor do the loops inside it. A response that passes the bound
+none, nor do the loops inside it. Each template is counted on its own, the
+response's `json`, each event's, or each templated detail of a gRPC reply,
+though at render all of a response's templates share the bound: two events
+whose loops over literal ranges run 6,000 iterations each load, and every
+request then gets a render error. A response that passes the bound
 otherwise gets a render error. A response rendered after a Stub's
 Variables or writes gives the same messages about its bounds as any other
 response.
@@ -338,6 +342,10 @@ usually does:
 users.yaml: /stubs/0/response/json/id: template: column 3: unknown helper "fake.phone": not one of the helpers smock has
 users.yaml: /stubs/1/response/bodyFile: template: line 3, column 5: unknown helper "fake.nickname": not one of the helpers smock has
 ```
+
+A line feed is the last character of the line it ends, so a problem at a
+line feed, such as a `.` followed by one, is on that line, at the line
+feed's own column.
 
 For a literal that is not well-formed, such as the number `1e` in
 `${1e}`, the column is the literal's first character. For a message that

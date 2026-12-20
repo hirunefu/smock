@@ -181,6 +181,10 @@ async test "a read that fails is not the end of the input" {
   // header). A read that fails is no end of the input, so the turn does
   // not say that the input ended: the failure comes out of it, and no
   // response is written, since no request was read.
+  // README.md, "What is here": "A read of its stdin that fails is not the
+  // end of stdin: the testee stops with that failure and writes no answer
+  // for it.", the sentence that the maintainer chose on 2026-12-20 (the
+  // sixty-fifth round of #275's answers, point 4, #347).
   let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
   let output = Sink::{ written: [], }
   let (buffer, _) = @io.pipe()
@@ -201,6 +205,10 @@ async test "the testee given no argument, or more than one, exits with 2 and ans
   // comment states them: it returns "2 after the usage line on stderr,
   // given no argument or more than one, ... before it reads `input`". So
   // the request in the input is not answered, and nothing is written.
+  // README.md, "What is here": "Started with no argument, or with more
+  // than one, the testee prints its usage to stderr and exits with 2", the
+  // sentence that the maintainer chose on 2026-12-20 (the sixty-fifth
+  // round of #275's answers, point 3, #347).
   let request = @fs.read_file(
     "fixtures/protobuf/conformance/binary-to-json.binpb",
   ).binary()
@@ -229,6 +237,10 @@ async test "the testee given a Descriptor set that it cannot read exits with 1 a
   // stderr, when the set cannot be read, ... before it reads `input`".
   // The set's path names no file, in a temporary directory of the test's
   // own.
+  // README.md, "What is here": "given a Descriptor set that it cannot
+  // read, it prints the path and the reason to stderr and exits with 1",
+  // the sentence that the maintainer chose on 2026-12-20 (the sixty-fifth
+  // round of #275's answers, point 3, #347).
   let dir = @fs.tmpdir(prefix="smock-conformance-")
   defer @fs.rmdir(dir, recursive=true)
   let request = @fs.read_file(
@@ -249,8 +261,13 @@ async test "the testee answers each request of its input in turn, then exits wit
   // The testee answers "until its stdin ends" (README.md, "What is here"),
   // each answer after its length (steps 3 and 4 of the protocol above).
   // #275's sixty-fourth round (2026-12-17, point 10); run's doc comment:
-  // it returns "0 once `input` ends after a whole request". The responses
-  // are those of fixtures/protobuf/conformance/, as protoc encodes them.
+  // it returns "0 once `input` ends where a request would start, before
+  // the first or right after a whole one". The responses are those of
+  // fixtures/protobuf/conformance/, as protoc encodes them.
+  // README.md, "What is here": "once its stdin ends where a request would
+  // start, before the first or right after a whole one, it exits with 0",
+  // the sentence that the maintainer chose on 2026-12-20 (the sixty-fifth
+  // round of #275's answers, point 3, #347).
   let dir = "fixtures/protobuf/conformance"
   let fixture = (name : String) => {
     @fs.read_file("\{dir}/\{name}.binpb").binary()

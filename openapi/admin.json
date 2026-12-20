@@ -2061,7 +2061,7 @@
             "format": "date-time"
           },
           "durationMs": {
-            "description": "How long the response took, in milliseconds, from the request being read to the last byte being written. null while it is not known yet.",
+            "description": "How long the response took, in milliseconds, from the request being read to the last byte being written, or 0 when the clock reads an earlier time at the last byte than when the request was read. null while it is not known yet.",
             "type": ["number", "null"],
             "minimum": 0
           },

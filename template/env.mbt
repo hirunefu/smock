@@ -12,7 +12,9 @@ pub struct Env {
 
 ///|
 /// The variables `listed`, each name with its value, or `None` when it is
-/// unset. With none listed, templates read no variable.
+/// unset. With none listed, templates read no variable. The values in
+/// `listed` are well-formed UTF-16, as smock reads them from its
+/// environment: none holds a lone surrogate.
 pub fn Env::Env(listed : Array[(String, String?)]) -> Env {
   { values: Map::from_array(listed), }
 }

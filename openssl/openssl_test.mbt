@@ -742,7 +742,8 @@ test "a close_notify before the handshake is done fails the handshake, on either
 ///|
 test "a write before the handshake is done is refused, on either side, and its data is not sent later" {
   // write's doc: "While the handshake cannot finish with the bytes received
-  // so far, on either side, it raises `Failed` and does not keep `data`".
+  // so far, on either side, a write of one or more bytes raises `Failed`
+  // and does not keep `data`".
   // A new client has received nothing and a new server no ClientHello, so
   // neither handshake can finish, and neither side has sent its Finished
   // message, before which RFC 8446, section 2, forbids application data.

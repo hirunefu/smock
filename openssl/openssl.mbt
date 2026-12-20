@@ -352,11 +352,12 @@ pub fn Connection::read(
 ///|
 /// Encrypts `data` for the peer; send `take_output` afterwards. While the
 /// handshake cannot finish with the bytes received so far, on either side,
-/// it raises `Failed` and does not keep `data`, since OpenSSL's SSL_write
-/// first tries to finish the handshake. RFC 8446, section 2, forbids
-/// application data only before the sender's own Finished message (a
-/// client's early data apart, section 2.3); it lets a server that has sent
-/// its own send before the client's, which `write` refuses too.
+/// a write of one or more bytes raises `Failed` and does not keep `data`,
+/// since OpenSSL's SSL_write first tries to finish the handshake. RFC 8446,
+/// section 2, forbids application data only before the sender's own
+/// Finished message (a client's early data apart, section 2.3); it lets a
+/// server that has sent its own send before the client's, which `write`
+/// refuses too.
 pub fn Connection::write(
   self : Connection,
   data : BytesView,

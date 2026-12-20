@@ -24,8 +24,8 @@ async fn main {
 /// `input` ends. Returns the status to exit with: 2 after the usage line
 /// on stderr, given no argument or more than one, and 1 after the line
 /// that names the set and the reason on stderr, when the set cannot be
-/// read, each before it reads `input`; 0 once `input` ends after a whole
-/// request, or before the first one.
+/// read, each before it reads `input`; 0 once `input` ends where a request
+/// would start, before the first or right after a whole one.
 async fn run(
   args : Array[String],
   input : &@io.Reader,

@@ -760,7 +760,11 @@ These are left out, with a warning:
 
 The warning for a header that nothing gives a value reads
 `left out: no example, examples, schema or content gives the header a value`,
-unless its schema allows no value.
+unless its schema allows no value. A header whose value would come from a
+`schema` that is neither an object nor a boolean, such as `schema: 5`, or
+from a `content`, or a media type of it, that is not an object, is an
+error, not left out with that warning, as a body is
+([Samples from schemas](#samples-from-schemas)).
 
 A header with both `example` and `examples` uses `example`, with the
 warning `ignored: a header is written with its example, which comes first`
