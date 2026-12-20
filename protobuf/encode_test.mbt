@@ -771,6 +771,25 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|1801
     ),
   )
+  // The same number, read with `preserve_number_repr=true`, keeps its
+  // text: "A number whose `Json` keeps its text (`repr`), as `@json.parse`
+  // keeps every number's with `preserve_number_repr=true`, is read by that
+  // text, for an integer of any width" (encode_json's doc comment; the
+  // README: "or by its text when its `Json` keeps it (`repr`)"), as the
+  // maintainer decided on 2026-12-20 (the sixty-sixth round of #275's
+  // answers, point 3, #331). So an_int64 is 9007199254740993 exactly,
+  // 2^53 + 1: a first payload of 1 with its continuation bit, then six of
+  // 0 with theirs, then 0x10: 81, 80 x 6 and 10.
+  inspect(
+    reply(
+      "Everything",
+      @json.parse(
+        "{\"anInt64\": 9007199254740993.0}",
+        preserve_number_repr=true,
+      ),
+    ),
+    content="208180808080808010",
+  )
   // A 64-bit integer is read "exact at any size", and "An exponent or a
   // fraction of zeros is fine" (docs/grpc/messages.md, "The reply"), so a
   // long text is read whole. 1 and 100000 zeros, times 10^-100000, is 1

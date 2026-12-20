@@ -377,8 +377,9 @@ JSON name, or an extension's full name in brackets, `null` leaves a field
 unset but for a Value or a NullValue, an enum is a name or a number, a
 64-bit integer a number or a string, exact at any size, but a number
 with a fraction or an exponent within a 64-bit float's range is read as
-the float nearest it, a float `"NaN"`, `"Infinity"` or `"-Infinity"`
-too, and bytes are base64, standard or URL-safe, with or without padding.
+the float nearest it, or by its text when its `Json` keeps it (`repr`),
+a float `"NaN"`, `"Infinity"` or `"-Infinity"` too, and bytes are
+base64, standard or URL-safe, with or without padding.
 It raises `EncodeError`, which names the JSON Pointer of the value at
 fault, for JSON that is not a message of the type, a message that lacks a
 proto2 required field and a number that a closed enum does not define
