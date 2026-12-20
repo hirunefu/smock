@@ -299,8 +299,7 @@ fn Parser::literal_only(self : Parser, operator : String) -> Json raise Syntax {
 
 ///|
 /// Parses `value`. With `exact`, as for the arguments of an arithmetic
-/// helper, a number literal keeps its text when its float would lose
-/// digits (`exact_literal`).
+/// helper, a number literal keeps its text (`exact_literal`).
 fn Parser::value(self : Parser, exact~ : Bool = false) -> Expr raise Syntax {
   self.skip_space()
   let start = self.i
