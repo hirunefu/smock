@@ -7396,8 +7396,8 @@ reviewer = ""
 # point entry for expected's arm `Has(Any) => Exists(true)` (near_miss.mbt
 # 449:17, 6:17 in the definition), which no input reaches and no test
 # covers. The arm stays, and its mutant's entry stays EQUIVALENT; the
-# point entry follows that entry, with the approved argument and an
-# empty reviewer.
+# point entry follows that entry, with the approved argument and, until
+# the sample below, an empty reviewer.
 #
 # The maintainer's sample of engine's batch of 34 entries since
 # 0cc46ac2, frozen at 517ca14b, was drawn with the seed 50336493616,
