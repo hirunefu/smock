@@ -66,7 +66,10 @@ pub(all) enum JsonForm {
 }
 
 ///|
-/// How ProtoJSON writes a message of this type.
+/// How ProtoJSON writes a message of this type. A type named as a wrapper
+/// that has no field numbered 1, or named `google.protobuf.Struct` or
+/// `google.protobuf.ListValue` whose field 1 is missing or is not a
+/// repeated message, is `Fields`.
 pub fn MessageDescriptor::json_form(self : MessageDescriptor) -> JsonForm {
   match well_known_form(self) {
     None => Fields

@@ -897,3 +897,77 @@ test "a Value whose held field is a repeated message prints as {}" {
     ),
   )
 }
+
+///|
+test "a type named as a wrapper with no field 1, or as a Struct or a ListValue whose field 1 is not a repeated message, prints as an object of its fields" {
+  // decode_json's doc comment: "A type named as a wrapper that has no field
+  // numbered 1, and a type named `google.protobuf.Struct` or
+  // `google.protobuf.ListValue` whose field 1 is missing or is not a
+  // repeated message, has no form of its own: it prints as an object of
+  // its fields." json_form's doc comment: "A type named as a wrapper that
+  // has no field numbered 1, or named `google.protobuf.Struct` or
+  // `google.protobuf.ListValue` whose field 1 is missing or is not a
+  // repeated message, is `Fields`." The maintainer chose both on 2026-12-20
+  // (the sixty-sixth round of #275's answers, point 23, #331).
+  // A set of the package google.protobuf whose Int32Value has only a string
+  // field `name` numbered 2, whose Struct has no field, and whose ListValue
+  // has a string field `value` numbered 1, given a name of "x" (12 01 78),
+  // nothing, and a value of "x" (0a 01 78).
+  let bytes = set_of([
+    file_proto("google/protobuf/shapes.proto", package_name="google.protobuf", body=w => {
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "Int32Value")
+          message_field(w, 2, shaped_field("name", 2, 1, 9))
+        }),
+      )
+      message_field(w, 4, nested(w => string_field(w, 1, "Struct")))
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "ListValue")
+          message_field(w, 2, shaped_field("value", 1, 1, 9))
+        }),
+      )
+    }),
+  ])
+  let set = @protobuf.read_descriptor_set(bytes) catch {
+    err => abort("not a set: \{err}")
+  }
+  let forms = [
+    "google.protobuf.Int32Value", "google.protobuf.Struct", "google.protobuf.ListValue",
+  ].map(name => {
+    guard set.find_message(name) is Some(message) else { abort("no \{name}") }
+    let form = match message.json_form() {
+      Fields => "Fields"
+      _ => "a form of its own"
+    }
+    "\{name}: \{form}"
+  })
+  inspect(
+    forms.join("\n"),
+    content=(
+      #|google.protobuf.Int32Value: Fields
+      #|google.protobuf.Struct: Fields
+      #|google.protobuf.ListValue: Fields
+    ),
+  )
+  inspect(
+    in_both_forms(bytes, "google.protobuf.Int32Value", b"\x12\x01x") +
+    "\n" +
+    in_both_forms(bytes, "google.protobuf.Struct", b"") +
+    "\n" +
+    in_both_forms(bytes, "google.protobuf.ListValue", b"\x0a\x01x"),
+    content=(
+      #|{"name":"x"}
+      #|{"name":"x"}
+      #|{}
+      #|{}
+      #|{"value":"x"}
+      #|{"value":"x"}
+    ),
+  )
+}
