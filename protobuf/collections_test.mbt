@@ -656,6 +656,10 @@ test "a repeated field or a map that does not parse is an error at the octet whe
   )
   // Strings that are not UTF-8: in a list, a map key, and the value of a
   // map entry that a later one replaces.
+  // Their words are the template `the field <name> holds octets that are
+  // not UTF-8`, which the maintainer confirmed as the code has them on
+  // 2026-12-20, as one text with all its instances (the sixty-sixth round
+  // of #275's answers, point 25, #331).
   inspect(
     lists(w => {
       string_field(w, 8, "ok")

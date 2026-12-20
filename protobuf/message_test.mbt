@@ -467,6 +467,15 @@ test "the last value of a field wins, and unknown fields, and fields sent with a
 
 ///|
 test "control characters are escaped as JSON escapes them" {
+  // The form is smock's: "In the text, a string, a member's name included,
+  // escapes `"` and `\` as `\"` and `\\`, a backspace, form feed, line
+  // feed, carriage return and tab as `\b`, `\f`, `\n`, `\r` and `\t`, and
+  // any other character below U+0020 as `\u00` and two lower-case hex
+  // digits, such as `\u001f`. Every other character, U+007F, U+2028,
+  // U+2029 and `/` included, is written as itself in UTF-8"
+  // (docs/grpc/messages.md, "The request message as JSON"; decode_json's
+  // doc comment says the same), as the maintainer decided on 2026-12-20
+  // (the sixty-sixth round of #275's answers, point 16, #331).
   let message = nested(w => string_field(w, 1, "a\u{0}\u{1f}\t\r\u{8}\u{c}/z"))
   inspect(
     decoded(greeter_set, "helloworld.HelloRequest", message),
@@ -549,6 +558,10 @@ test "a message that does not parse is an error at the octet where it breaks" {
     decoded(greeter_set, request, b"\x0a\x05Tom"),
     content="error: octet 1: a length of 5 runs past the end of the input, which has 3 octets left",
   )
+  // The words are the template `the field <name> holds octets that are not
+  // UTF-8`, which the maintainer confirmed as the code has them on
+  // 2026-12-20, as one text with all its instances (the sixty-sixth round
+  // of #275's answers, point 25, #331).
   inspect(
     decoded(greeter_set, request, b"\x0a\x02\xc3\x28"),
     content="error: octet 1: the field name holds octets that are not UTF-8",
@@ -663,6 +676,38 @@ test "a map entry's value that is a repeated message prints as {}, whatever it h
       #|{"m":{"a":{}}}
     ),
   )
+  // The same set and entry with E declaring its value, field 2, before
+  // its key, field 1: the doc comment's first place sets no condition on
+  // the order in which the entry type declares its fields, so the value
+  // prints as {} all the same. The maintainer chose this case on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 37, #331).
+  let value_first = nested(w => {
+    string_field(w, 1, "E")
+    message_field(w, 2, shaped_field("value", 2, 3, 11, type_name=".t.Inner"))
+    message_field(w, 2, shaped_field("key", 1, 1, 9))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let value_first_set = set_of([
+    file_proto("m.proto", package_name="t", body=w => {
+      message_field(w, 4, inner_message())
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "M")
+          message_field(w, 2, shaped_field("m", 1, 3, 11, type_name=".t.M.E"))
+          message_field(w, 3, value_first)
+        }),
+      )
+    }),
+  ])
+  inspect(
+    in_both_forms(value_first_set, "t.M", b"\x0a\x08\x0a\x01a\x12\x03\x0a\x01x"),
+    content=(
+      #|{"m":{"a":{}}}
+      #|{"m":{"a":{}}}
+    ),
+  )
 }
 
 ///|
@@ -703,6 +748,58 @@ test "a wrapper whose field 1 is a message prints as {} when it holds no field 1
       #|{}
     ),
   )
+  // A set whose google.protobuf.Int64Value also has the option map_entry,
+  // with a google.protobuf.Inner as field 1 and `int32 x = 2`, and whose
+  // google.protobuf.M has `repeated Int64Value m = 1`, given one empty
+  // element (0a 00). The doc comment's second place leaves out no type for
+  // its options, so the element, which holds no field 1, prints as {}, in
+  // a list of m's elements. The maintainer chose this case on 2026-12-20
+  // (the sixty-sixth round of #275's answers, point 37, #331).
+  let entry_wrapper = nested(w => {
+    string_field(w, 1, "Int64Value")
+    message_field(
+      w,
+      2,
+      shaped_field("value", 1, 1, 11, type_name=".google.protobuf.Inner"),
+    )
+    message_field(w, 2, shaped_field("x", 2, 1, 5))
+    message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+  })
+  let listed = set_of([
+    file_proto(
+      "google/protobuf/wrappers.proto",
+      package_name="google.protobuf",
+      body=w => {
+        message_field(w, 4, inner_message())
+        message_field(w, 4, entry_wrapper)
+        message_field(
+          w,
+          4,
+          nested(w => {
+            string_field(w, 1, "M")
+            message_field(
+              w,
+              2,
+              shaped_field(
+                "m",
+                1,
+                3,
+                11,
+                type_name=".google.protobuf.Int64Value",
+              ),
+            )
+          }),
+        )
+      },
+    ),
+  ])
+  inspect(
+    in_both_forms(listed, "google.protobuf.M", b"\x0a\x00"),
+    content=(
+      #|{"m":[{}]}
+      #|{"m":[{}]}
+    ),
+  )
 }
 
 ///|
@@ -734,4 +831,197 @@ test "a Value whose held field is a repeated message prints as {}" {
       #|{}
     ),
   )
+  // Two sets whose google.protobuf.Value also has the option map_entry and
+  // is the element type of google.protobuf.M's `repeated Value m = 1`: in
+  // the first, Value has one field, a repeated google.protobuf.Inner
+  // numbered 2, so it has no field 1; in the second, `int32 k = 1` and a
+  // repeated google.protobuf.Inner numbered 3, so it has no field 2. Each
+  // is given one element that holds one empty Inner (0a 02, then 12 00 or
+  // 1a 00). The doc comment's third place leaves out no type for its
+  // options, so the element, whose last held field by number is a
+  // repeated message, prints as {}, in a list of m's elements. The
+  // maintainer chose these cases on 2026-12-20 (the sixty-sixth round of
+  // #275's answers, point 37, #331).
+  let listed_value = (fields : (@protobuf.Writer) -> Unit) => {
+    set_of([
+      file_proto(
+        "google/protobuf/struct.proto",
+        package_name="google.protobuf",
+        body=w => {
+          message_field(w, 4, inner_message())
+          message_field(
+            w,
+            4,
+            nested(w => {
+              string_field(w, 1, "Value")
+              fields(w)
+              message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+            }),
+          )
+          message_field(
+            w,
+            4,
+            nested(w => {
+              string_field(w, 1, "M")
+              message_field(
+                w,
+                2,
+                shaped_field("m", 1, 3, 11, type_name=".google.protobuf.Value"),
+              )
+            }),
+          )
+        },
+      ),
+    ])
+  }
+  let no_key = listed_value(w => {
+    message_field(
+      w,
+      2,
+      shaped_field("items", 2, 3, 11, type_name=".google.protobuf.Inner"),
+    )
+  })
+  let no_value = listed_value(w => {
+    message_field(w, 2, shaped_field("k", 1, 1, 5))
+    message_field(
+      w,
+      2,
+      shaped_field("items", 3, 3, 11, type_name=".google.protobuf.Inner"),
+    )
+  })
+  inspect(
+    in_both_forms(no_key, "google.protobuf.M", b"\x0a\x02\x12\x00") +
+    "\n" +
+    in_both_forms(no_value, "google.protobuf.M", b"\x0a\x02\x1a\x00"),
+    content=(
+      #|{"m":[{}]}
+      #|{"m":[{}]}
+      #|{"m":[{}]}
+      #|{"m":[{}]}
+    ),
+  )
+}
+
+///|
+test "a type named as a wrapper with no field 1, or as a Struct or a ListValue whose field 1 is not a repeated message, prints as an object of its fields" {
+  // decode_json's doc comment: "A type named as a wrapper that has no field
+  // numbered 1, and a type named `google.protobuf.Struct` or
+  // `google.protobuf.ListValue` whose field 1 is missing or is not a
+  // repeated message, has no form of its own: it prints as an object of
+  // its fields." json_form's doc comment: "A type named as a wrapper that
+  // has no field numbered 1, or named `google.protobuf.Struct` or
+  // `google.protobuf.ListValue` whose field 1 is missing or is not a
+  // repeated message, is `Fields`." The maintainer chose both on 2026-12-20
+  // (the sixty-sixth round of #275's answers, point 23, #331).
+  // A set of the package google.protobuf whose Int32Value has only a string
+  // field `name` numbered 2, whose Struct has no field, and whose ListValue
+  // has a string field `value` numbered 1, given a name of "x" (12 01 78),
+  // nothing, and a value of "x" (0a 01 78).
+  let bytes = set_of([
+    file_proto("google/protobuf/shapes.proto", package_name="google.protobuf", body=w => {
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "Int32Value")
+          message_field(w, 2, shaped_field("name", 2, 1, 9))
+        }),
+      )
+      message_field(w, 4, nested(w => string_field(w, 1, "Struct")))
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "ListValue")
+          message_field(w, 2, shaped_field("value", 1, 1, 9))
+        }),
+      )
+    }),
+  ])
+  let set = @protobuf.read_descriptor_set(bytes) catch {
+    err => abort("not a set: \{err}")
+  }
+  let forms = [
+    "google.protobuf.Int32Value", "google.protobuf.Struct", "google.protobuf.ListValue",
+  ].map(name => {
+    guard set.find_message(name) is Some(message) else { abort("no \{name}") }
+    let form = match message.json_form() {
+      Fields => "Fields"
+      _ => "a form of its own"
+    }
+    "\{name}: \{form}"
+  })
+  inspect(
+    forms.join("\n"),
+    content=(
+      #|google.protobuf.Int32Value: Fields
+      #|google.protobuf.Struct: Fields
+      #|google.protobuf.ListValue: Fields
+    ),
+  )
+  inspect(
+    in_both_forms(bytes, "google.protobuf.Int32Value", b"\x12\x01x") +
+    "\n" +
+    in_both_forms(bytes, "google.protobuf.Struct", b"") +
+    "\n" +
+    in_both_forms(bytes, "google.protobuf.ListValue", b"\x0a\x01x"),
+    content=(
+      #|{"name":"x"}
+      #|{"name":"x"}
+      #|{}
+      #|{}
+      #|{"value":"x"}
+      #|{"value":"x"}
+    ),
+  )
+}
+
+///|
+test "a type named google.protobuf.Value refuses a JSON value that it has no member for, as a value of the wrong type" {
+  // encode_json's doc comment: "A type named `google.protobuf.Value` that
+  // has no member for the kind of a JSON value, which only a set that gives
+  // it another shape than protobuf's has, refuses that value as a value of
+  // the wrong type." The maintainer chose it on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 29, #331).
+  // The set of this file, which protoc 36.1 builds, written field by field:
+  //   syntax = "proto3"; package google.protobuf;
+  //   message Value { string string_value = 3; }
+  //   message Holder { Value v = 1; }
+  // An object is a Value's member 5, which this Value lacks, so `{}` is
+  // refused at the Value: at Holder's /v, and at the empty pointer as the
+  // whole reply. A string is its member 3, so "x" is field 3, length 1,
+  // `x` (1a 01 78).
+  let bytes = set_of([
+    file_proto("google/protobuf/struct.proto", package_name="google.protobuf", body=w => {
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "Value")
+          message_field(w, 2, shaped_field("string_value", 3, 1, 9))
+        }),
+      )
+      message_field(
+        w,
+        4,
+        nested(w => {
+          string_field(w, 1, "Holder")
+          message_field(
+            w,
+            2,
+            shaped_field("v", 1, 1, 11, type_name=".google.protobuf.Value"),
+          )
+        }),
+      )
+    }),
+  ])
+  let set = @protobuf.read_descriptor_set(bytes) catch {
+    err => abort("not a set: \{err}")
+  }
+  assert_eq(fault(set, "google.protobuf.Holder", { "v": {} }), "error at /v")
+  assert_eq(fault(set, "google.protobuf.Value", {}), "error at ")
+  guard set.find_message("google.protobuf.Value") is Some(value) else {
+    abort("no message google.protobuf.Value")
+  }
+  assert_eq(@hex.encode(set.encode_json(value, "x")), "1a0178")
 }

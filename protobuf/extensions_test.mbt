@@ -297,7 +297,10 @@ test "an extension follows the syntax of the file that declares it: one of a pro
       #|{"note":"�","[p.counts]":[1,2]}
     ),
   )
-  // p.label, of the proto3 file, may not.
+  // p.label, of the proto3 file, may not. The words are the template `the
+  // field <name> holds octets that are not UTF-8`, which the maintainer
+  // confirmed as the code has them on 2026-12-20, as one text with all its
+  // instances (the sixty-sixth round of #275's answers, point 25, #331).
   inspect(
     decoded(b"\xaa\x06\x01\xff"),
     content="error: octet 2: the field label holds octets that are not UTF-8",
@@ -397,7 +400,11 @@ test "groups count as messages toward the depth of 100, decoded and encoded" {
   } noraise {
     _ => "encoded"
   }
-  // The 101st group, at the pointer of the value that holds it.
+  // The 101st group, at the pointer of the value that holds it. The words
+  // are those of a message nested too deep, which the maintainer confirmed
+  // as the code has them on 2026-12-20 at encoded_message's copy, which
+  // raises them here (the sixty-sixth round of #275's answers, point 30,
+  // #331).
   let pointer = StringBuilder()
   for _ in 0..<101 {
     pointer.write_string("/g")

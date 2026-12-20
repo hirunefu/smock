@@ -39,6 +39,13 @@ test "a message without a required field does not parse, nested ones and a map's
     content="error: octet 6: the message shipping.Order lacks its required field id",
   )
   // An entry of by_id without a value holds an Order without an id too.
+  // DecodeError's doc comment and the README's "The wire format": "A
+  // problem in a message that is not sent, such as the message of an Any
+  // that names its type and sends no value, or the message value that a
+  // map's entry leaves out, is at the first octet of the message that
+  // holds it." So the error is at the entry's first octet, 2. The
+  // maintainer chose it on 2026-12-20 (the sixty-sixth round of #275's
+  // answers, point 26, #331).
   inspect(
     decoded(shipping_set, "shipping.Parcel", b"\x7a\x02\x08\x01"),
     content="error: octet 2: the message shipping.Order lacks its required field id",
@@ -218,10 +225,12 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
   // Nor is an Any that holds one. encode_json's doc comment: "an Any's
   // type is the type of this set that its `@type` names", and "It also
   // raises for a type it does not encode: a type of an editions file, not
-  // yet, and a MessageSet." The set holds the files of shipping.proto's set
-  // and of dynamic.proto's, both protoc's, which share no file, so it holds
-  // google.protobuf.Any beside labels.Label and shipping.Bag. No document
-  // says at which JSON Pointer, so only the refusal is asserted.
+  // yet, and a MessageSet, at the value of that type, or at the `@type` of
+  // an Any that holds one." The maintainer chose that JSON Pointer on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 28, #331).
+  // The set holds the files of shipping.proto's set and of dynamic.proto's,
+  // both protoc's, which share no file, so it holds google.protobuf.Any
+  // beside labels.Label and shipping.Bag.
   let both = hex_set(shipping_set + dynamic_set)
   guard both.find_message("google.protobuf.Any") is Some(any) else {
     abort("no message google.protobuf.Any")
@@ -236,6 +245,7 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
       _ => false
     }
     assert_true(refused)
+    assert_eq(fault(both, "google.protobuf.Any", json), "error at /@type")
   }
 }
 

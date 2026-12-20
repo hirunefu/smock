@@ -60,25 +60,24 @@ test "the JSON is counted as it is printed: a message whose JSON passes the limi
   // so an Int32Value that holds nothing is `0`, an int32's default. It is
   // printed at a limit of 1 and refused at 0. Below 0 no text is within
   // the limit, and the text returned "never takes more than `limit`
-  // octets", so it is refused there too, down to the most negative limit
-  // (the refusal is checked, not the limit that the error then names).
+  // octets", so it is refused there too, down to the most negative limit,
+  // with the limit 0: "A negative `limit` is taken as 0, at which no
+  // message fits, ...; `TooLarge` carries the limit so taken"
+  // (decode_json's doc comment; TooLarge's: "0 for a negative one"). The
+  // maintainer confirmed it on 2026-12-20 (the sixty-sixth round of
+  // #275's answers, point 10, #331).
   let wrapper = (limit : Int32) => {
     bounded(wellknown_set, "google.protobuf.Int32Value", b"", limit~)
   }
-  let below = [-1, -2, -0x8000_0000].map(limit => {
-    let refused = wrapper(limit).has_prefix(
-      "error: the decoded message passes the limit of ",
-    )
-    "\{limit}: \{refused}"
-  })
+  let below = [-1, -2, -0x8000_0000].map(limit => "\{limit}: \{wrapper(limit)}")
   inspect(
     [wrapper(1), wrapper(0), ..below].join("\n"),
     content=(
       #|0
       #|error: the decoded message passes the limit of 0 octets
-      #|-1: true
-      #|-2: true
-      #|-2147483648: true
+      #|-1: error: the decoded message passes the limit of 0 octets
+      #|-2: error: the decoded message passes the limit of 0 octets
+      #|-2147483648: error: the decoded message passes the limit of 0 octets
     ),
   )
 }
@@ -652,7 +651,15 @@ test "a proto2 string that is not UTF-8 prints as UTF-8 decoders repair it, U+FF
         "{\"@type\":\"\{lossy}/helloworld.HelloRequest\",\"name\":\"Tom\"}",
       )
     } else {
-      assert_true(typed.has_prefix("error: ") && typed.contains("not UTF-8"))
+      // The words are the template `the field <name> holds octets that are
+      // not UTF-8`, which the maintainer confirmed as the code has them on
+      // 2026-12-20, type_url's instance with the others, as one text (the
+      // sixty-sixth round of #275's answers, point 25, #331). The octet is
+      // not pinned.
+      assert_true(
+        typed.has_prefix("error: octet ") &&
+        typed.has_suffix(": the field type_url holds octets that are not UTF-8"),
+      )
     }
   }
 }
@@ -1077,6 +1084,24 @@ test "the JSON is held to every limit wherever an Any is printed: as the whole m
       #|held: e.Last, 241 octets
       #|held: e.List, 316 octets
     ),
+  )
+  // decode_json's doc comment: "An Any's type URL is checked against what
+  // is left of `limit` before it is decoded, so the copy decoded from it,
+  // to look up its type or to quote it in an error, is within `limit` too:
+  // one that does not fit raises `TooLarge` before the type it names is
+  // looked up, so before an error for a URL that names no type, a type the
+  // set lacks, or messages nested too deep." The maintainer chose it on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 24, #331).
+  // An Any whose type URL is 64 octets of x, which names no type, with the
+  // limit 32; DecodeError's Show gives the words of `TooLarge`.
+  inspect(
+    bounded_in(
+      set,
+      "google.protobuf.Any",
+      any_of("x".repeat(64), b""),
+      limit=32,
+    ),
+    content="error: the decoded message passes the limit of 32 octets",
   )
 }
 

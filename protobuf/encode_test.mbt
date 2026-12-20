@@ -309,13 +309,17 @@ test "map entries are sorted by key, each with its key and its value, as protoc 
 test "two map keys of one value are two entries, in the object's order" {
   // smock's gRPC guide (docs/grpc/messages.md, "The reply"): "An integer
   // key may be written as its type's values are, such as `"1.0"` or
-  // `"1e0"` for 1", and "Unlike protoc, which writes one entry per key,
-  // smock writes two keys of one value, such as `"1"` and `"1.0"`, as two
-  // entries, in the object's order". The maintainer confirmed it on
-  // 2026-12-17 (the sixty-first round of #275's answers, point 2, #331).
-  // So names' keys "1" and "1.0" give two entries of the key 1, "a" first,
-  // each a record of field 41 that holds the key, then the value, as
-  // protoc writes `names {key: 2 value: ""}` in the test above.
+  // `"1e0"` for 1", and "Two keys of one value, such as `"1"` and `"1.0"`,
+  // are two entries of that key, in the object's order, as protoc writes
+  // two entries of one key that a message's text gives it". The
+  // maintainer confirmed it on 2026-12-17 (the sixty-first round of #275's
+  // answers, point 2, #331), and these words on 2026-12-20 (the
+  // sixty-sixth round, point 2). So names' keys "1" and "1.0" give two
+  // entries of the key 1, "a" first, each a record of field 41 that holds
+  // the key, then the value, as protoc writes `names {key: 2 value: ""}`
+  // in the test above. protoc 36.2, run as scripts/gen-protobuf-fixtures.sh
+  // runs it, writes `names {key: 1 value: "a"} names {key: 1 value: "b"}`
+  // of replies.Everything as these octets.
   inspect(
     reply("Everything", { "names": { "1": "a", "1.0": "b" } }),
     content="ca02050801120161ca02050801120162",
@@ -501,11 +505,14 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
   // a map: the error is at its JSON Pointer, as EncodeError's `pointer`
   // is "the JSON Pointer of the value at fault". encode_json's doc comment
   // names the error: it raises for "a map field whose entry type lacks its
-  // key or its value". read_descriptor_set's doc comment reads such a set
-  // and promises nothing for its definitions at fault, "except that
-  // `encode_json` raises at a map field whose entry type lacks its key or
-  // its value". The maintainer confirmed both on 2026-12-17 (the
-  // sixty-first round of #275's answers, point 4, #331).
+  // key or its value, given a value other than `null`".
+  // read_descriptor_set's doc comment reads such a set and promises
+  // nothing for its definitions at fault, "except that `encode_json`
+  // raises at a map field whose entry type lacks its key or its value,
+  // given a value other than `null`". The maintainer confirmed both on
+  // 2026-12-17 (the sixty-first round of #275's answers, point 4, #331),
+  // and the words "given a value other than `null`" on 2026-12-20 (the
+  // sixty-sixth round, point 4).
   let counts = nested(w => {
     string_field(w, 1, "counts")
     varint_field(w, 3, 1)
@@ -767,6 +774,25 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|1801
     ),
   )
+  // The same number, read with `preserve_number_repr=true`, keeps its
+  // text: "A number whose `Json` keeps its text (`repr`), as `@json.parse`
+  // keeps every number's with `preserve_number_repr=true`, is read by that
+  // text, for an integer of any width" (encode_json's doc comment; the
+  // README: "or by its text when its `Json` keeps it (`repr`)"), as the
+  // maintainer decided on 2026-12-20 (the sixty-sixth round of #275's
+  // answers, point 3, #331). So an_int64 is 9007199254740993 exactly,
+  // 2^53 + 1: a first payload of 1 with its continuation bit, then six of
+  // 0 with theirs, then 0x10: 81, 80 x 6 and 10.
+  inspect(
+    reply(
+      "Everything",
+      @json.parse(
+        "{\"anInt64\": 9007199254740993.0}",
+        preserve_number_repr=true,
+      ),
+    ),
+    content="208180808080808010",
+  )
   // A 64-bit integer is read "exact at any size", and "An exponent or a
   // fraction of zeros is fine" (docs/grpc/messages.md, "The reply"), so a
   // long text is read whole. 1 and 100000 zeros, times 10^-100000, is 1
@@ -831,6 +857,20 @@ test "a value of the wrong type or out of its type's range is an error" {
     reply_text("Everything", "{\"aDouble\": 1e400}"),
     content=(
       #|error: /aDouble: must be a number, or "NaN", "Infinity" or "-Infinity": the field a_double of replies.Everything has the type double
+    ),
+  )
+  // A Value given a number beyond the range of a double, which struct.proto
+  // gives its numbers (`double number_value = 2`), as dynamic.Document's
+  // value. The words for a Value are wanted_message's, which the
+  // maintainer confirmed as the code has them on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 32, #331).
+  let document = @json.parse("{\"value\": 1e400}") catch {
+    err => abort("not JSON: \{err}")
+  }
+  inspect(
+    encoded(dynamic_set, "dynamic.Document", document),
+    content=(
+      #|error: /value: must be a JSON value: null, a number within the range of a double, a string, true or false, an object or an array: the field value of dynamic.Document has the type google.protobuf.Value
     ),
   )
   inspect(
@@ -1044,6 +1084,10 @@ test "messages may nest 100 deep in the top one, and no deeper" {
 
   inspect(reply("Everything", chain(101)).has_prefix("error"), content="false")
   let error = reply("Everything", chain(102))
+  // The words are those of a message nested too deep, which the
+  // maintainer confirmed as the code has them on 2026-12-20 at
+  // encoded_message's copy, which raises them here (the sixty-sixth round
+  // of #275's answers, point 30, #331).
   inspect(error.has_suffix(": nests messages deeper than 100"), content="true")
   // A Value as the top message, its JSON `count` arrays, each the only
   // element of the one before, around `last`. A Value and the ListValue
@@ -1123,6 +1167,15 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   assert_eq(
     fault(dynamic, "google.protobuf.Any", anys_json(100)),
     "error at \{values.to_string()}",
+  )
+  // Its words are those of a message nested too deep, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // sixty-first round of #275's answers, point 1, #331), and on
+  // 2026-12-20 at write_any's copy, which raises it here (the sixty-sixth
+  // round of #275's answers, point 30, #331).
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Any", anys_json(100)),
+    "error: \{values.to_string()}: nests messages deeper than 100",
   )
   // The same through a dynamic.Document, whose attachment is an Any that
   // holds the next Document, which is no well-known type and gives its

@@ -91,7 +91,10 @@ shows as `octet <n>: <message>`:
 
 The offset is in the bytes the reader's input is a view of, so a reader of
 a nested message, made from a view, reports where the problem is in the
-whole input.
+whole input. A problem in a message that is not sent, such as the message
+of an Any that names its type and sends no value, or the message value
+that a map's entry leaves out, is at the first octet of the message that
+holds it.
 
 ```mbt check
 ///|
@@ -169,7 +172,8 @@ It raises `DescriptorSetError`:
 
 smock reads a set with another fault that protoc refuses, such as a field
 without a number or a required extension, as its descriptors give it;
-what a reply or a call gives for those definitions is not specified.
+what a reply or a call gives for those definitions is not specified. Nor
+are the problems that a condition on those definitions gets.
 
 ```mbt check
 ///|
@@ -376,8 +380,9 @@ JSON name, or an extension's full name in brackets, `null` leaves a field
 unset but for a Value or a NullValue, an enum is a name or a number, a
 64-bit integer a number or a string, exact at any size, but a number
 with a fraction or an exponent within a 64-bit float's range is read as
-the float nearest it, a float `"NaN"`, `"Infinity"` or `"-Infinity"`
-too, and bytes are base64, standard or URL-safe, with or without padding.
+the float nearest it, or by its text when its `Json` keeps it (`repr`),
+a float `"NaN"`, `"Infinity"` or `"-Infinity"` too, and bytes are
+base64, standard or URL-safe, with or without padding.
 It raises `EncodeError`, which names the JSON Pointer of the value at
 fault, for JSON that is not a message of the type, a message that lacks a
 proto2 required field and a number that a closed enum does not define

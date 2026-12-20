@@ -112,6 +112,13 @@ the Near miss, whichever client sent it. The message
 {"tags":["a","b"],"counts":{"1":3,"2":5,"10":1}}
 ```
 
+In the text, a string, a member's name included, escapes `"` and `\` as
+`\"` and `\\`, a backspace, form feed, line feed, carriage return and tab
+as `\b`, `\f`, `\n`, `\r` and `\t`, and any other character below U+0020
+as `\u00` and two lower-case hex digits, such as `\u001f`. Every other
+character, U+007F, U+2028, U+2029 and `/` included, is written as itself
+in UTF-8.
+
 smock decodes requests, and answers with replies, of every type of a
 proto3 or a proto2 file ([The reply](#the-reply),
 [proto2 types](#proto2-types)). The types of editions files and
@@ -512,10 +519,11 @@ smock encodes the reply as protoc encodes it:
   the order of Unicode code points, as in a message's text.
 - A group goes between its start and end tags.
 
-Unlike protoc, which writes one entry per key, smock writes two keys of
-one value, such as `"1"` and `"1.0"`, as two entries, in the object's
-order; a client keeps the later, since "if there are duplicate map keys
-the last key seen is used" (protobuf's Language Guide, Maps).
+Two keys of one value, such as `"1"` and `"1.0"`, are two entries of that
+key, in the object's order, as protoc writes two entries of one key that
+a message's text gives it; a client keeps the later, since "if there are
+duplicate map keys the last key seen is used" (protobuf's Language
+Guide, Maps).
 
 It sends what a gRPC server sends:
 
