@@ -1,5 +1,6 @@
-// Tests of the testee's frames and of one turn of its loop, with streams in
-// memory in place of its stdin and stdout.
+// Tests of the testee's frames, of one turn of its loop, and of `run`, its
+// start-up, with the status it returns, all with streams in memory in place
+// of its stdin and stdout.
 //
 // The protocol on the pipe is protobuf's. conformance.proto says that
 // "Information about how to do this is in conformance_test_runner.cc", and
