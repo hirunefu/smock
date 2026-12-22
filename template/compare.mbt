@@ -29,21 +29,26 @@ pub fn same_number(
 }
 
 ///|
-/// How two parsed JSON numbers, `a` and `b`, order by their value:
-/// negative when `a` is below `b`, positive when above, and 0 when
-/// `same_number` finds them the same, but for an exponent of 10^18 or
-/// more, or of -10^18 or less, as below. Two numbers that kept their source
-/// text, `a_text` and `b_text`, are ordered by it, as exact decimals, so
-/// that two 64-bit IDs that differ in their last digit order exactly. In
-/// such a text, an exponent of 10^18 or more counts as above every smaller
-/// one, and one of -10^18 or less as below every larger one, whatever its
+/// How two parsed JSON numbers, `a` and `b`, order by their value: negative
+/// when `a` is below `b`, positive when above, and 0 when `same_number`
+/// finds them the same, but for an exponent of 10^18 or more, or of -10^18
+/// or less, and for two numbers that did not both keep their text and whose
+/// Doubles are equal, as below. Two numbers that kept their source text,
+/// `a_text` and `b_text`, are ordered by it, as exact decimals, so that two
+/// 64-bit IDs that differ in their last digit order exactly. In such a
+/// text, an exponent of 10^18 or more counts as above every smaller one,
+/// and one of -10^18 or less as below every larger one, whatever its
 /// digits, for a number that is not zero: so `1e1000000000000000000` comes
 /// after `100e999999999999999999`, though it is the smaller, as
 /// docs/definition-files/crud-stubs.md, "Sort", says of a list's sort, and
 /// two numbers whose exponents are both 10^18 or more, or both -10^18 or
 /// less, are ordered as if those exponents were the same: by where the
 /// point stands among their digits, then by the digits. Any other pair is
-/// ordered by their Doubles.
+/// ordered by their Doubles, so two numbers whose Doubles are equal give 0,
+/// as `same_number` finds them the same, though their values may differ:
+/// `9007199254740993`, which keeps its text, against `9007199254740992.5`,
+/// which keeps none, and `1.00000000000000001` against `1`, neither of
+/// which keeps its text.
 pub fn compare_numbers(
   a : Double,
   a_text : String?,
