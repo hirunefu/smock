@@ -394,7 +394,10 @@ detail's bytes in base64.
 - Each detail is read as ProtoJSON reads an Any, as a reply is read
   ([The reply](messages.md#the-reply)): `retry_delay` or `retryDelay`, and a
   Duration such as `"1.5s"`. A detail that does not fit its type is a
-  problem at the value at fault.
+  problem at the value at fault. A detail nests as a reply of type
+  `google.protobuf.Any` does: up to 100 levels in its Any, counted as
+  [the decoder's limits](unmatched-and-refused-calls.md#the-decoders-limits)
+  count them, and a deeper one is a problem at the value at fault.
 - Only an error gives details: details with `OK` are a problem, since gRPC
   sends them only with an error. An empty `details` sends no status.
 - Details as written are encoded once, when the files load. With

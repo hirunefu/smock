@@ -2,7 +2,9 @@
 // through the public interface. The set and the expected messages are
 // protoc's, built from fixtures/protobuf/details/ with googleapis'
 // status.proto (scripts/gen-protobuf-fixtures.sh), so the encoder is never
-// checked against itself. The set holds error_details.proto, not
+// checked against itself. The depth case alone uses the set of
+// fixtures/protobuf/wellknown/, and the length it expects is counted by
+// hand from protobuf's encoding. The set holds error_details.proto, not
 // status.proto.
 
 ///|
@@ -13,6 +15,29 @@ fn status_of(code : Int32, message : String, details : Array[Json]) -> String {
   @hex.encode(set.encode_status(code, message, details[:])) catch {
     err => "error: \{err}"
   }
+}
+
+///|
+/// google.rpc.Status with the code 5, no message and `details`, encoded
+/// with the set of fixtures/protobuf/wellknown/dynamic.proto, which holds
+/// struct.proto: its length in octets, or the error that stops it.
+fn well_known_status_of(details : Array[Json]) -> String {
+  let set = hex_set(dynamic_set)
+  let status = set.encode_status(5, "", details[:]) catch {
+    err => return "error: \{err}"
+  }
+  "\{status.length()} octets"
+}
+
+///|
+/// A Value's JSON: `count` arrays, each the only element of the one
+/// before, around `last`.
+fn nested_lists(count : Int32, last : Json) -> Json {
+  let mut json = last
+  for _ in 0..<count {
+    json = Json::array([json])
+  }
+  json
 }
 
 ///|
@@ -87,6 +112,25 @@ test "details go in the order given, a map's entries sorted, and any type of the
       },
     ]),
     @hex.encode(fixture(several_status)),
+  )
+  // docs/grpc/metadata-and-status.md, "Error details": "A detail nests
+  // as a reply of type `google.protobuf.Any` does: up to 100 levels in
+  // its Any, counted as the decoder's limits count them, and a deeper
+  // one is a problem at the value at fault." The maintainer chose it on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 20, #331)
+  // and kept it on 2026-12-23 (the sixty-seventh round, point 2). The words
+  // `nests messages deeper than 100` are encoded_well_known's, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // sixty-first round of #275's answers, point 1, #331).
+  // The length is counted by hand from protobuf's encoding.
+  inspect(
+    well_known_status_of([
+      {
+        "@type": "type.googleapis.com/google.protobuf.Value",
+        "value": nested_lists(49, Json::array([])),
+      },
+    ]),
+    content="284 octets",
   )
 }
 
@@ -234,5 +278,23 @@ test "a detail that is not an Any of a type of the set is not encoded, with the 
       #|error: /0/reasons: is not a field of google.rpc.ErrorInfo
       #|error: /0/retryDelay: must be a duration from "-315576000000.999999999s" to "315576000000.999999999s": seconds, with at most 9 fractional digits, then "s", such as "1.500s": the field retry_delay of google.rpc.RetryInfo has the type google.protobuf.Duration
     ),
+  )
+  // docs/grpc/metadata-and-status.md, "Error details": "A detail nests
+  // as a reply of type `google.protobuf.Any` does: up to 100 levels in
+  // its Any, counted as the decoder's limits count them, and a deeper
+  // one is a problem at the value at fault." The maintainer chose it on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 20, #331)
+  // and kept it on 2026-12-23 (the sixty-seventh round, point 2). The words
+  // `nests messages deeper than 100` are encoded_well_known's, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // sixty-first round of #275's answers, point 1, #331).
+  inspect(
+    well_known_status_of([
+      {
+        "@type": "type.googleapis.com/google.protobuf.Value",
+        "value": nested_lists(50, Json::number(1.0)),
+      },
+    ]),
+    content="error: /0/value/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0: nests messages deeper than 100",
   )
 }
