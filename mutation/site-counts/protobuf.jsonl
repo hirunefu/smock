@@ -182,7 +182,7 @@
 {"file":"protobuf/well_known.mbt","definition":"write_duration_of","text":"a4f641f11e849086","pinned":{"BODY":1,"ROR":4,"IFC":6,"LCR":3,"DEL":2,"AOR":6,"INT":13},"full":{"BODY":1,"ROR":4,"IFC":12,"LCR":3,"DEL":2,"AOR":6,"INT":21}}
 {"file":"protobuf/well_known.mbt","definition":"write_field_mask_of","text":"5d4bfa126df4ff92","pinned":{"BODY":1,"ROR":6,"IFC":4,"LCR":6,"DEL":4,"AOR":3,"INT":5},"full":{"BODY":1,"ROR":6,"IFC":8,"LCR":6,"DEL":4,"AOR":3,"INT":9}}
 {"file":"protobuf/well_known.mbt","definition":"write_seconds_and_nanos","text":"f8206ae4e6a3aa57","pinned":{"BODY":1,"IFC":2,"DEL":4,"INT":6},"full":{"BODY":1,"IFC":4,"DEL":4,"INT":9}}
-{"file":"protobuf/well_known.mbt","definition":"digits_at","text":"124813285431214f","pinned":{"BODY":1,"ROR":3,"IFC":2,"LCR":1,"DEL":1,"AOR":5,"INT":2},"full":{"BODY":1,"ROR":3,"IFC":4,"LCR":1,"DEL":1,"AOR":5,"INT":5}}
+{"file":"protobuf/well_known.mbt","definition":"digits_at","text":"8822493867a5a831","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"DEL":1,"AOR":4,"INT":2},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"DEL":1,"AOR":4,"INT":5}}
 {"file":"protobuf/well_known.mbt","definition":"digits_end","text":"28edc7ec74d36412","pinned":{"BODY":1,"ROR":3,"IFC":1,"LCR":2,"DEL":1,"AOR":1,"INT":1},"full":{"BODY":1,"ROR":3,"IFC":2,"LCR":2,"DEL":1,"AOR":1,"INT":2}}
 {"file":"protobuf/well_known.mbt","definition":"fraction_at","text":"d7cfaa845c85e7b3","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"DEL":1,"AOR":2,"INT":6},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"DEL":1,"AOR":2,"INT":11}}
 {"file":"protobuf/well_known.mbt","definition":"days_in_month","text":"ec7e616c8dd1746d","pinned":{"BODY":1,"IFC":1,"LCR":2,"INT":16},"full":{"BODY":1,"IFC":2,"LCR":2,"INT":27}}
