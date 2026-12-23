@@ -9873,8 +9873,8 @@ reviewer = ""
 # left out, Input's `meth` and an Env made with Env::Env, killed the
 # four and padded's ROR entry. No document gives a value for such text,
 # so the five reasons now name both routes (5d9478df); each attempt is
-# in its entry, and the reviewers stayed empty until the last sample
-# below, which drew char_offset's LCR `&&` to `||`.
+# in its entry, and the reviewers stay empty but for char_offset's LCR
+# `&&` to `||`, which the last sample below drew.
 #
 # The same round (point 27) kept split_text's capacity hint ARID and
 # corrected its reason: only code inside template could read the
