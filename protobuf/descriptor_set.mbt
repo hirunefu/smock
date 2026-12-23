@@ -40,11 +40,12 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 ///
 /// Raises `NotDecoded` when the input is not protobuf, when a field it keeps
 /// has another wire type than descriptor.proto gives it, when a string it
-/// keeps is not UTF-8, and when a syntax, a label or a type is not one that
-/// descriptor.proto defines.
+/// keeps is not UTF-8, when a syntax, a label or a type is not one that
+/// descriptor.proto defines, and when messages nest deeper than 100.
 ///
-/// Raises `Invalid`, with every problem, when the set is not one that
-/// protoc could have written:
+/// Raises `Invalid`, with every problem, when the set has one of these
+/// problems, which no set that `protoc --include_imports -o` or
+/// `buf build -o` writes has:
 /// - a file is in the set more than once, or imports a file that is not in
 ///   it;
 /// - a full name is defined twice: a package, message, enum, enum value
@@ -57,9 +58,25 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 /// - an extension's number is not one that its message declares for
 ///   extensions, or is used by another extension of the same message.
 ///
+/// A set whose full names would take more than 16 MiB is refused as soon as
+/// they do, with that problem alone in place of the problems listed above.
+///
 /// Type names are checked only when every import is in the set and every
 /// full name is defined once, so a missing import gives no other problem.
 /// A type may be defined in any file of the set.
+///
+/// A set with another fault that protoc refuses, such as a definition
+/// without a name or a number, a field number in an extension range, a
+/// required extension, an extension range in a proto3 message, a map entry
+/// type without its key or its value, or files that import each other in a
+/// cycle, is read as its descriptors give it, with descriptor.proto's
+/// defaults for what they leave out; what `encode_json` and `decode_json`
+/// give for the definitions at fault is not promised, except that
+/// `encode_json` raises at a map field whose entry type lacks its key or
+/// its value, given a value other than `null`, and that `decode_json`
+/// prints `{}` where its doc comment says. What `check_printed_key`,
+/// `printed_value` and `printed_message` raise for those definitions is
+/// not promised either.
 pub fn read_descriptor_set(
   input : BytesView,
 ) -> DescriptorSet raise DescriptorSetError {
@@ -237,8 +254,7 @@ fn Checker::define_file(
     let mut end = 0
     while end < file.package_name.length() {
       end = end + 1
-      if end == file.package_name.length() ||
-        file.package_name.unsafe_get(end) == '.' {
+      if end == file.package_name.length() || file.package_name[end] == '.' {
         self.names.take(end)
         self.add_symbol(file.package_name[:end].to_owned(), Package, file.name)
       }
@@ -455,7 +471,7 @@ fn Checker::resolve_type(
     if field.type_name == "" {
       self.problems.push("the \{what} \{field.full_name} has no type")
     } else if self.message_named(field.type_name) is Some(index) {
-      field.type_ = Message
+      // read_field gave the field `Message`.
       field.type_index = index
     } else if self.enum_named(field.type_name) is Some(index) {
       field.type_ = Enum

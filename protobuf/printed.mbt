@@ -132,10 +132,11 @@ pub fn DescriptorSet::printed_value(
       }
     }
     type_ => {
-      guard json is (Number(_) | String(_)) else { raise unfit }
       let signed = type_
         is (Int32 | Int64 | SInt32 | SInt64 | SFixed32 | SFixed64)
       let wide = type_ is (Int64 | UInt64 | SInt64 | Fixed64 | SFixed64)
+      // integer_bits refuses any value but a number or a string, and the
+      // same error follows.
       let bits = integer_bits(json, signed~, wide~) catch { _ => raise unfit }
       let printed = decimal(bits, signed~)
       if json is String(_) {
@@ -276,13 +277,6 @@ fn DescriptorSet::printed_wanted(
 ) -> String {
   match field.type_ {
     Bytes => "a string of standard base64, with padding"
-    Message =>
-      match self.message_of(field) {
-        // A BytesValue's bytes are printed so too.
-        Some(message) if well_known_form(message) is Some(Wrapper(index)) =>
-          self.printed_wanted(message.fields[index])
-        _ => self.wanted(field)
-      }
     _ => self.wanted(field)
   }
 }

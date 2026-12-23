@@ -34,6 +34,11 @@ test "$not, $exists and $includes in a json condition are read at any value posi
 
 ///|
 test "a malformed operator in a json condition is a diagnostic at its JSON Pointer, and an unknown $ key suggests $$ for a literal key" {
+  // Its problems `must be true or false` take a form that many fields
+  // share (docs/definition-files.md, "Checking a definitions directory";
+  // the use-case ledger's row M141). The maintainer confirmed its words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
@@ -237,6 +242,11 @@ test "$last in a json condition is read at any value position, takes any conditi
 
 ///|
 test "a malformed $last is a diagnostic at its JSON Pointer: beside another key, with a malformed condition inside, or outside a json condition" {
+  // Its problems `must be true or false` take a form that many fields
+  // share (docs/definition-files.md, "Checking a definitions directory";
+  // the use-case ledger's row M141). The maintainer confirmed its words as
+  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with(
@@ -432,4 +442,33 @@ test "a json condition with $last shadows only one written the same way" {
       #|t { "body": { "json": { "$$last": 1 } } } / s { "body": { "json": { "$last": 1 } } } -> not reported
     ),
   )
+}
+
+///|
+test "a json condition's Debug text shows its value" {
+  // Source: the doc comment of `impl Debug for JsonCondition`, "Shows the
+  // condition's value.", which JsonCondition's doc comment says is kept as
+  // written. No smock document gives the text's shape: it is core's
+  // rendering of `Repr::ctor` with the value as its one positional
+  // argument, `JsonCondition(<the value>)`, and of a JSON string,
+  // `String("Tom")`. The condition is that of a loaded Stub; a string
+  // matches a body that equals it (docs/definition-files/matching.md: "A
+  // `json` condition is a subset match").
+  let file =
+    #|{ "mocks": [{ "name": "m" }],
+    #|  "stubs": [{ "id": "a", "mock": "m",
+    #|    "request": { "body": { "json": "Tom" } },
+    #|    "response": { "status": 200 } }] }
+  guard @definitions.load({
+      files: [("a.json", @utf8.encode(file))],
+      body_files: [],
+    })
+    is Ok(snapshot) else {
+    fail("not loaded")
+  }
+  guard snapshot.mocks[0].stubs[0].serves
+    is Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) else {
+    fail("no json condition")
+  }
+  debug_inspect(condition, content="JsonCondition(String(\"Tom\"))")
 }

@@ -189,13 +189,7 @@ fn integer_value(json : Json) -> Int32? {
   if json is Number(_, repr=Some(text)) && !writes_integer(text) {
     return None
   }
-  if n >= 2147483647.0 {
-    Some(2147483647)
-  } else if n <= -2147483648.0 {
-    Some(-2147483648)
-  } else {
-    Some(n.to_int())
-  }
+  Some(n.to_int())
 }
 
 ///|

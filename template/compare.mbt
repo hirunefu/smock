@@ -7,10 +7,14 @@
 /// Whether two parsed JSON numbers, `a` and `b`, have the same value.
 ///
 /// The parser keeps a number's source text, `a_text` or `b_text`, when its
-/// Double cannot hold it: an integer above 2^53, or a number beyond a
-/// Double's range, which becomes an infinity. Two such numbers are compared
-/// by their text, as exact decimals, so that two 64-bit IDs that differ in
-/// their last digit differ. Any other pair is compared by their Doubles.
+/// Double cannot hold it: an integer written with no point and no exponent
+/// whose magnitude is 2^53 or more, or a number beyond a Double's range,
+/// which becomes an infinity. Two such numbers are compared by their text,
+/// as exact decimals, so that two 64-bit IDs that differ in their last
+/// digit differ, except that a number whose exponent has more than 18
+/// digits is the same only as one with the same exponent:
+/// `1e1000000000000000000` is not `10e999999999999999999`. Any other pair
+/// is compared by their Doubles.
 pub fn same_number(
   a : Double,
   a_text : String?,
@@ -25,14 +29,26 @@ pub fn same_number(
 }
 
 ///|
-/// How two parsed JSON numbers, `a` and `b`, order by their value:
-/// negative when `a` is below `b`, positive when above, and 0 when
-/// `same_number` finds them the same. Two numbers that kept their source
-/// text, `a_text` and `b_text`, are ordered by it, as exact decimals, so
-/// that two 64-bit IDs that differ in their last digit order exactly; only
-/// two whose exponents both have more than 18 digits, far beyond a
-/// Double's range, are ordered by their digits alone. Any other pair is
-/// ordered by their Doubles.
+/// How two parsed JSON numbers, `a` and `b`, order by their value: negative
+/// when `a` is below `b`, positive when above, and 0 when `same_number`
+/// finds them the same, but for an exponent of 10^18 or more, or of -10^18
+/// or less, and for two numbers that did not both keep their text and whose
+/// Doubles are equal, as below. Two numbers that kept their source text,
+/// `a_text` and `b_text`, are ordered by it, as exact decimals, so that two
+/// 64-bit IDs that differ in their last digit order exactly. In such a
+/// text, an exponent of 10^18 or more counts as above every smaller one,
+/// and one of -10^18 or less as below every larger one, whatever its
+/// digits, for a number that is not zero: so `1e1000000000000000000` comes
+/// after `100e999999999999999999`, though it is the smaller, as
+/// docs/definition-files/crud-stubs.md, "Sort", says of a list's sort, and
+/// two numbers whose exponents are both 10^18 or more, or both -10^18 or
+/// less, are ordered as if those exponents were the same: by where the
+/// point stands among their digits, then by the digits. Any other pair is
+/// ordered by their Doubles, so two numbers whose Doubles are equal give 0,
+/// as `same_number` finds them the same, though their values may differ:
+/// `9007199254740993`, which keeps its text, against `9007199254740992.5`,
+/// which keeps none, and `1.00000000000000001` against `1`, neither of
+/// which keeps its text.
 pub fn compare_numbers(
   a : Double,
   a_text : String?,
@@ -177,7 +193,7 @@ fn scan_number(text : String) -> NumberParts {
   let mut fraction_digits = 0
   let mut in_fraction = false
   let exponent = StringBuilder()
-  let mut exponent_digits = 0
+  let mut exponent_kept = false
   let mut exponent_negative = false
   let mut in_exponent = false
   for c in text {
@@ -188,9 +204,9 @@ fn scan_number(text : String) -> NumberParts {
       'e' | 'E' => in_exponent = true
       _ if in_exponent =>
         // Leading zeros do not count.
-        if exponent_digits > 0 || c != '0' {
+        if exponent_kept || c != '0' {
           exponent.write_char(c)
-          exponent_digits += 1
+          exponent_kept = true
         }
       _ => {
         digits.write_char(c)

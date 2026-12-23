@@ -80,6 +80,25 @@ test "a call may be followed by steps, as a reference may; a step into what is n
       #|error at /response/json/$each: $each walks an array, not a number
     ),
   )
+  // templates.md, Errors when loading, checks "an index in `[ ]`, an
+  // integer from 0 to 999999999 without leading zeros" when the files are
+  // loaded: the bound that the maintainer confirmed on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 2, #332), the boundary
+  // ledger's L96. At the bound the template loads, and the step past the
+  // end of the request's two `body.items` gives a missing value, so `??`
+  // applies (Missing values and render errors: "a body path that leads
+  // nowhere"). One past it is a load error at the index's first character,
+  // column 14, with the line that the same answer gives.
+  inspect(
+    [
+      rendered("${body.items[999999999] ?? 'none'}"),
+      rendered("${body.items[1000000000] ?? 'none'}"),
+    ].join("\n"),
+    content=(
+      #|none
+      #|problem at /response/body: template: column 14: an index is an integer from 0 to 999999999
+    ),
+  )
 }
 
 ///|
@@ -107,6 +126,18 @@ test "a bound of range may be any expression giving an integer, checked when ren
       each("range(1, -9007199254740992)"),
       each("range(body.x ?? null, 3)"),
       each("range(1, 1001)"),
+      // Each bound at either end of its range, -(2^53 - 1) and 2^53 - 1
+      // (template-helpers.md, Conversions: `range(a, b)` takes "integers
+      // from -(2^53 - 1) to 2^53 - 1" and gives "The integers from `a` to
+      // `b`"), as literals, checked when loading, and from number(),
+      // checked when rendering: the boundary ledger's row L66b at the
+      // limit. Each is written as its integer (responses.md, JSON bodies:
+      // "the shortest form that reads back as the same 64-bit float").
+      // (#502)
+      each("range(9007199254740991, 9007199254740991)"),
+      each("range(-9007199254740991, -9007199254740991)"),
+      each("range(number('9007199254740991'), number('9007199254740991'))"),
+      each("range(number('-9007199254740991'), number('-9007199254740991'))"),
     ].join("\n"),
     content=(
       #|[2,3]
@@ -125,6 +156,10 @@ test "a bound of range may be any expression giving an integer, checked when ren
       #|problem at /response/json/$each: template: column 10: range() takes integers from -9007199254740991 to 9007199254740991, not -9007199254740992
       #|problem at /response/json/$each: template: column 7: range() takes integers from -9007199254740991 to 9007199254740991, not null
       #|problem at /response/json/$each: template: column 1: range(1, 1001) gives 1001 values; range gives at most 1000
+      #|[9007199254740991]
+      #|[-9007199254740991]
+      #|[9007199254740991]
+      #|[-9007199254740991]
     ),
   )
 }
@@ -170,6 +205,63 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
       #|error at /response/body: padStart(): the result takes more than 1 MiB
       #|1048576 characters
       #|error at /response/body: padEnd(): the result takes more than 1 MiB
+    ),
+  )
+  // The pad's last copy, cut to fit, counts with the others.
+  // template-helpers.md, Strings: padStart and padEnd pad "to `length`
+  // code points, the pad repeated and cut to fit"; "How helpers read
+  // their arguments": "A helper's result may take at most 1 MiB of UTF-8
+  // ... A larger one is an error, found before it is built". abc 349,525
+  // times takes 1,048,575 bytes: with its a, 1 MiB, which len() counts in
+  // code points; with its ab, one byte more, an error. (#511)
+  // The words after the pointer, `<helper>(): the result takes more than 1
+  // MiB`, here and in the two inspects below, are the code's, which the
+  // maintainer confirmed as the code has them on 2026-12-17 (the
+  // fifty-ninth round of #275's answers, point 38, #332).
+  inspect(
+    [
+      rendered("${len(padStart('', 1048576, 'abc'))}"),
+      rendered("${len(padEnd('', 1048577, 'abc'))}"),
+    ].join("\n"),
+    content=(
+      #|1048576
+      #|error at /response/body: padEnd(): the result takes more than 1 MiB
+    ),
+  )
+  // So is substr's: template-helpers.md, Strings: substr gives "The code
+  // points of `s` from `from`, `length` of them", by default the rest. Of
+  // a body of 1 MiB and one byte, those from 1 take 1 MiB, and those from
+  // 0 one byte more, an error. (#511)
+  inspect(
+    [
+      rendered("${len(substr(bodyText, 1))}", input=of_size(1024 * 1024 + 1)),
+      rendered("${len(substr(bodyText, 0))}", input=of_size(1024 * 1024 + 1)),
+    ].join("\n"),
+    content=(
+      #|1048576
+      #|error at /response/body: substr(): the result takes more than 1 MiB
+    ),
+  )
+  // And so is the text that replace and replaceAll give back unchanged:
+  // template-helpers.md, Strings: "An empty search leaves `s` unchanged".
+  // A body of 1 MiB comes back whole; one of 1 MiB and one byte is an
+  // error. (#511)
+  inspect(
+    [
+      rendered("${len(replace(bodyText, '', 'y'))}", input=of_size(1024 * 1024)),
+      rendered(
+        "${len(replace(bodyText, '', 'y'))}",
+        input=of_size(1024 * 1024 + 1),
+      ),
+      rendered(
+        "${len(replaceAll(bodyText, '', 'y'))}",
+        input=of_size(1024 * 1024 + 1),
+      ),
+    ].join("\n"),
+    content=(
+      #|1048576
+      #|error at /response/body: replace(): the result takes more than 1 MiB
+      #|error at /response/body: replaceAll(): the result takes more than 1 MiB
     ),
   )
 }

@@ -11,6 +11,16 @@ scripts/test-coverage-e2e.sh runs scripts/coverage-e2e.py on these files.
   `cmd/smock` files, as the site finder writes them
   (`moonc compile -dsource -show-loc -target wasm-gc`), so that the test
   needs no compiler.
+- `tree/coverage/e2e-only.txt` is the tree's list of the points that
+  only another process reaches, which the report reads from the
+  repository's root. Its lines name a point that only the e2e tests
+  reach in `prng` (`prng/prng.mbt:4:3`) and one in `server`
+  (`server/serve.mbt:22:5`), a point that neither reaches
+  (`watch/watch.mbt:5:5`), one that the in-process tests reach
+  (`watch/watch.mbt:7:5`), and three lines that name no point: a place
+  where no point starts (`watch/watch.mbt:6:5`), a point given with
+  another definition than its own (`watch/watch.mbt:5:5 next`), and a
+  line without a column.
 - `in-process.bisect` and `e2e.bisect` are bisect reports of format 4
   over that tree. Their points are where the compiler put them when the
   tree was built with coverage; their counts are set by hand, as below.

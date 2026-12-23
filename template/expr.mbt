@@ -272,7 +272,6 @@ fn Parser::cond(self : Parser) -> Cond raise Syntax {
     self.i += 1
   }
   let expr = self.expr()
-  self.skip_space()
   let compare = if self.eat("==") {
     Some((true, self.literal_only("==")))
   } else if self.eat("!=") {
@@ -300,8 +299,7 @@ fn Parser::literal_only(self : Parser, operator : String) -> Json raise Syntax {
 
 ///|
 /// Parses `value`. With `exact`, as for the arguments of an arithmetic
-/// helper, a number literal keeps its text when its float would lose
-/// digits (`exact_literal`).
+/// helper, a number literal keeps its text (`exact_literal`).
 fn Parser::value(self : Parser, exact~ : Bool = false) -> Expr raise Syntax {
   self.skip_space()
   let start = self.i
@@ -654,7 +652,6 @@ fn Parser::call(
       self.skip_space()
       let at = self.i
       args.push((at, self.expr(exact=is_arithmetic(name))))
-      self.skip_space()
       if self.eat(")") {
         break
       }

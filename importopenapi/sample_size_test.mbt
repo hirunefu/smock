@@ -192,6 +192,19 @@ test "the bound is on the compact JSON of the sample: 64 KiB exactly is not cut,
       #|a body of 65541 bytes
     ),
   )
+  // One `x` more, and the members before the last make 64 KiB and one
+  // byte, so the sample passes its bound before its last member, where the
+  // sampler may stop ("The sampler stops as soon as a sample passes its
+  // bound", Sample size, Bounded work). It is made again, cut (Sample size,
+  // Cut), and holds the value whole (Depth): 14 bytes and the string's
+  // 65,528.
+  inspect(
+    copied("{ \"a\": \{x(65528)}, \"b\": 0 }"),
+    content=(
+      #|GET /r, 200, sample cut
+      #|a body of 65542 bytes
+    ),
+  )
 }
 
 ///|

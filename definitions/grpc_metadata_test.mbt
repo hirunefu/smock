@@ -1,9 +1,10 @@
 // A gRPC Stub's reply metadata at load: its `headers`, the initial
 // metadata, and its `grpc.trailers`, the trailing metadata, with the names
-// and values gRPC's grammar allows, `-bin` values in base64 without their
-// padding, and several values of one name as an array. Also its exact
-// `headers` conditions on `-bin` fields, which lose their padding as a
-// call's values do. The set is gRPC's
+// gRPC's grammar allows, values of characters from 0x20 to 0x7E, empty ones
+// included, which gRPC's grammar does not allow but its receivers accept,
+// `-bin` values in base64 without their padding, and several values of one
+// name as an array. Also its exact `headers` conditions on `-bin` fields,
+// which lose their padding as a call's values do. The set is gRPC's
 // helloworld.proto (greeter_set_test.mbt), and `check_stubs`
 // (grpc_stubs_test.mbt) renders the problems.
 
@@ -223,6 +224,11 @@ test "names and values outside gRPC's grammar and -bin values that are not base6
 
 ///|
 test "trailers take the shape of headers, and two names that differ only in case are a load error" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M138). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     check_stubs(
       (
@@ -331,6 +337,20 @@ test "a gRPC Stub's exact headers conditions on -bin fields lose their padding a
     #|    mock: greeter
     #|    request: { path: /traced, headers: { trace-bin: "AAE=" } }
     #|    response: { status: 200 }
+    #|  - id: grpc-not
+    #|    mock: greeter
+    #|    request:
+    #|      path: /helloworld.Greeter/SayHello
+    #|      headers:
+    #|        skip-bin: { $not: "AA" }
+    #|        tag-bin: { $not: { pattern: "AA==?" } }
+    #|    response: { json: { message: Hi } }
+  // The Stub `grpc-not` gives `$not` an exact value already without its
+  // padding and a pattern: neither changes, so both stay as written
+  // (docs/definition-files/grpc.md, "gRPC Stub conditions": an exact
+  // condition on a `-bin` field "loses its base64 padding when the files
+  // load, in each comma-separated element and inside `$not`", and "A
+  // pattern sees the unpadded value").
   let lines = []
   match
     @definitions.load({
@@ -363,6 +383,7 @@ test "a gRPC Stub's exact headers conditions on -bin fields lose their padding a
     content=(
       #|grpc: [trace-bin: "AAE", list-bin: "AAA,BBB,CCCC", skip-bin: $not "AA", tag-bin: pattern "AA==?", x-padded: "AA==", any-bin: $exists true]
       #|http: [trace-bin: "AAE="]
+      #|grpc-not: [skip-bin: $not "AA", tag-bin: $not pattern "AA==?"]
       #|eph-1: [trace-bin: "AAE"]
     ),
   )

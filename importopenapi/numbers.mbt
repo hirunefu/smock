@@ -67,6 +67,9 @@ fn fits(lower : Bound?, upper : Bound?, value : Decimal) -> Bool {
 /// For an integer, a bound that is not whole is first rounded inward, a
 /// lower bound up and an upper bound down, and the middle is rounded down.
 /// When nothing fits, the sample is the lower bound, with a warning.
+/// When 0 does not fit, a bound leaves it out, so there is a nearest bound.
+/// Moved inside, the nearest bound is within it, so when it does not fit,
+/// the other bound leaves it out: there are two.
 fn Sampler::number(self : Sampler, merged : Merged, integer~ : Bool) -> Decimal {
   let mut lower = self.bound(merged, "minimum", "exclusiveMinimum", lower=true)
   let mut upper = self.bound(merged, "maximum", "exclusiveMaximum", lower=false)
@@ -83,14 +86,16 @@ fn Sampler::number(self : Sampler, merged : Merged, integer~ : Bool) -> Decimal 
   let nearest = match (lower, upper) {
     (Some(lower), _) if !lower.allows_above(zero) => lower.inside(1)
     (_, Some(upper)) => upper.inside(-1)
-    _ => zero
+    _ => abort("0 does not fit the bounds, so one of them leaves it out")
   }
   if fits(lower, upper, nearest) {
     return nearest
   }
   // The nearest bound, moved inside, is within it, so the other bound
   // leaves it out: there are two.
-  guard (lower, upper) is (Some(lower), Some(upper)) else { return nearest }
+  guard (lower, upper) is (Some(lower), Some(upper)) else {
+    abort("the nearest bound, moved inside, is within it, so there are two")
+  }
   let middle = lower.value.middle(upper.value)
   let middle = if integer { middle.floor() } else { middle }
   if fits(Some(lower), Some(upper), middle) {

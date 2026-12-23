@@ -333,6 +333,33 @@ test "a sample's body that is not a message of the input type is refused, with e
       #|OK {"count":2,"shelf":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} failed=[]
     ),
   )
+  // An engine given no body limit, as `smock render` makes it, holds the
+  // message to the default, 10 MiB: "`smock render`, which takes no
+  // `--body-limit`, uses the default, 10 MiB" (rendering-and-journal.md,
+  // "The sample's message"), 10485760 bytes (running.md, Settings). With a
+  // shelf of 10,485,734 letters the JSON takes 10,485,761 octets, one more.
+  guard @definitions.load({
+      files: [("catalog.yaml", @utf8.encode(render_catalog))],
+      body_files: catalog_body_files(),
+    })
+    is Ok(snapshot) else {
+    fail("the catalog does not load")
+  }
+  let unlimited : Harness = {
+    engine: @engine.Engine(snapshot),
+    rand: @prng.Generator(1),
+    now: fixed_now,
+  }
+  inspect(
+    unlimited.catalog(
+      "count-in-stock",
+      "CountItems",
+      "{\"shelf\": \"\{"a".repeat(10485734)}\", \"inStock\": true}",
+    ),
+    content=(
+      #|refused: the sample request's body must be a catalog.CountRequest as JSON, the message that the method of the gRPC Stub "count-in-stock" takes: takes more than 10485760 octets as JSON once decoded, the body limit of a call's message (--body-limit)
+    ),
+  )
 }
 
 ///|
@@ -418,6 +445,71 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
       #|  templateError {"at":"/response/grpc/message","message":"body.nothing is missing"}
       #|{"status":200,"headers":[],"body":{"encoding":"utf-8","data":"","size":0,"truncated":false},"events":null,"grpc":{"status":"INTERNAL","message":"data write failed","trailers":[],"details":[]}}
       #|  templateError null
+    ),
+  )
+  // A templated reply is encoded once rendered, as for a call
+  // (grpc/rendering-and-journal.md, What the rendering shows), and "A Stub
+  // without `json` answers an empty message, with every field at its
+  // default" (grpc/messages.md, The reply): so a templated reply without
+  // `json` fits, and renders OK, with no template error.
+  let replies = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: details.binpb }
+          #|stubs:
+          #|  - id: no-json
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response: { template: true, headers: { x-name: "${body.name}" } }
+          #|  - id: digit
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response: { template: true, json: 7 }
+        ),
+      ),
+    ],
+    body_files=details_body_files(),
+  )
+  let status = (id : String) => {
+    let sample : Json = {
+      "path": "/helloworld.Greeter/SayHello",
+      "body": "{\"name\":\"Ann\"}",
+    }
+    guard @json.parse(replies.render(id, sample))
+      is {
+        "response": {
+          "grpc": { "status": String(status), "message": message, .. },
+          ..
+        },
+        "templateError": error,
+        ..
+      } else {
+      return "no gRPC part"
+    }
+    let at = match error {
+      { "at": String(at), .. } => at
+      _ => "none"
+    }
+    "\{id}: \{status}, message \{message.stringify()}, templateError at \{at}"
+  }
+  inspect(
+    status("no-json"),
+    content="no-json: OK, message null, templateError at none",
+  )
+  // A reply rendered as `7`, a body of one byte, is no message: "A
+  // message | An object" (grpc/messages.md, The reply). It shows "the
+  // Trailers-Only INTERNAL a call gets, with the message `template
+  // failed`" (grpc/rendering-and-journal.md, What the rendering shows),
+  // its templateError "at the JSON Pointer of the value at fault within
+  // the Stub" (grpc/messages.md, The reply): the whole reply, its `json`.
+  inspect(
+    status("digit"),
+    content=(
+      #|digit: INTERNAL, message "template failed", templateError at /response/json
     ),
   )
 }

@@ -20,6 +20,12 @@ test "cookie conditions are read as the Schema defines them: names are literal, 
 
 ///|
 test "a malformed cookie condition is a diagnostic at its JSON Pointer, with the messages of query and header conditions" {
+  // Its problems `must be an object`, `must be true or false` and
+  // `needs "<name>"` take forms that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's rows M138, M141 and M143). The maintainer confirmed
+  // their words as the code has them on 2026-12-11 (the fifty-seventh
+  // round of #275's answers, point 14, #334).
   inspect(
     stub_problems([
       stub_with("not-object", "\"request\": { \"cookies\": [\"session\"] }"),

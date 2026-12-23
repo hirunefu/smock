@@ -29,9 +29,12 @@ report  reads two bisect reports of moon_cove, the toolchain's coverage
                             e2e and by either, and those that no test
                             reaches; the rule that decides which positions
                             e2e covers, and how many it covers in server and
-                            cmd/smock (POSITION_PACKAGES); and the points
-                            that no test reaches in LISTED, by file and
-                            definition;
+                            cmd/smock (POSITION_PACKAGES); the points that
+                            no test reaches in LISTED, by file and
+                            definition; and, for each point that the list
+                            of the points only another process reaches
+                            names (ONLY_LIST, in <root>), how often the e2e
+                            tests reached it;
           unreached.json    those points, for the triage;
           either.bisect     the two reports merged, each point's counts
                             added up;
@@ -86,6 +89,12 @@ POSITION_PACKAGES = ("server", "cmd/smock")
 # that only the binary runs, and the small native-only packages that e2e
 # reaches too (#347).
 LISTED = ("server", "cmd/smock", "defdir", "watch", "openssl")
+# The list of the points that only another process reaches, which the
+# coverage floors count as uncovered (#347), in the tree; and the form of
+# its lines, a point as the coverage report names it and its definition.
+# Lines that start with # and empty lines are not points.
+ONLY_LIST = "coverage/e2e-only.txt"
+ONLY_LINE = re.compile(r"(\S+):(\d+):(\d+) (\S.*)")
 # The closing ticket of the triage of what no test reaches in server and
 # cmd/smock, what its triage tickets wait for (this ticket and the two
 # that moved server's parsers out, #318 and #319), and the starts of its
@@ -435,6 +444,63 @@ def unreached_section(found, exclusions):
     return lines
 
 
+def named_points(root, name, in_counts, e2e_counts):
+    """The points of a file of the reports, by line and column as the
+    coverage report names them (scripts/coverage-report.py): each point's
+    definition, and its counts in-process and by e2e."""
+    data = (root / name).read_bytes()
+    starts = [0] + [at + 1 for at, byte in enumerate(data) if byte == 10]
+    definitions = coverage_report.definitions_of(data.decode("utf-8").split("\n"))
+    found = {}
+    for offset, count in in_counts[name].items():
+        line = coverage_report.line_of(starts, offset)
+        column = len(data[starts[line - 1]:offset].decode("utf-8")) + 1
+        found[(line, column)] = (definitions[line - 1], count, e2e_counts[name][offset])
+    return found
+
+
+def only_section(root, in_counts, e2e_counts):
+    """The report's lines on the points that ONLY_LIST in root names: for
+    each, how often the e2e tests reached it, or that they did not, that
+    the in-process tests reach it now, or that its line names no point,
+    such as after an edit moved the point."""
+    lines = ["## The points only another process reaches", ""]
+    path = root / ONLY_LIST
+    if not path.is_file():
+        return lines + [f"There is no `{ONLY_LIST}`, so no point is listed as one that only another process"
+                        " reaches.", ""]
+    listed = [text for line in path.read_text(encoding="utf-8").splitlines()
+              if (text := line.strip()) and not text.startswith("#")]
+    lines += [f"`{ONLY_LIST}` lists the points that no in-process test reaches and another process does, such as"
+              " the smock processes that the e2e tests start. The coverage floors count the in-process tests"
+              " alone, so they count these points as uncovered. For each, how often the e2e tests reached it:", ""]
+    if not listed:
+        return lines + ["The list names no point.", ""]
+    lines += ["| point | definition | e2e |", "|---|---|---:|"]
+    files = {}
+    for text in listed:
+        match = ONLY_LINE.fullmatch(text)
+        if match is None:
+            lines.append(f"| `{text}` | | **names no point** |")
+            continue
+        name, line, column, definition = match[1], int(match[2]), int(match[3]), match[4]
+        if name in in_counts and name not in files:
+            files[name] = named_points(root, name, in_counts, e2e_counts)
+        found = files.get(name, {}).get((line, column))
+        if found is None or found[0] != definition:
+            reached = "**names no point**"
+        elif found[1] > 0:
+            reached = "**reached in-process now**"
+        elif found[2] == 0:
+            reached = "**not reached by e2e**"
+        else:
+            reached = str(found[2])
+        lines.append(f"| `{name}:{line}:{column}` | `{definition}` | {reached} |")
+    return lines + ["", "A point that the in-process tests reach now leaves the list, and its package's floor"
+                    " falls with it. A line that names no point, as after an edit moved the point, is written"
+                    " again from the coverage report.", ""]
+
+
 # moon's lines of a failed test and of the summary of a run.
 FAILED = re.compile(r'^\[[^\]]*\] test (\S+:\d+) \("(.*)"\) failed')
 SUMMARY = re.compile(r"^Total tests: (\d+), passed: (\d+), failed: (\d+)\.$")
@@ -505,7 +571,8 @@ def report(args):
               " list. The e2e tests' own process counts for nothing: the e2e package is built without coverage, so"
               " only the counters of the smock processes it starts are read.", "",
               *table(in_counts, e2e_counts, either), "",
-             *positions_section(decided, pointless), *unreached_section(found, exclusions)]
+             *positions_section(decided, pointless), *unreached_section(found, exclusions),
+             *only_section(root, in_counts, e2e_counts)]
     text = "\n".join(lines)
     (out / "report.md").write_text(text, encoding="utf-8")
     return text

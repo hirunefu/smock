@@ -99,6 +99,19 @@ async test "the stamp of a definitions directory changes with each change a read
         @fs.mkdir("\{dir}/users.yaml")
       },
     ),
+    // Sources: stamp's doc comment, "So a poll can tell, from the stamp
+    // alone, that a read would give the same definition set", and
+    // docs/definition-files.md, "The Definition files are the regular
+    // files at the top level". A named pipe is no regular file, so the set
+    // loses the file, and the stamps differ.
+    (
+      "a Definition file replaced by a named pipe",
+      () => {
+        @fs.remove("\{dir}/mocks.json")
+        let status = @process.run("mkfifo", ["\{dir}/mocks.json"])
+        guard status == 0 else { fail("mkfifo exited with \{status}") }
+      },
+    ),
   ]
   let out = []
   let mut last = stamp_of(dir, at~)
@@ -128,6 +141,7 @@ async test "the stamp of a definitions directory changes with each change a read
       #|the ..data symlink swapped: same false
       #|a Definition file's symlink pointed at a file with the very same times: same false
       #|a Definition file replaced by a directory: same false
+      #|a Definition file replaced by a named pipe: same false
     ),
   )
 }

@@ -1,0 +1,5 @@
+# A message asked for in no output format: requested_output_format is
+# left at UNSPECIFIED.
+protobuf_payload: "\010\001"
+message_type: "protobuf_test_messages.proto3.TestAllTypesProto3"
+test_category: BINARY_TEST

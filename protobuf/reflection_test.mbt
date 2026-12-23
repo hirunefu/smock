@@ -111,6 +111,133 @@ test "the file that defines a symbol is found for every kind of named element, n
       #|shop.legacy.Item.name: shop/legacy.proto
     ),
   )
+  // A file in no package. protobuf's grammar does not require one: `proto =
+  // [syntax] { import | package | option | topLevelDef | emptyStatement }`,
+  // where `{}` is "repetition (any number of times)" (the proto3 language
+  // specification, protobuf.dev). Each of its definitions is then named by
+  // its own name, with nothing before it: "A name with nothing before it,
+  // such as a message in a file with no package" (docs/grpc.md, "What
+  // smock checks"); a symbol is "the full name of a named element without
+  // a leading dot" (find_file_containing_symbol's doc comment). An enum
+  // value is named "in the scope that holds its enum" (the same doc
+  // comment); "An enum value's full name is in the scope of its enum's
+  // package or message" (docs/grpc.md), which is here the root: `ACTIVE`,
+  // not `Status.ACTIVE`. protoc 36.1, given the same definitions in a
+  // file without `package`, writes no package, names the method's types
+  // `.Order`, and refuses a message `ACTIVE` beside the enum, which "must
+  // be unique within the global scope".
+  let plain = file_proto("plain.proto", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Order", body=w => {
+        message_field(w, 2, field_proto("id", 1, 4))
+      }),
+    )
+    message_field(
+      w,
+      5,
+      enum_proto("Status", [("STATUS_UNKNOWN", 0), ("ACTIVE", 1)]),
+    )
+    message_field(w, 6, service_proto("Orders", ".Order", ".Order"))
+  })
+  let plain_set = @protobuf.read_descriptor_set(set_of([plain])[:])
+  let plain_out = []
+  for
+    symbol in [
+      "Order", "Order.id", "Status", "STATUS_UNKNOWN", "ACTIVE", "Orders", "Orders.Get",
+      // Not symbols: a value inside its enum, and a leading dot.
+       "Status.ACTIVE", ".ACTIVE", ".Order",
+    ] {
+    match plain_set.find_file_containing_symbol(symbol) {
+      Some(file) => plain_out.push("\{symbol}: \{file.name}")
+      None => plain_out.push("\{symbol}: -")
+    }
+  }
+  inspect(
+    plain_out.join("\n"),
+    content=(
+      #|Order: plain.proto
+      #|Order.id: plain.proto
+      #|Status: plain.proto
+      #|STATUS_UNKNOWN: plain.proto
+      #|ACTIVE: plain.proto
+      #|Orders: plain.proto
+      #|Orders.Get: plain.proto
+      #|Status.ACTIVE: -
+      #|.ACTIVE: -
+      #|.Order: -
+    ),
+  )
+  // Names of one letter, the shortest a name can be: `ident = letter {
+  // letter | decimalDigit | "_" }`, with `messageName`, `enumName`,
+  // `fieldName`, `serviceName` and `rpcName` each an `ident`, and `package
+  // = "package" fullIdent ";"` (the proto3 language specification). Each
+  // full name is its package or message, a dot and its name (docs/grpc.md,
+  // "What smock checks": "Each full name made by joining a name to a
+  // package, a message or a service with a dot"), and an enum value is
+  // named in the scope that holds its enum, `p.V` and `p.M.A`
+  // (find_file_containing_symbol's doc comment). protoc 36.1 compiles
+  // the same definitions, in a file with `package p;`.
+  let letters = file_proto("p.proto", package_name="p", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("M", body=w => {
+        message_field(w, 2, field_proto("x", 1, 5))
+        message_field(w, 3, message_proto("N"))
+        message_field(w, 4, enum_proto("K", [("A", 0)]))
+      }),
+    )
+    message_field(w, 5, enum_proto("E", [("V", 0)]))
+    message_field(
+      w,
+      6,
+      nested(w => {
+        string_field(w, 1, "S")
+        message_field(
+          w,
+          2,
+          nested(w => {
+            string_field(w, 1, "G")
+            string_field(w, 2, ".p.M")
+            string_field(w, 3, ".p.M")
+          }),
+        )
+      }),
+    )
+  })
+  let letters_set = @protobuf.read_descriptor_set(set_of([letters])[:])
+  let letters_out = []
+  for
+    symbol in [
+      "p.M", "p.M.x", "p.M.N", "p.M.K", "p.M.A", "p.E", "p.V", "p.S", "p.S.G",
+      // Not symbols: a package, and a scope with no name after its dot.
+       "p", "p.", "p.M.", "p.S.",
+    ] {
+    match letters_set.find_file_containing_symbol(symbol) {
+      Some(file) => letters_out.push("\{symbol}: \{file.name}")
+      None => letters_out.push("\{symbol}: -")
+    }
+  }
+  inspect(
+    letters_out.join("\n"),
+    content=(
+      #|p.M: p.proto
+      #|p.M.x: p.proto
+      #|p.M.N: p.proto
+      #|p.M.K: p.proto
+      #|p.M.A: p.proto
+      #|p.E: p.proto
+      #|p.V: p.proto
+      #|p.S: p.proto
+      #|p.S.G: p.proto
+      #|p: -
+      #|p.: -
+      #|p.M.: -
+      #|p.S.: -
+    ),
+  )
 }
 
 ///|

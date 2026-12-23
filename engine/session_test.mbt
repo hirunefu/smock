@@ -76,6 +76,44 @@ test "baggage is parsed as W3C Baggage: headers combined, members split on comma
       #|the header name in another case: Some("test-f")
     ),
   )
+  // Every letter and digit is a token character: RFC 7230, 3.2.6, "tchar
+  // = ... / DIGIT / ALPHA", with ALPHA (letters) and DIGIT from RFC 5234,
+  // B.1, which W3C Baggage, 3.3.1, takes for a key ("key = token"). So a
+  // member whose key holds the first and last of each range is W3C Baggage.
+  inspect(
+    sessions([
+      (
+        "beside keys of the first and last letters and digits",
+        [("baggage", "aAz=1,ZZ=2,09=3,smock-session=test-g")],
+      ),
+    ]),
+    content=(
+      #|beside keys of the first and last letters and digits: Some("test-g")
+    ),
+  )
+  // "~" is the last character a value may hold: W3C Baggage, 3.3.1,
+  // "baggage-octet = %x21 / %x23-2B / %x2D-3A / %x3C-5B / %x5D-7E".
+  inspect(
+    sessions([("with ~ in the value", [("baggage", "smock-session=a~b~")])]),
+    content=(
+      #|with ~ in the value: Some("a~b~")
+    ),
+  )
+  // Percent-encoding takes hexadecimal digits in either case: W3C
+  // Baggage, 3.3.1.3, defines it by RFC 3986, 2.1, where "The uppercase
+  // hexadecimal digits 'A' through 'F' are equivalent to the lowercase
+  // digits 'a' through 'f'". %2f is "/" and %3a is ":".
+  inspect(
+    sessions([
+      (
+        "percent-encoded in lower case",
+        [("baggage", "smock-session=a%2fb%3ac")],
+      ),
+    ]),
+    content=(
+      #|percent-encoded in lower case: Some("a/b:c")
+    ),
+  )
 }
 
 ///|
@@ -152,6 +190,21 @@ test "a request has no Session without the member, with an empty value or with a
       #|a % without two hex digits: None
       #|a % before a non-hex digit: None
       #|a malformed member after the Session: None
+    ),
+  )
+  // A key is a token: W3C Baggage, 3.3.1, "key = token ; as defined in
+  // RFC 7230, Section 3.2.6", whose tchar holds no "@" ("Delimiters are
+  // chosen from the set of US-ASCII visual characters not allowed in a
+  // token (DQUOTE and "(),/:;<=>?@[\]{}")"), first character included.
+  inspect(
+    sessions([
+      (
+        "a key that starts with a character that is not a token",
+        [("baggage", "@userId=x,smock-session=a")],
+      ),
+    ]),
+    content=(
+      #|a key that starts with a character that is not a token: None
     ),
   )
 }

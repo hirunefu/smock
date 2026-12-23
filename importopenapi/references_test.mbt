@@ -116,6 +116,11 @@ test "a $ref in a response other than the main one is followed too, and one that
 
 ///|
 test "a problem in a referenced part is reported where it is written, once however many references reach it, and operations reached through a Path Item $ref keep the order of the path keys; a $ref that names a Reference Object is followed on" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     stubs_of(
       (
@@ -365,6 +370,40 @@ test "a $ref that cannot be followed is an error at the $ref: one that is not a 
       #|
     ),
   )
+  // RFC 6901, section 4: a token steps from a JSON object to its member of
+  // that name, and from a JSON array to its item at that index. A string,
+  // a number, true, false and null have neither, so a fragment that steps
+  // into one is "A pointer that references a nonexistent value" (section 7),
+  // even with the token `0`, which names an array's first item. So each is
+  // "a reference to a part the document does not have", an error at the
+  // $ref (docs/openapi/references-and-yaml.md, References and bundling).
+  // The words are those of the rows above.
+  inspect(
+    stubs_of(
+      (
+        #|{
+        #|  "openapi": "3.1.0",
+        #|  "paths": {
+        #|    "/a": { "$ref": "#/openapi/0" },
+        #|    "/b": { "$ref": "#/x-values/0/0" },
+        #|    "/c": { "$ref": "#/x-values/1/0" },
+        #|    "/d": { "$ref": "#/x-values/2/0" },
+        #|    "/e": { "$ref": "#/x-values/3/0" }
+        #|  },
+        #|  "x-values": [7, true, false, null]
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.json: /paths/~1a/$ref: the document has nothing at /openapi/0
+      #|petstore.json: /paths/~1b/$ref: the document has nothing at /x-values/0/0
+      #|petstore.json: /paths/~1c/$ref: the document has nothing at /x-values/1/0
+      #|petstore.json: /paths/~1d/$ref: the document has nothing at /x-values/2/0
+      #|petstore.json: /paths/~1e/$ref: the document has nothing at /x-values/3/0
+      #|nothing written
+      #|
+    ),
+  )
 }
 
 ///|
@@ -551,6 +590,12 @@ test "$id at the root of the document and 3.2's $self are ignored: a reference n
 
 ///|
 test "references in parts the converter does not read are not followed, and a broken one there is no error: request bodies, parameters, security, callbacks, webhooks, links, 1xx responses, unreached components, and $ref where OpenAPI allows no Reference Object" {
+  // Its warnings `webhooks are not imported: <reason>` and `callbacks are
+  // not imported` read as docs/openapi/what-is-generated.md says below its
+  // table (the use-case ledger's rows M156 and M157). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #335).
+  //
   // `/c`: in 3.1 and 3.2, a oneOf or anyOf branch that is only null by its
   // own keywords is among these parts (References and bundling): the
   // maintainer's fifty-fourth round of #275's answers, point 18, and the

@@ -405,6 +405,29 @@ test "each failed XML path counts once in the Near miss, after the headers and b
       #|POST /soap [SOAPAction: GetUser] "<Envelope>" -> get-user; failed=xml:%2FEnvelope%2FBody%2FGetUser%2Fid,xml:%2FEnvelope%2FBody%2FGetUser%2F%40lang,xml:%2FEnvelope%2FHeader%2FTrace,xml:%2FEnvelope%2FBody%2FGetUser%2Frole,scenario:flow
     ),
   )
+  // An xml condition with one path counts that path, by its name, whether
+  // the body has another value there or is not XML: matching.md, "When no
+  // Stub matches" ("each path of an `xml` condition", named "`xml:<path>`";
+  // "A `form` or `xml` condition with no field or path counts as `body`",
+  // so only one with none does). The path is percent-encoded as the
+  // header's XML paths are.
+  let one_path = stubs([
+    (
+      #|{ "id": "one-path", "mock": "m",
+      #|  "request": { "body": { "xml": { "/a": "1" } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    near_misses(one_path, [
+      ("POST", "/", [], "<a>2</a>"),
+      ("POST", "/", [], "a=1"),
+    ]),
+    content=(
+      #|POST / "<a>2</a>" -> one-path; failed=xml:%2Fa
+      #|POST / "a=1" -> one-path; failed=xml:%2Fa
+    ),
+  )
 }
 
 ///|

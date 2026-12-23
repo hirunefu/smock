@@ -200,8 +200,8 @@ stubs:
   message of the type is a problem at the JSON Pointer of the value at
   fault: an unknown key, a value of the wrong type or out of its type's
   range, `null` in a repeated field, two members of one oneof, and both
-  spellings of one field in one object. The first such value of each
-  reply is reported:
+  spellings of one field in one object, the last two at the key that
+  comes later. The first such value of each reply is reported:
 
   ```text
   greeter.yaml: /stubs/0/response/json/mesage: is not a field of helloworld.HelloReply
@@ -436,7 +436,8 @@ stubs:
   which smock sets. So a gRPC Stub cannot give a Content-Type: smock
   always sends `content-type: application/grpc`.
 - A value holds only characters from 0x20 to 0x7E, space and printable
-  ASCII. A tab or any other character is a problem.
+  ASCII. A tab or any other character is a problem. A value may be empty,
+  which gRPC's grammar does not allow but its receivers accept.
 - A name that ends with `-bin` holds binary metadata. Its value is
   written in standard base64, padded or not, and smock sends it without
   its padding: `"AAE="` goes out as `AAE`. A value that is not base64 is
@@ -557,7 +558,7 @@ request:
 - Each key must name a field of the type at its place, by its name in the
   `.proto` file or its JSON name, and becomes its JSON name. A key that
   names no field is a problem, as is a field given by both its names in
-  one object.
+  one object, at the key that comes later.
 - A proto2 extension is given by its full name in brackets, such as
   `"[shop.priority]": 3`, which stays as written. A key in brackets that
   names no extension of the set, or one that extends another type, is a

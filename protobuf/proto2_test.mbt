@@ -39,6 +39,13 @@ test "a message without a required field does not parse, nested ones and a map's
     content="error: octet 6: the message shipping.Order lacks its required field id",
   )
   // An entry of by_id without a value holds an Order without an id too.
+  // DecodeError's doc comment and the README's "The wire format": "A
+  // problem in a message that is not sent, such as the message of an Any
+  // that names its type and sends no value, or the message value that a
+  // map's entry leaves out, is at the first octet of the message that
+  // holds it." So the error is at the entry's first octet, 2. The
+  // maintainer chose it on 2026-12-20 (the sixty-sixth round of #275's
+  // answers, point 26, #331).
   inspect(
     decoded(shipping_set, "shipping.Parcel", b"\x7a\x02\x08\x01"),
     content="error: octet 2: the message shipping.Order lacks its required field id",
@@ -94,6 +101,36 @@ test "an unknown value of a closed enum is kept as an unknown field: the field k
     ),
     content=(
       #|{"history":["SHIPPED"],"weights":[],"sizes":[],"orders":[],"states":{},"tags":[],"notes":{},"byId":{}}
+    ),
+  )
+  // An entry left out leaves nothing to the next one: an entry b: 9, left
+  // out, then one without a key, SHIPPED, which takes the key "", then one
+  // that writes "", DELIVERED, which replaces it. docs/grpc/messages.md,
+  // "proto2 types": "a map leaves the entry out"; "A map entry without a
+  // key or a value takes the default. When a key comes twice, the last
+  // entry wins."
+  inspect(
+    decoded(
+      shipping_set, "shipping.Parcel", b"\x3a\x05\x0a\x01b\x10\x09\x3a\x02\x10\x01\x3a\x04\x0a\x00\x10\x02",
+    ),
+    content=(
+      #|{"history":[],"weights":[],"sizes":[],"orders":[],"states":{"":"DELIVERED"},"tags":[],"notes":{},"byId":{}}
+    ),
+  )
+  // The same with integer keys, in board_set's map from sint64 to the
+  // closed enum Mark: 5: 7 (the key 10 in zigzag encoding), left out, then
+  // SET without a key, which takes the key 0, then 0: NONE, which replaces
+  // it.
+  inspect(
+    board(
+      nested(w => {
+        message_field(w, 1, entry(10, 7))
+        message_field(w, 1, nested(w => varint_field(w, 2, 1)))
+        message_field(w, 1, entry(0, 0))
+      }),
+    ),
+    content=(
+      #|{"marks":{"0":"NONE"}}
     ),
   )
 }
@@ -185,6 +222,31 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
     shipped("shipping.Crate", "{\"bag\": {}}"),
     content="error: /bag: smock does not encode shipping.Bag: it is a MessageSet, whose extensions use another wire form",
   )
+  // Nor is an Any that holds one. encode_json's doc comment: "an Any's
+  // type is the type of this set that its `@type` names", and "It also
+  // raises for a type it does not encode: a type of an editions file, not
+  // yet, and a MessageSet, at the value of that type, or at the `@type` of
+  // an Any that holds one." The maintainer chose that JSON Pointer on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 28, #331).
+  // The set holds the files of shipping.proto's set and of dynamic.proto's,
+  // both protoc's, which share no file, so it holds google.protobuf.Any
+  // beside labels.Label and shipping.Bag.
+  let both = hex_set(shipping_set + dynamic_set)
+  guard both.find_message("google.protobuf.Any") is Some(any) else {
+    abort("no message google.protobuf.Any")
+  }
+  for name in ["labels.Label", "shipping.Bag"] {
+    let json = Json::object(
+      Map::from_array([("@type", Json::string("type.googleapis.com/\{name}"))]),
+    )
+    let refused = try both.encode_json(any, json) catch {
+      _ => true
+    } noraise {
+      _ => false
+    }
+    assert_true(refused)
+    assert_eq(fault(both, "google.protobuf.Any", json), "error at /@type")
+  }
 }
 
 ///|

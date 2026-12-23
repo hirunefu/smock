@@ -202,6 +202,25 @@ test "a repeated field or a map that holds no element is left out, a packed reco
       #|{"history":["SHIPPED"],"states":{"a":"DELIVERED"}}
     ),
   )
+  // A Parcel whose map states only the entry "a", without a value, and
+  // the same after the entry "b": 9. docs/grpc/messages.md: "A map entry
+  // without a key or a value takes the default"; protobuf's proto2
+  // language guide, "Default Field Values": "For enums, the default value
+  // is the first defined enum value", which is NEW = 0 in
+  // fixtures/protobuf/shipping/shipping.proto. State defines it, so the
+  // map holds an element and is printed.
+  inspect(
+    [
+      canonical(shipping_set, "shipping.Parcel", b"\x3a\x03\x0a\x01\x61"),
+      canonical(
+        shipping_set, "shipping.Parcel", b"\x3a\x05\x0a\x01\x62\x10\x09\x3a\x03\x0a\x01\x61",
+      ),
+    ].join("\n"),
+    content=(
+      #|{"states":{"a":"NEW"}}
+      #|{"states":{"a":"NEW"}}
+    ),
+  )
   // A oneof member and a proto3 optional field at their defaults, and an
   // empty message, are printed.
   inspect(

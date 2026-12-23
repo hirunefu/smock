@@ -114,3 +114,31 @@ test "a digester gives its digest again once it is done, and an empty set has th
     content="Some(\"e3b0c44298fc\")",
   )
 }
+
+///|
+test "two files of one name are framed in byte-wise order of their bytes, so the order the set gives them in does not change the digest" {
+  // DefinitionSet::digest's doc comment: the files are framed in byte-wise
+  // order of their names, "files with the same name in byte-wise order of
+  // their bytes", and "the order the files come in does not matter". A
+  // directory cannot hold two files of one name, and docs/definition-
+  // files.md, "Reloading", which gives the framing, says nothing of them;
+  // a DefinitionSet can. Byte-wise, `{ "mocks": [] }` comes before `{}`,
+  // since a space, 0x20, comes before `}`, 0x7D, although it is the longer.
+  // The digest was computed outside smock, with Python's hashlib, over the
+  // two frames in that order (FIPS 180-4's SHA-256); framed the other way
+  // round, they give c435a821a4ca.
+  let mocks = ("a.json", b"{ \"mocks\": [] }")
+  let empty = ("a.json", b"{}")
+  inspect(
+    [[mocks, empty], [empty, mocks]]
+    .map(files => {
+      let set : @definitions.DefinitionSet = { files, body_files: [], }
+      set.digest()
+    })
+    .join("\n"),
+    content=(
+      #|641c94ea1be1
+      #|641c94ea1be1
+    ),
+  )
+}

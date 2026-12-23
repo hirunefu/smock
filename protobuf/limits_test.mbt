@@ -54,6 +54,32 @@ test "the JSON is counted as it is printed: a message whose JSON passes the limi
       #|error: the decoded message passes the limit of 218 octets
     ),
   )
+  // The shortest JSON a message prints is one octet: a wrapper prints as
+  // the value it wraps (decode_json's doc comment; ProtoJSON: "Wrappers
+  // use the same representation in JSON as the wrapped primitive type"),
+  // so an Int32Value that holds nothing is `0`, an int32's default. It is
+  // printed at a limit of 1 and refused at 0. Below 0 no text is within
+  // the limit, and the text returned "never takes more than `limit`
+  // octets", so it is refused there too, down to the most negative limit,
+  // with the limit 0: "A negative `limit` is taken as 0, at which no
+  // message fits, ...; `TooLarge` carries the limit so taken"
+  // (decode_json's doc comment; TooLarge's: "0 for a negative one"). The
+  // maintainer confirmed it on 2026-12-20 (the sixty-sixth round of
+  // #275's answers, point 10, #331).
+  let wrapper = (limit : Int32) => {
+    bounded(wellknown_set, "google.protobuf.Int32Value", b"", limit~)
+  }
+  let below = [-1, -2, -0x8000_0000].map(limit => "\{limit}: \{wrapper(limit)}")
+  inspect(
+    [wrapper(1), wrapper(0), ..below].join("\n"),
+    content=(
+      #|0
+      #|error: the decoded message passes the limit of 0 octets
+      #|-1: error: the decoded message passes the limit of 0 octets
+      #|-2: error: the decoded message passes the limit of 0 octets
+      #|-2147483648: error: the decoded message passes the limit of 0 octets
+    ),
+  )
 }
 
 ///|
@@ -112,6 +138,233 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1000 octets
       #|error: the decoded message passes the limit of 2000 octets
       #|712 octets
+    ),
+  )
+  // The same at any depth. smock's gRPC guide
+  // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits",
+  // "What smock holds to print it"): "It notes each place where the
+  // records of a list do not follow the list's last ones", and "It counts
+  // 48 octets for a note". An Item in a Lists' items, whose 200 sizes,
+  // each an unpacked record of 0, come together, takes no note, so the
+  // Lists prints at the limit of its JSON, 550 octets; whose sizes come
+  // each after a name, takes 199 notes, 9,552 octets.
+  let in_items = (item : Bytes) => nested(w => message_field(w, 10, item))
+  let sizes_together = in_items(repeated(b"\x10\x00", 200))
+  let sizes_apart = in_items(repeated(b"\x0a\x00\x10\x00", 200))
+  inspect(
+    [
+      filled(sizes_together, 550),
+      filled(sizes_apart, 9552),
+      filled(sizes_apart, 9551),
+    ].join("\n"),
+    content=(
+      #|550 octets
+      #|550 octets
+      #|error: the decoded message passes the limit of 9551 octets
+    ),
+  )
+  // The guide, the same paragraph: "smock keeps notes of a message until
+  // it has printed that message". Ten Items, each with 21 sizes that each
+  // come before a name, take 20 notes each, 960 octets, which go once the
+  // Item is printed: the Lists, whose JSON takes 867 octets, prints at a
+  // limit of 960 and not at 959. The same through well-known types: a
+  // ListValue of ten Values, each with its Struct sent 11 times, which
+  // takes 10 notes, 480 octets, "each record of a message field after its
+  // first": its JSON, `[{},...]`, takes 31 octets, and it prints at a
+  // limit of 480 and not at 479.
+  let noted_items = repeated(in_items(repeated(b"\x10\x00\x0a\x00", 21)), 10)
+  let noted_values = list_of(Array::make(10, repeated(b"\x2a\x00", 11)))
+  let listed = (limit : Int32) => {
+    bounded(dynamic_set, "google.protobuf.ListValue", noted_values, limit~)
+  }
+  inspect(
+    [
+      filled(noted_items, 960),
+      filled(noted_items, 959),
+      listed(480),
+      listed(479),
+    ].join("\n"),
+    content=(
+      #|867 octets
+      #|error: the decoded message passes the limit of 959 octets
+      #|[{},{},{},{},{},{},{},{},{},{}]
+      #|error: the decoded message passes the limit of 479 octets
+    ),
+  )
+  // The guide, the same paragraph: "It counts ... 64 for a map entry, and
+  // 48 more for a map entry with a string key". The Tagged above, whose
+  // map's 100 entries have int32 keys, takes 6,400 octets, so it prints at
+  // that limit and not one below. A Maps whose by_id holds 10 entries,
+  // int64 keys 1 to 10 with the string "", takes 640: its string values
+  // cost nothing more. A Maps whose by_name holds 10 entries, string keys
+  // "a" to "j" with an empty Item, takes 1,120.
+  let by_id = @buffer.Buffer()
+  let by_name = @buffer.Buffer()
+  for n in 0..<10 {
+    by_id.write_bytes(b"\x0a\x04\x08")
+    by_id.write_byte((n + 1).to_byte())
+    by_id.write_bytes(b"\x12\x00")
+    by_name.write_bytes(b"\x2a\x05\x0a\x01")
+    by_name.write_byte((0x61 + n).to_byte())
+    by_name.write_bytes(b"\x12\x00")
+  }
+  let mapped = (input : @buffer.Buffer, limit : Int32) => {
+    let text = bounded(
+      collections_set,
+      "collections.Maps",
+      input.to_bytes(),
+      limit~,
+    )
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [
+      counts(6400),
+      counts(6399),
+      mapped(by_id, 640),
+      mapped(by_id, 639),
+      mapped(by_name, 1120),
+      mapped(by_name, 1119),
+    ].join("\n"),
+    content=(
+      #|712 octets
+      #|error: the decoded message passes the limit of 6399 octets
+      #|131 octets
+      #|error: the decoded message passes the limit of 639 octets
+      #|440 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
+  // A map entry is a message too (the guide's "Nesting": "each map entry"
+  // is a level), so its notes go once the entry is printed: "smock keeps
+  // notes of a message until it has printed that message". A by_name whose
+  // 10 entries each send their Item twice takes a note of 48 in each
+  // entry, for "each record of a message field after its first", while
+  // that entry is printed: 1,120 for the entries and 48, 1,168. Each Item,
+  // two empty records merged, prints as by_name's above: 440 octets.
+  let sent_twice = @buffer.Buffer()
+  for n in 0..<10 {
+    sent_twice.write_bytes(b"\x2a\x07\x0a\x01")
+    sent_twice.write_byte((0x61 + n).to_byte())
+    sent_twice.write_bytes(b"\x12\x00\x12\x00")
+  }
+  inspect(
+    [mapped(sent_twice, 1168), mapped(sent_twice, 1167)].join("\n"),
+    content=(
+      #|440 octets
+      #|error: the decoded message passes the limit of 1167 octets
+    ),
+  )
+  // A map's entries go once the map is printed. The README (protobuf's
+  // "Messages"): what the decoder holds is "a view of the input for each
+  // run of records of a repeated field that do not come together, each
+  // record of a message field after its first, and each map entry, until
+  // it has printed them". A Maps with by_id's 10 entries, then by_name's
+  // 10, holds by_id's 640 only until it has printed by_id, so it prints at
+  // by_name's 1,120, and not one below. Its JSON is the two texts above,
+  // 131 and 440 octets, less the 61 of an empty Maps that both hold: 510.
+  let both = @buffer.Buffer()
+  both.write_bytes(by_id.to_bytes())
+  both.write_bytes(by_name.to_bytes())
+  inspect(
+    [mapped(both, 1120), mapped(both, 1119)].join("\n"),
+    content=(
+      #|510 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
+  // The repaired copy of a proto2 map's string key that is not UTF-8. The
+  // guide, the same paragraph: "For a string key of a proto2 map that is
+  // not UTF-8, it also counts the key's octets once it is repaired, with
+  // U+FFFD, 3 octets, for each bad sequence", which the maintainer
+  // confirmed on 2026-12-17 (the sixty-second round of #275's answers,
+  // point 4, #331). A proto2 shipping.Parcel whose notes hold 10 entries,
+  // keys ff 61 to ff 6a with the value "", takes 1,120 for the entries, 64
+  // and 48 each, and 40 for the keys repaired, U+FFFD's 3 octets and the
+  // letter each: 1,160. Each key prints as U+FFFD and its letter.
+  let unrepaired = @buffer.Buffer()
+  for n in 0..<10 {
+    unrepaired.write_bytes(b"\x52\x06\x0a\x02\xff")
+    unrepaired.write_byte((0x61 + n).to_byte())
+    unrepaired.write_bytes(b"\x12\x00")
+  }
+  let parcel = (input : @buffer.Buffer, limit : Int32) => {
+    bounded(shipping_set, "shipping.Parcel", input.to_bytes(), limit~)
+  }
+  inspect(
+    [parcel(unrepaired, 1160), parcel(unrepaired, 1159)].join("\n"),
+    content=(
+      #|{"history":[],"weights":[],"sizes":[],"orders":[],"states":{},"tags":[],"notes":{"�a":"","�b":"","�c":"","�d":"","�e":"","�f":"","�g":"","�h":"","�i":"","�j":""},"byId":{}}
+      #|error: the decoded message passes the limit of 1159 octets
+    ),
+  )
+  // The entries that a closed enum leaves out go with the map too. The
+  // guide, the same paragraph: "It lets go of the notes of a map's
+  // entries, those that a closed enum leaves out included, once it has
+  // printed the map", which the maintainer confirmed on 2026-12-17 (the
+  // sixty-second round of #275's answers, point 5, #331). A Parcel whose
+  // states hold 10 entries, keys "a" to "j" each with 9, which the closed
+  // enum State does not define, then whose notes hold 10 entries, keys
+  // "a" to "j" with "", holds the states' 1,120 only until it has printed
+  // the states, so it prints at the notes' 1,120, and not one below.
+  let left_out = @buffer.Buffer()
+  for n in 0..<10 {
+    left_out.write_bytes(b"\x3a\x05\x0a\x01")
+    left_out.write_byte((0x61 + n).to_byte())
+    left_out.write_bytes(b"\x10\x09")
+  }
+  for n in 0..<10 {
+    left_out.write_bytes(b"\x52\x05\x0a\x01")
+    left_out.write_byte((0x61 + n).to_byte())
+    left_out.write_bytes(b"\x12\x00")
+  }
+  let parcel_length = (limit : Int32) => {
+    let text = parcel(left_out, limit)
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [parcel_length(1120), parcel_length(1119)].join("\n"),
+    content=(
+      #|162 octets
+      #|error: the decoded message passes the limit of 1119 octets
+    ),
+  )
+  // A key repaired counts its octets in UTF-8, the key's good characters
+  // as they are: U+007F, the last character of one octet, counts 1 (the
+  // Unicode Standard, section 3.9, Table 3-7: U+0000..U+007F is the one
+  // octet 00..7F), and U+FFFD for a bad sequence 3. A Parcel whose states
+  // hold 10 entries, keys 7f ff 61 to 7f ff 6a (U+007F, the bad octet ff
+  // and a letter: 5 octets repaired), each with 9, which State does not
+  // define, holds 1,120 for the entries and 50 for the keys repaired until
+  // it has printed the states, which it leaves empty: 1,170. It prints as
+  // an empty Parcel, 93 octets, at that limit and not one below.
+  let with_delete = @buffer.Buffer()
+  for n in 0..<10 {
+    with_delete.write_bytes(b"\x3a\x07\x0a\x03\x7f\xff")
+    with_delete.write_byte((0x61 + n).to_byte())
+    with_delete.write_bytes(b"\x10\x09")
+  }
+  let delete_length = (limit : Int32) => {
+    let text = parcel(with_delete, limit)
+    if text.has_prefix("error: ") {
+      text
+    } else {
+      "\{text.length()} octets"
+    }
+  }
+  inspect(
+    [delete_length(1170), delete_length(1169)].join("\n"),
+    content=(
+      #|93 octets
+      #|error: the decoded message passes the limit of 1169 octets
     ),
   )
 }
@@ -194,6 +447,23 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
       #|{"name":"top","inner":{"name":"inner","rooms":{}},"layer":{"inner":{"name":"layer","rooms":{}}},"rooms":{"room":{"name":"room","rooms":{}}}}
     ),
   )
+  // The map entry is the level past 100, whatever it holds. smock's gRPC
+  // guide (docs/grpc/unmatched-and-refused-calls.md, "The decoder's
+  // limits", "Nesting"): "Each nested message is a level, and so is each
+  // group, each map entry and the message an Any holds." DecodeError's doc
+  // comment: its position is the offset "where the problem is". An entry
+  // that holds a Burrow, `12 00`, after the last Burrow at depth 100, is
+  // refused at the entry, which starts at octet 240 of the 242, the last
+  // two; the Burrow it holds, which starts at the end, is a level deeper.
+  inspect(
+    bounded(
+      limits_set,
+      "limits.Burrow",
+      burrows(50, 4, b"\x22\x02\x12\x00"),
+      limit=no_limit,
+    ),
+    content="error: octet 240: messages nest deeper than 100",
+  )
 }
 
 ///|
@@ -254,6 +524,13 @@ test "messages nest 100 deep and no deeper through an Any, a Struct and its Valu
         listed_values(50, number_value(1.0)),
       ),
       dynamic_depth("google.protobuf.Value", listed_values(50, empty_list)),
+      // A Document's Any is a level, and so is the Document it holds, which
+      // is no well-known type: the 50th Any at depth 99 and its Document at
+      // 100, then the 51st Any at 101. The gRPC guide's "Nesting": "Each
+      // nested message is a level, and so is each group, each map entry and
+      // the message an Any holds."
+      dynamic_depth("dynamic.Document", documents(50, b"")),
+      dynamic_depth("dynamic.Document", documents(51, b"")),
     ].join("\n"),
     content=(
       #|decoded
@@ -262,8 +539,24 @@ test "messages nest 100 deep and no deeper through an Any, a Struct and its Valu
       #|messages nest deeper than 100
       #|decoded
       #|messages nest deeper than 100
+      #|decoded
+      #|messages nest deeper than 100
     ),
   )
+}
+
+///|
+/// A dynamic.Document whose attachment (field 7) is an Any of a
+/// dynamic.Document, `levels` times, the last Document being `last`.
+fn documents(levels : Int32, last : Bytes) -> Bytes {
+  let mut message = last
+  for _ in 0..<levels {
+    let inner = message
+    message = nested(w => {
+      message_field(w, 7, any_of("type.googleapis.com/dynamic.Document", inner))
+    })
+  }
+  message
 }
 
 ///|
@@ -283,6 +576,24 @@ let utf8_cases : Array[Bytes] = [
   b"\xed\xbf\xbf", b"\xf0\x80\x80\x80", b"\xf0\x8f\xbf\xbf", b"\xf4\x90\x80\x80",
   b"\xf5\x80\x80\x80", b"\xff", b"\xfe\xfe", b"\xc3", b"\xe2\x82", b"\xf0\x9f\x98",
   b"x\xe2\x82", b"\xe2\x82x", b"\xf0\x9f\x98x", b"\xc3\xc3\xa9", b"\xe2\x28\xa1",
+  // The first and the last character of each row of the Unicode Standard's
+  // Table 3-7, "Well-Formed UTF-8 Byte Sequences" (section 3.9.3): U+0080
+  // and U+07FF (C2..DF, 80..BF), U+0800 and U+0FFF (E0, A0..BF, 80..BF),
+  // U+1000 and U+CFFF (E1..EC, 80..BF, 80..BF), U+D000 and U+D7FF (ED,
+  // 80..9F, 80..BF), U+E000 and U+FFFF (EE..EF, 80..BF, 80..BF), U+10000
+  // and U+3FFFF (F0, 90..BF, 80..BF, 80..BF), U+40000 and U+FFFFF (F1..F3,
+  // 80..BF, 80..BF, 80..BF), and U+100000 and U+10FFFF (F4, 80..8F, 80..BF,
+  // 80..BF). Each is UTF-8, so it prints as itself, and a proto3 string
+  // takes it.
+   b"\xc2\x80", b"\xdf\xbf", b"\xe0\xa0\x80", b"\xe0\xbf\xbf", b"\xe1\x80\x80", b"\xec\xbf\xbf",
+  b"\xed\x80\x80", b"\xed\x9f\xbf", b"\xee\x80\x80", b"\xef\xbf\xbf", b"\xf0\x90\x80\x80",
+  b"\xf0\xbf\xbf\xbf", b"\xf1\x80\x80\x80", b"\xf3\xbf\xbf\xbf", b"\xf4\x80\x80\x80",
+  b"\xf4\x8f\xbf\xbf",
+  // C0, which no row has after a first octet, as the second, the third and
+  // the fourth octet: what comes before it is the start of a well-formed
+  // sequence, a maximal subpart (section 3.9.6, D93b), so it prints as one
+  // U+FFFD, and C0 as another.
+   b"\xc2\xc0", b"\xe1\x80\xc0", b"\xf1\x80\x80\xc0",
 ]
 
 ///|
@@ -319,6 +630,37 @@ test "a proto2 string that is not UTF-8 prints as UTF-8 decoders repair it, U+FF
       strict.has_prefix("error: ") && strict.contains("not UTF-8"),
       !good,
     )
+    // An Any's type URL is a proto3 string too (any.proto: `string type_url
+    // = 1`, in a proto3 file). The octets come before its last `/`, after
+    // which it names helloworld.HelloRequest, so only they can make it
+    // fail: "The prefix is arbitrary" (any.proto), and the README names an
+    // Any's type "after its last `/`" and prints the URL as `@type`.
+    let typed = bounded(
+      dynamic_set,
+      "google.protobuf.Any",
+      nested(w => {
+        w.tag(1, Len)
+        w.length_delimited(octets + b"/helloworld.HelloRequest")
+        message_field(w, 2, nested(w => string_field(w, 1, "Tom")))
+      }),
+      limit=no_limit,
+    )
+    if good {
+      assert_eq(
+        typed,
+        "{\"@type\":\"\{lossy}/helloworld.HelloRequest\",\"name\":\"Tom\"}",
+      )
+    } else {
+      // The words are the template `the field <name> holds octets that are
+      // not UTF-8`, which the maintainer confirmed as the code has them on
+      // 2026-12-20, type_url's instance with the others, as one text (the
+      // sixty-sixth round of #275's answers, point 25, #331). The octet is
+      // not pinned.
+      assert_true(
+        typed.has_prefix("error: octet ") &&
+        typed.has_suffix(": the field type_url holds octets that are not UTF-8"),
+      )
+    }
   }
 }
 
@@ -742,6 +1084,24 @@ test "the JSON is held to every limit wherever an Any is printed: as the whole m
       #|held: e.Last, 241 octets
       #|held: e.List, 316 octets
     ),
+  )
+  // decode_json's doc comment: "An Any's type URL is checked against what
+  // is left of `limit` before it is decoded, so the copy decoded from it,
+  // to look up its type or to quote it in an error, is within `limit` too:
+  // one that does not fit raises `TooLarge` before the type it names is
+  // looked up, so before an error for a URL that names no type, a type the
+  // set lacks, or messages nested too deep." The maintainer chose it on
+  // 2026-12-20 (the sixty-sixth round of #275's answers, point 24, #331).
+  // An Any whose type URL is 64 octets of x, which names no type, with the
+  // limit 32; DecodeError's Show gives the words of `TooLarge`.
+  inspect(
+    bounded_in(
+      set,
+      "google.protobuf.Any",
+      any_of("x".repeat(64), b""),
+      limit=32,
+    ),
+    content="error: the decoded message passes the limit of 32 octets",
   )
 }
 

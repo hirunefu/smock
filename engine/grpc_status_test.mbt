@@ -150,4 +150,64 @@ test "with template on, the message renders after the reply message, keeping the
     "\{error.at}: \{error.message}",
     content="/response/grpc/message: add(): argument 1 must be a number, or a string that is one, not \"Ann\"",
   )
+  // The message is "rendered after the reply message"
+  // (definition-files/grpc.md, The status of a gRPC reply), and the
+  // helpers draw from one generator per request "in render order"
+  // (template-helpers.md, The random source and the time of a request).
+  // Two Stubs with the same seed take the same one output on their first
+  // match (faults.md, Seeds), so a reply and a message that each draw a
+  // value get the two values that one reply drawing twice gets.
+  let seeded = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: greeter.binpb }
+          #|stubs:
+          #|  - id: reply-then-message
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: apart } }
+          #|    response:
+          #|      template: true
+          #|      json: { message: "${fake.uuid()}" }
+          #|      grpc: { message: "${fake.uuid()}" }
+          #|    fault: { seed: 7 }
+          #|  - id: one-reply
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: together } }
+          #|    response:
+          #|      template: true
+          #|      json: { message: "${fake.uuid()} ${fake.uuid()}" }
+          #|    fault: { seed: 7 }
+        ),
+      ),
+    ],
+    body_files=greeter_body_files(),
+  )
+  let draw = (case_ : String) => {
+    let outcome = seeded.call(
+      "/helloworld.Greeter/SayHello",
+      "{\"name\":\"Ann\"}",
+      octets=5,
+      headers=[("content-type", "application/grpc"), ("x-case", case_)],
+    )
+    guard outcome.plan.body is Bytes(body) else { return "no reply message" }
+    let json = @json.parse(@utf8.decode_lossy(body)) catch { _ => Json::null() }
+    guard json is { "message": String(reply), .. } else {
+      return "no reply message"
+    }
+    match outcome.plan.grpc {
+      Some({ message: Some(message), .. }) => "\{reply} \{message}"
+      _ => reply
+    }
+  }
+  let apart = draw("apart")
+  let together = draw("together")
+  let values = apart.split(" ").collect()
+  inspect(
+    "reply, then message: two values, not the same: \{values.length() == 2 && values[0] != values[1]}; those of one reply drawing twice: \{apart == together}",
+    content="reply, then message: two values, not the same: true; those of one reply drawing twice: true",
+  )
 }

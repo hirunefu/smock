@@ -131,11 +131,16 @@ fn Decimal::text(self : Decimal) -> String {
 
 ///|
 /// The number as JSON: its text, kept so that the file writes its exact
-/// digits, and the nearest double.
+/// digits, and the nearest double. The text is a plain decimal, which
+/// `@string.parse_double` always reads: it raises only for a text that is
+/// no number, or for a number past the largest double, and a sampled
+/// number has at most 19 digits before its point.
 fn Decimal::to_json(self : Decimal) -> Json {
   let text = self.text()
   // The text is a plain decimal, which always parses.
-  let value = @string.parse_double(text) catch { _ => 0.0 }
+  let value = @string.parse_double(text) catch {
+    _ => abort("a plain decimal parses as a double")
+  }
   Json::number(value, repr=text)
 }
 

@@ -511,9 +511,12 @@ fn Sampler::referenced(
 /// names. Each one is reported, since smock does not resolve `$id`. A
 /// `$id` at the root of a document is not: the document's location is its
 /// base. In 3.0, a `$id` beside a `$ref` is ignored with the other fields
-/// there.
+/// there. The place's pointer is a JSON Pointer, as every place's is:
+/// `Place::child` writes `~` as `~0` and `/` as `~1` in each key.
 fn Sampler::under_id(self : Sampler, pointer : Place) -> Bool {
-  guard pointer_keys(pointer.pointer) is Some(keys) else { return false }
+  guard pointer_keys(pointer.pointer) is Some(keys) else {
+    abort("a place's pointer is a JSON Pointer")
+  }
   let mut json = self.conversion.tree(pointer.document)
   let mut at = Place::{ document: pointer.document, pointer: "", }
   let mut found = false

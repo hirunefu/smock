@@ -143,6 +143,37 @@ test "a reply that sets extensions under their [full.name] keys has protoc's byt
     ),
     content="b306b406",
   )
+  // An extension declared in a file without a package has a full name of
+  // one letter, and its key, in brackets, three characters
+  // (docs/grpc/messages.md, "A proto2 extension": "Its full name in
+  // brackets"). A set written field by field for a proto2 file without a
+  // package: `message M { extensions 1 to 10; }` and
+  // `extend M { optional int32 a = 1; }`. The record of field 1, a
+  // varint, has the tag (1 << 3) | 0, then 5 (the encoding guide,
+  // "Message Structure").
+  let file = nested(w => {
+    string_field(w, 1, "a.proto")
+    message_field(
+      w,
+      4,
+      message_proto("M", body=w => {
+        message_field(
+          w,
+          5,
+          nested(w => {
+            varint_field(w, 1, 1)
+            varint_field(w, 2, 11)
+          }),
+        )
+      }),
+    )
+    message_field(w, 7, field_proto("a", 1, 5, extendee=".M"))
+  })
+  let set = @protobuf.read_descriptor_set(set_of([file])) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard set.find_message("M") is Some(m) else { fail("no M") }
+  inspect(@hex.encode(set.encode_json(m, { "[a]": 5 })), content="0805")
 }
 
 ///|
@@ -266,7 +297,10 @@ test "an extension follows the syntax of the file that declares it: one of a pro
       #|{"note":"�","[p.counts]":[1,2]}
     ),
   )
-  // p.label, of the proto3 file, may not.
+  // p.label, of the proto3 file, may not. The words are the template `the
+  // field <name> holds octets that are not UTF-8`, which the maintainer
+  // confirmed as the code has them on 2026-12-20, as one text with all its
+  // instances (the sixty-sixth round of #275's answers, point 25, #331).
   inspect(
     decoded(b"\xaa\x06\x01\xff"),
     content="error: octet 2: the field label holds octets that are not UTF-8",
@@ -366,7 +400,11 @@ test "groups count as messages toward the depth of 100, decoded and encoded" {
   } noraise {
     _ => "encoded"
   }
-  // The 101st group, at the pointer of the value that holds it.
+  // The 101st group, at the pointer of the value that holds it. The words
+  // are those of a message nested too deep, which the maintainer confirmed
+  // as the code has them on 2026-12-20 at encoded_message's copy, which
+  // raises them here (the sixty-sixth round of #275's answers, point 30,
+  // #331).
   let pointer = StringBuilder()
   for _ in 0..<101 {
     pointer.write_string("/g")

@@ -321,6 +321,38 @@ test "each listed header must be present with its value, whatever the case of it
       #|GET /?X-Api-Key=s3cret&accept=application/json -> none
     ),
   )
+  // A header whose name differs from a listed one in a letter is another
+  // header, even in its first letter or its last, so the listed one is
+  // absent: matching.md, "for each listed header, its name compared
+  // case-insensitively, one of its values is exactly the given value [...]
+  // so an absent header fails".
+  inspect(
+    winners(h, [
+      (
+        "GET",
+        "/",
+        [("Y-Api-Key", "s3cret"), ("Accept", "application/json")],
+        "",
+      ),
+      (
+        "GET",
+        "/",
+        [("X-Api-Key", "s3cret"), ("bccept", "application/json")],
+        "",
+      ),
+      (
+        "GET",
+        "/",
+        [("X-Api-Kez", "s3cret"), ("Accept", "application/json")],
+        "",
+      ),
+    ]),
+    content=(
+      #|GET / [Y-Api-Key: s3cret] [Accept: application/json] -> none
+      #|GET / [X-Api-Key: s3cret] [bccept: application/json] -> none
+      #|GET / [X-Api-Kez: s3cret] [Accept: application/json] -> none
+    ),
+  )
 }
 
 ///|
@@ -574,11 +606,21 @@ test "a json condition compares numbers by their exact value, even integers abov
       #|  "request": { "body": { "json": { "v": 1e400 } } },
       #|  "response": { "status": 200 } }
     ),
+    (
+      #|{ "id": "e18", "mock": "m",
+      #|  "request": { "body": { "json": { "e18": 1e999999999999999999 } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "e19", "mock": "m",
+      #|  "request": { "body": { "json": { "e19": 1e1000000000000000000 } } },
+      #|  "response": { "status": 200 } }
+    ),
   ])
   // matching.md: "Integers are compared exactly however many digits they
-  // have, so a 64-bit ID such as `9007199254740993` matches only itself. A
-  // number beyond a 64-bit float's range is compared exactly too, by its
-  // value".
+  // have, so a 64-bit ID such as `9007199254740993` matches only itself",
+  // and "A number beyond a 64-bit float's range is compared exactly too,
+  // by its value".
   inspect(
     winners(h, [
       ("POST", "/", [], "{\"id\":9007199254740993}"),
@@ -631,6 +673,28 @@ test "a json condition compares numbers by their exact value, even integers abov
       #|1e0000000000000000000401 -> none
       #|1 and 500 zeros, e-100 -> huge
       #|1 and 500 zeros, e-101 -> none
+    ),
+  )
+  // Exponents of 18 digits, below 10^18, and the exponent 10^18 itself.
+  // matching.md: a number beyond a 64-bit float's range "is compared
+  // exactly too, by its value ... The one exception is an exponent of
+  // 10^18 or more: a number with such an exponent matches only a number
+  // with the same exponent." So 10e999999999999999998 matches
+  // 1e999999999999999999, the same value, and 1e999999999999999998 does
+  // not; 1e1000000000000000000 matches itself, and 10e999999999999999999,
+  // the same value with an exponent below 10^18, does not.
+  inspect(
+    winners(h, [
+      ("POST", "/", [], "{\"e18\":10e999999999999999998}"),
+      ("POST", "/", [], "{\"e18\":1e999999999999999998}"),
+      ("POST", "/", [], "{\"e19\":1e1000000000000000000}"),
+      ("POST", "/", [], "{\"e19\":10e999999999999999999}"),
+    ]),
+    content=(
+      #|POST / "{\"e18\":10e999999999999999998}" -> e18
+      #|POST / "{\"e18\":1e999999999999999998}" -> none
+      #|POST / "{\"e19\":1e1000000000000000000}" -> e19
+      #|POST / "{\"e19\":10e999999999999999999}" -> none
     ),
   )
 }

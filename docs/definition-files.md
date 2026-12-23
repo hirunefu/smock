@@ -5,9 +5,10 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
 `smock check` read:
 
 - The Definition files are the regular files at the top level whose names
-  end in `.json`, `.yaml` or `.yml`. Symlinks are followed. A YAML file
-  means exactly what the equivalent JSON file means; smock accepts only the
-  safe subset of YAML that [Writing Definition files in
+  end in `.json`, `.yaml` or `.yml`. Symlinks are followed. A symlink whose
+  target is missing is skipped, without a problem. A YAML file means
+  exactly what the equivalent JSON file means; smock accepts only the safe
+  subset of YAML that [Writing Definition files in
   YAML](#writing-definition-files-in-yaml) describes.
 - Names that start with `.` are skipped, which covers the `..data` entries
   of Kubernetes ConfigMap volumes.
@@ -20,7 +21,13 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
   them when it loads the Definition files, and serves them from memory.
   Symlinks inside it are followed while they stay inside it; one that leads
   a file or a directory outside it is a problem, so that nothing outside is
-  served.
+  served. A symlink whose target is missing is skipped in the same way, and
+  so is a file or a directory whose real path cannot be resolved, such as
+  one whose real path is longer than the system allows (PATH_MAX, 4096
+  bytes on Linux): none of its files is a body file, and no problem is
+  reported for it. A symlink that leads to a directory its own name passes
+  through, such as `files/loop` pointing at `.` or `files/a/b/up` pointing
+  at `..`, adds no body file, so a loop of symlinks ends.
 
 This document and the documents under `definition-files/` describe the
 format: how Stubs match requests (method, path, query parameters, headers,
@@ -184,11 +191,18 @@ mocks:
   `GET http://orders.example.com/orders/1 HTTP/1.1`, or else its `Host`
   header. Over [HTTP/2](http2.md), it is `:authority`, or else the `host`
   field. A request that sends both, naming different Hosts, gets 400
-  ([Requests smock refuses](http2.md#requests-smock-refuses)).
+  ([Requests smock refuses](http2.md#requests-smock-refuses)). When the
+  Host that an absolute-form target gives starts with `[` and has no `]`,
+  as `http://[::1/` gives `[::1`, it is kept as it is, in lower case, and
+  no Mock can list it, so the request goes where a request whose Host no
+  Mock lists goes.
 - No `host` field is added for `:authority`: `header.host` and a `host`
   header condition see only a `host` field the client sent. An HTTP/2
   client that gives its Host by `:authority` alone sends none, so tell
-  Hosts apart with each Mock's `hosts`.
+  Hosts apart with each Mock's `hosts`. A template that inserts
+  `header.host` needs a `??` fallback: without one, such a request gets
+  500, or INTERNAL for a gRPC call ([Missing values and render
+  errors](definition-files/templates.md#missing-values-and-render-errors)).
 - Hosts are exact names, with no wildcards. They are compared
   case-insensitively, without the port and without a trailing dot, so
   `Users.Example.com.:8080` is the Host `users.example.com`. An IPv6 address
@@ -436,7 +450,10 @@ JSON Pointer to the value, and exits with status 1. A valid directory prints
 nothing, apart from [warnings](#warnings), and exits with status 0. A
 directory that does not exist is an empty definition set, as for `smock
 serve`, so it passes too; `smock check` then says on stderr that the
-directory does not exist, so that a mistyped path is noticed. Give it the
+directory does not exist, so that a mistyped path is noticed. A path that
+cannot be looked at, such as one under a regular file (`users.json/defs`),
+is not a directory that does not exist: it is a problem, which names the
+path as given, so `smock check` exits with status 1. Give it the
 `--template-env` that `smock serve` gets, with the same variables set, so
 that it accepts the same
 [templates](definition-files/templates.md#environment-variables), and the
@@ -450,6 +467,14 @@ $ smock check defs
 $ echo $?
 1
 ```
+
+Many fields word their problems alike: `must be an object`, `must be an
+array`, `must be a non-empty string` or `must be true or false` at a value
+that is not one; `must be an integer from <a> to <b>`, with the ends of
+the field's range, at a value that is not a whole number in it, such as
+`must be an integer from 200 to 599` at a `status`; and `needs "<name>"`
+at an object that lacks a field it must have, such as `/stubs/0/response:
+needs "status"`.
 
 `smock check` also checks the rules the Schema cannot express, because they
 span the Mocks and files of the set. Among them, Mock names, Stub IDs and

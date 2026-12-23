@@ -317,6 +317,9 @@ pub fn Connection::take_output(self : Connection) -> Bytes {
 /// Advances the handshake with the bytes received so far. Returns `true`
 /// once it is done, and `false` while it needs more bytes from the peer.
 /// Send `take_output` either way, also when it fails: it may hold an alert.
+/// It raises `Failed` when the peer closes the connection with close_notify
+/// before the handshake is done, on either side: the peer then sends
+/// nothing more (RFC 8446, section 6.1).
 pub fn Connection::handshake(self : Connection) -> Bool raise TlsError {
   match ssl_handshake_ffi(self.ssl) {
     -1 => false
@@ -347,7 +350,14 @@ pub fn Connection::read(
 }
 
 ///|
-/// Encrypts `data` for the peer; send `take_output` afterwards.
+/// Encrypts `data` for the peer; send `take_output` afterwards. While the
+/// handshake cannot finish with the bytes received so far, on either side,
+/// a write of one or more bytes raises `Failed` and does not keep `data`,
+/// since OpenSSL's SSL_write first tries to finish the handshake. RFC 8446,
+/// section 2, forbids application data only before the sender's own
+/// Finished message (a client's early data apart, section 2.3); it lets a
+/// server that has sent its own send before the client's, which `write`
+/// refuses too.
 pub fn Connection::write(
   self : Connection,
   data : BytesView,
@@ -393,7 +403,9 @@ pub struct SelfSigned {
 ///   or IPv6 address, without brackets, such as `127.0.0.1` or `::1`,
 ///   becomes an IP address, and every other name a DNS name.
 /// - It is valid from an hour before now, for clocks a little behind, for
-///   `days` days.
+///   `days` days. It raises `Failed` when that would end the validity after
+///   the year 9999, the last year a certificate's validity can name (RFC
+///   5280, section 4.1.2.5.2: `YYYYMMDDHHMMSSZ`).
 ///
 /// Each call makes a new key, and a new certificate with a random serial
 /// number, so no two share a fingerprint.

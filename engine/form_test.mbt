@@ -60,6 +60,172 @@ test "a form condition holds for the fields of a form body, decoded as query par
       #|[application/x-www-form-urlencoded] "username=alice&note=a%2Bb%3Dc%26d" -> none
     ),
   )
+  // Characters outside the BMP, and U+FFFF, the last one inside it, in a
+  // name or a value. The WHATWG URL Standard's
+  // application/x-www-form-urlencoded parser percent-decodes the name and
+  // the value and runs "UTF-8 decode without BOM" on them, and RFC 3629,
+  // section 3, gives each character's octets ("0000 0800-0000 FFFF |
+  // 1110xxxx 10xxxxxx 10xxxxxx", "0001 0000-0010 FFFF | 11110xxx 10xxxxxx
+  // 10xxxxxx 10xxxxxx"): U+FFFF is EF BF BF, U+10000 F0 90 80 80, U+10400
+  // F0 90 90 80, U+1F600 F0 9F 98 80 and U+1F601 F0 9F 98 81. Names and
+  // values are compared exactly (matching.md, "Form fields": "Names are
+  // compared exactly, case and all"; "an exact value"), so another
+  // character is no match, nor is a name with one more character. The
+  // Stubs write the characters as JSON escapes, a character outside the
+  // BMP as its UTF-16 surrogate pair (RFC 8259, section 7).
+  let wide = stubs([
+    (
+      #|{ "id": "u10000", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ud800\udc00" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "uffff", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\uffff" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "u1f600", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ud83d\ude00" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "named", "mock": "m",
+      #|  "request": { "body": { "form": { "\ud83d\ude00": "x" } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    posted(wide, [
+      (form, "v=%F0%90%80%80"),
+      (form, "v=%EF%BF%BF"),
+      (form, "v=%F0%9F%98%80"),
+      (form, "%F0%9F%98%80=x"),
+      (form, "v=%F0%9F%98%81"),
+      (form, "v=%F0%90%90%80"),
+      (form, "v%F0%9F%98%80=x"),
+    ]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%F0%90%80%80" -> u10000
+      #|[application/x-www-form-urlencoded] "v=%EF%BF%BF" -> uffff
+      #|[application/x-www-form-urlencoded] "v=%F0%9F%98%80" -> u1f600
+      #|[application/x-www-form-urlencoded] "%F0%9F%98%80=x" -> named
+      #|[application/x-www-form-urlencoded] "v=%F0%9F%98%81" -> none
+      #|[application/x-www-form-urlencoded] "v=%F0%90%90%80" -> none
+      #|[application/x-www-form-urlencoded] "v%F0%9F%98%80=x" -> none
+    ),
+  )
+  // Sequences that are not UTF-8, and characters at the edges of what UTF-8
+  // allows. The parser's "UTF-8 decode without BOM" runs the WHATWG
+  // Encoding Standard's UTF-8 decoder (section 8.1.1) in replacement mode,
+  // which pushes U+FFFD for each error (section 4.1, "process an item"). A
+  // byte that starts no sequence, as 80 or C0, is an error alone
+  // ("Otherwise, return error"). After E0 the next byte must be from A0,
+  // after F0 from 90, after ED up to 9F, after F4 up to 8F, and any other
+  // continuation byte from 80 to BF;
+  // a byte out of that range is an error and is read again ("Restore byte
+  // to ioQueue"). So E0 80 80, an overlong U+0000, and ED A0 80, the
+  // surrogate U+D800, are three U+FFFD, F4 90 80 80, above U+10FFFF, is
+  // four, C2 C0 and E2 82 C0 are two, and C3 41 is U+FFFD and `A`. A
+  // sequence cut short at the end of the value is one ("If byte is
+  // end-of-queue and UTF-8 bytes needed is not 0, then set UTF-8 bytes
+  // needed to 0 and return error"). E0 A0 80 is U+0800 and ED 9F BF is
+  // U+D7FF (RFC 3629, section 4: "%xE0 %xA0-BF UTF8-tail", "%xED %x80-9F
+  // UTF8-tail").
+  let ill = stubs([
+    (
+      #|{ "id": "fffd1", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd2", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd3", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd\ufffd\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd4", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffd\ufffd\ufffd\ufffd" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "fffd-a", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ufffdA" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "u0800", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\u0800" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "ud7ff", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\ud7ff" } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    posted(ill, [
+      (form, "v=%80"),
+      (form, "v=%C3"),
+      (form, "v=%C3A"),
+      (form, "v=%C2%C0"),
+      (form, "v=%E2%82%C0"),
+      (form, "v=%E0%80%80"),
+      (form, "v=%ED%A0%80"),
+      (form, "v=%F4%90%80%80"),
+      (form, "v=%E0%A0%80"),
+      (form, "v=%ED%9F%BF"),
+    ]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%80" -> fffd1
+      #|[application/x-www-form-urlencoded] "v=%C3" -> fffd1
+      #|[application/x-www-form-urlencoded] "v=%C3A" -> fffd-a
+      #|[application/x-www-form-urlencoded] "v=%C2%C0" -> fffd2
+      #|[application/x-www-form-urlencoded] "v=%E2%82%C0" -> fffd2
+      #|[application/x-www-form-urlencoded] "v=%E0%80%80" -> fffd3
+      #|[application/x-www-form-urlencoded] "v=%ED%A0%80" -> fffd3
+      #|[application/x-www-form-urlencoded] "v=%F4%90%80%80" -> fffd4
+      #|[application/x-www-form-urlencoded] "v=%E0%A0%80" -> u0800
+      #|[application/x-www-form-urlencoded] "v=%ED%9F%BF" -> ud7ff
+    ),
+  )
+  // A `%` that starts no escape is itself. The WHATWG URL Standard's
+  // percent-decode (section 1.3) appends the `%` as it is "if byte is 0x25
+  // (%) and the next two bytes after byte in input are not" ASCII hex
+  // digits, then the bytes after it as they are; so `%4` at the end of a
+  // value, `%Z1` and `%1Z` are decoded to themselves (matching.md, "Form
+  // fields": "Fields are decoded as query parameters are").
+  let percent = stubs([
+    (
+      #|{ "id": "pct-4", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "%4" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "pct-z1", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "%Z1" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "pct-1z", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "%1Z" } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    posted(percent, [(form, "v=%4"), (form, "v=%Z1"), (form, "v=%1Z")]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%4" -> pct-4
+      #|[application/x-www-form-urlencoded] "v=%Z1" -> pct-z1
+      #|[application/x-www-form-urlencoded] "v=%1Z" -> pct-1z
+    ),
+  )
 }
 
 ///|
@@ -305,6 +471,15 @@ test "a form pattern matches the decoded value, with U+FFFD for each byte that i
       #|[Some("s"), None, Some("s")]
     ),
   )
+  // An escape that is the value's first byte, with no other escape or `+`
+  // after it, is decoded too: the WHATWG URL Standard's percent-decode
+  // turns `%78` into the byte 0x78, `x`, so the value is `xzy`.
+  inspect(
+    posted(h, [(form, "v=%78zy")]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%78zy" -> s
+    ),
+  )
 }
 
 ///|
@@ -413,6 +588,32 @@ test "the Near miss shows a failed form field as the Stub writes it, with every 
           "condition": "form:é",
           "expected": { "$exists": true },
           "actual": [],
+        },
+      ],
+    },
+  )
+  // An empty piece between two `&` is no field: the WHATWG URL Standard's
+  // application/x-www-form-urlencoded parser splits the body on `&` and,
+  // "If bytes is the empty byte sequence, then continue". So each value of
+  // the field is shown once, in order (matching.md, "When no Stub
+  // matches": "What the request sent is every value of the [...] form
+  // field [...] in order").
+  json_inspect(
+    explanation(
+      h,
+      "POST",
+      "/login?next=/",
+      headers=[("Content-Type", form_type), csrf],
+      body="username=bob&&username=carol&pass+word=12345678&%C3%A9",
+    ),
+    content={
+      "stub": "login",
+      "stubSource": "file",
+      "failed": [
+        {
+          "condition": "form:username",
+          "expected": "alice",
+          "actual": ["bob", "carol"],
         },
       ],
     },

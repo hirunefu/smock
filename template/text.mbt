@@ -5,9 +5,9 @@
 ///|
 /// A problem in a template, found when it is parsed: a JSON Pointer to the
 /// field it is in, within the Stub, and a message that starts with
-/// `template:`. In a text template of several lines, the message gives the
-/// line and the column (from 1) of the problem, and in a one-line string
-/// its column.
+/// `template:`. In a text template with a line feed, even one that only
+/// ends it, the message gives the line and the column (from 1) of the
+/// problem, and in a text with none its column.
 #derive(Debug, Eq)
 pub(all) struct Problem {
   pointer : String
@@ -188,21 +188,21 @@ pub fn Text::parse(
 /// Where the character at `at` is in `chars`: `line L, column C: ` when the
 /// text has several lines, otherwise `column C: `.
 fn position(chars : Array[Char], at : Int32) -> String {
-  let mut line = 1
-  let mut column = 1
-  let mut lines = 1
+  let mut line = 1L
+  let mut column = 1L
+  let mut several = false
   for i, c in chars {
     if c == '\n' {
-      lines += 1
+      several = true
       if i < at {
-        line += 1
-        column = 1
+        line += 1L
+        column = 1L
       }
     } else if i < at {
-      column += 1
+      column += 1L
     }
   }
-  if lines > 1 {
+  if several {
     "line \{line}, column \{column}: "
   } else {
     "column \{column}: "
@@ -238,7 +238,6 @@ fn parse_parts(chars : Array[Char], scope : Scope) -> Array[Part] raise Syntax {
       Some(_) => ()
     }
     let expr = parser.expr()
-    parser.skip_space()
     match parser.peek() {
       Some('}') => parser.i += 1
       Some('=') | Some('!') if parser.peek(offset=1) == Some('=') =>

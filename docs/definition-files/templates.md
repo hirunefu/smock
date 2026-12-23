@@ -93,6 +93,14 @@ string operators and no user-defined functions:
 `add(a, b)`. The words `for`, `if`, `else`, `end`, `each` and `params` are
 reserved.
 
+White space (spaces, tabs, line feeds and carriage returns) may stand after
+`${` and before `}`, at the start and the end of the expression of `$each`
+and `$if`, before and after `??`, `==`, `!=` and a condition's `!`, after a
+call's `(`, before and after its commas and before its `)`, and inside the
+`[ ]` of a step, around its index or quoted name. Between a helper's name
+and its `(` only spaces and tabs may stand. None may stand inside a name, a
+number or an operator, before a step's `.` or `[`, or after a `.`.
+
 | Name | Value |
 |---|---|
 | `method` | The request method, such as `GET`. |
@@ -156,9 +164,12 @@ In `json`:
   `else`. Without `else`, a false condition leaves the member or the array
   element out; at the root of `json`, `else` is required. A condition is
   an expression, optionally negated with `!` and compared with a literal
-  with `==` or `!=`. It is true when the value is present and neither
-  `null` nor `false`; strings compare exactly and numbers by value, and a
-  string never equals a number.
+  with `==` or `!=`. `!` negates the whole condition, its comparison
+  included: for the body `{"s": "a"}`, `!body.s == 'b'` holds. It is true
+  when the value is present and neither `null` nor `false`; strings
+  compare exactly and numbers by value, as `json` conditions compare them
+  ([How a Stub matches a request](matching.md)), and a string never
+  equals a number.
 - An object with `$each` or `$if` has only the keys listed for it. Other
   keys that start with `$` are reserved: write `$$name` for the key
   `$name`. Keys are never templated.
@@ -216,6 +227,11 @@ false, and it equals no literal (so `query.x != 'a'` holds when `x` is
 absent). A call with a missing argument is missing too, and so are a JWT
 helper's call on what is not a token and a `find` that finds no element.
 
+Over [HTTP/2](../http2.md#what-a-stub-sees), no `host` field is added for
+`:authority`, so a template that inserts `header.host` needs a `??`
+fallback: without one, a request with no `host` field gets the 500 below,
+or INTERNAL for a gRPC call.
+
 Type errors are errors as well: a loop over what is not an array,
 `number(x)` of text that is not a JSON number, a `range` bound that is not
 an integer, a helper argument of the wrong kind, an object or an array in
@@ -225,7 +241,18 @@ result takes at most 1 MiB, an arithmetic helper's numbers have at most 18
 digits before the point and 18 after, and a rendered body, or all the events
 of a response together, takes at most 1 MiB. So does an [LLM
 reply](llm-responses.md#the-size-bound) once encoded. Bounds that literals
-give are checked when the files are loaded.
+give are checked when the files are loaded. There, a loop over `range`
+with two number literals counts each of its values, and the loops inside
+it once for each; a `$if` counts its branch with fewer iterations,
+whatever its condition, or none without `else`; any other loop counts
+none, nor do the loops inside it. Each template is counted on its own, the
+response's `json`, each event's, or each templated detail of a gRPC reply,
+though at render all of a response's templates share the bound: two events
+whose loops over literal ranges run 6,000 iterations each load, and every
+request then gets a render error. A response that passes the bound
+otherwise gets a render error. A response rendered after a Stub's
+Variables or writes gives the same messages about its bounds as any other
+response.
 
 When a template cannot be rendered for a request, the client gets status
 500, `Content-Type: application/json` and `{"error":"template
@@ -307,12 +334,18 @@ to whoever can send requests to smock or read its Journal.
 A template problem found when the files are loaded is reported with the
 file and the JSON Pointer of the field (for a body file, of `bodyFile`), and
 a message that starts with `template:` and gives the column of the problem
-in a one-line string, or its line and column in a text of several lines:
+in a text with no line feed, or its line and column in a text with one,
+even when its only line feed ends it, as a body file's last line feed
+usually does:
 
 ```text
 users.yaml: /stubs/0/response/json/id: template: column 3: unknown helper "fake.phone": not one of the helpers smock has
 users.yaml: /stubs/1/response/bodyFile: template: line 3, column 5: unknown helper "fake.nickname": not one of the helpers smock has
 ```
+
+A line feed is the last character of the line it ends, so a problem at a
+line feed, such as a `.` followed by one, is on that line, at the line
+feed's own column.
 
 For a literal that is not well-formed, such as the number `1e` in
 `${1e}`, the column is the literal's first character. For a message that
@@ -325,6 +358,7 @@ these.
 These are checked when the files are loaded:
 
 - every name, loop variable and helper;
+- an index in `[ ]`, an integer from 0 to 999999999 without leading zeros;
 - an `env` name, which must be listed with `--template-env`;
 - a `data` name, which must be a Data bucket of the Stub's Mock;
 - the names of `variables`;

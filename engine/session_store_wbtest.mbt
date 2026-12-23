@@ -315,6 +315,18 @@ test "setting and dropping copies through the Admin API, resets and reloads leav
     ),
   )
   show("reload, bank removed")
+  // #118's acceptance criteria: "The store is sparse and keeps no empty
+  // inner map, so Sessions that come and go leave nothing behind." So a
+  // Mock whose last copy is dropped keeps no map of Sessions either. The
+  // drop gives back the copy's 87 bytes and test-b's space's 74
+  // (data-buckets.md, "Copies and the state bound").
+  engine.set_data(mock="shop", session=Some("test-b"), bucket="visits", 6)
+  |> ignore
+  engine.drop_data(mock="shop", session=Some("test-b"), bucket="visits")
+  |> ignore
+  show("set and drop visits of shop, test-b")
+  let mocks = engine.store.copies.keys().collect()
+  out.push("Mocks with copies: \{@debug.to_string(mocks)}")
   inspect(
     out.join("\n"),
     content=(
@@ -344,6 +356,8 @@ test "setting and dropping copies through the Admin API, resets and reloads leav
       #|reload, visits of shop changed, 314 bytes:
       #|  bank, Some("test-b"): accounts = {} (90)
       #|reload, bank removed, 150 bytes: {}
+      #|set and drop visits of shop, test-b, 150 bytes: {}
+      #|Mocks with copies: []
     ),
   )
 }

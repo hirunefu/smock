@@ -353,6 +353,11 @@ test "each YAML problem is an error at its JSON Pointer, with smock/yaml's messa
 
 ///|
 test "a YAML document must be UTF-8, one document without directives, and a mapping; a leading byte order mark is skipped" {
+  // Its problems `not valid UTF-8` and `must be an object`, for a document
+  // that is not a mapping, are worded as docs/importing-openapi.md's
+  // "Problems and exit codes" gives them (the use-case ledger's rows M152
+  // and M154). The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (the fifty-seventh round of #275's answers, point 14, #335).
   let document = b"openapi: 3.1.0\npaths: { /pets: { get: { responses: { 200: {} } } } }\n"
   let inputs : Array[Bytes] = [
     b"\xef\xbb\xbf" + document,
@@ -454,6 +459,11 @@ test "a YAML document imports into a YAML Definition file in the safe subset: th
 
 ///|
 test "the extension of the root document's name picks the parser: .yaml and .yml read YAML, .json reads JSON, and any other name is an error" {
+  // Its problem `not valid JSON: ` followed by the JSON parser's own words
+  // is worded as docs/importing-openapi.md's "Problems and exit codes"
+  // gives it (the use-case ledger's row M153). The maintainer confirmed its
+  // words as the code has them on 2026-12-11 (the fifty-seventh round of
+  // #275's answers, point 14, #335).
   let yaml = "openapi: 3.1.0\npaths: { /pets: { get: { responses: { 200: {} } } } }\n"
   let rendered = ["api.yaml", "api.yml", "api.json", "api.YAML", "api.txt"].map(name => {
       let options = @importopenapi.Options(root=name, mock="m", output="m.json")

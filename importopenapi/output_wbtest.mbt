@@ -40,6 +40,74 @@ test "a file above the bound is an error with the file that gives its size" {
   )
   inspect(checked("{ \"version\": 1 }\n", max_bytes=17), content="passed: true")
   inspect(size_text(max_file_bytes), content="64 MiB")
+  // The file of the imported operations keeps to the bound that
+  // Conversion::file is given, max_file_bytes unless one is: "The file is
+  // at most 64 MiB. A larger output is an error that gives its size, and
+  // nothing is written" (the guide's Limits), and "Problems with
+  // `--output` come first, named by `--output` as given, with no pointer"
+  // (the guide's Problems and exit codes). A file of 64 MiB is more than
+  // a test may build, so, as #275's fifty-seventh round asked, the bound
+  // is set at the size of a file of one operation, which is then written,
+  // and at one byte less, where it is an error and nothing is written.
+  let stub : Stub = {
+    id: "m.a.200",
+    meth: "GET",
+    path: Exact("/a"),
+    response: "200",
+    status: 200,
+    selected: false,
+    example: None,
+    named: false,
+    cut: false,
+    payload: no_payload,
+    headers: [],
+  }
+  let imported : Array[Imported] = [
+    {
+      key: "/a",
+      summary: "",
+      deprecated: false,
+      segments: [Literal, Literal],
+      stubs: [stub],
+    },
+  ]
+  let conversion = () => {
+    in_memory(
+      Options(root="api.json", mock="m", output="defs/m.json"),
+      no_document(),
+    )
+  }
+  guard conversion().file(imported) is Converted(file~, ..) else {
+    fail("the file of one operation is written under the default bound")
+  }
+  let size = file.length()
+  let shown = (outcome : Outcome) => {
+    match outcome {
+      Converted(file=written, ..) =>
+        "written, the same file: \{written == file}"
+      Failed(problems) =>
+        problems
+        .map(problem => {
+          match problem {
+            Error(error) =>
+              "error with \{error.file}, pointer \{error.pointer.escape()}, gives its size: \{error.message.contains("\{size} bytes")}"
+            Warning(warning) => "warning with \{warning.file}"
+          }
+        })
+        .join("\n")
+      Needs(_) => "needs documents"
+    }
+  }
+  inspect(
+    [
+      shown(conversion().file(imported, max_bytes=size)),
+      shown(conversion().file(imported, max_bytes=size - 1)),
+    ].join("\n"),
+    content=(
+      #|written, the same file: true
+      #|error with defs/m.json, pointer "", gives its size: true
+    ),
+  )
 }
 
 ///|
@@ -176,6 +244,62 @@ test "a file the YAML writer cannot write is an error with the file, with no poi
     conversion.report.problems().map(problem => problem.to_string()).join("\n"),
     content=(
       #|defs/m.yaml: smock bug: the file cannot be written as YAML at /stubs/0/id: a number must be finite, or keep the text it was read from
+    ),
+  )
+  // So is the file of the imported operations: Conversion::file writes it
+  // with yaml_file when the output's name ends in `.yaml` (its doc
+  // comment), and yaml_file gives `None` "after reporting why the writer
+  // could not write it, which is a smock bug" (its doc comment). Then
+  // nothing is written, as when the self-check fails: "nothing is written,
+  // and the message calls it a smock bug" (the guide's Problems and exit
+  // codes), and "Problems with `--output` come first, named by `--output`
+  // as given, with no pointer" (the same section). An operation of the
+  // test's own, whose Stub answers a JSON body of a number that is not
+  // finite, which no conversion gives, stands for such a bug.
+  let conversion = in_memory(
+    Options(root="api.json", mock="m", output="defs/m.yaml"),
+    no_document(),
+  )
+  let stub : Stub = {
+    id: "m.a.200",
+    meth: "GET",
+    path: Exact("/a"),
+    response: "200",
+    status: 200,
+    selected: false,
+    example: None,
+    named: false,
+    cut: false,
+    payload: { content_type: None, body: JsonValue(Json::number(0.0 / 0.0)), },
+    headers: [],
+  }
+  let outcome = conversion.file([
+    {
+      key: "/a",
+      summary: "",
+      deprecated: false,
+      segments: [Literal, Literal],
+      stubs: [stub],
+    },
+  ])
+  let shown = match outcome {
+    Failed(problems) =>
+      problems
+      .map(problem => {
+        match problem {
+          Error(error) =>
+            "error with \{error.file}, pointer \{error.pointer.escape()}, a smock bug: \{error.message.has_prefix("smock bug: ")}"
+          Warning(warning) => "warning with \{warning.file}"
+        }
+      })
+      .join("\n")
+    Converted(..) => "written"
+    Needs(_) => "needs documents"
+  }
+  inspect(
+    shown,
+    content=(
+      #|error with defs/m.yaml, pointer "", a smock bug: true
     ),
   )
 }

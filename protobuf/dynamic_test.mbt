@@ -130,6 +130,25 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
       #|error: octet 7: the Value holds the number -Infinity, which a JSON number cannot be, and ProtoJSON does not print it as a string
     ),
   )
+  // An Any that names a Value and sends no value holds a Value with no
+  // field: any.proto's `bytes value = 2` "Holds a Protobuf serialization
+  // of the type described by type_url", and "For bytes, the default value
+  // is empty bytes" (the proto3 Language Guide, "Default Field Values"). A
+  // Value that holds no value cannot be printed (docs/grpc/messages.md).
+  // DecodeError's doc comment and the README's "The wire format": "A
+  // problem in a message that is not sent, such as the message of an Any
+  // that names its type and sends no value, or the message value that a
+  // map's entry leaves out, is at the first octet of the message that
+  // holds it." The maintainer chose it on 2026-12-20 (the sixty-sixth round
+  // of #275's answers, point 26, #331). The Any is the whole input, so the
+  // error is at octet 0; no document states its words, so they are not
+  // asserted.
+  assert_true(
+    dynamic(
+      "google.protobuf.Any",
+      any_of("type.googleapis.com/google.protobuf.Value", b""),
+    ).has_prefix("error: octet 0: "),
+  )
 }
 
 ///|
@@ -194,6 +213,14 @@ test "an Any that holds a type the set lacks, or whose type URL names no type, c
       #|{"@type":"example.com/types/helloworld.HelloRequest","name":"Tom"}
       #|error: octet 48: a length of 5 runs past the end of the input, which has 3 octets left
     ),
+  )
+  // A value of one octet is a value too: the Any is not empty, and no type
+  // URL names its type, as with the five octets of `hello` above.
+  // protobuf's README: "an Any whose type the set lacks cannot be printed
+  // or read. An empty Any prints as `{}`." No document states the words of
+  // the error, so only the refusal is asserted.
+  assert_true(
+    dynamic("google.protobuf.Any", any_of("", b"\x00")).has_prefix("error: "),
   )
 }
 
@@ -395,6 +422,10 @@ test "printed values: a NullValue is null, whatever spelling gives it; a Value i
     field("attachment", ["{}", "{\"@type\":5}", "\"x\""]),
     field("values", ["null", "2"]),
   ]
+  // The words for a Value, `a JSON value: null, a number within the range
+  // of a double, ...`, are printed_json_value's and wanted_message's, which
+  // the maintainer confirmed as the code has them on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 32, #331).
   inspect(
     lines.join("\n"),
     content=(

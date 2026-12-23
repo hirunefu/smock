@@ -1,0 +1,3 @@
+# The member of the answer to no-payload.txtpb: runtime_error. The tests
+# compare the member alone, not the testee's text.
+runtime_error: ""

@@ -69,6 +69,12 @@ let no_runs : Array[BytesView] = []
 ///   `"Infinity"` and `"-Infinity"`.
 /// - A bool is `true` or `false`, a string is a JSON string, and bytes are
 ///   a string of standard base64 with padding.
+/// - A string, a member's name included, escapes `"` and `\` as `\"` and
+///   `\\`, a backspace, form feed, line feed, carriage return and tab as
+///   `\b`, `\f`, `\n`, `\r` and `\t`, and any other character below U+0020
+///   as `\u00` and two lower-case hex digits; every other character,
+///   U+007F, U+2028, U+2029 and `/` included, is written as itself in
+///   UTF-8.
 /// - An enum value is printed by its name, the first one of an alias, or
 ///   by its number when an open enum, as a proto3 enum is, does not define
 ///   it. A closed enum, as a proto2 enum is, keeps such a number as an
@@ -108,22 +114,45 @@ let no_runs : Array[BytesView] = []
 /// that the URL names, or its form as `value` when it is a well-known type
 /// that has one, an Empty's object of no fields included.
 ///
+/// Those forms are for the shapes that protobuf gives its types. A type
+/// named as a wrapper that has no field numbered 1, and a type named
+/// `google.protobuf.Struct` or `google.protobuf.ListValue` whose field 1 is
+/// missing or is not a repeated message, has no form of its own: it prints
+/// as an object of its fields. A message value prints as `{}` in three
+/// places where a set gives a type another shape: the value of a map
+/// field's entry, when the entry holds it and its type's value field is a
+/// repeated message or group, which protoc refuses; a type named as a
+/// wrapper, such as `google.protobuf.Int64Value`, whose field 1 is a
+/// message or a group, when it holds no field 1 or that field is repeated;
+/// and a type named `google.protobuf.Value` whose last held field by number
+/// is a repeated message or group.
+///
 /// The JSON is bounded by `limit`: it is counted as it is printed, and
 /// printing stops as soon as it passes `limit` octets, so a small message
 /// whose JSON would be far larger, such as a list of empty messages each
 /// printed with every field at its default, prints no more than `limit`
 /// octets. While an Any's object is printed, the text may pass `limit` by
 /// one octet, a brace that an object with no member then loses. The text
-/// that is returned never takes more than `limit` octets. The buffers that
-/// the text grows through, each twice the last, take more until the text
-/// is returned: up to four times a text that has outgrown the first, and
-/// under three times `limit`, since the largest is made once. What it
+/// that is returned never takes more than `limit` octets. A negative
+/// `limit` is taken as 0, at which no message fits, and a `limit` of
+/// 2^31 - 1, the largest an Int32 holds, as 2^31 - 2, so that the text may
+/// pass it by an octet; `TooLarge` carries the limit so taken. The buffers
+/// that the text grows through, each twice the last, take more until the
+/// text is returned: up to four times a text that has outgrown the first,
+/// and under three times `limit`, since the largest is made once. What it
 /// holds meanwhile to print a message is bounded by `limit` too: views of
 /// the input, beyond one a field, of the records of a repeated field that
 /// do not come together, of a message field sent again, and of the
-/// entries of a map, each counted as about the memory it takes. It
-/// allocates nothing for a length before it has checked it against the
-/// octets left, and checks and repairs UTF-8 with no copy.
+/// entries of a map, each counted as about the memory it takes, and the
+/// copies, repaired, of the string keys of a proto2 map that are not
+/// UTF-8, each counted by its length. It allocates nothing for a length
+/// before it has checked it against the octets left, and checks and
+/// repairs UTF-8 with no copy but for those keys. An Any's type URL is
+/// checked against what is left of `limit` before it is decoded, so the
+/// copy decoded from it, to look up its type or to quote it in an error,
+/// is within `limit` too: one that does not fit raises `TooLarge` before
+/// the type it names is looked up, so before an error for a URL that names
+/// no type, a type the set lacks, or messages nested too deep.
 ///
 /// The JSON values it prints are bounded by the size of `input`: 32,768
 /// values, and 4 more for each octet. A value is every JSON value of the
@@ -525,7 +554,8 @@ fn DescriptorSet::leaves_out(
 /// element that `print_repeated` prints. It holds none when its records
 /// are packed records of no values, or numbers that a closed enum does not
 /// define, which a list leaves out, as a map leaves out entries whose
-/// values they are.
+/// values they are. `runs` holds one run or more, as scan makes a repeated
+/// field's value.
 fn DescriptorSet::holds_elements(
   self : DescriptorSet,
   field : FieldDescriptor,
@@ -536,7 +566,7 @@ fn DescriptorSet::holds_elements(
     is_map_entry(entry) {
     guard self.closed_enum_of(entry.fields[entry.field_index(2)])
       is Some(closed) else {
-      return runs.length() > 0
+      return true
     }
     for r in 0..<runs.length() {
       let reader = Reader(runs[r])
@@ -648,8 +678,12 @@ fn DescriptorSet::print_value(
     None | Some(Elements(_)) =>
       match field.type_ {
         String | Bytes => out.write_bytes(b"\"\"")
-        // Never: a message field the message leaves out is not printed,
-        // and a map value is given.
+        // A message field the message leaves out is not printed, and a map
+        // entry's message value that it leaves out is given as an empty
+        // message, so only the three shapes of decode_json's doc comment
+        // come here: a map entry type's repeated message value, a message
+        // as a wrapper's field 1, and a repeated message as a Value's held
+        // field.
         Message | Group => out.write_bytes(b"{}")
         _ => self.print_number(out, field, 0, canonical~)
       }

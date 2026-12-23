@@ -99,8 +99,12 @@ picked. The Scenario move stands, and the delay and the connection Fault
 apply as for any template failure. Writes that would pass the state bound
 are refused the same way, with 507.
 
-Each value is bounded as a rendered body is: at most 1 MiB of compact JSON,
-and at most 10,000 loop iterations. Past either is a render error.
+Each value is bounded as a rendered body is, on its own, apart from the
+other values and the response: at most 1 MiB of compact JSON, and at most
+10,000 loop iterations. Past either is a render error, but a value whose
+loops over literal ranges pass 10,000 iterations whatever the request, a
+`$if` counted by its branch with fewer, does not load: it is an error
+when the files are loaded, as in a response.
 
 Once written, a value stays: a delay, a connection Fault or a response
 that fails to render does not undo the write, and the next request sees

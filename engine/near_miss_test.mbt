@@ -653,6 +653,44 @@ test "on a Mock whose file Stubs have no clause, an Ephemeral Stub that is the N
       },
     ],
   })
+  // The same when the Session's only Ephemeral Stub has the clause: it
+  // moved its Scenario to Down, and a request without its header fails
+  // the header and the state it requires. The Admin API document
+  // (openapi/admin.json, FailedCondition) gives each condition: `expected`
+  // "as the Stub gives it"; `actual` "none when it is absent", and "For
+  // `scenario:<name>`, the one state the Scenario is in for the request's
+  // Session"; headers come before the Scenario state, and a header is
+  // named in lower case (matching.md, "When no Stub matches").
+  let _ = h.add(
+    "m",
+    Some("test-b"),
+    (
+      #|{ "request": { "method": "POST", "path": "/outage", "headers": { "X-Admin": "yes" } },
+      #|  "scenario": { "name": "outage", "requires": "Started", "moveTo": "Down" },
+      #|  "response": { "status": 200 } }
+    ),
+  )
+  let _ = h.send(
+    "POST",
+    "/outage",
+    headers=[("X-Admin", "yes")],
+    session="test-b",
+  )
+  guard h.send("POST", "/outage", session="test-b").near_miss is Some(alone) else {
+    fail("no Near miss")
+  }
+  json_inspect(alone.to_json(), content={
+    "stub": "eph-3",
+    "stubSource": "ephemeral",
+    "failed": [
+      { "condition": "header:x-admin", "expected": "yes", "actual": [] },
+      {
+        "condition": "scenario:outage",
+        "expected": "Started",
+        "actual": ["Down"],
+      },
+    ],
+  })
 }
 
 ///|

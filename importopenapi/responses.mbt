@@ -119,7 +119,9 @@ fn main_of(keys : Array[(String, ResponseKey)]) -> Response? {
 /// `None` when the operation is left out or its responses cannot be read.
 /// An explicit code answers itself, a range its first code, and
 /// `default`, when it is not the main response, 500. Problems come in the
-/// order of the responses.
+/// order of the responses. A response that is answered, an explicit code
+/// from 200, a range from `2XX` or `default`, is one that `main_of` can
+/// pick, so there is a main one whenever there is such a response.
 fn Conversion::responses(
   self : Conversion,
   pointer : Place,
@@ -167,7 +169,9 @@ fn Conversion::responses(
       }
     }
     // A response that is not informational makes a main one.
-    guard main is Some(main) else { continue }
+    guard main is Some(main) else {
+      abort("a response that is not informational makes a main one")
+    }
     let is_main = key == main.key
     let answers = self.response_parts(
       response_pointer,

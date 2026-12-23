@@ -16,12 +16,15 @@
 /// Each detail is an Any in ProtoJSON, as `encode_json` reads one: an
 /// object whose `@type` is a type URL that names a type of this set,
 /// beside the fields of the message it holds, or its form as `value`
-/// when it is a well-known type that has one.
+/// when it is a well-known type that has one. A detail nests as a reply
+/// of type google.protobuf.Any does: its Any is the top message, so 100
+/// levels may nest in it.
 ///
 /// Raises `EncodeError`, at the JSON Pointer of the value at fault from
 /// `details`, such as `/0/@type`, for a detail that is not such an Any: one
 /// that is not an object, one without `@type`, one whose type URL names no
-/// type of this set, and one whose members do not fit the type.
+/// type of this set, one whose members do not fit the type, and one whose
+/// messages nest deeper than that.
 pub fn DescriptorSet::encode_status(
   self : DescriptorSet,
   code : Int32,
@@ -76,7 +79,9 @@ fn lossy_utf8(text : String) -> Bytes {
     let mut code = unit
     if unit >= 0xD800 && unit <= 0xDBFF {
       if i < n &&
-        text.unsafe_get(i).to_int() >= 0xDC00 &&
+        // `i < n` keeps the read of the next unit inside `text`; it is
+        // checked all the same, so that a wrong bound aborts natively too.
+        text[i].to_int() >= 0xDC00 &&
         text.unsafe_get(i).to_int() <= 0xDFFF {
         code = 0x10000 +
           ((unit - 0xD800) << 10) +

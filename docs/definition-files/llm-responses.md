@@ -335,7 +335,9 @@ stubs:
   has no wait at all.
 - **No `probability`.** Unlike a delay, a wait applies to every stream, so
   `probability` in `first` or `interval` is a load error, as is an unknown
-  distribution, a negative wait or an unknown member of `timing`.
+  distribution, a negative wait or an unknown member of `timing`. A wait
+  that gives no distribution or more than one, and a `uniform` whose `min`
+  exceeds its `max`, get a delay's words ([Delays](faults.md#delays)).
 - **Draws.** Each wait is drawn on its own, in order, from the Stub's random
   source: from a generator of its own, seeded with the one draw every
   matched request takes XOR a fixed constant, which differs from the ids'

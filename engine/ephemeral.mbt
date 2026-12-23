@@ -120,14 +120,16 @@ fn EphemeralStubs::of(
 ///|
 /// Adds an Ephemeral Stub to the Mock `mock`, for `session`, or for the
 /// no-Session space when it is `None`. `stub` is a Stub in the shape
-/// Definition files use, without `id` and `mock`, with an inline body. It
-/// is validated and compiled like a Stub from a Definition file, with the
-/// environment variables the engine was created with, and it may read and
-/// write the Data buckets the Mock declares. A Stub whose exact path names
-/// a method of the Mock's Descriptor set is a gRPC Stub, checked against
-/// the set and normalised as a file Stub is, its static reply's metadata
-/// held to the engine's header size limit. It gets the next ID,
-/// `eph-<n>`. A Stub with a seed gets its own generator, from its seed.
+/// Definition files use, without `id` and `mock`, with an inline body. Its
+/// strings are well-formed text, as JSON or YAML in UTF-8 gives them: none
+/// holds a lone surrogate. It is validated and compiled like a Stub from a
+/// Definition file, with the environment variables the engine was created
+/// with, and it may read and write the Data buckets the Mock declares. A
+/// Stub whose exact path names a method of the Mock's Descriptor set is a
+/// gRPC Stub, checked against the set and normalised as a file Stub is, its
+/// static reply's metadata held to the engine's header size limit. It gets
+/// the next ID, `eph-<n>`. A Stub with a seed gets its own generator, from
+/// its seed.
 ///
 /// Raises `UnknownMock` when no Mock has the name `mock`, and
 /// `InvalidStub`, with every problem, when the Stub is not valid.

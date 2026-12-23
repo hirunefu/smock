@@ -74,6 +74,9 @@ pub async fn digest(set : @definitions.DefinitionSet) -> String {
 ///   files, named relative to it. Symlinks are followed while they stay
 ///   inside it: a file or a directory that one leads outside is a problem.
 /// - A missing directory gives an empty definition set.
+/// - A symlink whose target is missing is left out, with no problem, at the
+///   top level and under `body_file_dir`, and so is a file or a directory
+///   under `body_file_dir` whose real path cannot be resolved.
 ///
 /// Problems reading the directory come back as diagnostics. A problem with
 /// `dir` itself names it as given; a problem with a file or a directory in
@@ -219,6 +222,8 @@ fn DirReader::problem(
 /// really is, once symlinks are resolved, or `None` when `relative` is
 /// `base` itself. A file or a directory whose real path is not inside it
 /// is reported instead: a symlink leads it outside `base`.
+/// `base` is a subdirectory of the definitions directory, never `""`, and
+/// `relative` is `base` or a path under it.
 async fn DirReader::read_body_files(
   self : DirReader,
   relative : String,
@@ -239,7 +244,7 @@ async fn DirReader::read_body_files(
   }
   visited.push(real)
   for name in self.visible_entries(relative) {
-    let path = if relative == "" { name } else { "\{relative}/\{name}" }
+    let path = "\{relative}/\{name}"
     match self.kind(path) {
       Some(Regular) => {
         guard self.realpath(path) is Some(real) else { continue }

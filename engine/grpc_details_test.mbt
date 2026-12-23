@@ -132,6 +132,68 @@ test "with template on, each detail renders after the trailers, as a structured 
       #|{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"name","description":"no user called Ann"}]}
     ),
   )
+  // Each detail is "rendered after the trailing metadata"
+  // (definition-files/grpc.md, gRPC error details), and the helpers draw
+  // from one generator per request "in render order" (template-helpers.md,
+  // The random source and the time of a request). Two Stubs with the same
+  // seed take the same one output on their first match (faults.md, Seeds),
+  // so a trailer and a detail that each draw a value get the two values
+  // that one trailer drawing twice gets.
+  let seeded = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: details.binpb }
+          #|stubs:
+          #|  - id: trailer-then-detail
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: apart } }
+          #|    response:
+          #|      template: true
+          #|      grpc:
+          #|        status: NOT_FOUND
+          #|        trailers: { x-trace: "${fake.uuid()}" }
+          #|        details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: "${fake.uuid()}" }]
+          #|    fault: { seed: 7 }
+          #|  - id: one-trailer
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: together } }
+          #|    response:
+          #|      template: true
+          #|      grpc: { status: NOT_FOUND, trailers: { x-trace: "${fake.uuid()} ${fake.uuid()}" } }
+          #|    fault: { seed: 7 }
+        ),
+      ),
+    ],
+    body_files=details_body_files(),
+  )
+  let draw = (case_ : String) => {
+    let outcome = seeded.call(
+      "/helloworld.Greeter/SayHello",
+      "{\"name\":\"Ann\"}",
+      octets=5,
+      headers=[("content-type", "application/grpc"), ("x-case", case_)],
+    )
+    guard outcome.plan.grpc is Some(part) &&
+      part.trailers.iter().find_first(field => field.0 == "x-trace")
+      is Some((_, trace)) else {
+      return "no trailer"
+    }
+    match part.details {
+      [{ "reason": String(reason), .. }] => "\{trace} \{reason}"
+      _ => trace
+    }
+  }
+  let apart = draw("apart")
+  let together = draw("together")
+  let values = apart.split(" ").collect()
+  inspect(
+    "trailer, then detail: two values, not the same: \{values.length() == 2 && values[0] != values[1]}; those of one trailer drawing twice: \{apart == together}",
+    content="trailer, then detail: two values, not the same: true; those of one trailer drawing twice: true",
+  )
 }
 
 ///|

@@ -89,6 +89,37 @@ async test "a stamp changes when a noted file is written again, replaced through
       #|removed: same false
     ),
   )
+  // The caller may have resolved the real path itself, as defdir does,
+  // and the file may go before it is opened. note_file's doc: the stamp
+  // then notes why the file's times cannot be had, so it is not the same
+  // as one taken while the file was there. The Stamp's doc: a poll that
+  // finds nothing changed costs only the calls for the metadata, so while
+  // the file stays removed, each stamp notes the same.
+  let removed = "\{dir}/v1.json"
+  let real = @fs.realpath(removed)
+  let resolved : async () -> @watch.Stamp = () => {
+    let stamp = @watch.Stamp(now=at)
+    stamp.note("users.json")
+    stamp.note_file(removed, real~)
+    stamp
+  }
+  let there = resolved()
+  @fs.remove(removed)
+  let gone = resolved()
+  let unnoted = @watch.Stamp(now=at)
+  unnoted.note("users.json")
+  inspect(
+    (
+      $|removed after its real path was resolved: same \{gone.notes_same(there)}
+      $|why its times cannot be had is noted: same as noting nothing \{gone.notes_same(unnoted)}
+      $|still removed: same \{resolved().notes_same(gone)}
+    ),
+    content=(
+      #|removed after its real path was resolved: same false
+      #|why its times cannot be had is noted: same as noting nothing false
+      #|still removed: same true
+    ),
+  )
 }
 
 ///|

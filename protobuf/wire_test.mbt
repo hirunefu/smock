@@ -149,6 +149,17 @@ test "a tag gives the field number, and the wire type for the value that follows
     outcome(b"\xf8\xff\xff\xff\x0f\x00", read),
     content="536870911 VARINT",
   )
+  // A group's start and end tags. The encoding guide, "Message Structure",
+  // names the six wire types: 3 is SGROUP, "group start (deprecated)", and
+  // 4 is EGROUP, "group end (deprecated)"; a tag is
+  // `(field_number << 3) | wire_type`, so field 5 gives 0x2b and 0x2c.
+  // WireType shows each "by its name in protobuf's documentation".
+  let tag_alone = (reader : @protobuf.Reader) => {
+    let field = reader.tag()
+    "\{field} \{reader.wire_type()}"
+  }
+  inspect(outcome(b"\x2b", tag_alone), content="5 SGROUP")
+  inspect(outcome(b"\x2c", tag_alone), content="5 EGROUP")
 }
 
 ///|
@@ -313,6 +324,26 @@ test "a group's records are read up to its end tag, nested groups included, and 
   inspect(
     outcome(b"\x0a\x00", not_a_group),
     content="error: octet 0: field 1 has wire type LEN, not SGROUP",
+  )
+  // After the group, the start tag is still the last tag read, as group's
+  // doc comment says, so `expect` checks its wire type and an error names
+  // its octet, not the end tag's: protobuf's README lists "a tag whose wire
+  // type is not the one `expect` asks for", shown as in its example,
+  // "octet 0: field 2 has wire type VARINT, not LEN", at the tag's octet.
+  // Field 3, the varint 7; then field 1, a group whose start tag is at
+  // octet 2, holding field 2, the varint 1, with its end tag at octet 5.
+  let expect_after_group = (reader : @protobuf.Reader) => {
+    reader.tag() |> ignore
+    reader.skip()
+    reader.tag() |> ignore
+    reader.group() |> ignore
+    reader.expect(StartGroup)
+    reader.expect(Len)
+    "expected"
+  }
+  inspect(
+    outcome(b"\x18\x07\x0b\x10\x01\x0c", expect_after_group),
+    content="error: octet 2: field 1 has wire type SGROUP, not LEN",
   )
 }
 

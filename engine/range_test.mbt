@@ -318,6 +318,49 @@ test "an empty body file gets its empty body with 200 and Accept-Ranges, whateve
       #|
     ),
   )
+  // A body file of one byte is not empty, so its ranges are served: RFC
+  // 9110, section 14.1.2 ("a valid bytes range-spec is satisfiable if it
+  // is either: an int-range with a first-pos that is less than the current
+  // length of the selected representation or a suffix-range with a
+  // non-zero suffix-length"); responses.md, "Range requests" (206 with
+  // `Content-Range: bytes <first>-<last>/<length>`; "A first position at
+  // or past the end [...] cannot be satisfied: 416, with `Content-Range:
+  // bytes */<length>` and no body").
+  let one = harness(
+    [
+      (
+        "one.json",
+        (
+          #|{ "mocks": [{ "name": "media" }],
+          #|  "stubs": [{ "id": "one", "mock": "media", "request": { "path": "/one" },
+          #|    "response": { "status": 200, "bodyFile": "one.txt" } }] }
+        ),
+      ),
+    ],
+    body_files=[("one.txt", b"a")],
+  )
+  let ranges = ["bytes=0-0", "bytes=0-", "bytes=-1", "bytes=1-"]
+  inspect(
+    ranges
+    .map(range => {
+      let plan = one.send("GET", "/one", headers=[("Range", range)]).plan
+      let content_range = plan.headers
+        .iter()
+        .filter(header => header.0 == "Content-Range")
+        .map(header => header.1)
+        .collect()
+        .join(", ")
+      guard plan.body is Bytes(body) else { abort("not a byte body") }
+      "\{range}: \{plan.status} \{content_range}, body \{@utf8.decode_lossy(body).escape()}"
+    })
+    .join("\n"),
+    content=(
+      #|bytes=0-0: 206 bytes 0-0/1, body "a"
+      #|bytes=0-: 206 bytes 0-0/1, body "a"
+      #|bytes=-1: 206 bytes 0-0/1, body "a"
+      #|bytes=1-: 416 bytes */1, body ""
+    ),
+  )
 }
 
 ///|
@@ -468,6 +511,10 @@ test "a delay and a partial Fault apply to a 206 and a 416 as usual, and the Jou
           #|      headers: { Content-Type: video/mp4 }
           #|      bodyFile: letters.txt
           #|    fault: { delay: { fixed: 250 }, connection: { kind: partial } }
+          #|  - id: plain
+          #|    mock: media
+          #|    request: { path: /plain }
+          #|    response: { status: 200, bodyFile: letters.txt }
         ),
       ),
     ],
@@ -523,6 +570,25 @@ test "a delay and a partial Fault apply to a 206 and a 416 as usual, and the Jou
       #|  received_at: 1791815405123
       #|near_miss: None
     ),
+  )
+  // A Stub without `fault` has neither a delay nor a connection Fault, on
+  // a 206, a 416 and a 200 alike, and on its answer to another method:
+  // faults.md ("A Stub can inject Faults [...] Its `fault` has a delay, a
+  // connection Fault, or both"; "A `delay` makes smock wait before it
+  // writes the status line"); responses.md, "Range requests" ("A delay
+  // applies to a 206 or a 416 as to any response"; "Other methods get the
+  // response as written").
+  let plain = [
+    h.send("GET", "/plain", headers=[("Range", "bytes=10-19")]),
+    h.send("GET", "/plain", headers=[("Range", "bytes=26-")]),
+    h.send("GET", "/plain"),
+    h.send("POST", "/plain", headers=[("Range", "bytes=10-19")]),
+  ]
+  inspect(
+    plain
+    .map(outcome => "\{outcome.plan.status} \{decision(outcome)}")
+    .join(", "),
+    content="206 delay 0, 416 delay 0, 200 delay 0, 200 delay 0",
   )
 }
 

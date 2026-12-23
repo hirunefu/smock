@@ -37,8 +37,21 @@ from one distribution, in whole milliseconds:
 | `"uniform": { "min": 50, "max": 150 }` | a whole number of milliseconds from `min` to `max`, both included, each equally likely. `min` must not exceed `max`. |
 | `"lognormal": { "median": 80, "sigma": 0.6 }` | log-normal: half the delays are below `median`, and `sigma`, the standard deviation of the delay's natural logarithm, sets how long the tail of slow responses is. |
 
+A `sigma` too large for a 64-bit float, such as `1e400`, is taken as
+infinite: each delay it draws is then 0 or 2147483647 ms, the longest.
+
+A delay that gives no distribution gets `needs one of "fixed", "uniform"
+and "lognormal"`. One that gives more than one gets, for example, `has
+"fixed" and "uniform"; give exactly one of "fixed", "uniform" and
+"lognormal"`, which names those it gives in the order `fixed`, `uniform`,
+`lognormal`, whatever order the file writes them in. A `uniform` whose
+`min` exceeds its `max` gets, at the `uniform`, `"min" (150) must not
+exceed "max" (50)`, which gives the two values.
+
 `probability`, from 0 to 1, is the share of matched requests that are
-delayed. Without it, every matched request is.
+delayed. Without it, every matched request is. For a Stub without
+`fault`, or whose `fault` has no `delay`, smock does not wait before the
+status line.
 
 ## Connection Faults
 

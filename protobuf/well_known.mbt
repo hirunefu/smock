@@ -66,7 +66,10 @@ pub(all) enum JsonForm {
 }
 
 ///|
-/// How ProtoJSON writes a message of this type.
+/// How ProtoJSON writes a message of this type. A type named as a wrapper
+/// that has no field numbered 1, or named `google.protobuf.Struct` or
+/// `google.protobuf.ListValue` whose field 1 is missing or is not a
+/// repeated message, is `Fields`.
 pub fn MessageDescriptor::json_form(self : MessageDescriptor) -> JsonForm {
   match well_known_form(self) {
     None => Fields
@@ -425,13 +428,10 @@ fn write_timestamp(
   }
   // The civil date of the day, in the proleptic Gregorian calendar: counted
   // in eras of 400 years from 0000-03-01, so that a leap day ends a year.
+  // From 0001-01-01, the first day that `is_timestamp` accepts, the count is
+  // 306 or more, so it is never negative.
   let from_era_start = days + 719468
-  let era = (if from_era_start >= 0 {
-      from_era_start
-    } else {
-      from_era_start - 146096
-    }) /
-    146097
+  let era = from_era_start / 146097
   let day_of_era = from_era_start - era * 146097
   let year_of_era = (
       day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096
@@ -502,8 +502,8 @@ fn write_fraction(out : Output, nanos : Int32) -> Unit raise DecodeError {
 }
 
 ///|
-/// Writes `value`, 0 or more, in decimal, with zeros before it to make
-/// `width` digits at least.
+/// Writes `value`, 0 or more and of `width` digits or fewer, in decimal,
+/// with zeros before it to make `width` digits.
 fn write_padded(
   out : Output,
   value : Int64,
@@ -511,9 +511,6 @@ fn write_padded(
 ) -> Unit raise DecodeError {
   let mut unit = 1L
   for _ in 1..<width {
-    unit = unit * 10
-  }
-  while value / unit >= 10 {
     unit = unit * 10
   }
   while unit > 0 {
@@ -907,9 +904,12 @@ fn write_seconds_and_nanos(
 
 ///|
 /// The number that the `count` decimal digits of `text` from `start` give.
-/// Raises `Unfit` when they are not all digits, or `text` ends before them.
+/// Raises `Unfit` when they are not all digits. `start + count` is at most
+/// `text.length()`: `write_timestamp_of` checks it first, and
+/// `fraction_at`'s `end` is where `digits_end` stopped, at `text.length()`
+/// at most, since each caller of `fraction_at` starts `digits_end` just
+/// after the `.` it has read.
 fn digits_at(text : String, start : Int32, count : Int32) -> Int32 raise Unfit {
-  guard start + count <= text.length() else { raise Unfit }
   let mut value = 0
   for i in start..<(start + count) {
     let unit = text[i]
@@ -962,11 +962,13 @@ fn days_in_month(year : Int32, month : Int32) -> Int32 {
 ///|
 /// The days from 1970-01-01 to the date `year`-`month`-`day`, in the
 /// proleptic Gregorian calendar: counted in eras of 400 years from
-/// 0000-03-01, as `write_timestamp` counts them.
+/// 0000-03-01, as `write_timestamp` counts them. `year` is 1 or more, as
+/// `write_timestamp_of` checks before the call, so the years counted from
+/// 0000-03-01 are never negative and `/` gives their era.
 fn days_from_civil(year : Int32, month : Int32, day : Int32) -> Int64 {
   // A year from March, so that a leap day ends it.
   let y = (if month <= 2 { year - 1 } else { year }).to_int64()
-  let era = (if y >= 0 { y } else { y - 399 }) / 400
+  let era = y / 400
   let year_of_era = y - era * 400
   let month_index = (if month > 2 { month - 3 } else { month + 9 }).to_int64()
   let day_of_year = (153L * month_index + 2) / 5 + day.to_int64() - 1

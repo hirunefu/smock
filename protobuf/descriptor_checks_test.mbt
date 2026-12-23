@@ -4,12 +4,14 @@
 
 ///|
 /// A FileDescriptorProto named `name` in `package_name`, importing
-/// `dependencies`, whose other fields `body` writes.
+/// `dependencies`, whose other fields `body` writes, with the syntax
+/// `syntax`.
 fn file_proto(
   name : String,
   package_name~ : String = "",
   dependencies~ : Array[String] = [],
   body~ : (@protobuf.Writer) -> Unit = _ => (),
+  syntax~ : String = "proto3",
 ) -> Bytes {
   nested(w => {
     string_field(w, 1, name)
@@ -20,7 +22,7 @@ fn file_proto(
       string_field(w, 3, dependency)
     }
     body(w)
-    string_field(w, 12, "proto3")
+    string_field(w, 12, syntax)
   })
 }
 
@@ -173,6 +175,125 @@ test "a full name defined twice is a problem that names both definitions, packag
       #|the name shop.Line.sku is defined twice, as a field in d.proto and as a field in d.proto
     ),
   )
+  // The other kinds of definition have full names too: read_descriptor_set
+  // raises Invalid when "a full name is defined twice: a package, message,
+  // enum, enum value (...), field, oneof, extension, service or method".
+  // Each set below defines one full name twice, and has no other problem,
+  // so each is refused.
+  // protoc 36.1, given each set with --descriptor_set_in, refuses it for
+  // the name alone, and reads it with the second definition taken away.
+  // Each problem is the template above, with the kinds of the two
+  // definitions and their files. The maintainer confirmed its words as the
+  // code has them on 2026-12-17, the template and its nine kinds as one
+  // text (the sixty-first round of #275's answers, point 1, #331).
+  // A service in two files, each without a method.
+  let orders = (name : String) => {
+    file_proto(name, package_name="shop", body=w => {
+      message_field(w, 6, nested(w => string_field(w, 1, "Orders")))
+    })
+  }
+  inspect(
+    set_outcome(set_of([orders("e.proto"), orders("f.proto")])[:]),
+    content="invalid",
+  )
+  inspect(
+    read(set_of([orders("e.proto"), orders("f.proto")])),
+    content=(
+      #|error: the name shop.Orders is defined twice, as a service in e.proto and as a service in f.proto
+    ),
+  )
+  // Two methods of one name in a service.
+  let methods = file_proto("e.proto", package_name="shop", body=w => {
+    message_field(w, 4, message_proto("Order"))
+    message_field(
+      w,
+      6,
+      nested(w => {
+        string_field(w, 1, "Orders")
+        for _ in 0..<2 {
+          message_field(
+            w,
+            2,
+            nested(w => {
+              string_field(w, 1, "Get")
+              string_field(w, 2, ".shop.Order")
+              string_field(w, 3, ".shop.Order")
+            }),
+          )
+        }
+      }),
+    )
+  })
+  inspect(set_outcome(set_of([methods])[:]), content="invalid")
+  inspect(
+    read(set_of([methods])),
+    content=(
+      #|error: the name shop.Orders.Get is defined twice, as a method in e.proto and as a method in e.proto
+    ),
+  )
+  // A oneof named as a field of its message.
+  // The oneof has a member, label: protoc refuses a oneof without one
+  // ("Oneof must have at least one field.").
+  let oneof = file_proto("e.proto", package_name="shop", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Order", body=w => {
+        message_field(w, 2, field_proto("kind", 1, 9))
+        message_field(w, 2, field_proto("label", 2, 9, oneof_index=0))
+        message_field(w, 8, nested(w => string_field(w, 1, "kind")))
+      }),
+    )
+  })
+  inspect(set_outcome(set_of([oneof])[:]), content="invalid")
+  inspect(
+    read(set_of([oneof])),
+    content=(
+      #|error: the name shop.Order.kind is defined twice, as a field in e.proto and as a oneof in e.proto
+    ),
+  )
+  // An enum named as a message.
+  let enum_ = file_proto("e.proto", package_name="shop", body=w => {
+    message_field(w, 4, message_proto("Status"))
+    message_field(w, 5, enum_proto("Status", [("UNKNOWN", 0)]))
+  })
+  inspect(set_outcome(set_of([enum_])[:]), content="invalid")
+  inspect(
+    read(set_of([enum_])),
+    content=(
+      #|error: the name shop.Status is defined twice, as a message in e.proto and as an enum in e.proto
+    ),
+  )
+  // An extension named as a message, which extends a message with a number
+  // that it declares for extensions.
+  // The file is proto2: protoc refuses an extension range in proto3
+  // ("Extension ranges are not allowed in proto3."), and the proto3
+  // Language Guide permits extensions there "only for custom options".
+  let extension = file_proto("e.proto", package_name="shop", syntax="proto2", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Money", body=w => {
+        message_field(
+          w,
+          5,
+          nested(w => {
+            varint_field(w, 1, 100)
+            varint_field(w, 2, 200)
+          }),
+        )
+      }),
+    )
+    message_field(w, 4, message_proto("priority"))
+    message_field(w, 7, field_proto("priority", 100, 5, extendee=".shop.Money"))
+  })
+  inspect(set_outcome(set_of([extension])[:]), content="invalid")
+  inspect(
+    read(set_of([extension])),
+    content=(
+      #|error: the name shop.priority is defined twice, as a message in e.proto and as an extension in e.proto
+    ),
+  )
 }
 
 ///|
@@ -196,6 +317,27 @@ test "a field number used twice in a message, or a oneof the message lacks, is a
       #|the field shop.Order.name is in oneof 1, which shop.Order does not have
     ),
   )
+  // A negative index names no oneof either. descriptor.proto's
+  // `oneof_index` is an int32 that, "If set, gives the index of a oneof in
+  // the containing type's oneof_decl list"; -1 is written in ten octets,
+  // as the encoding guide writes a negative int32 ("all ten bytes must be
+  // used"). read_descriptor_set raises Invalid when "a field names a oneof
+  // its message does not have".
+  let negative = file_proto("b.proto", package_name="shop", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Order", body=w => {
+        message_field(
+          w,
+          2,
+          field_proto("name", 1, 9, oneof_index=0xFFFFFFFFFFFFFFFFUL),
+        )
+        message_field(w, 8, nested(w => string_field(w, 1, "payer")))
+      }),
+    )
+  })
+  inspect(set_outcome(set_of([negative])[:]), content="invalid")
 }
 
 ///|

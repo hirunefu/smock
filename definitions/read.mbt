@@ -1719,7 +1719,11 @@ fn File::read_body_file(self : File, pointer : String, json : Json) -> Bytes {
 /// The bytes of the body file `path`, the value at `pointer`, or `None`,
 /// with the problem reported, when there is none. The path is relative to
 /// the body-file subdirectory and stays inside it: its names are not empty,
-/// and none starts with `.`, as smock skips such files.
+/// and none starts with `.`, as smock skips such files. It is called only
+/// for a Definition file, whose File has the set's body files:
+/// `read_body_file` refuses a `bodyFile` in an Ephemeral Stub before it
+/// calls it, and a Mock's Descriptor set and a Data bucket's `jsonFile`
+/// are read only from Definition files.
 fn File::body_file(self : File, pointer : String, path : String) -> Bytes? {
   if !is_inside(path) {
     self.error(
@@ -1729,7 +1733,10 @@ fn File::body_file(self : File, pointer : String, path : String) -> Bytes? {
   }
   let found = match self.body_files {
     Some(body_files) => body_files.get(path)
-    None => None
+    None =>
+      abort(
+        "a body file is looked up only for a Definition file, which has the set's body files",
+      )
   }
   match found {
     Some(bytes) => Some(bytes)

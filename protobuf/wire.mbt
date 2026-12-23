@@ -9,11 +9,16 @@ pub(all) suberror DecodeError {
   /// Bytes that are not protobuf, or not a message the module decodes.
   /// `position` is the offset, from 0, in the bytes the reader's input is a
   /// view of, where the problem is, so a reader of a nested message reports
-  /// offsets in the whole input. `message` says what the problem is.
+  /// offsets in the whole input. A problem in a message that is not sent,
+  /// such as the message of an Any that names its type and sends no value,
+  /// or the message value that a map's entry leaves out, is at the first
+  /// octet of the message that holds it. `message` says what the problem
+  /// is.
   DecodeError(position~ : Int32, message~ : String)
   /// A message whose decoded JSON, or what the decoder holds to print it,
   /// passes `limit` octets, the limit `decode_json` or
-  /// `decode_canonical_json` was given.
+  /// `decode_canonical_json` was given, as they take it: 0 for a negative
+  /// one, and 2^31 - 2 for 2^31 - 1.
   TooLarge(limit~ : Int32)
   /// A message whose decoded JSON holds more than `limit` JSON values, the
   /// most a message of its size may print.
@@ -87,7 +92,9 @@ let max_field_number : Int32 = 536870911
 /// A message is read a record at a time: `tag` reads the record's tag and
 /// returns its field number, then one of `varint`, `fixed64`,
 /// `length_delimited` or `fixed32` reads its value, as `wire_type` says, or
-/// `skip` skips it.
+/// `skip` skips it. `wire_type`, `expect`, `group` and `skip` speak of the
+/// last tag read, so a caller reads a tag with `tag` first: what they give
+/// before a call of `tag` has returned is not promised.
 pub struct Reader {
   /// The bytes being read.
   priv input : BytesView
@@ -302,8 +309,9 @@ pub fn Reader::group(self : Reader) -> BytesView raise DecodeError {
   let start = self.pos
   self.skip_group(field, at, 1)
   let end = self.tag_at
+  // skip_group returns at the end tag of `field`, so `self.field` already
+  // holds it.
   self.tag_at = at
-  self.field = field
   self.wire_type = StartGroup
   self.input[start:end]
 }

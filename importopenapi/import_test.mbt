@@ -223,6 +223,14 @@ test "any other version is an error: a number says to quote it and give the patc
 
 ///|
 test "the document must be UTF-8 JSON, an object without a repeated key; a leading byte order mark is skipped" {
+  // Its problems `not valid UTF-8`, `not valid JSON: ` followed by the JSON
+  // parser's own words, and `must be an object` for a document that is not
+  // an object are worded as docs/importing-openapi.md's "Problems and exit
+  // codes" gives them (the use-case ledger's rows M152, M153 and M154). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #335), and the
+  // parser's words for a second leading mark on 2026-11-28 (the
+  // thirty-first round, point 4).
   let document = @utf8.encode(with_version("\"openapi\": \"3.1.0\""))
   let inputs : Array[Bytes] = [
     b"\xef\xbb\xbf" + document,
@@ -434,6 +442,11 @@ test "3.2's additionalOperations are imported with their keys as written, at the
 
 ///|
 test "an additionalOperations key that is not an HTTP token, or that names a method with its own field in upper case, is an error" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     stubs_of(
       with_paths(
@@ -1273,6 +1286,11 @@ test "a duplicate operationId among the imported operations, or a generated ID t
 
 ///|
 test "operations that are not imported take no part in the check of IDs" {
+  // Its warning `callbacks are not imported` reads as
+  // docs/openapi/what-is-generated.md says below its table (the use-case
+  // ledger's row M157). The maintainer confirmed its words as the code has
+  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
+  // 14, #335).
   inspect(
     stubs_of(
       with_paths(
@@ -1301,6 +1319,13 @@ test "operations that are not imported take no part in the check of IDs" {
 
 ///|
 test "callbacks and webhooks get one warning each; security, links, descriptions, tags and x- extensions add nothing and get none; deprecated operations are imported like any other" {
+  // Its warnings read as docs/openapi/what-is-generated.md says below its
+  // table: `<part> are not imported`, then the reason, if the row gives
+  // one, after a colon, so `callbacks are not imported` and `webhooks are
+  // not imported: they are requests the API sends, not ones it answers`
+  // (the use-case ledger's rows M156 and M157). The maintainer confirmed
+  // their words as the code has them on 2026-12-11 (the fifty-seventh round
+  // of #275's answers, point 14, #335).
   inspect(
     stubs_of(
       (
@@ -1343,7 +1368,39 @@ test "callbacks and webhooks get one warning each; security, links, descriptions
 }
 
 ///|
+test "callbacks and webhooks that are not objects with a member get no warning, and the operation is imported" {
+  // `callbacks` and `webhooks` are not imported, with a warning for each
+  // operation whose `callbacks` is an object with a member and one when
+  // `webhooks` is (docs/openapi/what-is-generated.md, the top table's rows
+  // `callbacks` and `webhooks`; the use-case ledger's rows M156 and M157).
+  // Here `webhooks` is an empty object and the operation's `callbacks` a
+  // number, so neither gets a warning, and the operation is imported. The
+  // maintainer confirmed this as the code has it on 2026-12-17 (the
+  // sixty-third round of #275's answers, point 4, #335).
+  inspect(
+    stubs_of(
+      (
+        #|{
+        #|  "openapi": "3.1.0",
+        #|  "webhooks": {},
+        #|  "paths": { "/pets": { "get": { "callbacks": 5, "responses": { "200": {} } } } }
+        #|}
+      ),
+    ),
+    content=(
+      #|petstore.GET /pets.200: GET /pets -> 200
+      #|
+    ),
+  )
+}
+
+///|
 test "a document with no operation to import gives a file without Stubs, with a warning among the document-level ones" {
+  // Its warning `webhooks are not imported: <reason>` reads as
+  // docs/openapi/what-is-generated.md says below its table (the use-case
+  // ledger's row M156). The maintainer confirmed its words as the code has
+  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
+  // 14, #335).
   inspect(
     import_json(
       (
@@ -1386,6 +1443,11 @@ test "a document with no operation to import gives a file without Stubs, with a 
 
 ///|
 test "a field the converter reads that has the wrong JSON type is an error at its pointer; parts it does not read are not checked" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
+  // ledger's row M154). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+  // point 14, #335).
   inspect(
     stubs_of(
       with_paths(
@@ -1433,6 +1495,11 @@ test "a field the converter reads that has the wrong JSON type is an error at it
 
 ///|
 test "problems come in order: the document-level ones, then each operation's in the order the document writes them, and within an operation in the order of its responses" {
+  // Its warning `webhooks are not imported: <reason>` reads as
+  // docs/openapi/what-is-generated.md says below its table (the use-case
+  // ledger's row M156). The maintainer confirmed its words as the code has
+  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
+  // 14, #335).
   inspect(
     stubs_of(
       (

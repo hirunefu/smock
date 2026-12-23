@@ -18,4 +18,15 @@ test "with more than one replica, every Admin API response warns that each repli
       },
     ],
   )
+  // Two replicas, the fewest above one, warn too: docs/admin-api.md,
+  // "Responses and errors": "Every JSON response has a `warnings` array,
+  // which carries a `per_replica_state` warning when `--replicas` is above
+  // 1"; docs/running.md's row of `--replicas`: "above 1, every Admin API
+  // response warns that state is per replica".
+  json_inspect(
+    @engine.admin_warnings(replicas=2, replica="smock-0").map(warning => {
+      warning.code
+    }),
+    content=["per_replica_state"],
+  )
 }

@@ -14,7 +14,8 @@ of cases that fail says so.
 |---|---|
 | `main.mbt`, `testee.mbt` | The testee, a native program built on smock/protobuf. smock's image does not hold it. |
 | `failure_list.txt` | The cases that smock/protobuf fails, by reason, each with the runner's message. |
-| `testee_wbtest.mbt` | Tests of the testee's answers, with requests and responses that protoc encodes. |
+| `testee_wbtest.mbt` | Tests of the testee's answers, with requests and responses that protoc encodes: the whole answer, or which member of the response it is. |
+| `main_wbtest.mbt` | Tests of the frames the testee reads and writes, of one turn of its loop, and of `run`, its start-up, with the status it returns, all with streams in memory in place of its stdin and stdout. |
 
 The testee reads the Descriptor set of the suite's messages,
 `fixtures/protobuf/conformance/conformance.binpb`, which the fixture script
@@ -36,6 +37,19 @@ answers the runner's requests, each a `ConformanceRequest` of protobuf's
   input in the binary encoding printed as JSON included, since
   smock/protobuf reads and prints it in one step; and a serialize error
   when it writes the answer after that.
+
+Apart from the requests skipped above, bytes that the testee cannot read
+as a `ConformanceRequest`, a request without a message, and a request
+whose output format is none of the four (binary, JSON, JSPB, text) are
+answered with `runtime_error`, the member that conformance.proto keeps
+for "some other error". A read of its stdin that fails is not the end of
+stdin: the testee stops with that failure and writes no answer for it.
+
+Started with no argument, or with more than one, the testee prints its
+usage to stderr and exits with 2; given a Descriptor set that it cannot
+read, it prints the path and the reason to stderr and exits with 1; once
+its stdin ends where a request would start, before the first or right
+after a whole one, it exits with 0.
 
 ## How it runs
 

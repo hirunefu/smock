@@ -116,6 +116,19 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
       (1709251199L, 0),
       (-2208988800L, 0),
       (4107542400L, 0),
+      // timestamp.proto: the count is "relative to an epoch at UTC midnight
+      // on January 1, 1970, in the proleptic Gregorian calendar", and "All
+      // minutes are 60 seconds long", so a day is 86,400 seconds. 2000-03-01,
+      // a second after 2000-02-29T23:59:59Z above, is 30 years of 365 days
+      // and 7 leap days (1972 to 1996), then 31 days of January and 29 of
+      // February, after the epoch: 11,017 days. 1970-01-31 is 30 days after
+      // the epoch, and 3,600 seconds an hour. Each prints as "{year}-{month}-
+      // {day}T{hour}:{min}:{sec}Z", every part zero-padded (timestamp.proto,
+      // "JSON Mapping"), and as a Duration of that many seconds, "3s" for 3
+      // seconds with 0 nanoseconds (duration.proto, "JSON Mapping").
+      (951868800L, 0),
+      (2592000L, 0),
+      (3600L, 0),
     ] {
     let (seconds, nanos) = case
     let input = seconds_and_nanos(seconds, nanos)
@@ -137,6 +150,22 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
       #|1709251199 0: "2024-02-29T23:59:59Z" "1709251199s"
       #|-2208988800 0: "1900-01-01T00:00:00Z" "-2208988800s"
       #|4107542400 0: "2100-03-01T00:00:00Z" "4107542400s"
+      #|951868800 0: "2000-03-01T00:00:00Z" "951868800s"
+      #|2592000 0: "1970-01-31T00:00:00Z" "2592000s"
+      #|3600 0: "1970-01-01T01:00:00Z" "3600s"
+    ),
+  )
+  // A Duration of 0 seconds and -1 nanos, the negative Duration nearest 0:
+  // duration.proto, `nanos`: "Durations less than one second are
+  // represented with a 0 `seconds` field and a positive or negative `nanos`
+  // field". docs/grpc/messages.md: a Duration prints "the fewest fractional
+  // digits of 0, 3, 6 and 9 that hold their nanoseconds", such as
+  // `"0.000000001s"`, and "A negative Duration starts with `-`, such as
+  // `"-0.500s"`".
+  inspect(
+    decoded(wellknown_set, "google.protobuf.Duration", seconds_and_nanos(0, -1)),
+    content=(
+      #|"-0.000000001s"
     ),
   )
 }
@@ -191,6 +220,42 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
       #|error: octet 1: a path of the FieldMask has no lowerCamelCase form, which ProtoJSON prints: a path may hold lower-case letters, digits, dots, and underscores each followed by a lower-case letter
       #|error: octet 1: a path of the FieldMask has no lowerCamelCase form, which ProtoJSON prints: a path may hold lower-case letters, digits, dots, and underscores each followed by a lower-case letter
       #|error: octet 1: a path of the FieldMask has no lowerCamelCase form, which ProtoJSON prints: a path may hold lower-case letters, digits, dots, and underscores each followed by a lower-case letter
+    ),
+  )
+  // An underscore before `{`, the octet after z, has no lowerCamelCase
+  // form: lowerCamelCase writes the letter after an underscore in upper
+  // case, and `{` is no letter, so no path in lowerCamelCase reads back as
+  // `foo_{`. The ProtoJSON format page, "Non-Round Trippable FieldMasks":
+  // a FieldMask "cannot be used to represent field names that are not
+  // losslessly convertible between `snake_case` and `camelCase`";
+  // docs/grpc/messages.md: "A message that holds one of these values
+  // cannot be printed", among them "A FieldMask with a path that has no
+  // lowerCamelCase form, such as `user__name`". No document states the
+  // words of the error, so only the refusal is asserted.
+  assert_true(mask("foo_{").has_prefix("error: "))
+  // duration.proto, `nanos`: "a non-zero value for the `nanos` field must
+  // be of the same sign as the `seconds` field. Must be from -999,999,999
+  // to +999,999,999 inclusive." The README: "its seconds and nanoseconds
+  // never have opposite signs". So a Duration of 0 seconds and
+  // -1,000,000,000 nanos, one past the range, and one of -1 second and 1
+  // nano cannot be printed, as the Durations above cannot. No document
+  // states the words of the error, so only the refusal is asserted.
+  for input in [seconds_and_nanos(0, -1_000_000_000), seconds_and_nanos(-1, 1)] {
+    assert_true(duration(input).has_prefix("error: "))
+  }
+  // A path that holds octets at the ends of their kinds prints: the
+  // letter z, the digits 0 and 9, and an underscore before a or z, which
+  // becomes A or Z. It holds no plain a: its one a follows an underscore.
+  // The ProtoJSON format page, "Non-Round Trippable FieldMasks": "When
+  // representing a `FieldMask` in JSON, the original field names are
+  // converted from `snake_case` to `lowerCamelCase`"; docs/grpc/messages.md:
+  // a field's JSON name is "its name in lowerCamelCase, such as `inStock`
+  // for `in_stock`", and a FieldMask prints "a string of its paths in
+  // lowerCamelCase, joined by commas".
+  inspect(
+    mask("zone0.line9.user_address.time_zone"),
+    content=(
+      #|"zone0.line9.userAddress.timeZone"
     ),
   )
 }
@@ -276,6 +341,69 @@ test "replies in the printed forms have protoc's bytes, and so do replies in eve
     ),
     @hex.encode(fixture(known_defaults)),
   )
+  // The largest offsets either way, 23 hours and 59 minutes. RFC 3339,
+  // section 5.6: time-numoffset is ("+" / "-") time-hour ":" time-minute,
+  // time-hour "00-23" and time-minute "00-59"; section 4.2: "the
+  // equivalent time in UTC can be determined by subtracting the offset
+  // from the local time". So 1970-01-02T00:00:00+23:59 is
+  // 1970-01-01T00:01:00Z, 60 seconds after the epoch, and
+  // 1969-12-31T00:00:00-23:59 is 1969-12-31T23:59:00Z, 60 seconds before
+  // it (timestamp.proto: seconds since the epoch, "All minutes are 60
+  // seconds long"). docs/grpc/messages.md: a reply's Timestamp may have "an
+  // offset such as `+09:00`", within its range "once the offset is taken
+  // off". The bytes are the Timestamp's seconds with no nanos, as
+  // seconds_and_nanos writes them.
+  assert_eq(
+    known_reply("google.protobuf.Timestamp", "\"1970-01-02T00:00:00+23:59\""),
+    @hex.encode(seconds_and_nanos(60, 0)),
+  )
+  assert_eq(
+    known_reply("google.protobuf.Timestamp", "\"1969-12-31T00:00:00-23:59\""),
+    @hex.encode(seconds_and_nanos(-60, 0)),
+  )
+  // The 29th of February in 2000, a centennial year that 400 divides, and
+  // in 2024, a year that 4 divides and 100 does not: both leap years (RFC
+  // 3339, section 2, "leap year", and Appendix C's leap_year), whose
+  // February has 29 days (section 5.7). timestamp.proto counts seconds
+  // from "an epoch at UTC midnight on January 1, 1970, in the proleptic
+  // Gregorian calendar", and "All minutes are 60 seconds long", so a day
+  // is 86,400 seconds. 2000-02-29 is 30 years of 365 days and 7 leap days
+  // (1972 to 1996), then 31 days of January and 28 of February, after the
+  // epoch: 11,016 days, 951,782,400 seconds. 2024-02-29 is 54 years of 365
+  // days and 13 leap days (1972 to 2020, 2000 among them), then 31 and 28
+  // days: 19,782 days; its 23:59:59 is 86,399 seconds more, so
+  // 1,709,251,199 seconds. docs/grpc/messages.md: a reply's Timestamp is
+  // "A string in RFC 3339 form". The bytes are the seconds with no nanos.
+  for
+    case in [
+      ("2000-02-29T00:00:00Z", 951782400L),
+      ("2024-02-29T23:59:59Z", 1709251199L),
+    ] {
+    let (text, seconds) = case
+    assert_eq(
+      known_reply("google.protobuf.Timestamp", "\"\{text}\""),
+      @hex.encode(seconds_and_nanos(seconds, 0)),
+    )
+  }
+  // The 1st of March, the day after the last of February: in 2000, the
+  // day after its 29th above, and in 2100, a centennial year that 400 does
+  // not divide, so no leap year (RFC 3339, section 2, "leap year", and
+  // Appendix C). 2000-03-01 is one day after 2000-02-29: 11,017 days after
+  // the epoch, 951,868,800 seconds. 2100-03-01 is 130 years of 365 days
+  // and 32 leap days (1972 to 2096, 2000 among them), then 31 days of
+  // January and 28 of February: 47,541 days, 4,107,542,400 seconds. The
+  // same sources as above, and the same bytes.
+  for
+    case in [
+      ("2000-03-01T00:00:00Z", 951868800L),
+      ("2100-03-01T00:00:00Z", 4107542400L),
+    ] {
+    let (text, seconds) = case
+    assert_eq(
+      known_reply("google.protobuf.Timestamp", "\"\{text}\""),
+      @hex.encode(seconds_and_nanos(seconds, 0)),
+    )
+  }
 }
 
 ///|
@@ -340,6 +468,25 @@ test "a well-known type as a method's whole reply is read in its form too" {
   inspect(
     lines.map(same => same.to_string()).join(" "),
     content="true true true true true true true true",
+  )
+  // A path that holds characters at the ends of their kinds, as a path in
+  // lowerCamelCase holds them: the letter z, A and Z, and the digits 0 and
+  // 9. It holds no lower-case a (`a,bC.dE` above has one).
+  // field_mask.proto, "JSON Encoding of Field Masks": "Fields name in each
+  // path are converted to/from lower-camel naming conventions", such as
+  // "user.displayName" for the path "user.display_name". The ProtoJSON
+  // format page, "Non-Round Trippable FieldMasks": "When parsing
+  // the JSON FieldMask back, the parser has to convert the camelCase path
+  // segments back to snake_case", and a digit stays as it is ("When
+  // converting x0 back to snake_case, it remains x0"). docs/grpc/messages.md:
+  // a reply's FieldMask is "A string of paths in lowerCamelCase, joined by
+  // commas". So the one path is written with an underscore and the lower
+  // case letter for A and for Z, and the rest as it is.
+  assert_eq(
+    reply("FieldMask", "\"zone0.line9.userAddress.timeZone\""),
+    @hex.encode(
+      nested(w => string_field(w, 1, "zone0.line9.user_address.time_zone")),
+    ),
   )
 }
 
@@ -445,6 +592,101 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
       #|Int64Value null -> error: must be an integer from -9223372036854775808 to 9223372036854775807: the message is a google.protobuf.Int64Value
     ),
   )
+  // A month or a day of 00, a minute of 60, and an offset whose minute is
+  // 60. RFC 3339, section 5.6: date-month is "01-12", date-mday is "01-28,
+  // 01-29, 01-30, 01-31 based on month/year", time-minute is "00-59", and
+  // time-numoffset is ("+" / "-") time-hour ":" time-minute. The ProtoJSON
+  // format page: a Timestamp "Uses RFC 3339", and "parsers should only
+  // accept the stricter subset format where possible"; docs/grpc/messages.md:
+  // a reply's Timestamp is "A string in RFC 3339 form". encode_json raises
+  // "at the JSON Pointer of the value at fault" for "a value of the wrong
+  // type". No document states the words of the error, so only the refusal
+  // and its JSON Pointer are asserted.
+  let set = hex_set(wellknown_set)
+  for
+    text in [
+      "1970-00-01T00:00:00Z", "1970-01-00T00:00:00Z", "1970-01-01T00:60:00Z", "1970-01-01T00:00:00+00:60",
+    ] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
+  // A fraction with no offset after it, an offset with seconds, and Z with
+  // an offset after it. RFC 3339, section 5.6: full-time is partial-time
+  // time-offset, time-offset is "Z" / time-numoffset, and time-numoffset is
+  // ("+" / "-") time-hour ":" time-minute; timestamp.proto, "JSON Mapping":
+  // "the timezone is required". The same sources as above, and the same
+  // assertion.
+  for
+    text in [
+      "1970-01-01T00:00:00.5", "1970-01-01T09:00:00+09:00:00", "1970-01-01T00:00:00Z+09:00",
+    ] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
+  // An hour written with a space for its first digit. RFC 3339, section
+  // 5.6: time-hour is 2DIGIT, and RFC 2234, the ABNF that the section
+  // names, has DIGIT = %x30-39, the digits 0 to 9. The same sources as
+  // above, and the same assertion.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "1970-01-01T 1:00:00Z" }),
+    "error at /at",
+  )
+  // An empty string as a Duration. duration.proto, "JSON Mapping": a
+  // Duration is "a string ... where the string ends in the suffix "s"
+  // (indicating seconds) and is preceded by the number of seconds"; the
+  // ProtoJSON format page: "the suffix "s" is required";
+  // docs/grpc/messages.md: a reply's Duration is "A string of seconds, with
+  // 0 to 9 fractional digits, then `s`". So "" has neither, and is refused
+  // at its JSON Pointer, as above.
+  assert_eq(fault(set, "wellknown.Known", { "ttl": "" }), "error at /ttl")
+  // A day after the last of its month: the 32nd of January, the 31st of
+  // April, and the 30th of February in 2024, a leap year. RFC 3339, section
+  // 5.7: "The maximum value varies based on the month and year", 31 for
+  // January, 30 for April and 29 for "February, leap year"; section 2: a
+  // leap year is "a year whose number is divisible by four", and 2024 is
+  // no centennial year. The same sources as the first refusals above, and
+  // the same assertion.
+  for
+    text in [
+      "1970-01-32T00:00:00Z", "1970-04-31T00:00:00Z", "2024-02-30T00:00:00Z",
+    ] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
+  // The 29th of February in 1900, a centennial year that 400 does not
+  // divide, which is no leap year. RFC 3339, section 2: a leap year is "a
+  // year whose number is divisible by four an integral number of times,
+  // except that if it is a centennial year (i.e. divisible by one hundred)
+  // it shall also be divisible by four hundred an integral number of
+  // times", as Appendix C's leap_year computes it; section 5.7: 28 is the
+  // largest day of "February, normal". The 29th of February in 2000 and in
+  // 2024, leap years, is read (the test of replies in every form ProtoJSON
+  // reads, above). The same sources as the first refusals above, and the
+  // same assertion.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "1900-02-29T00:00:00Z" }),
+    "error at /at",
+  )
+  // A fraction with no digit. RFC 3339, section 5.6: time-secfrac is
+  // "." 1*DIGIT, and full-time is partial-time time-offset, so a
+  // fraction has a digit and an offset follows the time.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "1970-01-01T00:00:00." }),
+    "error at /at",
+  )
+  // A Duration whose fraction has no digit and no `s` after it.
+  // duration.proto (fixtures/protobuf/wellknown/google/protobuf/
+  // duration.proto, lines 94 to 99): the string "ends in the suffix
+  // "s""; docs/grpc/messages.md, the reply's row for
+  // google.protobuf.Duration: "A string of seconds, with 0 to 9
+  // fractional digits, then `s`".
+  assert_eq(fault(set, "wellknown.Known", { "ttl": "1." }), "error at /ttl")
 }
 
 ///|
@@ -495,6 +737,20 @@ test "a Duration or a Timestamp in a condition must be written as smock prints i
       #|"1969-12-31T19:00:00-05:00" -> must be written "1970-01-01T00:00:00Z"
       #|"1970-01-01T00:00:00" -> must be a date and time in RFC 3339 form, from "0001-01-01T00:00:00Z" to "9999-12-31T23:59:59.999999999Z", such as "1970-01-01T00:00:01.500Z"
       #|0 -> must be a date and time in RFC 3339 form, from "0001-01-01T00:00:00Z" to "9999-12-31T23:59:59.999999999Z", such as "1970-01-01T00:00:01.500Z"
+    ),
+  )
+  // A Duration written in as many characters as smock prints it, but not
+  // as it prints it: a zero before the seconds and one fractional digit
+  // fewer. ProtoJSON reads the seconds with their zeros (protobuf's JSON
+  // parser at v36.2, ParseDuration, reads the digits before the point as
+  // an integer, as "01s" above), and smock prints 1.1 s and -0.5 s with
+  // 3 fractional digits ("with 0, 3, 6 or 9 fractional digits, then `s`":
+  // docs/grpc/messages.md), so each names its printed form.
+  inspect(
+    known_values("ttl", ["\"01.10s\"", "\"-00.50s\""]),
+    content=(
+      #|"01.10s" -> must be written "1.100s"
+      #|"-00.50s" -> must be written "-0.500s"
     ),
   )
 }

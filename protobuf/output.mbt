@@ -5,13 +5,14 @@
 // larger, such as a list of empty messages each printed with every field
 // at its default, takes no more than the limit. The buffers that the text
 // grows through take more than the text: each is twice the last, until
-// the next would hold the limit and is the last one instead, of the limit
-// and the octet that the text may pass it by while an Any's object is
-// printed (`Output::reserve`, `Output::wrapped`). Together they take up to
-// four times a text that has outgrown the first, and under three times
-// the limit. What the decoder holds meanwhile to print the message, views
-// of the input beyond one a field, is counted too, against the same limit
-// on its own.
+// the next would hold the limit, or at an odd limit all of it but an
+// octet, and is the last one instead, of the limit and the octet that the
+// text may pass it by while an Any's object is printed (`Output::reserve`,
+// `Output::wrapped`). Together they take up to four times a text that has
+// outgrown the first, and under three times the limit. What the decoder
+// holds meanwhile to print the message, views of the input beyond one a
+// field and the copies, repaired, of a proto2 map's string keys that are
+// not UTF-8, is counted too, against the same limit on its own.
 //
 // The JSON values printed are counted as well, against a bound that
 // follows the size of the message (`values_bound`), and printing stops
@@ -155,9 +156,10 @@ fn Output::reserve(self : Output, count : Int32) -> Unit raise DecodeError {
   let needed = self.length + count
   if needed > self.data.length() {
     // Twice the last, or what is needed when that is more. A buffer that
-    // would hold the limit is the last: it holds the octet past the limit
-    // too, which the text may take for a while (`Output::wrapped`), so
-    // that no other is made after it.
+    // would hold the limit, or at an odd limit all of it but an octet, is
+    // the last: it holds the octet past the limit too, which the text may
+    // take for a while (`Output::wrapped`), so that no other is made after
+    // it.
     let doubled = if self.data.length() >= self.limit / 2 {
       self.limit
     } else {

@@ -75,6 +75,11 @@ test "a gRPC Stub's reply gives its status by name and a Unicode message, OK wit
 
 ///|
 test "a status that is not one of gRPC's seventeen names, a message that is not a string and an unknown member of grpc are load errors" {
+  // Its problems `must be an object` take a form that many fields share
+  // (docs/definition-files.md, "Checking a definitions directory"; the
+  // use-case ledger's row M138). The maintainer confirmed its words as the
+  // code has them on 2026-12-11 (the fifty-seventh round of #275's
+  // answers, point 14, #334).
   inspect(
     check_stubs(
       (

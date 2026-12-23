@@ -95,24 +95,27 @@ fn standard_normal(g : @prng.Generator) -> Double {
     let u = 2.0 * g.double() - 1.0
     let v = 2.0 * g.double() - 1.0
     let s = u * u + v * v
-    if s > 0.0 && s < 1.0 {
+    if polar_keeps(s) {
       return u * (-2.0 * @math.ln(s) / s).sqrt()
     }
   }
 }
 
 ///|
-/// `ms` rounded to whole milliseconds, from 0 to the longest delay a
-/// Definition file can give, `@definitions.max_milliseconds`.
+/// Whether Marsaglia's polar method keeps a pair of draws `u` and `v`
+/// whose `u * u + v * v` is `s`: only when `s` is above 0 and below 1, so
+/// that the pair lies inside the unit circle and is not its centre.
+fn polar_keeps(s : Double) -> Bool {
+  s > 0.0 && s < 1.0
+}
+
+///|
+/// `ms`, which is 0 or more, or NaN, rounded to whole milliseconds: core's
+/// `Double::to_int` gives 0 for NaN and saturates at `@int.MAX_VALUE`, which
+/// is `@definitions.max_milliseconds`, the longest delay a Definition file
+/// can give.
 fn milliseconds(ms : Double) -> Int32 {
-  if ms.is_nan() || ms <= 0.0 {
-    // NaN comes only from a median of 0 times an infinite factor.
-    0
-  } else if ms >= @definitions.max_milliseconds.to_double() {
-    @definitions.max_milliseconds
-  } else {
-    ms.round().to_int()
-  }
+  ms.round().to_int()
 }
 
 ///|

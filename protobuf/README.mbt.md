@@ -91,7 +91,10 @@ shows as `octet <n>: <message>`:
 
 The offset is in the bytes the reader's input is a view of, so a reader of
 a nested message, made from a view, reports where the problem is in the
-whole input.
+whole input. A problem in a message that is not sent, such as the message
+of an Any that names its type and sends no value, or the message value
+that a map's entry leaves out, is at the first octet of the message that
+holds it.
 
 ```mbt check
 ///|
@@ -165,7 +168,12 @@ It raises `DescriptorSetError`:
   Types are checked once every import is in the set and every name is
   defined once, so a missing import gives no other problem. A set whose
   full names would take more than 16 MiB is refused too, as soon as they
-  do.
+  do, with that problem alone.
+
+smock reads a set with another fault that protoc refuses, such as a field
+without a number or a required extension, as its descriptors give it;
+what a reply or a call gives for those definitions is not specified. Nor
+are the problems that a condition on those definitions gets.
 
 ```mbt check
 ///|
@@ -336,11 +344,14 @@ buffers that it grows through take under three times `limit`. What the
 decoder holds meanwhile is bounded by `limit` too: a view of the input
 for each run of records of a repeated field that do not come together,
 each record of a message field after its first, and each map entry,
-until it has printed them. Messages as encoders write them need few. The
-decoder checks every length against the octets left before it reads the
-value, and checks and repairs UTF-8 with no copy. smock passes
-`--body-limit`, so the JSON of a gRPC call, once decoded, costs no more
-than the largest JSON body an HTTP request may send.
+until it has printed them, and a copy, repaired, of each string key of a
+proto2 map that is not UTF-8, until it has printed the map. A map's
+entries, those that a closed enum leaves out included, go once it has
+printed the map. Messages as encoders write them need few. The decoder
+checks every length against the octets left before it reads the value,
+and checks and repairs UTF-8 with no copy but for those keys. smock
+passes `--body-limit`, so the JSON of a gRPC call, once decoded, costs
+no more than the largest JSON body an HTTP request may send.
 
 The JSON values it prints are bounded too, by the size of the input:
 32,768 values, and 4 more for each octet. A value is every JSON value of
@@ -361,14 +372,17 @@ it: fields in field-number order, a field without presence left out at its
 default, every singular field of a proto2 message written whenever it is
 set, repeated scalars of a proto3 message packed unless the field says
 `packed = false` and those of a proto2 message only when it says
-`packed = true`, map entries sorted by key, extensions among the fields
-and groups between their start and end tags. It reads JSON as ProtoJSON
-reads it: a key may be the field's proto name or its JSON name, or an
-extension's full name in brackets, `null` leaves a field
+`packed = true`, map entries sorted by key (integer keys by value, bool
+keys `false` then `true`, string keys by their code points), extensions
+among the fields and groups between their start and end tags. It reads
+JSON as ProtoJSON reads it: a key may be the field's proto name or its
+JSON name, or an extension's full name in brackets, `null` leaves a field
 unset but for a Value or a NullValue, an enum is a name or a number, a
-64-bit integer a number or a
-string, exact at any size, a float `"NaN"`, `"Infinity"` or `"-Infinity"`
-too, and bytes are base64, standard or URL-safe, with or without padding.
+64-bit integer a number or a string, exact at any size, but a number
+with a fraction or an exponent within a 64-bit float's range is read as
+the float nearest it, or by its text when its `Json` keeps it (`repr`),
+a float `"NaN"`, `"Infinity"` or `"-Infinity"` too, and bytes are
+base64, standard or URL-safe, with or without padding.
 It raises `EncodeError`, which names the JSON Pointer of the value at
 fault, for JSON that is not a message of the type, a message that lacks a
 proto2 required field and a number that a closed enum does not define

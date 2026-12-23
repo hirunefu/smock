@@ -56,7 +56,7 @@ fn buffers_shown(limit : Int32, size_hint : Int32) -> String raise DecodeError {
 }
 
 ///|
-test "the text's buffers double from the room it starts with, and the one that would hold the limit is the last: it holds the limit and the octet that the text may pass it by, so no buffer follows it" {
+test "the text's buffers double from the room it starts with, and the one that would hold the limit, or at an odd limit all of it but an octet, is the last: it holds the limit and the octet that the text may pass it by, so no buffer follows it" {
   inspect(
     [
       buffers_shown(1000, 0),
@@ -70,6 +70,11 @@ test "the text's buffers double from the room it starts with, and the one that w
       // Nearly three times the limit: the largest buffer under the limit
       // is two octets short of it.
       buffers_shown(1026, 1),
+      // At an odd limit, a buffer of half the limit, rounded down, is
+      // followed by the last: twice it would hold all of the limit but an
+      // octet. output.mbt's header comment says so since 2026-12-20 (the
+      // sixty-sixth round of #275's answers, point 11, #331).
+      buffers_shown(1025, 1),
       // No text may be printed, and the one octet is made: the one limit
       // whose buffers are not under three times it.
       buffers_shown(0, 0),
@@ -82,8 +87,33 @@ test "the text's buffers double from the room it starts with, and the one that w
       #|limit 1000, room for 5000: 1001; 1001 in all
       #|limit 1000, room for -1: 1001; 1001 in all
       #|limit 1026, room for 1: 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 1027; 3074 in all
+      #|limit 1025, room for 1: 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1026; 2049 in all
       #|limit 0, room for 0: 1; 1 in all
     ),
+  )
+  // The octet past the limit may also end a longer write, as `true` or a
+  // number does when it ends the message of an Any that `decode_json`
+  // prints: the write fills the last buffer to its end, and still no
+  // buffer follows it. decode_json's doc comment: the buffers take "under
+  // three times `limit`, since the largest is made once". So the buffers
+  // are those of the first line above, with the same limit and room.
+  let out = Output::new(size_hint=0, limit=1000)
+  let made = [out.data]
+  while out.length < 997 {
+    out.write_byte(b'x')
+    note_buffer(out, made)
+  }
+  let _ = out.wrapped()
+  out.write_bytes(b"true")
+  note_buffer(out, made)
+  let mut sum = 0
+  for buffer in made {
+    sum += buffer.length()
+  }
+  let lengths = made.map(buffer => buffer.length().to_string()).join(", ")
+  inspect(
+    "\{out.length} octets: \{lengths}; \{sum} in all",
+    content="1001 octets: 0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1001; 2024 in all",
   )
 }
 
@@ -162,5 +192,34 @@ test "an object with a member keeps every octet it has when its braces come off,
   inspect(
     "\{out.length} octets, and when the braces come off: \{unwrapped}",
     content="11 octets, and when the braces come off: error: the decoded message passes the limit of 10 octets",
+  )
+}
+
+///|
+test "a limit of 2^31 - 1 is taken as 2^31 - 2: an output with the limit 2^31 - 2 holds 2^31 - 2 octets, and one with the limit 2^31 - 1 refuses 2^31 - 1, naming 2^31 - 2" {
+  // decode_json's doc comment: "a `limit` of 2^31 - 1, the largest an
+  // Int32 holds, as 2^31 - 2, so that the text may pass it by an octet;
+  // `TooLarge` carries the limit so taken" (TooLarge's: "2^31 - 2 for
+  // 2^31 - 1"). The maintainer confirmed it on 2026-12-20 (the
+  // sixty-sixth round of #275's answers, point 10, #331). What the decoder
+  // holds is "bounded by `limit` too" (the same doc comment), and holding
+  // makes no buffer: each output starts with room for 0 octets, so no
+  // buffer of more than 0 octets is made, where a text near 2^31 octets
+  // would show the same through `decode_json`.
+  let held = (limit : Int32, octets : Int32) => {
+    let out = Output::new(size_hint=0, limit~)
+    let shown = try out.hold(octets) catch {
+      err => "error: \{err}"
+    } noraise {
+      _ => "\{out.held} held"
+    }
+    "limit \{limit}, \{octets} to hold: \{shown}, a buffer of \{out.data.length()}"
+  }
+  inspect(
+    [held(0x7FFF_FFFE, 0x7FFF_FFFE), held(0x7FFF_FFFF, 0x7FFF_FFFF)].join("\n"),
+    content=(
+      #|limit 2147483646, 2147483646 to hold: 2147483646 held, a buffer of 0
+      #|limit 2147483647, 2147483647 to hold: error: the decoded message passes the limit of 2147483646 octets, a buffer of 0
+    ),
   )
 }

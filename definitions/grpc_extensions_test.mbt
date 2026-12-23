@@ -142,7 +142,15 @@ test "a [full.name] key that names no extension of the set, or one that extends 
     // bracket of shop.priority's, or whose opening bracket is another
     // character, is not in brackets: it names no field, and gets the
     // problem that the same documents word for a key that names no field
-    // (`usr_id: is not a field of users.Query`).
+    // (`usr_id: is not a field of users.Query`). The number 1 for an
+    // element of `[shop.codes]` and for `wrap`, both of the type string,
+    // gets `must be a string of Unicode text`, then what it is a value of
+    // (docs/grpc/messages.md, "Conditions on the message": "A literal for a
+    // value of a `string` field, an element of a repeated one or a map's
+    // value included, that is not a string gets [...]"; the use-case
+    // ledger's row M150). The maintainer confirmed these words as the code
+    // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
+    // point 14, #334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
       #|a.yaml: /stubs/0/response/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
@@ -162,7 +170,13 @@ test "a [full.name] key that names no extension of the set, or one that extends 
   // name in brackets: like a key with one bracket, it names no field, and
   // gets the problem for a key that names no field, in a condition and in a
   // reply. The maintainer confirmed this as the code has it on 2026-12-05
-  // (the fifty-fourth round of #275's answers, point 38, #469).
+  // (the fifty-fourth round of #275's answers, point 38, #469). That round
+  // names the condition; for the reply, docs/grpc/messages.md says "A key
+  // in brackets, in a condition or a reply, must name an extension"
+  // ("Extensions") and "A key that names no field is a problem" ("The
+  // reply"), and docs/definition-files/grpc.md's reply example words it
+  // (`/stubs/0/response/json/mesage: is not a field of
+  // helloworld.HelloReply`, "gRPC Stubs").
   inspect(
     shop_conditions(
       (
@@ -181,6 +195,14 @@ test "a [full.name] key that names no extension of the set, or one that extends 
 
 ///|
 test "a method whose types are extended from an editions file is a load error, as a type of an editions file is; one whose types are not loads" {
+  // Source of the words: docs/grpc/messages.md, "What is not served": for
+  // a type that is neither of an editions file nor a MessageSet, but that
+  // extensions declared in editions files extend, "the problem names one
+  // of them, the one with the lowest field number, [...] and the file that
+  // declares it", with the example of
+  // shop.edition.counts (the use-case ledger's row M149). The maintainer
+  // confirmed these words as the code has them on 2026-12-11 (the
+  // fifty-seventh round of #275's answers, point 14, #334).
   inspect(
     shop_conditions(
       (
@@ -207,8 +229,8 @@ test "a method whose types are extended from an editions file is a load error, a
   // the checks of a method's types" (docs/definition-files/grpc.md, "gRPC
   // error details"). A reply and a detail that give the very extension that
   // edition.proto declares are messages of shop.Order, so they are not
-  // problems a second time for it. Only the places are shown: no document
-  // words these problems.
+  // problems a second time for it. Only the places are shown: the words of
+  // the first two are those above.
   inspect(
     shop_problem_places(
       (
@@ -301,6 +323,139 @@ test "the types that an extension reaches are checked as a field's are" {
     content=(
       #|a.yaml: /stubs/0/request/path: the input type shop.Order is not served yet: note.proto, which defines shop.note.Note, a type it reaches, is an editions file, and editions come in a later spec
       #|a.yaml: /stubs/0/request/path: the output type shop.Order is not served yet: note.proto, which defines shop.note.Note, a type it reaches, is an editions file, and editions come in a later spec
+    ),
+  )
+}
+
+///|
+/// A FileDescriptorSet built by hand, since its extensions are declared in
+/// another order than that of their numbers: shop.proto, proto2, with the
+/// message `shop.Order`, whose extension range is 100 to 199, and the
+/// service `shop.Orders`, whose method `Place` takes and returns it;
+/// edition.proto, an editions file of the package `shop.edition`, which
+/// declares the extensions `late`, numbered 121, then `early`, numbered
+/// 120; and plain.proto, proto2, of the package `shop.plain`, which
+/// declares the extension `low`, numbered 110. Each extension is an int32
+/// of shop.Order.
+fn editions_order_set() -> Bytes {
+  let message = (write : (@protobuf.Writer) -> Unit) => {
+    let writer = @protobuf.Writer()
+    write(writer)
+    writer.to_bytes()
+  }
+  let text = (writer : @protobuf.Writer, number : Int32, value : String) => {
+    writer.tag(number, Len)
+    writer.length_delimited(@utf8.encode(value))
+  }
+  let varint = (writer : @protobuf.Writer, number : Int32, value : UInt64) => {
+    writer.tag(number, Varint)
+    writer.varint(value)
+  }
+  let embedded = (writer : @protobuf.Writer, number : Int32, value : Bytes) => {
+    writer.tag(number, Len)
+    writer.length_delimited(value)
+  }
+  // A FieldDescriptorProto of an extension: its name (1), the message it
+  // extends (2), its number (3), its label (4), 1 for optional, and its
+  // type (5), 5 for int32.
+  let extension = (name : String, number : UInt64) => {
+    message(w => {
+      text(w, 1, name)
+      text(w, 2, ".shop.Order")
+      varint(w, 3, number)
+      varint(w, 4, 1)
+      varint(w, 5, 5)
+    })
+  }
+  // FileDescriptorProtos: name (1), package (2), dependency (3), message
+  // types (4), services (6), extensions (7), syntax (12) and edition (14),
+  // 1000 for 2023.
+  let shop = message(w => {
+    text(w, 1, "shop.proto")
+    text(w, 2, "shop")
+    embedded(
+      w,
+      4,
+      message(m => {
+        text(m, 1, "Order")
+        embedded(
+          m,
+          5,
+          message(range => {
+            varint(range, 1, 100)
+            varint(range, 2, 200)
+          }),
+        )
+      }),
+    )
+    embedded(
+      w,
+      6,
+      message(s => {
+        text(s, 1, "Orders")
+        embedded(
+          s,
+          2,
+          message(rpc => {
+            text(rpc, 1, "Place")
+            text(rpc, 2, ".shop.Order")
+            text(rpc, 3, ".shop.Order")
+          }),
+        )
+      }),
+    )
+  })
+  let edition = message(w => {
+    text(w, 1, "edition.proto")
+    text(w, 2, "shop.edition")
+    text(w, 3, "shop.proto")
+    embedded(w, 7, extension("late", 121))
+    embedded(w, 7, extension("early", 120))
+    text(w, 12, "editions")
+    varint(w, 14, 1000)
+  })
+  let plain = message(w => {
+    text(w, 1, "plain.proto")
+    text(w, 2, "shop.plain")
+    text(w, 3, "shop.proto")
+    embedded(w, 7, extension("low", 110))
+  })
+  message(w => {
+    embedded(w, 1, shop)
+    embedded(w, 1, edition)
+    embedded(w, 1, plain)
+  })
+}
+
+///|
+test "of the extensions of a type that editions files declare, the problem names the one with the lowest number, whatever order they are declared in" {
+  // Source: docs/grpc/messages.md, "What is not served": "For a type that
+  // is neither of an editions file nor a MessageSet, but that extensions
+  // declared in editions files extend, the problem names one of them, the
+  // one with the lowest field number, whatever order the files declare them
+  // in, and the file that declares it" (the use-case ledger's row M149).
+  // shop.Order is of shop.proto, proto2, and is no MessageSet.
+  // edition.proto declares `late`, 121, before `early`, 120, and
+  // plain.proto's `low`, 110, is not declared in an editions file. The
+  // maintainer confirmed these words as the code has them on 2026-12-11
+  // (the fifty-seventh round of #275's answers, point 14, #334).
+  let yaml =
+    #|mocks: [{ name: shop, grpc: { descriptorSet: shop.binpb } }]
+    #|stubs:
+    #|  - { id: place, mock: shop, request: { path: /shop.Orders/Place }, response: { json: {} } }
+  let problems = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("shop.binpb", editions_order_set())],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+  }
+  inspect(
+    problems,
+    content=(
+      #|a.yaml: /stubs/0/request/path: the input type shop.Order is not served yet: edition.proto, which declares shop.edition.early, an extension of it, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type shop.Order is not served yet: edition.proto, which declares shop.edition.early, an extension of it, is an editions file, and editions come in a later spec
     ),
   )
 }

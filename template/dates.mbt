@@ -156,21 +156,15 @@ fn token_problem(format : String, letter : Char, run : String) -> String {
 /// The instant the date `json` gives: an RFC 3339 date-time with an
 /// offset, a date `YYYY-MM-DD` at UTC midnight, or a number without a
 /// fraction, read as milliseconds since the Unix epoch. A number beyond
-/// 2^53 - 1 either way is clamped to it, outside the years 0 to 9999.
-/// `None` for anything else.
+/// 2^53 - 1 either way is outside the years 0 to 9999; one beyond the range
+/// of an `Int64` gives the nearest end of that range, as core's
+/// `Double::to_int64` saturates. `None` for anything else.
 fn date_of(json : Json) -> Int64? {
   match json {
     // Only a date `YYYY-MM-DD` has 10 characters and parses with a time.
     String(text) if text.length() == 10 => @log.parse_time("\{text}T00:00:00Z")
     String(text) => @log.parse_time(text)
-    Number(n, ..) if n == n.floor() =>
-      if n > max_integer.to_double() {
-        Some(max_integer)
-      } else if n < -max_integer.to_double() {
-        Some(-max_integer)
-      } else {
-        Some(n.to_int64())
-      }
+    Number(n, ..) if n == n.floor() => Some(n.to_int64())
     _ => None
   }
 }
@@ -231,7 +225,6 @@ fn shift_of(text : String) -> Result[Shift, String?] {
   while i < c.length() {
     if c[i] == 'T' && !time {
       time = true
-      last = 2
       i += 1
       guard i < c.length() else { return Err(None) }
       continue
@@ -276,7 +269,7 @@ fn shift_of(text : String) -> Result[Shift, String?] {
     last = unit
     i += 1
   }
-  guard last >= 0 && (!time || last > 2) else { return Err(None) }
+  guard last >= 0 else { return Err(None) }
   Ok({
     months: sign * (amounts[0] * 12L + amounts[1]),
     days: sign * amounts[2],

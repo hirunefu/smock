@@ -690,11 +690,11 @@ api/petstore.json: /paths/~1pets/get/responses/200/content/application~1xml: war
   `/pets`.
 - Errors have no `warning:`. An error is what makes a faithful file
   impossible, such as invalid JSON, an unsupported version, a reference
-  that cannot be followed, a malformed path, a field of the wrong type or
-  IDs that collide. The Path Item under a malformed path key is not read,
-  so its references are not followed and its own problems are not
-  reported. A warning names a part of the document that was left out or
-  changed; the file still serves the rest.
+  that cannot be followed, a malformed path, many fields of the wrong
+  type or IDs that collide. The Path Item under a malformed path key is
+  not read, so its references are not followed and its own problems are
+  not reported. A warning names a part of the document that was left out
+  or changed; the file still serves the rest.
 - An operation that is left out, because smock's RE2 refuses its path
   pattern ([Limits](#limits)) or because an earlier operation already
   answers its method and path ([IDs and conditions that
@@ -729,6 +729,16 @@ pointer, as in a Definition file. `openapi` must be a string
 `3.<minor>.<patch>`, such as `"3.1.0"`, for 3.0, 3.1 or 3.2; the patch is
 ignored. A Swagger 2.0 document is an error: convert it to OpenAPI 3.0
 first.
+
+These errors are about the whole file, with no pointer:
+`not valid UTF-8`, for a document that is not UTF-8; `not valid JSON: `,
+then the JSON parser's own words, such as `Unexpected end of file`, for a
+JSON document that the parser cannot read; and `must be an object`, for
+the document given when it is not an object. Many fields of the wrong
+type are errors at their pointers, worded alike: `must be an object` at
+a value that is not an object, such as a Path Item, an Operation or its
+`responses`. An operation's `deprecated` that is neither true nor false
+is the error `must be true or false`.
 
 Before it writes, the command loads its own output with the loader
 `smock check` uses, as a set of its own. With `--declare-mock off`, a
