@@ -904,9 +904,12 @@ fn write_seconds_and_nanos(
 
 ///|
 /// The number that the `count` decimal digits of `text` from `start` give.
-/// Raises `Unfit` when they are not all digits, or `text` ends before them.
+/// Raises `Unfit` when they are not all digits. `start + count` is at most
+/// `text.length()`: `write_timestamp_of` checks it first, and
+/// `fraction_at`'s `end` is where `digits_end` stopped, at `text.length()`
+/// at most, since each caller of `fraction_at` starts `digits_end` just
+/// after the `.` it has read.
 fn digits_at(text : String, start : Int32, count : Int32) -> Int32 raise Unfit {
-  guard start + count <= text.length() else { raise Unfit }
   let mut value = 0
   for i in start..<(start + count) {
     let unit = text[i]

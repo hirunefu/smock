@@ -673,6 +673,20 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
     fault(set, "wellknown.Known", { "at": "1900-02-29T00:00:00Z" }),
     "error at /at",
   )
+  // A fraction with no digit. RFC 3339, section 5.6: time-secfrac is
+  // "." 1*DIGIT, and full-time is partial-time time-offset, so a
+  // fraction has a digit and an offset follows the time.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "1970-01-01T00:00:00." }),
+    "error at /at",
+  )
+  // A Duration whose fraction has no digit and no `s` after it.
+  // duration.proto (fixtures/protobuf/wellknown/google/protobuf/
+  // duration.proto, lines 94 to 99): the string "ends in the suffix
+  // "s""; docs/grpc/messages.md, the reply's row for
+  // google.protobuf.Duration: "A string of seconds, with 0 to 9
+  // fractional digits, then `s`".
+  assert_eq(fault(set, "wellknown.Known", { "ttl": "1." }), "error at /ttl")
 }
 
 ///|
