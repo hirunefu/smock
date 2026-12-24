@@ -871,6 +871,17 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /aDouble: must be a number, or "NaN", "Infinity" or "-Infinity": the field a_double of replies.Everything has the type double
     ),
   )
+  // The same number as a string: a double is "A number or a string"
+  // (docs/grpc/messages.md, "The reply"), so 1e400, beyond the range of a
+  // 64-bit float, "about 1.8e308 either way" (the same table), is out of
+  // it in either form. ProtoJSON: "Either numbers or strings are accepted"
+  // for a double, and a number that "doesn't fit in the corresponding
+  // type" fails to parse. encode_json's doc comment: it raises for a value
+  // "out of its type's range". Only the pointer.
+  inspect(
+    fault(replies(), "replies.Everything", { "aDouble": "1e400" }),
+    content="error at /aDouble",
+  )
   // A Value given a number beyond the range of a double, which struct.proto
   // gives its numbers (`double number_value = 2`), as dynamic.Document's
   // value. The words for a Value are wanted_message's, which the
