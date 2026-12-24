@@ -178,9 +178,10 @@ fn ListQuery::filter(self : ListQuery, items : Array[Json]) -> Array[Json] {
 
 ///|
 /// Whether `item` meets every filter: each named member is present and
-/// meets one of its filter's values.
+/// meets one of its filter's values. It is an item of a keyed bucket, and
+/// so an object.
 fn ListQuery::passes(self : ListQuery, item : Json) -> Bool {
-  guard item is Object(members) else { return false }
+  guard item is Object(members) else { abort("a keyed bucket holds objects") }
   for filter in self.filters {
     guard members.get(filter.name) is Some(held) else { return false }
     let mut met = false
