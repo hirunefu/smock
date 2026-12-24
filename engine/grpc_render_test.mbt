@@ -205,18 +205,20 @@ let render_catalog : String =
   #|  - { mock: catalog, name: counts, json: 0 }
 
 ///|
-/// The rendering of `id` for a call to `rpc`, a method of catalog.Catalog, whose
-/// message is `body`, as JSON text: its reply JSON, its gRPC status and
-/// the conditions it fails, or why it cannot be rendered.
+/// The rendering of `id` for a call to `rpc`, a method of `service`, by
+/// default catalog.Catalog, whose message is `body`, as JSON text: its reply
+/// JSON, its gRPC status and the conditions it fails, or why it cannot be
+/// rendered.
 fn Harness::catalog(
   self : Harness,
   id : String,
   rpc : String,
   body : String,
+  service~ : String = "catalog.Catalog",
 ) -> String {
   let sample : Json = {
     "method": "POST",
-    "path": "/catalog.Catalog/\{rpc}",
+    "path": "/\{service}/\{rpc}",
     "body": Json::string(body),
   }
   let rendering = self.engine.render(
@@ -358,6 +360,51 @@ test "a sample's body that is not a message of the input type is refused, with e
     ),
     content=(
       #|refused: the sample request's body must be a catalog.CountRequest as JSON, the message that the method of the gRPC Stub "count-in-stock" takes: takes more than 10485760 octets as JSON once decoded, the body limit of a call's message (--body-limit)
+    ),
+  )
+  // "A sample whose message would be refused for its values is refused the
+  // same way" (rendering-and-journal.md, "The sample's message", whose
+  // example is this Stub and its 619 rows). A message of N octets "may
+  // print at most 32,768 + 4 × N values" (unmatched-and-refused-calls.md,
+  // "The values a message may print"). An empty Row of wide.proto encodes
+  // to 2 octets and prints 61 values, and the Table prints 3 more: itself,
+  // `rows` and `note`. So 618 Rows print 37,701 values where 1,236 octets
+  // may print 37,712, and 619 print 37,762 where 1,238 octets may print
+  // 37,720.
+  let tables = harness(
+    [
+      (
+        "tables.yaml",
+        (
+          #|mocks:
+          #|  - name: tables
+          #|    grpc: { descriptorSet: wide.binpb }
+          #|stubs:
+          #|  - id: load
+          #|    mock: tables
+          #|    request: { path: /wide.Tables/Load }
+          #|    response: { json: {} }
+        ),
+      ),
+    ],
+    body_files=[
+      ("wide.binpb", @hex.decode(wide_set.replace_all(old="\n", new=""))),
+    ],
+  )
+  let load = (rows : Int32) => {
+    let elements = Array::make(rows, "{}").join(",")
+    tables.catalog(
+      "load",
+      "Load",
+      "{\"rows\":[\{elements}]}",
+      service="wide.Tables",
+    )
+  }
+  inspect(
+    "\{load(618)}\n\{load(619)}",
+    content=(
+      #|OK {} failed=[]
+      #|refused: the sample request's body must be a wide.Table as JSON, the message that the method of the gRPC Stub "load" takes: encodes to 1238 octets and holds more than 37720 values as JSON once decoded, the most for a call's message of that size
     ),
   )
 }
