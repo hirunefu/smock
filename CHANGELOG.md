@@ -8,6 +8,13 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Changed
+
+- The `templateError` of a gRPC Stub's rendered reply that nests too deep
+  to be read back now says `the rendered reply nests deeper than 1024
+  levels, the most smock reads`, in place of `the rendered reply is not
+  JSON` ([The reply](docs/grpc/messages.md#the-reply)).
+
 ## [0.5.0] - 2026-12-08
 
 **Upgrading from 0.4.0.** What a user of 0.4.0 may notice; the entries

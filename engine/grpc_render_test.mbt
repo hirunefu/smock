@@ -540,6 +540,10 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
           #|    mock: greeter
           #|    request: { path: /helloworld.Greeter/SayHello }
           #|    response: { template: true, json: 7 }
+          #|  - id: deep
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response: { template: true, json: { message: "${vars.deep}" } }
         ),
       ),
     ],
@@ -581,6 +585,47 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
     status("digit"),
     content=(
       #|digit: INTERNAL, message "template failed", templateError at /response/json
+    ),
+  )
+  // A rendered reply is read back before it is encoded, and smock reads at
+  // most 1024 levels of objects and arrays. One of 1025 gets the same
+  // INTERNAL, its templateError at the reply's whole `json`
+  // (grpc/messages.md, The reply), in the words the maintainer chose on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 5, #333).
+  // One of 1024 is read: its templateError is at the value at fault, the
+  // array that `message`, a string, cannot be. No reply so deep fits its
+  // type, since messages nest at most 100 deep.
+  let deep = (levels : Int32) => {
+    // The reply is an object, one level, that holds `levels - 1` arrays,
+    // one in the other.
+    let mut value = Json::array([])
+    for _ in 0..<(levels - 2) {
+      value = Json::array([value])
+    }
+    let sample : Json = {
+      "path": "/helloworld.Greeter/SayHello",
+      "body": "{\"name\":\"Ann\"}",
+      "vars": { "deep": value },
+    }
+    guard @json.parse(replies.render("deep", sample))
+      is {
+        "response": { "grpc": { "status": String(status), .. }, .. },
+        "templateError": { "at": String(at), "message": String(message), .. },
+        ..
+      } else {
+      return "no template error"
+    }
+    if at == "/response/json" {
+      "\{levels} levels: \{status}, at \{at}: \{message}"
+    } else {
+      "\{levels} levels: \{status}, at \{at}"
+    }
+  }
+  inspect(
+    "\{deep(1024)}\n\{deep(1025)}",
+    content=(
+      #|1024 levels: INTERNAL, at /response/json/message
+      #|1025 levels: INTERNAL, at /response/json: the rendered reply nests deeper than 1024 levels, the most smock reads
     ),
   )
 }

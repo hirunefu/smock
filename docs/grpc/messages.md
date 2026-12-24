@@ -505,6 +505,11 @@ Stub:
 }
 ```
 
+A rendered reply that nests deeper than 1024 levels of objects and
+arrays gets the same INTERNAL, and its `templateError`, at the JSON
+Pointer of the whole `json`, such as `/response/json`, says
+`the rendered reply nests deeper than 1024 levels, the most smock reads`.
+
 smock encodes the reply as protoc encodes it:
 
 - Fields go in field-number order, and extensions among them.

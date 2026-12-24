@@ -700,7 +700,9 @@ pub fn Engine::render(
 ///   files loaded, which a templated one never is, is encoded with the
 ///   method's output type; one that does not fit gets INTERNAL `template
 ///   failed`, with a template error at the JSON Pointer of the value at
-///   fault, in the reply's `json`.
+///   fault, in the reply's `json`. One that nests deeper than 1024 levels,
+///   the most the JSON parser reads, gets it at the whole `json`. smock
+///   wrote the reply's JSON, so nothing else keeps it from being read.
 /// - An error's details are encoded in google.rpc.Status, unless they were
 ///   when the files loaded; a detail that does not fit its type gets
 ///   INTERNAL `template failed` too, with a template error in the reply's
@@ -737,7 +739,7 @@ fn call_answer(
               grpc_failure(Internal, template_failed_message),
               Some({
                 at: reply + "/json",
-                message: "the rendered reply is not JSON",
+                message: "the rendered reply nests deeper than 1024 levels, the most smock reads",
               }),
             )
         }
