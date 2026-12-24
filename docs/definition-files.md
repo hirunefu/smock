@@ -27,10 +27,10 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
   bytes on Linux): none of its files is a body file, and no problem is
   reported for it. A symlink that leads to a directory its own name passes
   through, such as `files/loop` pointing at `.` or `files/a/b/up` pointing
-  at `..`, adds no body file, so a loop of symlinks ends. A file is a body
-  file under each path that leads to it without passing through a directory
-  twice, and each of these body files is read and held in memory on its
-  own: with `files/latest` pointing at `releases/3`,
+  at `..`, adds no body file under that name, so a loop of symlinks ends. A
+  file is a body file under each path that leads to it without passing
+  through a directory twice, and each of these body files is read and held
+  in memory on its own: with `files/latest` pointing at `releases/3`,
   `files/releases/3/x.json` is both `latest/x.json` and
   `releases/3/x.json`.
 
