@@ -147,6 +147,27 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       #|problem at /response/body: template: column 7: now(): the format "yyyy '" has a quote that is not closed; write '' for a quote
     ),
   )
+  // A run too long of the five listed letters that no line above has.
+  // template-helpers.md, "Dates": "So is any other unquoted ASCII letter, a
+  // run of a letter of a length the table does not list, such as `yyy`,
+  // ..." (an error when the files are loaded). The lengths that a message
+  // names are those of the token table: `H`, `HH`; `h`, `hh`; `m`, `mm`,
+  // `s`, `ss`; and `T`.
+  // No document gives the words of `the format "<format>" has <run>, but
+  // <letter> is written <lengths>`, here as in the lines above: they are
+  // the code's, and wait for the maintainer's confirmation (#332).
+  inspect(
+    ["HHH", "hhh", "mmm", "sss", "TT"]
+    .map(format => rendered("${now('\{format}')}"))
+    .join("\n"),
+    content=(
+      #|problem at /response/body: template: column 7: now(): the format "HHH" has HHH, but H is written H or HH
+      #|problem at /response/body: template: column 7: now(): the format "hhh" has hhh, but h is written h or hh
+      #|problem at /response/body: template: column 7: now(): the format "mmm" has mmm, but m is written m or mm
+      #|problem at /response/body: template: column 7: now(): the format "sss" has sss, but s is written s or ss
+      #|problem at /response/body: template: column 7: now(): the format "TT" has TT, but T is written T
+    ),
+  )
 }
 
 ///|

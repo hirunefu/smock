@@ -256,6 +256,64 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/2/response/body: template: column 8: expected a name after .
     ),
   )
+  // The value past an end of each range of integers that a fake helper's
+  // literal arguments take and that the lines above leave out, the
+  // boundary ledger's rows. templates.md, Errors when loading, checks "the
+  // kinds and bounds of its literal arguments" when the files are loaded,
+  // and "gives the column of the problem", here the argument's first
+  // character, as above. template-helpers.md, Fake data, gives the ranges:
+  // - L23a: `fake.hex(n)`, "`n` from 1 to 64": 0 (65 is above).
+  // - L23b: `fake.words(n)`, "`n` from 1 to 100": 101 (0 is above).
+  // - L65a: `fake.int(min, max)`, "integer literals from -(2^53 - 1) to
+  //   2^53 - 1": -2^53 and 2^53.
+  // - L65b: `fake.decimal(min, max, places)`, "integer literals from -10^9
+  //   to 10^9": 10^9 + 1 (-10^9 - 1 is above).
+  // - L65c: its "`places` from 1 to 6": 0 (7 is above).
+  // The words of `<helper>(): argument <n> must be an integer literal from
+  // <min> to <max>` are the code's, a form which the maintainer confirmed
+  // as the code has it on 2026-12-17, for toFixed's places (the
+  // fifty-ninth round of #275's answers, point 38, #332).
+  inspect(
+    template_problems(
+      [
+        "${fake.hex(0)}", "${fake.words(101)}", "${fake.int(-9007199254740992, 0)}",
+        "${fake.int(0, 9007199254740992)}", "${fake.decimal(0, 1000000001, 2)}",
+        "${fake.decimal(1, 2, 0)}",
+      ]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 12: fake.hex(): argument 1 must be an integer literal from 1 to 64
+      #|m.yaml: /stubs/1/response/body: template: column 14: fake.words(): argument 1 must be an integer literal from 1 to 100
+      #|m.yaml: /stubs/2/response/body: template: column 12: fake.int(): argument 1 must be an integer literal from -9007199254740991 to 9007199254740991
+      #|m.yaml: /stubs/3/response/body: template: column 15: fake.int(): argument 2 must be an integer literal from -9007199254740991 to 9007199254740991
+      #|m.yaml: /stubs/4/response/body: template: column 19: fake.decimal(): argument 2 must be an integer literal from -1000000000 to 1000000000
+      #|m.yaml: /stubs/5/response/body: template: column 22: fake.decimal(): argument 3 must be an integer literal from 1 to 6
+    ),
+  )
+  // A `)` where an expression starts, and a call that the text ends in.
+  // templates.md: "`${ expr }` inserts a value" (Inserting values), and
+  // Errors when loading: "For a message that says what it found, such as
+  // `expected } to end the ${, found "q"`, it is the character found",
+  // column 3 of the first. The second finds no character, and no document
+  // says at what column that is: here the one after the last character, as
+  // in the line of `body.a ==`, `expected a value, found the end`, in the
+  // test of structured templates below.
+  // No document gives the words of `expected a value, found <what>` and
+  // `expected , or ), found <what>` either. They and that column are the
+  // code's, and wait for the maintainer's confirmation (#332).
+  inspect(
+    template_problems(
+      ["${)}", "${len(body.a"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 3: expected a value, found ")"
+      #|m.yaml: /stubs/1/response/body: template: column 13: expected , or ), found the end
+    ),
+  )
 }
 
 ///|
