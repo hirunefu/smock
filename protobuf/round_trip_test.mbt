@@ -14,9 +14,9 @@
 //   request message as JSON", "Well-known types", "JSON values" and "Any")
 //   and, for canonical ProtoJSON, of the README ("Two forms of JSON").
 //
-// What the cases leave out, since an open bug is met there: a Timestamp
-// written in the year 0000 (#548, `round_trip_days`). No case is filtered
-// out, and nothing is asserted about what is left out.
+// No case gives a Timestamp written in the year 0000, which `encode_json`
+// refuses, as docs/grpc/messages.md says (`round_trip_days`). No case is
+// filtered out.
 
 ///|
 /// The seed of the property that a message given as ProtoJSON, encoded,
@@ -1651,14 +1651,11 @@ let float_table : Array[DrawnReal] = [
 /// calendar, as timestamp.proto does.
 ///
 /// A time is in the range "From 0001-01-01T00:00:00Z to
-/// 9999-12-31T23:59:59.999999999Z, once the offset is taken off"
-/// (docs/grpc/messages.md, "The reply"). By that sentence one written in
-/// the year 0000 may be in it, but `encode_json` refuses each (#548), so no
-/// row gives one. Once they are read, the day `0000-12-31` can have a row as
-/// a day given. `Drawing::timestamp` must then also keep the time in UTC
-/// from 0001-01-01 on: it takes any row as the day in UTC, and gives the day
-/// without an offset when no row fits, and either would draw a time in UTC
-/// on `0000-12-31`, which is out of the range.
+/// 9999-12-31T23:59:59.999999999Z, once the offset is taken off", and "The
+/// written year is 0001 to 9999" (docs/grpc/messages.md, "The reply"). So
+/// no row is a day of the year 0000: `encode_json` refuses a time written
+/// on one, also when its offset brings it into the range, which
+/// well_known_test.mbt tests.
 let round_trip_days : Array[(String, Int64)] = [
   ("0001-01-01", -719162),
   ("0001-01-02", -719161),

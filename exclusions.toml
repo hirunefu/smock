@@ -12877,6 +12877,12 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # guard, now read past the end of a text that ends at its `.`:
 # well_known_test's refusals of "1970-01-01T00:00:00." and "1." kill
 # them, and their entries went.
+#
+# The sixty-eighth round of #275's answers (2026-12-24, point 11) kept
+# write_timestamp_of's `year >= 1` (#548): the guide and protobuf's README
+# say that the written year is 0001 to 9999, and well_known_test's
+# refusals of two texts written in the year 0000, whose offsets bring
+# them into the range, kill its INT `1` to 0 0, which had no entry.
 
 [[exclusion]]
 mutant = "protobuf/well_known.mbt,DescriptorSet::write_any,INT,0,1,0"

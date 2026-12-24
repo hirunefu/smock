@@ -699,6 +699,21 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
   // google.protobuf.Duration: "A string of seconds, with 0 to 9
   // fractional digits, then `s`".
   assert_eq(fault(set, "wellknown.Known", { "ttl": "1." }), "error at /ttl")
+  // A time written in the year 0000, which its offset brings into the
+  // range: RFC 3339, section 4.2, has the time in UTC "by subtracting the
+  // offset from the local time", so the first is 0001-01-01T00:00:00Z, the
+  // first instant of the range, and the second 0001-01-01T00:00:59Z.
+  // docs/grpc/messages.md, the reply's row for google.protobuf.Timestamp:
+  // "The written year is 0001 to 9999", as the maintainer decided on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 11, #548).
+  // Python's protobuf 7.36.1 refuses both too: "year must be in 1..9999, not
+  // 0". The same assertion as above.
+  for text in ["0000-12-31T23:00:00-01:00", "0000-12-31T23:59:59-00:01"] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
 }
 
 ///|

@@ -495,7 +495,9 @@ known by its full name, such as `google.protobuf.Duration`.
 - A Timestamp prints as a string of the date and time in UTC, with 0, 3,
   6 or 9 fractional digits, then `Z`, such as `"1970-01-01T00:00:01.500Z"`,
   and reads with any offset, such as `+09:00`, and 0 to 9 fractional
-  digits. It is from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59.999999999Z.
+  digits. It is from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59.999999999Z,
+  and the year written in JSON, before the offset is taken off, is 0001 to
+  9999.
 - A Duration prints as a string of seconds, with 0, 3, 6 or 9 fractional
   digits, then `s`, such as `"1.500s"`, and reads with 0 to 9 fractional
   digits. It is at most 315,576,000,000 seconds and 999,999,999
