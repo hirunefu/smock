@@ -10990,6 +10990,16 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # proposed again and the last two are proposed, each EQUIVALENT, with its
 # reason argued on the new text, its attempt pending and its reviewer
 # empty: the maintainer reads them.
+#
+# The same round (point 3) accepted 12 points of protobuf as
+# UNREACHABLE, each with a written argument, and kept the code, which no
+# abort guards. Five are of encode.mbt and are here: nested's last arm
+# (5:14 and 5:52), write_value's guard after message_of (11:58), and
+# scalar_bits' guard after enum_of (42:55) and last arm (62:41). The
+# other seven are in the blocks of message.mbt's first part and of
+# printed.mbt. No survivor rests on them, and their reviewers are empty:
+# the maintainer reads each argument. The 12 points no longer count
+# against protobuf's floor.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,Writer::utf8,INT,0xDC00,0xDBFF,2"
@@ -11046,6 +11056,56 @@ reason = "wanted gives the words a problem uses for what a field's values must b
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-17, which proposed none of the entries of #331's sixty-first and sixty-second rounds and wrote none of their tests or code changes, on ticket/331-rounds-61-62 at 8ff2d351 (DescriptorSet::wanted's text e5e386ffba97c1f2)", tests = ["read wanted, enum_of and message_of (lookups.mbt: each looks at `field.type_` alone), and wanted's callers, which build only an error's words: write_field, unfit_element, write_map, wanted_key, wanted_message's Wrapper arm and printed_wanted", "a scratch black-box test that assigns `field.type_` from outside the package does not compile (\"Cannot modify a read-only field: type_\"), and inside it only read_field and Checker::resolve_type, while read_descriptor_set checks the set, write a field's type", "a scratch white-box test (not committed; in protobuf/ only while it ran) over every field and extension of the collections, dynamic, shipping and well-known sets: enum_of gives a type, and wanted other words than \"an enum value\", for each of the 15 enum fields; message_of gives a type, and wanted wanted_message's words for it, for each of the 67 message or group fields; neither gives a type for the 102 others; and every field that is no extension has its message's syntax", "a scratch black-box differential of protobuf (not committed; in protobuf/ only while it ran): the same inputs run on the branch point 28866efd and on 8ff2d351 gave equal outputs, 43,921 lines on wasm-gc and 43,441 natively on aarch64, then folded into four digests that the code filled (no source gives them), equal on both and on both backends. Its inputs: every field and extension of the 16 descriptor sets of protobuf's test fixtures, with its type and what message_of and enum_of give; sets written field by field whose fields and extensions give no type and name a message, an enum, nested ones, a relative name, a missing one, a map entry or nothing, each encoded from nine objects and decoded again; 14 packages (a, a.b, a..b, .a, a., ., .. and others); every message given null, an object and an array, and every field given null, [null], {\"1\": null}, {\"a\": null}, [] and {}; every integer and enum field given 60 texts (the empty text, -, -0, 0.0, 1e+1, .5, 5., +1, 007, 2^64 - 1 and 2^64, the bounds of the signed and 32-bit ranges and one past each, 1e100000, 0e999999999) as strings, as JSON numbers where they are numbers, and through printed_value; every string field given 29 strings of code units around the surrogates (lone ones first, last and twice, U+DBFF before U+DBFF and before U+E000, pairs at either end); every map field given the 60 texts and the 29 strings as keys and ten sets of keys in both orders (prefixes, U+0000, pairs beside U+E000 to U+FFFF); every bytes field given 37 texts of base64 (the empty text, =, ====, A, AA=, QR==, -_, AAAA====, a space) through encode_json and printed_value, and five with lone surrogates; an Any's type URL and a status detail's given the 29 strings; and every message decoded with no record, and every repeated field given eleven shapes of records (empty entries, a key or a value alone, packed, joined and split runs), through decode_json and decode_canonical_json, those of the shipping and collections sets at every limit from 0 to 159", "run.py --list of twenty of the EQUIVALENT and ARID entries that the branch wrote or reworded (one worker, 4G, the runner's work directory in this context's scratch folder), with these tests present (protobuf's 210, the 11 scratch ones among them): this mutant survived them and the importers' 1219 (definitions, engine, importopenapi, serverparsers, settings) on wasm-gc, its compiler output differing. In a list of eleven control mutants, one in each definition of those entries (here wanted's STR `\"true or false\"`), each was killed, and the scratch tests were among the killers of ten of them"] }
 reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry of this protocol package"
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "nested"
+position = "5:14"
+text = "8fe93a022f2ca9e7"
+category = "UNREACHABLE"
+reason = "nested's last arm, for an error that is neither an EncodeError nor Unfit (`error => EncodeError(pointer=at, message=error.to_string())`), which no call reaches: its callers give it an EncodeError alone. nested takes any Error, so its match must have such an arm."
+argument = "nested has six callers. Five of them, encode_json, write_field, write_list and write_map (encode.mbt) and write_any (well_known.mbt), catch what write_well_known or write_value raises, and each takes Unfit in an arm of its own before the arm that calls nested. The sixth, encode_status (status.mbt), calls nested for every error that write_any raises. Four functions there may raise any Error by their type: write_value and encoded_well_known (encode.mbt), and write_well_known and write_any (well_known.mbt). Each of them raises Unfit or an EncodeError alone, and the functions that it calls beside these four name the one error they raise in their type, which is one of the two: encoded_message, write_message and write_field raise EncodeError, and scalar_bits, base64_octets, Writer::utf8, write_timestamp_of, write_duration_of and write_field_mask_of raise Unfit. So what the first five catch is Unfit or an EncodeError. write_any raises Unfit only for JSON that is no object, since it turns the Unfit of write_well_known and of Writer::utf8 into an EncodeError, and encode_status calls it for an object alone. So every call gives nested an EncodeError, which its first arm takes, for any set, message and JSON."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "nested"
+position = "5:52"
+text = "8fe93a022f2ca9e7"
+category = "UNREACHABLE"
+reason = "nested's last arm, for an error that is neither an EncodeError nor Unfit (`error => EncodeError(pointer=at, message=error.to_string())`), which no call reaches: its callers give it an EncodeError alone. nested takes any Error, so its match must have such an arm."
+argument = "nested has six callers. Five of them, encode_json, write_field, write_list and write_map (encode.mbt) and write_any (well_known.mbt), catch what write_well_known or write_value raises, and each takes Unfit in an arm of its own before the arm that calls nested. The sixth, encode_status (status.mbt), calls nested for every error that write_any raises. Four functions there may raise any Error by their type: write_value and encoded_well_known (encode.mbt), and write_well_known and write_any (well_known.mbt). Each of them raises Unfit or an EncodeError alone, and the functions that it calls beside these four name the one error they raise in their type, which is one of the two: encoded_message, write_message and write_field raise EncodeError, and scalar_bits, base64_octets, Writer::utf8, write_timestamp_of, write_duration_of and write_field_mask_of raise Unfit. So what the first five catch is Unfit or an EncodeError. write_any raises Unfit only for JSON that is no object, since it turns the Unfit of write_well_known and of Writer::utf8 into an EncodeError, and encode_status calls it for an object alone. So every call gives nested an EncodeError, which its first arm takes, for any set, message and JSON."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "DescriptorSet::write_value"
+position = "11:58"
+text = "3dc1146a491f429b"
+category = "UNREACHABLE"
+reason = "The guard after message_of in write_value's `Message | Group` arm (`else { raise Unfit }`), which no field reaches: message_of gives a type for every field of type Message or Group."
+argument = "message_of returns None only for a field whose type is neither Message nor Group, and enum_of only for one whose type is not Enum (protobuf/lookups.mbt, message_of and enum_of). write_value (encode.mbt) matches the field's type and calls message_of only in its `Message | Group` arm; scalar_bits (encode.mbt) and print_number (message.mbt) match it and call enum_of only in their `Enum` arm; and none of the three changes anything between the match and the call. A field's type does not change once read_descriptor_set has returned. So the arm or the guard for None is not taken in any of the three, for any field of any set, whichever caller gives the field."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "DescriptorSet::scalar_bits"
+position = "42:55"
+text = "f229a9db8a69a7ea"
+category = "UNREACHABLE"
+reason = "The guard after enum_of in scalar_bits' `Enum` arm (`else { raise Unfit }`), which no field reaches: enum_of gives a type for every field of type Enum."
+argument = "message_of returns None only for a field whose type is neither Message nor Group, and enum_of only for one whose type is not Enum (protobuf/lookups.mbt, message_of and enum_of). write_value (encode.mbt) matches the field's type and calls message_of only in its `Message | Group` arm; scalar_bits (encode.mbt) and print_number (message.mbt) match it and call enum_of only in their `Enum` arm; and none of the three changes anything between the match and the call. A field's type does not change once read_descriptor_set has returned. So the arm or the guard for None is not taken in any of the three, for any field of any set, whichever caller gives the field."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "DescriptorSet::scalar_bits"
+position = "62:41"
+text = "f229a9db8a69a7ea"
+category = "UNREACHABLE"
+reason = "scalar_bits' last arm, for a field of type String, Bytes, Message or Group (`raise Unfit`), which no call reaches: its two callers write such a field another way. The match must name those types."
+argument = "scalar_bits has two callers, both in encode.mbt. write_value calls it in the last arm of its match of the field's type, whose arms before it take Message and Group, String, and Bytes. write_list calls it only when it packs the list, and `packed` holds only for a field whose type is none of String, Bytes, Message and Group. Neither changes the field between that test and the call, and a field's type does not change once read_descriptor_set has returned. So no call gives scalar_bits a field of one of those four types, for any set, message and JSON."
+reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,integer_bits,ROR,<,<=,1"
@@ -11340,6 +11400,12 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # survives protobuf's 204 tests and the importers' 1225 on wasm-gc. Their
 # keys and positions are as they were, the STR's attempt is pending, and
 # their reviewers are empty: the maintainer reads them again.
+#
+# The same round (point 3) accepted three points of print_number that no
+# message reaches as UNREACHABLE, each with a written argument, and kept
+# the code: the `None` arm after enum_of (54:17 and 54:42) and the last
+# arm (57:10). No survivor rests on them, and their reviewers are empty:
+# the maintainer reads each argument.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,json_size_hint,BODY,{…},{ 0 },0"
@@ -11477,6 +11543,36 @@ category = "EQUIVALENT"
 reason = "DescriptorSet::print_value prints a value of message records, `Some(Messages(list))`, by asking message_of for the field's message type and printing the message; message_of's `None` arm prints `{}`, and the mutant prints `_}` there. message_of answers None only for a field whose type is neither Message nor Group: its doc comment says \"The message type of `field`, a field or an extension of this set whose type is a message or a group, or `None` for another type\". A Messages value is made only by scan, for a field of type Message or Group, and by print_map, for a value field of type Message or Group, and every caller of print_value (print_message, print_map, and print_well_known's Wrapper and Value arms) gives it a field with the value made for that field; a field's type does not change once read_descriptor_set has returned. So the `None` arm never runs, for any field of any set; the match must still name it. This is the argument of the UNREACHABLE point entries at that arm (21:17 and 21:21), which the maintainer approved on 2026-12-17 (the sixty-second round of #275's answers, point 2, #331). The sixty-eighth round of #275's answers (point 13, #546) took a message as a wrapper's field 1 out of print_value's comment on its last arm, since no wrapper wraps a message now; this arm, its ordinal and what the mutant does are as they were. The mutant changes only that arm's octets, which no message prints. Class: equivalent (an arm no input reaches)."
 compiler_output = "differs"
 adversarial = { context = "pending: a separate agent context, after #331's sixty-eighth round (ticket/331-round-68) proposed it again under the same key on DescriptorSet::print_value's text whose comment names two shapes (1cba111376783f52)", tests = ["none yet; the proposer's own check: read print_value, message_of and the callers print_message, print_map and print_well_known as they are now: print_map gives print_value a Messages value, the empty message of a value left out, only for a field of type Message or Group, and a wrapper's field 1 is of a scalar type; run.py --list (one worker, 4G) on ticket/331-round-68 at 86573a28: this mutant survives protobuf's 204 tests and the importers' 1225 on wasm-gc, its compiler output differing; print_value reads with no unchecked access"] }
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "DescriptorSet::print_number"
+position = "54:17"
+text = "7cd80680ab56c167"
+category = "UNREACHABLE"
+reason = "The `None` arm after enum_of in print_number's `Enum` arm (`None => write_signed(out, number.to_int64())`), which no field reaches: enum_of gives a type for every field of type Enum."
+argument = "message_of returns None only for a field whose type is neither Message nor Group, and enum_of only for one whose type is not Enum (protobuf/lookups.mbt, message_of and enum_of). write_value (encode.mbt) matches the field's type and calls message_of only in its `Message | Group` arm; scalar_bits (encode.mbt) and print_number (message.mbt) match it and call enum_of only in their `Enum` arm; and none of the three changes anything between the match and the call. A field's type does not change once read_descriptor_set has returned. So the arm or the guard for None is not taken in any of the three, for any field of any set, whichever caller gives the field."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "DescriptorSet::print_number"
+position = "54:42"
+text = "7cd80680ab56c167"
+category = "UNREACHABLE"
+reason = "The `None` arm after enum_of in print_number's `Enum` arm (`None => write_signed(out, number.to_int64())`), which no field reaches: enum_of gives a type for every field of type Enum."
+argument = "message_of returns None only for a field whose type is neither Message nor Group, and enum_of only for one whose type is not Enum (protobuf/lookups.mbt, message_of and enum_of). write_value (encode.mbt) matches the field's type and calls message_of only in its `Message | Group` arm; scalar_bits (encode.mbt) and print_number (message.mbt) match it and call enum_of only in their `Enum` arm; and none of the three changes anything between the match and the call. A field's type does not change once read_descriptor_set has returned. So the arm or the guard for None is not taken in any of the three, for any field of any set, whichever caller gives the field."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "DescriptorSet::print_number"
+position = "57:10"
+text = "7cd80680ab56c167"
+category = "UNREACHABLE"
+reason = "print_number's last arm, for a field of type String, Bytes, Message or Group (`_ => ()`), which no call reaches: its callers print such a field another way. It would print nothing."
+argument = "The arms before the last one name the 14 types that are a number, a bool or an enum, so the last one is left for String, Bytes, Message and Group. print_number has four callers, all in message.mbt. print_value calls it for a `Number`, a value that only scan makes, for a field of one of the 14 types, and that print_value's callers (print_message, print_map and print_well_known) give it with the field it was made for; and for a field without a value, in the last arm of a match of the field's type whose arms before it take the four types. print_list calls it in the two arms after the one that takes the four types. print_map calls it for the key of an entry: for a `Number` that scan made for the key field, and, for an entry without a key, when the key is no string; print_repeated, its one caller, calls it only for an entry type that is_map_entry takes, whose key is an integer, a bool or a string. print_number calls itself for a 64-bit integer. A field's type does not change once read_descriptor_set has returned. So no call gives print_number a field of one of the four types, for any message of any set."
 reviewer = ""
 
 # protobuf/message.mbt, its second part (#523, part 9 of 21 of protobuf's
@@ -12163,6 +12259,15 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # empty, Output::reserve's two, printed_value's INT `4` to 5 0 and
 # integers_wanted's STR, on 2026-12-23 (#331), in the sixty-seventh round
 # of #275's answers.
+#
+# The sixty-eighth round of #275's answers (2026-12-24, point 3)
+# accepted four points of printed.mbt as UNREACHABLE, each with a
+# written argument, and kept the code: printed_value's two `catch` arms
+# where it prints the octets it has just read (16:14 and 18:63) and
+# printed_message's two where it prints the message it has just written
+# (38:10 and 40:59). One of them, 16:14, needs a text of 2^31 - 2
+# characters or more. No survivor rests on them, and their reviewers are
+# empty: the maintainer reads each argument.
 
 [[exclusion]]
 mutant = "protobuf/output.mbt,Output::new,INT,0,1,0"
@@ -12271,6 +12376,46 @@ category = "UNREACHABLE"
 reason = "The guard after enum_of in printed_value's `Enum` arm (`raise unfit`), which no field reaches: enum_of gives a type for every field of type Enum."
 argument = "enum_of returns None only for a field whose type is not Enum, and message_of only for one whose type is neither Message nor Group (protobuf/lookups.mbt, message_of and enum_of). printed_value matches the field's type, calls message_of only in its `Message | Group` arm and enum_of only in its `Enum` arm, and changes nothing between the match and the call, so neither `raise unfit` is reached for any field of any set."
 reviewer = "the maintainer, 2026-12-20, who approved this argument on a reading page that gives every entry of this protocol package"
+
+[[exclusion]]
+file = "protobuf/printed.mbt"
+definition = "DescriptorSet::printed_value"
+position = "16:14"
+text = "509a33350f5754d3"
+category = "UNREACHABLE"
+reason = "The `catch` around write_base64 in printed_value's `Bytes` arm (`_ => raise unfit`), which no text shorter than 2^31 - 2 characters reaches: write_base64 raises only when what it prints passes the limit of its output, here the largest that an output takes."
+argument = "write_base64 raises only what Output's writes raise, which is TooLarge, for a text past the output's limit (output.mbt, Output::reserve). printed_value makes this output itself, with the limit `unbounded`, which Output::new takes as 2^31 - 2 octets. write_base64 prints two quotes and 4 characters for each group of 3 octets, the last group filled up with `=`, so it passes that limit only for 3 * 2^29 - 2 octets or more, and base64_octets gives that many only for a text of 2^31 - 2 characters or more, 4 GiB in memory. So no shorter text reaches the arm, for any field of any set."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/printed.mbt"
+definition = "DescriptorSet::printed_value"
+position = "18:63"
+text = "509a33350f5754d3"
+category = "UNREACHABLE"
+reason = "The `catch` around `@utf8.decode` in printed_value's `Bytes` arm (`_ => raise unfit`), which no text reaches: what it decodes is ASCII."
+argument = "`@utf8.decode` raises only for octets that are not UTF-8. It is given what write_base64 has just printed into an output that printed_value makes for it, and that nothing else writes to: quotes, `=` and the digits of `base64_digits`, which are letters, digits, `+` and `/` (message.mbt, write_base64). Each is an ASCII character, and ASCII is UTF-8. So the decoding raises for no text."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/printed.mbt"
+definition = "DescriptorSet::printed_message"
+position = "38:10"
+text = "f3f39a8440338a47"
+category = "UNREACHABLE"
+reason = "The `catch` around print_well_known in printed_message (`_ => raise unfit`), which no text reaches: print_well_known prints every Timestamp, Duration and FieldMask that write_well_known has written."
+argument = "The match before it returns or raises for every form but Timestamp, Duration and FieldMask. For these print_well_known is given one record of octets, what write_well_known has just written from the text, in the tags, varints and lengths of a Writer, which a Reader reads without an error (wire.mbt). It then raises for a Timestamp that is_timestamp refuses, a Duration that is_duration refuses, a path that write_path refuses, and a text past its output's limit (well_known.mbt; output.mbt, Output::reserve). write_timestamp_of writes only seconds from min_timestamp_seconds to max_timestamp_seconds, the bounds that is_timestamp tests, and nanos from 0 to 999,999,999. write_duration_of writes at most max_duration_seconds, the bound that is_duration tests, and nanos of at most 999,999,999, both with the text's one sign. write_field_mask_of writes a `_` only before the lower-case letter that it makes of an upper-case one, and otherwise lower-case letters, digits and dots, all of which write_path takes. The limit is `unbounded`, 2^31 - 2 octets: a Timestamp or a Duration prints in fewer than 40, and a FieldMask prints as its text in quotes, so only a FieldMask of 2^31 - 3 characters or more could pass it, and write_field_mask_of stops at one: its records take more octets than the largest Int32, at which the buffer aborts. So the arm is taken for no text and no set."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/printed.mbt"
+definition = "DescriptorSet::printed_message"
+position = "40:59"
+text = "f3f39a8440338a47"
+category = "UNREACHABLE"
+reason = "The `catch` around `@utf8.decode` in printed_message (`_ => raise unfit`), which no text reaches: what it decodes is ASCII."
+argument = "`@utf8.decode` raises only for octets that are not UTF-8. It is given what print_well_known has just printed into an output that printed_message makes for it, for one of the three forms that come so far (well_known.mbt): a Timestamp is quotes, digits, `-`, `T`, `:`, `.` and `Z` (write_timestamp), a Duration quotes, digits, `-`, `.` and `s` (write_duration), and a FieldMask quotes, commas, and the letters, digits and dots that write_path writes. Each is an ASCII character, and ASCII is UTF-8. So the decoding raises for no text."
+reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/printed.mbt,DescriptorSet::printed_message,INT,0,1,0"
