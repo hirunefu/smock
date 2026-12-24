@@ -179,6 +179,20 @@ test "the value of a Variable is rendered as JSON, its numbers keeping their tex
       #|"\u0010\u0019" (String("\u{10}\u{19}"))
     ),
   )
+  // A string of a backspace, a form feed and a carriage return, U+0008,
+  // U+000C and U+000D ("A value is any JSON", variables.md). The value read
+  // back is the same string: RFC 8259, section 7, gives `\b`, `\f` and `\r`
+  // as the escapes of the three ("backspace U+0008", "form feed U+000C",
+  // "carriage return U+000D"). It allows \u0008 for the first too, and so
+  // on; the doc comment of `@log.write_json_escaped`, with which template
+  // writes its JSON strings, says which form smock writes: "`\b`, `\f`,
+  // `\n`, `\r` and `\t` by name".
+  inspect(
+    value("\"\\b\\f\\r\""),
+    content=(
+      #|"\b\f\r" (String("\b\u{0c}\r"))
+    ),
+  )
 }
 
 ///|
