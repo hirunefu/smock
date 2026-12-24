@@ -10339,6 +10339,23 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a plain decimal reads as a float\"."
 reviewer = ""
 
+# replaced's `else { break }`, for an occurrence of the search that the
+# second loop does not find. The first loop counts the occurrences: from
+# `offset`, 0 at first, it finds the next one, adds 1 to `count` and moves
+# `offset` past it, and for `replace` it stops after one. The second loop
+# starts from offset 0 again, moves `offset` in the same way over the same
+# text, and runs `count` times, so each of its searches is one that the
+# first loop made and that found an occurrence.
+
+[[exclusion]]
+file = "template/strings.mbt"
+definition = "replaced"
+position = "33:7"
+text = "ff25f6e5fbc31e6a"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"each occurrence counted is found again\"."
+reviewer = ""
+
 # unicode/unicode.mbt (#338, the triage of unicode and buildinfo):
 # survivors of the weekly run on main at 1db27a17 (47934760578) that no
 # input through unicode's public functions, upper, lower and
