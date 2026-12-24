@@ -22,7 +22,9 @@ pub fn BuildInfo::version_line(self : BuildInfo) -> String {
 
 ///|
 /// Writes the startup entry, the first entry `smock serve` logs: the
-/// version, the commit and the toolchain, then `fields`.
+/// version, the commit and the toolchain, then `fields`. In the `Json`
+/// format and without `fields`, it is a line such as
+/// `{"time":"2026-10-12T14:30:05.123Z","level":"info","msg":"smock starting","version":"1.2.3","commit":"0123456789ab","toolchain":"moonc v0.10.20+65efd5b93"}`.
 pub fn BuildInfo::log_startup(
   self : BuildInfo,
   logger : @log.Logger,
