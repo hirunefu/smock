@@ -1056,8 +1056,13 @@ fn integer_of_text(
   let mut digits = 0UL
   let mut zeros = 0
   let mut fraction = 0
-  let mut exponent = 0
-  let mut exponent_sign = 1
+  let mut exponent = 0L
+  let mut exponent_sign = 1L
+  // `zeros` and `fraction` are each at most the text's length, and a 64-bit
+  // integer has at most 20 digits. So an exponent past this puts any digits
+  // but 0 out of range, or leaves them a fraction, whatever digits of its
+  // own follow.
+  let most_exponent = text.length().to_int64() + 20
   // is_number_text takes no empty text, so the text has a first unit.
   let negative = text.unsafe_get(0).to_int() == '-'.to_int()
   // 0 in the integer, 1 in the fraction, 2 in the exponent.
@@ -1070,14 +1075,13 @@ fn integer_of_text(
       part = 2
     } else if unit == '-'.to_int() {
       if part == 2 {
-        exponent_sign = -1
+        exponent_sign = -1L
       }
     } else if unit >= '0'.to_int() && unit <= '9'.to_int() {
       let digit = unit - '0'.to_int()
       if part == 2 {
-        // Large enough to put any other digits out of range.
-        if exponent < 100_000 {
-          exponent = exponent * 10 + digit
+        if exponent <= most_exponent {
+          exponent = exponent * 10 + digit.to_int64()
         }
       } else {
         if part == 1 {
@@ -1100,14 +1104,14 @@ fn integer_of_text(
     }
   }
   // The value is the digits times 10 to `shift`.
-  let shift = zeros + exponent_sign * exponent - fraction
+  let shift = zeros.to_int64() + exponent_sign * exponent - fraction.to_int64()
   let mut magnitude = digits
   if digits != 0 {
     if shift < 0 {
       // The last digit is not zero, so the value has a fraction.
       raise Unfit
     }
-    for _ in 0..<shift {
+    for _ in 0L..<shift {
       magnitude = times_ten(magnitude)
     }
   }

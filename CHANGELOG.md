@@ -32,6 +32,12 @@ of each GitHub release include its section
   when a reply set that extension or a call's message held it. No set that
   protoc or buf writes has one
   ([smock#541](https://github.com/hirunefu/smock/issues/541)).
+- An integer that a gRPC reply or error detail gives as a string with a
+  long exponent is now read exactly. smock read no more than the first six
+  digits of an exponent, `e1000000` as `e100000`, so from a string of about
+  100,000 characters or more it could encode a value that is no integer, or
+  refuse one that is
+  ([smock#543](https://github.com/hirunefu/smock/issues/543)).
 
 ## [0.5.0] - 2026-12-08
 

@@ -865,6 +865,32 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
     ),
   )
+  // An exponent in a long text is read whole too, by the same sentences:
+  // the maintainer's answer of 2026-12-24 (the sixty-eighth round of
+  // #275's answers, point 13, #543). In that issue's first example, 1 and
+  // 100000 zeros, times 10^-1000000, is 10^-900000, a fraction that is not
+  // zeros, so the guide's problem for user_id. In its second, 0.0...01 with
+  // 999990 zeros after the point, times 10^1000000, is 10^9, whose 7-bit
+  // payloads, the low one first, are 0x00, 0x14, 0x6b, 0x5c and 0x03: 80 94
+  // eb dc 03 with their continuation bits. 1 times 10^(2^64) is an integer,
+  // but far out of an int64's range, though 2^64 is 0 in 64 bits, and
+  // 10^(-2^64) is a fraction: the guide's problem for both.
+  inspect(
+    [
+      reply("User", { "userId": zeros(100000, "e-1000000") }),
+      reply("User", {
+        "userId": Json::string("0." + "0".repeat(999990) + "1e1000000"),
+      }),
+      reply("User", { "userId": "1e18446744073709551616" }),
+      reply("User", { "userId": "1e-18446744073709551616" }),
+    ].join("\n"),
+    content=(
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+      #|088094ebdc03
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+    ),
+  )
   inspect(
     reply("Everything", { "anInt64": "-9223372036854775809" }),
     content=(

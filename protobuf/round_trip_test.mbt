@@ -14,13 +14,12 @@
 //   request message as JSON", "Well-known types", "JSON values" and "Any")
 //   and, for canonical ProtoJSON, of the README ("Two forms of JSON").
 //
-// What the cases leave out, since an open bug is met there: numbers written
-// with more zeros than `MOST_ZEROS` (#543), and a Timestamp written in the
-// year 0000 (#548, `round_trip_days`). Two more open bugs need sets that
-// the fixtures do not hold: a wrapper type whose field 1 leads back to it
-// (#546), and a well-known type that an editions file or a MessageSet
-// declares (#549). No case is filtered out, and nothing is asserted about
-// what is left out.
+// What the cases leave out, since an open bug is met there: a Timestamp
+// written in the year 0000 (#548, `round_trip_days`). Two more open bugs
+// need sets that the fixtures do not hold: a wrapper type whose field 1
+// leads back to it (#546), and a well-known type that an editions file or a
+// MessageSet declares (#549). No case is filtered out, and nothing is
+// asserted about what is left out.
 
 ///|
 /// The seed of the property that a message given as ProtoJSON, encoded,
@@ -45,12 +44,19 @@ const MOST_NESTED : Int32 = 4
 const MOST_LEVELS : Int32 = 100
 
 ///|
-/// The most zeros that a drawn integer is written with beyond its digits,
-/// before them or after them, where an exponent takes them off again.
-/// `encode_json` misreads an exponent of 1,000,000 or more (#543), so an
-/// integer written with that many zeros is refused. Once that is gone, a
-/// case can hold so many.
-const MOST_ZEROS : Int32 = 6
+/// The most zeros that most drawn integers are written with beyond their
+/// digits, before them or after them, where an exponent takes them off
+/// again. `Drawn::lengthened` then writes one integer of some cases with
+/// `MOST_ZEROS`.
+const FEW_ZEROS : Int32 = 6
+
+///|
+/// The most zeros that an integer of a case is written with after its
+/// digits, where an exponent takes them off again. docs/grpc/messages.md,
+/// "The reply": "An exponent or a fraction of zeros is fine", and a 64-bit
+/// integer is read "exact at any size". A text this long takes some
+/// milliseconds to read, so few cases hold one.
+const MOST_ZEROS : Int32 = 1_000_000
 
 ///|
 /// Which JSON text of a message is meant: the one that a case gives to
@@ -1411,14 +1417,19 @@ fn Case::describe(self : Case) -> String {
 }
 
 ///|
-/// A case as a failure shows it, on one line: the type, the JSON given, the
-/// keys of the order and the extra records.
+/// A case as a failure shows it, on one line: the type, the JSON given, with
+/// `MOST_ZEROS` zeros told and not written, the keys of the order and the
+/// extra records.
 impl @debug.Debug for Case with fn to_repr(self) {
   let extras = self.extras.map(extra => {
     "(message \{extra.message}, at \{extra.at}, number \{extra.number}, field \{extra.field}, payload \{extra.payload})"
   })
+  let given = in_ascii(self.message.text(self.set, Given)).replace_all(
+    old="0".repeat(MOST_ZEROS),
+    new="<\{MOST_ZEROS} zeros>",
+  )
   @debug.Repr::literal(
-    "\{self.message.type_.full_name} \{in_ascii(self.message.text(self.set, Given))}, order \{@debug.to_string(self.order)}, extras [\{extras.join(", ")}]",
+    "\{self.message.type_.full_name} \{given}, order \{@debug.to_string(self.order)}, extras [\{extras.join(", ")}]",
   )
 }
 
@@ -1968,12 +1979,12 @@ fn Drawing::integer(self : Drawing, type_ : @protobuf.FieldType) -> Drawn {
   Integer(bits, {
     quoted,
     leading: if quoted {
-      self.below(MOST_ZEROS + 1)
+      self.below(FEW_ZEROS + 1)
     } else {
       0
     },
     ending,
-    zeros: self.below(MOST_ZEROS + 1),
+    zeros: self.below(FEW_ZEROS + 1),
   })
 }
 
@@ -2458,6 +2469,67 @@ fn Drawing::deepened(self : Drawing, message : DrawnMessage) -> DrawnMessage {
 }
 
 ///|
+/// `values` with the first that `change` changes in its place, or `None`
+/// when it changes none.
+fn[T] with_first_changed(values : Array[T], change : (T) -> T?) -> Array[T]? {
+  for i, value in values {
+    if change(value) is Some(changed) {
+      let values = values.copy()
+      values[i] = changed
+      return Some(values)
+    }
+  }
+  None
+}
+
+///|
+/// The value with its first integer but 0, a map's keys and the integers of
+/// nested messages included, given as a string with `MOST_ZEROS` zeros after
+/// its digits and the exponent that takes them off, such as `"7000e-3"` with
+/// 3; or `None` when it holds none.
+fn Drawn::lengthened(self : Drawn) -> Drawn? {
+  match self {
+    Integer(bits, _) if bits != 0 =>
+      Some(
+        Integer(bits, {
+          quoted: true,
+          leading: 0,
+          ending: Exponent,
+          zeros: MOST_ZEROS,
+        }),
+      )
+    Message(message) => message.lengthened().map(changed => Message(changed))
+    Packed(message, last) =>
+      message.lengthened().map(changed => Packed(changed, last))
+    List(values) =>
+      with_first_changed(values, value => value.lengthened()).map(values => {
+        List(values)
+      })
+    Entries(entries) =>
+      with_first_changed(entries, pair => {
+        match pair.0.lengthened() {
+          Some(key) => Some((key, pair.1))
+          None => pair.1.lengthened().map(value => (pair.0, value))
+        }
+      }).map(entries => Entries(entries))
+    _ => None
+  }
+}
+
+///|
+/// The message with the first integer but 0 that it is given lengthened, as
+/// `Drawn::lengthened` does it, or `None` when it is given none. A
+/// Timestamp and a Duration are given as a string, not as their integers.
+fn DrawnMessage::lengthened(self : DrawnMessage) -> DrawnMessage? {
+  if self.texts is Some(_) {
+    return None
+  }
+  with_first_changed(self.members, item => {
+    item.value.lengthened().map(value => { ..item, value, })
+  }).map(members => { ..self, members, })
+}
+
+///|
 /// Numbers that shipping.State, a closed enum of 0, 1 and 2, does not
 /// define.
 let undefined_states : Array[Int32] = [3, 100, -1, 0x7FFF_FFFF, -0x8000_0000]
@@ -2598,8 +2670,12 @@ impl @quickcheck.Arbitrary for Case with fn arbitrary(_size, state) {
     []
   }
   // Drawn last, so that it changes no other draw: an eighth of the cases
-  // nest their message deeper.
-  let message = if kind == 0 { drawing.deepened(message) } else { message }
+  // nest their message deeper, and a 32nd write an integer with many zeros.
+  let message = match kind {
+    0 => drawing.deepened(message)
+    1 if below(4) == 0 => message.lengthened().unwrap_or(message)
+    _ => message
+  }
   { set, message, order, extras, }
 }
 
@@ -2958,6 +3034,9 @@ fn Drawn::classes(
       if !(spelling.ending is Digits) {
         seen["an integer given with a fraction or an exponent"] = true
       }
+      if spelling.zeros == MOST_ZEROS {
+        seen["an integer given with \{MOST_ZEROS} zeros"] = true
+      }
     }
     Real(real) => if real.canonical == "-0" { seen["a negative zero"] = true }
     Text(_, Some(_)) => seen["a string that is not UTF-8"] = true
@@ -3067,11 +3146,13 @@ test "a message given as ProtoJSON is encoded, printed as the one text the guide
   // value 5%; records in another order or form 33%; and of what printing
   // drops, a string that is not UTF-8 14%, a closed enum's undefined number
   // 11%, and an unknown field or one with another wire type 11%. Beside
-  // them, 3% nest `MOST_LEVELS` levels, the most that may nest.
+  // them, 3% nest `MOST_LEVELS` levels, the most that may nest, and 1.4%
+  // give an integer with `MOST_ZEROS` zeros.
   //
   // At other seeds three classes are the rarest, each with 2.8% to 3.1% of
-  // the cases in runs of 40,000: fixed64, sfixed64 and sfixed32; and 1.9% to
-  // 2.1% nest `MOST_LEVELS` levels. So a run of 1,000 cases without one of
+  // the cases in runs of 40,000: fixed64, sfixed64 and sfixed32. Of all
+  // cases, 1.9% to 2.1% nest `MOST_LEVELS` levels, and 1.5% or 1.6% give an
+  // integer with `MOST_ZEROS` zeros. So a run of 1,000 cases without one of
   // these is not to be expected.
   //
   // How many cases of each class the run held.
@@ -3099,6 +3180,10 @@ test "a message given as ProtoJSON is encoded, printed as the one text the guide
   assert_true(
     counts.get_or_default("\{MOST_LEVELS} levels", 0) > 0,
     msg="no case of \{MOST_LEVELS} levels",
+  )
+  assert_true(
+    counts.get_or_default("an integer given with \{MOST_ZEROS} zeros", 0) > 0,
+    msg="no case of an integer given with \{MOST_ZEROS} zeros",
   )
   // An eighth of the cases is drawn for each drop.
   for
