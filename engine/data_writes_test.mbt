@@ -411,6 +411,17 @@ test "a write that cannot be applied writes nothing, Variables included, picks n
   out.push(
     "nothing more written: \{reply(h.send("GET", "/state", session="s"))}",
   )
+  // Nor is a boolean an object: "a `merge` whose value is not an object"
+  // cannot be applied, and gives 500 with "the write's pointer and what
+  // went wrong" (data-buckets.md, "When a write fails"). JSON's kinds are
+  // "object, array, string, number, boolean and null" (variables.md, "The
+  // state bound").
+  let failed = h.send("POST", "/merge", body="true", session="s")
+  step("merge true", failed)
+  out.push("the answer: \{reply(failed)}")
+  out.push(
+    "nothing written by it: \{reply(h.send("GET", "/state", session="s"))}",
+  )
   inspect(
     out.join("\n"),
     content=(
@@ -422,6 +433,9 @@ test "a write that cannot be applied writes nothing, Variables included, picks n
       #|merge into a number: status 500, responseIndex null, variablesWritten [], dataWritten [], dataError /dataWrites/1: the Data bucket "visits" holds a number, and "merge" needs an object, templateError none; 455 bytes
       #|append to an object, with a connection Fault: delay 0, Reset: status no status, responseIndex null, variablesWritten [], dataWritten [], dataError /dataWrites/0: the Data bucket "profile" holds an object, and "append" needs an array, templateError none; 455 bytes
       #|nothing more written: 200 {"last":{"plan":"pro"},"log":[1,"merge"],"profile":{"name":"ann","plan":"pro"},"visits":0}
+      #|merge true: status 500, responseIndex null, variablesWritten [], dataWritten [], dataError /dataWrites/1: the value of "merge" must be an object, and it is a boolean, templateError none; 455 bytes
+      #|the answer: 500 {"error":"data write failed","stub":"merge-body","at":"/dataWrites/1","message":"the value of \"merge\" must be an object, and it is a boolean"}
+      #|nothing written by it: 200 {"last":{"plan":"pro"},"log":[1,"merge"],"profile":{"name":"ann","plan":"pro"},"visits":0}
     ),
   )
 }
