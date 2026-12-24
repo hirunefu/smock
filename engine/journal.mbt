@@ -12,7 +12,7 @@
 pub struct JournalSettings {
   /// Whether the engine records requests at all.
   enabled : Bool
-  /// The most entries the Journal holds.
+  /// The most entries the Journal holds. A negative value counts as 0.
   max_entries : Int32
   /// The most bytes its entries take, as each entry counts them: 256 for
   /// its fixed fields, two for each UTF-16 code unit of the text it holds
