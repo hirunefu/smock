@@ -169,14 +169,15 @@ let no_runs : Array[BytesView] = []
 /// Raises `DecodeError` when the input is not protobuf, when a proto3
 /// string is not UTF-8, when a message lacks a proto2 required field, as
 /// protobuf's parsers refuse it, when messages nest deeper than 100, a map
-/// entry counting as a message, when a well-known type has a value that
-/// ProtoJSON cannot print, such as a Timestamp out of range, a Value that
-/// holds nothing or NaN, or an Any whose type the set lacks, when a message
-/// it prints is a type of an editions file or a MessageSet, and when a
-/// message it prints is or has a field that it does not decode yet: one
-/// declared in an editions file. Raises `TooLarge` when the JSON, or what
-/// it holds to print it, passes `limit`, and `TooManyValues` when the JSON
-/// would hold more values than a message of the size of `input` may print.
+/// entry counting as a message and a message value that an entry leaves out
+/// as none, when a well-known type has a value that ProtoJSON cannot print,
+/// such as a Timestamp out of range, a Value that holds nothing or NaN, or
+/// an Any whose type the set lacks, when a message it prints is a type of
+/// an editions file or a MessageSet, and when a message it prints is or has
+/// a field that it does not decode yet: one declared in an editions file.
+/// Raises `TooLarge` when the JSON, or what it holds to print it, passes
+/// `limit`, and `TooManyValues` when the JSON would hold more values than a
+/// message of the size of `input` may print.
 pub fn decode_json(
   set : DescriptorSet,
   message : MessageDescriptor,
@@ -817,6 +818,8 @@ fn is_map_entry(entry : MessageDescriptor) -> Bool {
 /// value takes the default, and of the entries with one key, the last
 /// wins. An entry whose value is a number that a closed enum does not
 /// define is skipped, as protobuf's parsers keep it as an unknown field.
+/// An entry counts as a message nested in the map's, and a message value
+/// that it leaves out as none.
 fn DescriptorSet::print_map(
   self : DescriptorSet,
   out : Output,
@@ -974,13 +977,21 @@ fn DescriptorSet::print_map(
         }
     }
     out.write_byte(b':')
-    let value = match values[value_index] {
-      // A message value that the entry leaves out is an empty message.
-      None if value_field.type_ is (Message | Group) =>
-        Some(Messages([entries[i][0:0]]))
-      value => value
+    let entry_depth = depth + 1
+    match values[value_index] {
+      // A message value that the entry leaves out prints as an empty
+      // message. No message was sent, so it is no deeper than its entry.
+      None if self.message_of(value_field) is Some(type_) =>
+        self.print_message(
+          out,
+          type_,
+          [entries[i][0:0]],
+          entry_depth,
+          canonical~,
+        )
+      value =>
+        self.print_value(out, value_field, value, entry_depth, canonical~)
     }
-    self.print_value(out, value_field, value, depth + 1, canonical~)
     out.release_to(before)
   }
   out.write_byte(b'}')

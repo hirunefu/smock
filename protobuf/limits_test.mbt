@@ -464,6 +464,39 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
     ),
     content="error: octet 240: messages nest deeper than 100",
   )
+  // A Burrow that an entry leaves out is not sent, so it is no nested
+  // message and no level, as protobuf's parsers count: "A map entry without
+  // a key or a value takes the default" (the README, "Messages"). That an
+  // entry at level 100 may leave it out is the maintainer's answer of
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 13, #544).
+  // The issue's example: an entry with the key "a" alone, `0a 01 61`, in
+  // the last of 99 Burrows in one another, at level 100. The value prints
+  // as an empty Burrow does.
+  let no_value = b"\x22\x03\x0a\x01\x61"
+  let last = "{\"rooms\":{\"a\":{\"rooms\":{}}}}"
+  assert_eq(
+    bounded(
+      limits_set,
+      "limits.Burrow",
+      burrows(99, 2, no_value),
+      limit=no_limit,
+    ),
+    "{\"inner\":".repeat(99) + last + ",\"rooms\":{}}".repeat(99),
+  )
+  // One level deeper the entry itself is past 100. An empty Burrow that is
+  // sent, `12 00`, is a level: refused in an entry at 100, and read in one
+  // at 99.
+  let empty_value = b"\x22\x05\x0a\x01\x61\x12\x00"
+  inspect(
+    [dig(100, 2, no_value), dig(99, 2, empty_value), dig(98, 2, empty_value)].join(
+      "\n",
+    ),
+    content=(
+      #|messages nest deeper than 100
+      #|messages nest deeper than 100
+      #|decoded
+    ),
+  )
 }
 
 ///|

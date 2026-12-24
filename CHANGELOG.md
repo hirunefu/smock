@@ -21,6 +21,11 @@ of each GitHub release include its section
   deeper one was; one that a template renders gets INTERNAL
   `template failed`
   ([smock#542](https://github.com/hirunefu/smock/issues/542)).
+- A gRPC request whose message has a map entry at the 100th level that
+  leaves out its message value is now decoded, as protobuf's parsers decode
+  it. smock counted the value that was not sent as one more level, and
+  answered INTERNAL for a message nested too deep
+  ([smock#544](https://github.com/hirunefu/smock/issues/544)).
 
 ## [0.5.0] - 2026-12-08
 

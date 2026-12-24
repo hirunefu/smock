@@ -14,11 +14,10 @@
 //   request message as JSON", "Well-known types", "JSON values" and "Any")
 //   and, for canonical ProtoJSON, of the README ("Two forms of JSON").
 //
-// What the cases leave out, since an open bug is met there: a map entry at
-// level 100 that leaves out its message value (#544), numbers written with
-// more zeros than `MOST_ZEROS` (#543), and a Timestamp written in the year
-// 0000 (#548, `round_trip_days`). Three more open bugs need sets that the
-// fixtures do not hold: an extension that names a oneof, which protoc
+// What the cases leave out, since an open bug is met there: numbers written
+// with more zeros than `MOST_ZEROS` (#543), and a Timestamp written in the
+// year 0000 (#548, `round_trip_days`). Three more open bugs need sets that
+// the fixtures do not hold: an extension that names a oneof, which protoc
 // refuses (#541), a wrapper type whose field 1 leads back to it (#546), and
 // a well-known type that an editions file or a MessageSet declares (#549).
 // No case is filtered out, and nothing is asserted about what is left out.
@@ -42,8 +41,7 @@ const MOST_NESTED : Int32 = 4
 ///|
 /// The most levels that nest in a case's message:
 /// docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits":
-/// "Messages may nest 100 deep." `decode_json` refuses a map entry at level
-/// 100 that leaves out its message value (#544), which no input here does.
+/// "Messages may nest 100 deep."
 const MOST_LEVELS : Int32 = 100
 
 ///|
