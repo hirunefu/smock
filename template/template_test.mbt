@@ -160,6 +160,25 @@ test "text templates are equal when they are written the same, for the same fiel
 }
 
 ///|
+test "a text template's Debug text shows the template as it is written" {
+  // Source: the doc comment of `impl Debug for Text`, "Shows the template
+  // as it is written." No document of smock gives the text's shape: it is
+  // core's rendering of `Repr::ctor` with the template, a string, as its
+  // one positional argument, `Text(<the template>)`. (#332)
+  let template = @template.Text::parse(
+    "Hello, ${query.lang}",
+    pointer="/response/body",
+    kind=Body(Plain),
+  ).unwrap()
+  debug_inspect(
+    template,
+    content=(
+      #|Text("Hello, ${query.lang}")
+    ),
+  )
+}
+
+///|
 test "the renderings for one request share its helper generator: each draws on from where the one before stopped, as one rendering of both would" {
   let parse = (source : String) => {
     @template.Text::parse(source, pointer="/response/body", kind=Body(Plain))
