@@ -56,9 +56,11 @@ of each GitHub release include its section
   ([smock#543](https://github.com/hirunefu/smock/issues/543)).
 - A type that a Descriptor set names as a wrapper, such as
   `google.protobuf.Int64Value`, but gives a field 1 of another type than
-  protobuf does, is now read and printed as an object of its fields. When
-  field 1 of such a type led back to the type, a gRPC Stub whose `json`
-  condition gave a value for a field of it never finished loading.
+  protobuf does, or a repeated one, is now read and printed as an object of
+  its fields. When field 1 of such a type led back to the type, a gRPC Stub
+  whose `json` condition gave a value for a field of it never finished
+  loading. When field 1 was repeated and of protobuf's type, smock printed
+  its type's default, such as `0`, whatever values a message held.
   protobuf's own wrappers are read and printed as before
   ([smock#546](https://github.com/hirunefu/smock/issues/546)).
 - A gRPC reply or error detail is now refused when it holds a value of a
