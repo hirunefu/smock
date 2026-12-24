@@ -463,6 +463,18 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
       #|error: /userId: names the field user_id of replies.User, as "user_id" does: give a field once, by its proto name or its JSON name
     ),
   )
+  // The other order, the JSON name first: "Giving both in one object is a
+  // problem, at the key that comes later" (docs/grpc/messages.md, "The
+  // reply", the row "Any field"), here the proto name. The words are the
+  // case's above with the two names in each other's place, as the same
+  // words of a condition have them: "`<other key>` is the one that comes
+  // first, as written" (docs/ledgers/use-cases.md, M151).
+  inspect(
+    reply("User", { "userId": 1, "user_id": 2 }),
+    content=(
+      #|error: /user_id: names the field user_id of replies.User, as "userId" does: give a field once, by its proto name or its JSON name
+    ),
+  )
   inspect(
     reply("Everything", { "word": "a", "number": 1 }),
     content=(
@@ -587,6 +599,44 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
     reply("Everything", { "nested": "a" }),
     content=(
       #|error: /nested: must be an object: the field nested of replies.Everything has the type replies.Everything.Nested
+    ),
+  )
+  // The same where a set built by hand names the type without its leading
+  // dot: a proto3 file in no package with `message Item {}` and `message M
+  // { Item item = 1; }`, whose field's type name is `Item`, not `.Item`. "A
+  // type name without its leading dot, which buf and protoc never write
+  // but a set put together by hand may, is read as a full name"
+  // (docs/grpc.md, "What smock checks"), and an error names a field's type
+  // by "the full name of a message or enum type, without a leading dot"
+  // (type_of's doc comment): `Item`, as the set gives it. The other words
+  // are the case's above.
+  let undotted = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("m.proto", body=w => {
+        message_field(w, 4, message_proto("Item"))
+        message_field(
+          w,
+          4,
+          message_proto("M", body=w => {
+            message_field(w, 2, field_proto("item", 1, 11, type_name="Item"))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard undotted.find_message("M") is Some(holder) else {
+    abort("no message M")
+  }
+  inspect(
+    try undotted.encode_json(holder, { "item": 5 }) catch {
+      err => err.to_string()
+    } noraise {
+      _ => "encoded"
+    },
+    content=(
+      #|/item: must be an object: the field item of M has the type Item
     ),
   )
   inspect(
@@ -859,6 +909,17 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /aDouble: must be a number, or "NaN", "Infinity" or "-Infinity": the field a_double of replies.Everything has the type double
     ),
   )
+  // The same number as a string: a double is "A number or a string"
+  // (docs/grpc/messages.md, "The reply"), so 1e400, beyond the range of a
+  // 64-bit float, "about 1.8e308 either way" (the same table), is out of
+  // it in either form. ProtoJSON: "Either numbers or strings are accepted"
+  // for a double, and a number that "doesn't fit in the corresponding
+  // type" fails to parse. encode_json's doc comment: it raises for a value
+  // "out of its type's range". Only the pointer.
+  inspect(
+    fault(replies(), "replies.Everything", { "aDouble": "1e400" }),
+    content="error at /aDouble",
+  )
   // A Value given a number beyond the range of a double, which struct.proto
   // gives its numbers (`double number_value = 2`), as dynamic.Document's
   // value. The words for a Value are wanted_message's, which the
@@ -902,6 +963,15 @@ test "a value of the wrong type or out of its type's range is an error" {
     content=(
       #|error: /someBytes: must be a string in base64, standard or URL-safe, with or without padding: the field some_bytes of replies.Everything has the type bytes
     ),
+  )
+  // A value that is no string: bytes are "A string in base64, standard or
+  // URL-safe, with or without its padding" (docs/grpc/messages.md, "The
+  // reply"), and encode_json's doc comment says that it raises, "at the
+  // JSON Pointer of the value at fault", for "a value of the wrong type".
+  // Only the pointer.
+  inspect(
+    fault(replies(), "replies.Everything", { "someBytes": 5 }),
+    content="error at /someBytes",
   )
   // A last unit of two characters with one "=" where its padding is two:
   // "the final unit of encoded output will be two characters followed by

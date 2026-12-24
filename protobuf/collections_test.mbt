@@ -242,6 +242,32 @@ test "map entries print in key order: signed, unsigned and zigzag integers by va
       #|{"marks":{"-1":"SET","0":"NONE","1":"SET"}}
     ),
   )
+  // Keys of four octets, fixed32 in by_code and sfixed32 in by_offset, in
+  // board_set's keys.Codes. The encoding guide gives both types the wire
+  // type I32, 5 ("Message Structure"), "encoded as 4-byte little-endian"
+  // ("Condensed Reference Card"), so an entry is the key's tag, (1 << 3) |
+  // 5 = 0d, its four octets, then the value's tag 10 and the enum's
+  // number. by_code comes as 4294967295, SET, then 7, NONE, and by_offset
+  // as 3, SET, then -1, NONE, whose key has the octets of 4294967295. Each
+  // map prints in key order, "integer keys by their value", and "integer
+  // keys in decimal" (docs/grpc/messages.md, "The request message as
+  // JSON").
+  inspect(
+    bounded_in(
+      board_set(),
+      "keys.Codes",
+      nested(w => {
+        message_field(w, 1, b"\x0d\xff\xff\xff\xff\x10\x01")
+        message_field(w, 1, b"\x0d\x07\x00\x00\x00\x10\x00")
+        message_field(w, 2, b"\x0d\x03\x00\x00\x00\x10\x01")
+        message_field(w, 2, b"\x0d\xff\xff\xff\xff\x10\x00")
+      }),
+      limit=no_limit,
+    ),
+    content=(
+      #|{"byCode":{"7":"NONE","4294967295":"SET"},"byOffset":{"-1":"NONE","3":"SET"}}
+    ),
+  )
 }
 
 ///|
@@ -251,7 +277,10 @@ test "map entries print in key order: signed, unsigned and zigzag integers by va
 /// keys are sint64 and whose values are a closed enum. Of the sets that
 /// protobuf's tests decode, none has a map with sint64 keys, nor one with
 /// integer keys and the values of a closed enum (the conformance suite's
-/// sets have the first; only protobuf-conformance reads them).
+/// sets have the first; only protobuf-conformance reads them). Nor has one
+/// of them a map with fixed32 or sfixed32 keys, which the conformance
+/// suite's sets have too: `message Codes { map<fixed32, Mark> by_code = 1;
+/// map<sfixed32, Mark> by_offset = 2; }` of the same file has both.
 fn board_set() -> @protobuf.DescriptorSet {
   let field = (
     name : String,
@@ -281,8 +310,28 @@ fn board_set() -> @protobuf.DescriptorSet {
     message_field(w, 2, field("marks", 1, 3, 11, ".keys.Board.MarksEntry"))
     message_field(w, 3, entry)
   })
+  // The entry types of Codes, in the same form: a key of the type
+  // `key_type`, 7 for fixed32 and 15 for sfixed32.
+  let codes_entry = (name : String, key_type : UInt64) => {
+    message_proto(name, body=w => {
+      message_field(w, 2, field("key", 1, 1, key_type, ""))
+      message_field(w, 2, field("value", 2, 1, 14, ".keys.Mark"))
+      message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+    })
+  }
+  let codes = message_proto("Codes", body=w => {
+    message_field(w, 2, field("by_code", 1, 3, 11, ".keys.Codes.ByCodeEntry"))
+    message_field(
+      w,
+      2,
+      field("by_offset", 2, 3, 11, ".keys.Codes.ByOffsetEntry"),
+    )
+    message_field(w, 3, codes_entry("ByCodeEntry", 7))
+    message_field(w, 3, codes_entry("ByOffsetEntry", 15))
+  })
   let file = file_proto("keys.proto", package_name="keys", syntax="proto2", body=w => {
     message_field(w, 4, board)
+    message_field(w, 4, codes)
     message_field(w, 5, enum_proto("Mark", [("NONE", 0), ("SET", 1)]))
   })
   @protobuf.read_descriptor_set(set_of([file])) catch {

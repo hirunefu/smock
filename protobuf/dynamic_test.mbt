@@ -390,6 +390,22 @@ test "an Any whose type the set lacks, or whose members do not fit the type it n
       #|error: /nothing: must be null: the field nothing of dynamic.Document has the type google.protobuf.NullValue
     ),
   )
+  // A type URL with a surrogate that is not in a pair before its last `/`,
+  // though "the full name after the URL's last `/`" (docs/grpc/messages.md,
+  // "Any"), helloworld.HelloRequest, is a type of the set, as in the test
+  // above. The URL is a string (any.proto: `string type_url = 1`), and
+  // encode_json's doc comment says that it raises, "at the JSON Pointer of
+  // the value at fault", for a value "such as a string that holds a
+  // surrogate not in a pair, which UTF-8 cannot write". Only the pointer:
+  // the error's words are those of a URL that names no type.
+  let lone = String::from_array([(0xD800).unsafe_to_char()])
+  inspect(
+    fault(hex_set(dynamic_set), "google.protobuf.Any", {
+      "@type": Json::string("\{lone}/helloworld.HelloRequest"),
+      "name": "Tom",
+    }),
+    content="error at /@type",
+  )
   // A Struct's keys are data, `@type` included: a Struct is no Any.
   let labels = encoded(dynamic_set, "dynamic.Document", {
     "labels": { "a": { "b": [1, { "@type": 5 }] } },

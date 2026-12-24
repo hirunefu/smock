@@ -147,7 +147,15 @@ test "without details, the status holds its code and its message; an empty messa
   // non-BMP %F0%9F%98%88%09%0A" (docs/grpc/metadata-and-status.md, "The
   // message"), and the Status "has the code and the message of
   // grpc-status and grpc-message" ("Error details"): these 62 octets,
-  // U+1F608 (D83D DE08) among them.
+  // U+1F608 (D83D DE08) among them. The Unicode Standard 16.0 says the
+  // same. Its UTF-16 encoding form (section 3.9.2, D91) "assigns each
+  // Unicode scalar value in the range U+10000..U+10FFFF to a surrogate
+  // pair, according to Table 3-5": "000uuuuuxxxxxxxxxxxxxxxx |
+  // 110110wwwwxxxxxx 110111xxxxxxxxxx", where "wwww = uuuuu - 1". Its
+  // UTF-8 encoding form (section 3.9.3, D92) is "as specified in Table 3-6
+  // and Table 3-7", and Table 3-6 gives "000uuuuu zzzzyyyy yyxxxxxx |
+  // 11110uuu 10uuzzzz 10yyyyyy 10xxxxxx". U+1F608 is uuuuu 00001, zzzz
+  // 1111, yyyyyy 011000 and xxxxxx 001000: f0 9f 98 88.
   inspect(
     status_of(
       14,
@@ -157,7 +165,9 @@ test "without details, the status holds its code and its message; an empty messa
     content="080e123e090a74657374207769746820776869746573706163650d0a616e6420556e69636f646520424d5020e298ba20616e64206e6f6e2d424d5020f09f9888090a",
   )
   // The first and the last code points of four octets: U+10000 (D800
-  // DC00) and U+10FFFF (DBFF DFFF), by RFC 3629's table.
+  // DC00) and U+10FFFF (DBFF DFFF), by RFC 3629's table. By the same row of
+  // the Unicode Standard's Table 3-6, U+10000 is uuuuu 00001 and zeros, f0
+  // 90 80 80, and U+10FFFF is uuuuu 10000 and ones, f4 8f bf bf.
   inspect(
     status_of(14, "\u{10000}\u{10FFFF}", []),
     content="080e1208f0908080f48fbfbf",
@@ -170,7 +180,8 @@ test "without details, the status holds its code and its message; an empty messa
   // and efbfbf. The Unicode Standard's UTF-8 encoding form gives the same
   // octets (section 3.9.3, D92: "as specified in Table 3-6 and Table 3-7";
   // Table 3-6, "UTF-8 Bit Distribution", "00000yyy yyxxxxxx | 110yyyyy
-  // 10xxxxxx" and "zzzzyyyy yyxxxxxx | 1110zzzz 10yyyyyy 10xxxxxx").
+  // 10xxxxxx" and "zzzzyyyy yyxxxxxx | 1110zzzz 10yyyyyy 10xxxxxx"), and
+  // its row "00000000 0xxxxxxx | 0xxxxxxx" gives U+007F's.
   inspect(
     [
       status_of(14, "\u{7F}", []),
