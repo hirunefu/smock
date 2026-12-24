@@ -549,6 +549,25 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true,false]",
   )
+  // A number beyond a 64-bit float's range, compared with itself, with the
+  // same value written in two other ways, and with another value. Numbers
+  // compare "by value, as `json` conditions compare them" (templates.md,
+  // Structured templates), and of those matching.md, How a Stub matches a
+  // request, says "A number beyond a 64-bit float's range is compared
+  // exactly too, by its value: `1e400` matches `10e399` ..., but not
+  // `1e401`". So the first three hold, != does not for the second, and
+  // 1e401 does not equal it. toFixed(9007199254740993, 2), last, is that
+  // integer written with two decimals (template-helpers.md, Arithmetic),
+  // so by value it equals the integer's literal. The first three are the
+  // conditions of the bug #539, whose fix the maintainer decided on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 14, #332).
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.huge == 1e400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1E400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge != 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1e401\", \"then\": true, \"else\": false }, { \"$if\": \"toFixed(9007199254740993, 2) == 9007199254740993\", \"then\": true, \"else\": false }]",
+      body="{\"huge\": 1e400}",
+    ),
+    content="[true,true,true,false,false,true]",
+  )
 }
 
 ///|
@@ -1092,8 +1111,9 @@ test "type errors are render errors: a loop over what is not an array, number() 
   // `number(x)` takes "a string or a number".
   // No document gives the words of `$each walks an array, not <kind>` and
   // `number() takes a string or a number, not <kind>`, here as in the
-  // lines above: they are the code's, and wait for the maintainer's
-  // confirmation (#332).
+  // lines above: they are the code's, which the maintainer confirmed for
+  // the three lines below as the code has them on 2026-12-24 (the
+  // sixty-eighth round of #275's answers, point 8, #332).
   let kinds = [
     "{ \"$each\": \"body.flag\", \"as\": \"i\", \"do\": 1 }", "{ \"$each\": \"body.none\", \"as\": \"i\", \"do\": 1 }",
     "\"${number(body.flag)}\"",
@@ -1209,6 +1229,37 @@ test "bounds from the request are checked when rendering:range gives at most 100
     content=(
       #|2 events
       #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json","message":"the rendered body or events take more than 1 MiB"}
+    ),
+  )
+  // The same sentence, for a `json` that ends in static text after its last
+  // insert: that text counts too. The compact JSON of { a: the request's
+  // text, pad: ten x } takes 27 bytes beside the text: `{"a":"` is 6,
+  // `","pad":"` 9, the pad 10 and `"}` 2. So a text of 1,048,549 bytes
+  // gives a body of 1 MiB, 1,048,576 bytes, one of 1,048,550 bytes one
+  // byte more, and one of 1,048,569 bytes 20 more. The three texts are
+  // those of the bug #540; the maintainer decided its fix on 2026-12-24
+  // (the sixty-eighth round of #275's answers, point 14, #332): the total
+  // is checked once more at the end, at the template's own JSON Pointer.
+  let padded = one_response(
+    (
+      #|{ "status": 200, "template": true,
+      #|  "json": { "a": "${bodyText}", "pad": "xxxxxxxxxx" } }
+    ),
+  )
+  let taken = (bytes : Int32) => {
+    let body = padded.body("/", body="a".repeat(bytes))
+    if body.has_prefix("500") {
+      body
+    } else {
+      "\{@utf8.encode(body).length()} bytes"
+    }
+  }
+  inspect(
+    [taken(1_048_549), taken(1_048_550), taken(1_048_569)].join("\n"),
+    content=(
+      #|1048576 bytes
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"the rendered body or events take more than 1 MiB"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"the rendered body or events take more than 1 MiB"}
     ),
   )
 }

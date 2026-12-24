@@ -354,7 +354,9 @@ fn index_of(text : String, search : String, from : Int32) -> Int32 {
 /// it. The occurrences are found from the start, without overlap. Both the
 /// search and the replacement are literal text, and an empty search leaves
 /// the text unchanged. Either way, the result is bounded before it is
-/// built.
+/// built: for a search that is not empty, the occurrences are counted
+/// first, and the search that builds the result, over the same text from
+/// the same places, finds each of them again.
 fn replaced(
   text : String,
   search : String,
@@ -387,7 +389,7 @@ fn replaced(
   offset = 0
   for _ in 0..<count {
     guard text.exact_view(start=offset).find(search) is Some(found) else {
-      break
+      abort("each occurrence counted is found again")
     }
     out.write_view(text.exact_view(start=offset, end=offset + found))
     out.write_string(replacement)
@@ -402,7 +404,9 @@ fn replaced(
 /// `name`, inserted at `at` gives it. The occurrences are found from the start, without
 /// overlap, and an empty separator splits into code points. An empty text
 /// gives one empty string, whatever the separator. The array is bounded, as
-/// its compact JSON, before it is built.
+/// its compact JSON, before it is built: for a separator that is not empty,
+/// the occurrences are counted first, and the search that builds the array,
+/// over the same text from the same places, finds each of them again.
 fn split_text(
   text : String,
   separator : String,
@@ -443,7 +447,7 @@ fn split_text(
   offset = 0
   for _ in 0..<count {
     guard text.exact_view(start=offset).find(separator) is Some(found) else {
-      break
+      abort("each occurrence counted is found again")
     }
     items.push(
       Json::string(text.exact_view(start=offset, end=offset + found).to_owned()),

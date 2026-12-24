@@ -231,8 +231,13 @@ it as compact JSON in UTF-8, with `Content-Type: application/json` unless
 
 sends `{"id":1,"price":9.9}`. smock writes every number itself, in the
 shortest form that reads back as the same 64-bit float: `9.90` is sent as
-`9.9` and `1e3` as `1000`, and an integer beyond 2^53 keeps its digits. When
-the exact bytes matter, use `body`. A response gives at most one of `body`,
+`9.9` and `1e3` as `1000`, and an integer beyond 2^53 keeps its digits. A
+string, a member's name included, escapes `"` and `\` as `\"` and `\\`, a
+backspace, form feed, line feed, carriage return and tab as `\b`, `\f`,
+`\n`, `\r` and `\t`, and any other character below U+0020 as `\u00` and two
+lower-case hex digits, such as `\u001f`. Every other character, U+007F,
+U+2028, U+2029 and `/` included, is sent as itself in UTF-8. When the exact
+bytes matter, use `body`. A response gives at most one of `body`,
 `bodyFile`, `json`, `events` and [`llm`](llm-responses.md#llm-responses),
 and an event gives exactly one of `data` and `json`, which is sent as one
 `data:` line of compact JSON.

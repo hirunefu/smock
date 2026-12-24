@@ -178,15 +178,16 @@ fn numeric_value(json : Json) -> Json? {
 
 ///|
 /// `json` as an integer argument, if it is one: a numeric value without a
-/// fraction. A number that keeps its text, such as an arithmetic result,
-/// is the decimal its text writes, whose fraction its float can lose. It is
+/// fraction. A number that keeps its text, such as an arithmetic result or
+/// a number beyond a 64-bit float's range, which a string may write too, is
+/// the decimal its text writes, whose fraction its float can lose. It is
 /// clamped to the range of an `Int`, which is beyond the length of any
 /// text.
 fn integer_value(json : Json) -> Int32? {
-  guard numeric_value(json) is Some(Number(n, ..)) && n == n.floor() else {
+  guard numeric_value(json) is Some(Number(n, repr~)) && n == n.floor() else {
     return None
   }
-  if json is Number(_, repr=Some(text)) && !writes_integer(text) {
+  if repr is Some(text) && !writes_integer(text) {
     return None
   }
   Some(n.to_int())
@@ -210,8 +211,10 @@ fn writes_integer(text : String) -> Bool {
     }
   }
   // How many places the exponent moves the point to the right. Past the
-  // length of the text, a further move changes nothing.
-  let mut shift = 0
+  // length of the text, a further move changes nothing, so the digits after
+  // that are skipped: the number stays below 10 times the length plus 10,
+  // which an Int64 holds for any text.
+  let mut shift = 0L
   if end < text.length() {
     let mut i = end + 1
     let negative = i < text.length() && text[i] == '-'
@@ -219,8 +222,8 @@ fn writes_integer(text : String) -> Bool {
       i += 1
     }
     while i < text.length() {
-      if shift <= text.length() {
-        shift = shift * 10 + (text[i].to_int() - '0'.to_int())
+      if shift <= text.length().to_int64() {
+        shift = shift * 10L + (text[i].to_int() - '0'.to_int()).to_int64()
       }
       i += 1
     }
@@ -231,12 +234,12 @@ fn writes_integer(text : String) -> Bool {
   // A digit k places after the point stays after it when k > shift; one k
   // places before it moves after it when k <= -shift.
   for i in (point + 1)..<end {
-    if text[i] != '0' && i - point > shift {
+    if text[i] != '0' && (i - point).to_int64() > shift {
       return false
     }
   }
   for i in 0..<point {
-    if text[i] is ('1'..<='9') && point - i <= -shift {
+    if text[i] is ('1'..<='9') && (point - i).to_int64() <= -shift {
       return false
     }
   }

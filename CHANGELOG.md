@@ -62,6 +62,43 @@ of each GitHub release include its section
   now a problem when the files load, at the JSON Pointer of the value; one
   that a template renders gets INTERNAL `template failed`
   ([smock#549](https://github.com/hirunefu/smock/issues/549)).
+- A template helper's integer argument, such as `substr`'s position, no
+  longer refuses some integers whose text is 214,748,364 characters or
+  longer. smock counted the exponent of such a number in 32 bits, where it
+  wrapped around: `1.5` followed by 299,999,986 zeros and `e3000000000` is
+  an integer, and smock read it as one with a fraction. A request body
+  holds such a number only with `--body-limit` raised
+  ([smock#538](https://github.com/hirunefu/smock/issues/538)).
+- A `$if` condition compares two large numbers by their value, as the
+  documents say and as `json` conditions do, and no longer as they are
+  written. For the body `{"huge": 1e400}`, `body.huge == 10e399` and
+  `body.huge == 1E400` did not hold, and neither did
+  `toFixed(9007199254740993, 2) == 9007199254740993`
+  ([smock#539](https://github.com/hirunefu/smock/issues/539)).
+- The bound of 1 MiB on a rendered body, or on all the events of a
+  response together, also counts what a structured template writes after
+  its last insert. smock checked the bound only after each string that
+  inserts a value, so the members, elements and brackets that followed the
+  last one could take the output past 1 MiB, and a template with no insert
+  was not checked at all. Such a response is now the 500
+  `template failed`, with an `at` that names the template, or INTERNAL for
+  a gRPC call. The same holds for the values of `variables` and
+  `dataWrites`
+  ([smock#540](https://github.com/hirunefu/smock/issues/540)).
+- A helper's integer argument given as a string that writes a number
+  beyond a 64-bit float's range is judged as that number is. smock took
+  every such string as an integer: `1.`, 400 zeros and `5e400`, which is
+  10^400 + 0.5, was refused as a number of a JSON body, but as a string,
+  such as a query parameter, `substr('abc', query.n)` gave an empty text
+  for it. It is now refused there too, with the 500 `template failed`, or
+  INTERNAL for a gRPC call, and a literal string of that kind is an error
+  when the files are loaded
+  ([smock#547](https://github.com/hirunefu/smock/issues/547)).
+- A template error that says what it found gives the code point of a
+  character that is not ASCII, as in `found "あ" (U+3042)`. A no-break
+  space where a condition should end was reported as `found " "`, which
+  reads as if a plain space were refused; its message now ends with
+  `(U+00A0)` ([smock#545](https://github.com/hirunefu/smock/issues/545)).
 
 ## [0.5.0] - 2026-12-08
 
