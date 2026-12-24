@@ -463,6 +463,36 @@ test "the last value of a field wins, and unknown fields, and fields sent with a
     decoded(wellknown_set, "google.protobuf.FieldMask", mask),
     content="\"a,b\"",
   )
+  // So are a Timestamp, `int64 seconds = 1` and `int32 nanos = 2`, in
+  // "seconds of UTC time since Unix epoch 1970-01-01T00:00:00Z"
+  // (timestamp.proto), and an Any, `string type_url = 1` and `bytes value =
+  // 2` (any.proto). Beside a second after the epoch, the Timestamp sends
+  // field 3 as a varint and field 1 as a string. Beside a HelloRequest, the
+  // Any sends field 3 and field 1 as varints. docs/grpc/messages.md, "The
+  // request message as JSON": "Fields the type does not have, such as
+  // those a newer client sends, are skipped." The forms are that guide's
+  // ("Well-known types", and "Any", which prints this HelloRequest).
+  let second = nested(w => {
+    varint_field(w, 1, 1)
+    varint_field(w, 3, 5)
+    string_field(w, 1, "x")
+  })
+  let hello = nested(w => {
+    string_field(w, 1, "type.googleapis.com/helloworld.HelloRequest")
+    varint_field(w, 3, 5)
+    message_field(w, 2, nested(w => string_field(w, 1, "Tom")))
+    varint_field(w, 1, 7)
+  })
+  inspect(
+    [
+      decoded(wellknown_set, "google.protobuf.Timestamp", second),
+      decoded(dynamic_set, "google.protobuf.Any", hello),
+    ].join("\n"),
+    content=(
+      #|"1970-01-01T00:00:01Z"
+      #|{"@type":"type.googleapis.com/helloworld.HelloRequest","name":"Tom"}
+    ),
+  )
 }
 
 ///|
