@@ -10293,6 +10293,34 @@ compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-09, which proposed none of #514's entries and wrote none of its tests, on ticket/332-template after 1ea0d84b (markup_escaped's text c18943f12767adbd)", tests = ["read markup_escaped, written and Text::render after templates.md's Escaping and line breaks (in a markup body `&`, `<`, `>`, `\"` and `'` become character references, also in the output of `json(x)`), and core's String iteration and StringBuilder::write_char as for #514's entries on without_controls: with the mutant a text without the five characters is copied to the same code units. Attacked with values and json() output without them (plain text, spaces, controls, an emoji, lone surrogates of either half, two halves that make a pair, the empty text) and with them beside a lone surrogate, in markup bodies", "scratch tests (not committed; copied into template/ and engine/ only while they ran), their snapshots filled on the code, a differential check that no document backs: 19 query values (x y; a space; two spaces around a and b; a tab; a mix of U+0001, U+007F, tab, CR and LF; U+001F; U+0080, U+009F, U+00A0 and U+2028; the five markup characters; plain text; U+1F600; a lone U+D800; a lone U+DC00; a lone U+D800 then a space; a space then a lone U+DC00; U+DC00 then U+D800; a lone U+DBFF then U+0001; a lone U+D800 then `<`; a pair written as two lone halves; the empty text), each inserted alone, between spaces and with json(), in each of the six kinds (342 renders, each result shown as its code units), and literal text with a space, U+0001 and a tab around a value; engine: a Stub whose two header values and whose event's event, id and data insert a query value of a space, two spaces, `a b`, a tab, U+0001 then a space, x then U+007F then a space, U+00A0, U+2028 and the empty text. Each result had the same code units with this mutant", "scratch tests (not committed; copied into template/ and engine/ only while they ran), their snapshots filled on the code, a differential check that no document backs: 38 sources in each of the six kinds (a body escaped as Plain, JsonString and Markup, a header value, an event's data, an event line), each result shown as its code units: raw() of an object, an array, a string, a number, null and true; json() of an object, an array, a string and null; both of the five markup characters, of control characters and of a lone U+D800; raw() missing then json() of an object, json() missing then raw() of an object, raw() missing then an ordinary object, json() missing then an ordinary array; json() of an object then a step, then an index and a fallback; raw() of a string then an index and a fallback, then a step and an ordinary object; an ordinary object and array; range alone, in json() and in raw(); json(json(...)), raw(json(...)), json(raw(...)), raw(raw(...)); json(body) and raw(body); raw() missing then raw() of an array; json() missing twice then an object; raw() and json() of a space. Each gave the same text or the same error message with this mutant; engine: raw() of an array and of an object in bodies under `x/+json` and `/+xml` (raw()'s own error), json() of an object under `/+xml`", "run.py --list (one worker, 4G) of the 19 entries of #513's and #514's blocks and 11 controls, with all these present (template's 109 tests, then the importers' 1390, the engine probes among them): this mutant survived both, its compiler output differing, while markup_escaped's NOT,!,,0 was killed by them"] }
 reviewer = ""
 
+# template's points that no input reaches (#332, the criterion "L1 and
+# L2"; UNREACHABLE). #275's sixty-eighth round (2026-12-24, point 2)
+# decided each by the rule of its point 1: code that would give a wrong
+# value without a word becomes an abort, and code that gives the right
+# value or the right error for its case stays, with a written argument.
+# root_word, seven of the points, was deleted, not excluded. The abort
+# arms come first, each with what it replaced and why nothing reaches it.
+# They run while a request is answered, so a separate context attacks
+# each with inputs before the merge. template is outside the scope of
+# STR, so their messages have no mutant and no ARID entry.
+#
+# Context::write_node's arm for a `$if`, which followed it a second time
+# and wrote null when nothing was left (seven points). Its four callers,
+# Structured::render and write_node's own arms for an object's members,
+# an array's elements and a `$each`'s `do`, give it the node that
+# Context::resolve returned. resolve follows `$if`s in a loop that goes on
+# while the node is one, so what it returns is another kind of node, or
+# None, for which no caller calls write_node.
+
+[[exclusion]]
+file = "template/render.mbt"
+definition = "Context::write_node"
+position = "82:23"
+text = "aa955c487e8eea22"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a $if is resolved before it is written\"."
+reviewer = ""
+
 # unicode/unicode.mbt (#338, the triage of unicode and buildinfo):
 # survivors of the weekly run on main at 1db27a17 (47934760578) that no
 # input through unicode's public functions, upper, lower and

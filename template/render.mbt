@@ -651,8 +651,9 @@ fn Context::resolve(
 }
 
 ///|
-/// Writes `node`, which is not a `$if`, as compact JSON. `start` is the
-/// output counted before `out`.
+/// Writes `node`, which is not a `$if`, as compact JSON: every caller
+/// gives it a node that Context::resolve gave. `start` is the output
+/// counted before `out`.
 fn Context::write_node(
   self : Context,
   out : @buffer.Buffer,
@@ -734,10 +735,6 @@ fn Context::write_node(
       }
       out.write_byte(b']')
     }
-    If(_, _, _, _) =>
-      match self.resolve(node, frames) {
-        Some(value) => self.write_node(out, value, frames, start)
-        None => out.write_string_utf8("null")
-      }
+    If(_, _, _, _) => abort("a $if is resolved before it is written")
   }
 }
