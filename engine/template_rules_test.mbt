@@ -1230,6 +1230,37 @@ test "bounds from the request are checked when rendering:range gives at most 100
       #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json","message":"the rendered body or events take more than 1 MiB"}
     ),
   )
+  // The same sentence, for a `json` that ends in static text after its last
+  // insert: that text counts too. The compact JSON of { a: the request's
+  // text, pad: ten x } takes 27 bytes beside the text: `{"a":"` is 6,
+  // `","pad":"` 9, the pad 10 and `"}` 2. So a text of 1,048,549 bytes
+  // gives a body of 1 MiB, 1,048,576 bytes, one of 1,048,550 bytes one
+  // byte more, and one of 1,048,569 bytes 20 more. The three texts are
+  // those of the bug #540; the maintainer decided its fix on 2026-12-24
+  // (the sixty-eighth round of #275's answers, point 14, #332): the total
+  // is checked once more at the end, at the template's own JSON Pointer.
+  let padded = one_response(
+    (
+      #|{ "status": 200, "template": true,
+      #|  "json": { "a": "${bodyText}", "pad": "xxxxxxxxxx" } }
+    ),
+  )
+  let taken = (bytes : Int32) => {
+    let body = padded.body("/", body="a".repeat(bytes))
+    if body.has_prefix("500") {
+      body
+    } else {
+      "\{@utf8.encode(body).length()} bytes"
+    }
+  }
+  inspect(
+    [taken(1_048_549), taken(1_048_550), taken(1_048_569)].join("\n"),
+    content=(
+      #|1048576 bytes
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"the rendered body or events take more than 1 MiB"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"the rendered body or events take more than 1 MiB"}
+    ),
+  )
 }
 
 ///|

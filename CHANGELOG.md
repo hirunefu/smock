@@ -23,6 +23,15 @@ of each GitHub release include its section
   `body.huge == 1E400` did not hold, and neither did
   `toFixed(9007199254740993, 2) == 9007199254740993`
   ([smock#539](https://github.com/hirunefu/smock/issues/539)).
+- The bound of 1 MiB on a rendered body, or on all the events of a
+  response together, also counts what a structured template writes after
+  its last insert. smock checked the bound right after each insert only,
+  so the text, members and brackets that followed the last one could take
+  the output past 1 MiB, and a template with no insert was not checked at
+  all. Such a response is now the 500 `template failed`, with an `at` that
+  names the template. The same holds for the values of `variables` and
+  `dataWrites`
+  ([smock#540](https://github.com/hirunefu/smock/issues/540)).
 
 ## [0.5.0] - 2026-12-08
 
