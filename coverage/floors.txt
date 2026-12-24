@@ -21,7 +21,7 @@ cmd/smock 288
 cookies 0
 defdir 4
 definitions 0
-engine 18
+engine 17
 grpc 0
 http1 0
 importopenapi 0

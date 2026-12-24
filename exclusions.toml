@@ -554,14 +554,15 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a place's pointer is a JSON Pointer\"."
 reviewer = ""
 
-# The three abort arms that #275's sixty-eighth round (2026-12-24, point
+# The four abort arms that #275's sixty-eighth round (2026-12-24, point
 # 1) put in place of an `else` that skipped, without a sign, an item of
 # a keyed bucket that is not an object, each in a commit of its own:
-# item_index's `continue`, new_key's, and the `return false` of
-# ListQuery::passes. The callers give them the items of a bucket that
-# has `key` now, and such a bucket's value is always an array of
-# objects, as @definitions.keyed_problems checks: its initial value when
-# the files load (File::read_bucket), a copy that the Admin API sets
+# item_index's `continue`, new_key's, the `return false` of
+# ListQuery::passes and the `return None` of member_value. The callers
+# give them the items of a bucket that has `key` now, and such a
+# bucket's value is always an array of objects, as
+# @definitions.keyed_problems checks: its initial value when the files
+# load (File::read_bucket), a copy that the Admin API sets
 # (Engine::set_data) and a sample's data (check_sample_data).
 # WorkingCopies::apply checks the value of a `set` without a key the
 # same way; set_item and append_item refuse a value that is not an
@@ -597,6 +598,15 @@ file = "engine/list_query.mbt"
 definition = "ListQuery::passes"
 position = "2:40"
 text = "c92f8a8fa8dd1351"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a keyed bucket holds objects\"."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/list_query.mbt"
+definition = "member_value"
+position = "2:40"
+text = "8190da698c4e9cd2"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a keyed bucket holds objects\"."
 reviewer = ""
@@ -7455,10 +7465,10 @@ reviewer = ""
 #
 # The sixty-eighth round (2026-12-24, point 1) made aborts of the `else`
 # arms for an item of a keyed bucket that is not an object, in
-# item_index, new_key and ListQuery::passes. Their point entries are at
-# the head of this list. passes' entry here (BOOL `false` to `true`,
-# ordinal 0) went with its site, the `return false` of that guard.
-# new_key's is stale with the new text until it is triaged again.
+# item_index, new_key, ListQuery::passes and member_value. Their point
+# entries are at the head of this list. passes' entry here (BOOL `false`
+# to `true`, ordinal 0) went with its site, the `return false` of that
+# guard. new_key's is stale with the new text until it is triaged again.
 
 [[exclusion]]
 mutant = "engine/keyed.mbt,new_key,ROR,>=,>,0"

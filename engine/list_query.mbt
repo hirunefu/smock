@@ -290,9 +290,10 @@ fn compare_members(a : Json, b : Json, key : SortKey) -> Int32 {
 }
 
 ///|
-/// The value of the member `name` of `item`, if it has one.
+/// The value of the member `name` of `item`, an item of a keyed bucket and
+/// so an object, if it has one.
 fn member_value(item : Json, name : String) -> Json? {
-  guard item is Object(members) else { return None }
+  guard item is Object(members) else { abort("a keyed bucket holds objects") }
   members.get(name)
 }
 
