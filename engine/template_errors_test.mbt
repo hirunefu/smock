@@ -268,6 +268,7 @@ test "a text template that does not parse is reported with the file, the JSON Po
   //   2^53 - 1": -2^53 and 2^53.
   // - L65b: `fake.decimal(min, max, places)`, "integer literals from -10^9
   //   to 10^9": 10^9 + 1 (-10^9 - 1 is above).
+  // - L65c: its "`places` from 1 to 6": 0 (7 is above).
   // The words of `<helper>(): argument <n> must be an integer literal from
   // <min> to <max>` are the code's, a form which the maintainer confirmed
   // as the code has it on 2026-12-17, for toFixed's places (the
@@ -277,6 +278,7 @@ test "a text template that does not parse is reported with the file, the JSON Po
       [
         "${fake.hex(0)}", "${fake.words(101)}", "${fake.int(-9007199254740992, 0)}",
         "${fake.int(0, 9007199254740992)}", "${fake.decimal(0, 1000000001, 2)}",
+        "${fake.decimal(1, 2, 0)}",
       ]
       .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
       .join(""),
@@ -287,6 +289,7 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/2/response/body: template: column 12: fake.int(): argument 1 must be an integer literal from -9007199254740991 to 9007199254740991
       #|m.yaml: /stubs/3/response/body: template: column 15: fake.int(): argument 2 must be an integer literal from -9007199254740991 to 9007199254740991
       #|m.yaml: /stubs/4/response/body: template: column 19: fake.decimal(): argument 2 must be an integer literal from -1000000000 to 1000000000
+      #|m.yaml: /stubs/5/response/body: template: column 22: fake.decimal(): argument 3 must be an integer literal from 1 to 6
     ),
   )
 }

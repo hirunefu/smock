@@ -675,6 +675,7 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
   // `max` in steps of 10^-places, each equally likely, written with exactly
   // `places` decimals". With `min` equal to `max` there is one step, so
   // each end of the range, the boundary ledger's row L65b, gives itself.
+  // The places are the ends of "`places` from 1 to 6", its row L65c.
   inspect(
     json_body(
       "[\"${fake.decimal(1000000000, 1000000000, 6)}\", \"${fake.decimal(-1000000000, -1000000000, 1)}\"]",
