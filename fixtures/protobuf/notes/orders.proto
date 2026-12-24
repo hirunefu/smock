@@ -1,0 +1,10 @@
+// Written for smock's tests: a proto2 message with extension numbers,
+// which notes.proto, an editions file, extends.
+syntax = "proto2";
+
+package shop;
+
+message Order {
+  optional int32 id = 1;
+  extensions 100 to 199;
+}
