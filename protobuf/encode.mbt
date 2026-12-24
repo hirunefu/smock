@@ -79,12 +79,12 @@ let no_oneofs : FixedArray[Int32] = []
 /// write, a message without one of its required fields, an Any whose type
 /// this set does not define, a map field whose entry type lacks its key or
 /// its value, given a value other than `null`, and messages nested deeper
-/// than 100. It also raises for a type it does not encode: a type of an
-/// editions file, not yet, and a MessageSet, at the value of that type, or
-/// at the `@type` of an Any that holds one. A type named
-/// `google.protobuf.Value` that has no member for the kind of a JSON value,
-/// which only a set that gives it another shape than protobuf's has,
-/// refuses that value as a value of the wrong type.
+/// than 100, a map entry counting as a message. It also raises for a type
+/// it does not encode: a type of an editions file, not yet, and a
+/// MessageSet, at the value of that type, or at the `@type` of an Any that
+/// holds one. A type named `google.protobuf.Value` that has no member for
+/// the kind of a JSON value, which only a set that gives it another shape
+/// than protobuf's has, refuses that value as a value of the wrong type.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,
@@ -551,6 +551,8 @@ fn DescriptorSet::unfit_element(
 /// Writes `json`, the value of `field`, a map field of `message` whose
 /// entries have the type `entry`, from an object: one entry per member,
 /// sorted by key, each with its key and its value, as protoc writes them.
+/// An entry is a message nested in `message`, which is at nesting depth
+/// `depth`, and its value is one deeper, as `print_map` counts them.
 fn DescriptorSet::write_map(
   self : DescriptorSet,
   writer : Writer,
@@ -633,7 +635,14 @@ fn DescriptorSet::write_map(
       pair.tag(1, wire_type_of(key_type))
       pair.scalar(key_type, zigzag(key_type, numbers[index]))
     }
-    self.write_value(pair, value_field, value, depth, present=true) catch {
+    // An entry is a message nested in the map's.
+    if depth >= max_depth {
+      raise EncodeError(
+        pointer=pointer_of(key),
+        message="nests messages deeper than \{max_depth}",
+      )
+    }
+    self.write_value(pair, value_field, value, depth + 1, present=true) catch {
       Unfit =>
         raise EncodeError(
           pointer=pointer_of(key),

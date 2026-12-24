@@ -1280,4 +1280,76 @@ test "messages may nest 100 deep in the top one, and no deeper" {
     fault(dynamic, "dynamic.Document", documents_json(51)),
     "error at \{attachments.to_string()}",
   )
+  // Each map entry is a level too: "each object in a Struct takes three
+  // levels, for the Struct, its entry and the Value"
+  // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits").
+  // That the encoder counts an entry as the decoder does is the
+  // maintainer's answer of 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 12, #542). `levels` objects of one member, `x`, around
+  // `last`:
+  fn objects(levels : Int32, last : Json) -> Json {
+    let mut json = last
+    for _ in 0..<levels {
+      json = { "x": json }
+    }
+    json
+  }
+
+  // 33 objects around a number put the last Struct at depth 96 and its
+  // Value at 98: the message that the decoder reads in limits_test. 34 put
+  // the last Struct at depth 99, its entry at 100 and its Value at 101,
+  // which the decoder refuses there: an error, at the JSON Pointer of that
+  // Value, the member `x` of each of the 34.
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Struct", objects(33, Json::number(1))),
+    @hex.encode(structs(33, number_value(1.0))),
+  )
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Struct", objects(34, Json::number(1))),
+    "error: \{"/x".repeat(34)}: nests messages deeper than 100",
+  )
+  // A map whose values are messages takes two levels, for its entry and
+  // its value. `levels` Burrows, each in the `rooms` of the one before,
+  // around an empty one:
+  fn rooms(levels : Int32) -> Json {
+    let mut json = Json::empty_object()
+    for _ in 0..<levels {
+      json = { "rooms": { "a": json } }
+    }
+    json
+  }
+
+  // 50 put the last Burrow at depth 100. 51 give that Burrow an entry, at
+  // 101, "whatever it holds" (limits_test, "The map entry is the level past
+  // 100"): an error, at the JSON Pointer of the entry.
+  let limits = hex_set(limits_set)
+  assert_eq(fault(limits, "limits.Burrow", rooms(50)), "encoded")
+  assert_eq(
+    encoded(limits_set, "limits.Burrow", rooms(51)),
+    "error: \{"/rooms/a".repeat(51)}: nests messages deeper than 100",
+  )
+  // An entry whose value is a number is a level as well. An Everything with
+  // `levels` messages around it, by turns a Nested, which holds it as
+  // `recursive`, and an Everything, which holds that as `inner`; the
+  // innermost holds `last` as its `counts`:
+  fn counted(levels : Int32, last : Json) -> Json {
+    let mut json : Json = { "counts": last }
+    for i in 0..<levels {
+      json = if i % 2 == 0 { { "recursive": json } } else { { "inner": json } }
+    }
+    json
+  }
+
+  // At depth 99, the entry of its `counts` is at 100. At depth 100, a map
+  // without an entry nests nothing, and an entry is at 101: an error, at
+  // the JSON Pointer of the entry.
+  assert_eq(
+    fault(replies(), "replies.Everything.Nested", counted(99, { "a": 1 })),
+    "encoded",
+  )
+  assert_eq(reply("Everything", counted(100, {})).has_prefix("error"), false)
+  assert_eq(
+    reply("Everything", counted(100, { "a": 1 })),
+    "error: \{"/inner/recursive".repeat(50)}/counts/a: nests messages deeper than 100",
+  )
 }

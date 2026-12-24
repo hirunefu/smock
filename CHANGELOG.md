@@ -8,6 +8,20 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Fixed
+
+- A gRPC reply or error detail that nests more than 100 messages deep
+  through maps is now refused. Each map entry is a level
+  ([The decoder's limits](docs/grpc/unmatched-and-refused-calls.md#the-decoders-limits)),
+  but smock counted none when it encoded a message. A reply of the type
+  `google.protobuf.Struct` that is 34 to 50 objects deep loaded, and smock
+  sent octets that nest too deep for its own decoder and for protobuf's
+  C++ and Java parsers at their defaults. It is now a problem when the
+  files load, at the JSON Pointer of the value that nests too deep, as a
+  deeper one was; one that a template renders gets INTERNAL
+  `template failed`
+  ([smock#542](https://github.com/hirunefu/smock/issues/542)).
+
 ## [0.5.0] - 2026-12-08
 
 **Upgrading from 0.4.0.** What a user of 0.4.0 may notice; the entries

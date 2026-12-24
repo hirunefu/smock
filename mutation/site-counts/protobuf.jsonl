@@ -52,7 +52,7 @@
 {"file":"protobuf/encode.mbt","definition":"DescriptorSet::encoded_well_known","text":"467901cea2f3e150","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":1,"AOR":1,"INT":1,"STR":2},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":1,"AOR":1,"INT":2,"STR":3}}
 {"file":"protobuf/encode.mbt","definition":"DescriptorSet::write_list","text":"c6d239bef8fb18c2","pinned":{"BODY":1,"IFC":5,"LCR":4,"NOT":2,"DEL":2,"BOOL":1,"STR":7},"full":{"BODY":1,"IFC":11,"LCR":4,"NOT":2,"DEL":2,"BOOL":1,"STR":13}}
 {"file":"protobuf/encode.mbt","definition":"DescriptorSet::unfit_element","text":"988befefec9c0984","pinned":{"STR":1},"full":{"STR":2}}
-{"file":"protobuf/encode.mbt","definition":"DescriptorSet::write_map","text":"9646c17db58b36ff","pinned":{"BODY":1,"IFC":5,"LCR":1,"NOT":2,"DEL":10,"BOOL":1,"AOR":1,"INT":13,"STR":9},"full":{"BODY":1,"IFC":12,"LCR":1,"NOT":2,"DEL":10,"BOOL":1,"AOR":1,"INT":26,"STR":15}}
+{"file":"protobuf/encode.mbt","definition":"DescriptorSet::write_map","text":"1bca355c5f6bbf12","pinned":{"BODY":1,"ROR":1,"IFC":6,"LCR":1,"NOT":2,"DEL":10,"BOOL":1,"AOR":2,"INT":14,"STR":10},"full":{"BODY":1,"ROR":1,"IFC":14,"LCR":1,"NOT":2,"DEL":10,"BOOL":1,"AOR":2,"INT":28,"STR":17}}
 {"file":"protobuf/encode.mbt","definition":"map_key","text":"94f77deb910ffcf9","pinned":{"BODY":1,"BOOL":8,"INT":2},"full":{"BODY":1,"BOOL":8,"INT":4}}
 {"file":"protobuf/encode.mbt","definition":"sort_entries","text":"5ac11ff8c978a7f0","pinned":{"BODY":1,"ROR":8,"IFC":7,"LCR":2,"NOT":1,"DEL":7,"AOR":7,"INT":9},"full":{"BODY":1,"ROR":8,"IFC":14,"LCR":2,"NOT":1,"DEL":7,"AOR":7,"INT":17}}
 {"file":"protobuf/encode.mbt","definition":"code_point_compare","text":"007eed7a9d5446e4","pinned":{"BODY":1,"ROR":1,"IFC":2,"AOR":2,"INT":1},"full":{"BODY":1,"ROR":1,"IFC":4,"AOR":2,"INT":2}}
