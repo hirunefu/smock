@@ -634,6 +634,29 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a gRPC Stub's reply is never a stream of events\"."
 reviewer = ""
 
+# The abort arm that the same round and point put in place of
+# WorkingCopies::apply's arm for an `append` with a key to a keyed
+# bucket, which ignored the key and added the item at the end. apply
+# gets the key that render_writes rendered from the write's `key`, or
+# none for a write without one, from apply_writes and preview_writes.
+# Only definitions builds a DataWrite (it is read-only outside its
+# package), and File::read_data_write reports `key` on an `append`,
+# whatever the bucket, so no Stub of the Definition files loads with one
+# and no Ephemeral Stub is added with one. A CRUD Stub's create calls
+# append_item itself. So nothing reaches the arm (UNREACHABLE), as
+# nothing reaches apply's abort for a `merge` without a key above.
+# engine is outside the scope of STR, so the message has no mutant and
+# no ARID entry.
+
+[[exclusion]]
+file = "engine/writes.mbt"
+definition = "WorkingCopies::apply"
+position = "51:21"
+text = "a7ac0962640c41bc"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"an append with a key reached a keyed bucket\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
