@@ -572,10 +572,22 @@ reviewer = ""
 # only takes an item out. A CRUD Stub writes through the same four.
 # Engine::reload drops the copies of a bucket whose `key` or initial
 # value changed, so no copy written without `key` is read with one. So
-# nothing reaches the arms (UNREACHABLE), as nothing reaches the aborts
-# of crud_read, crud_list and merge_item above, which guard the same
-# rules. engine is outside the scope of STR, so the messages have no
-# mutant and no ARID entry.
+# no file, request, Admin API call or sample reaches the arms
+# (UNREACHABLE), as none reaches the aborts of crud_read, crud_list and
+# merge_item above, which guard the same rules. engine is outside the
+# scope of STR, so the messages have no mutant and no ARID entry.
+#
+# A caller of engine's public functions can reach three of the four, all
+# but member_value's. Engine::set_data keeps the value it is given, not a
+# copy, and Engine::read_data gives the value that is kept. So a caller
+# that sets a bucket without `key` to the value that read_data gave it
+# for a keyed one makes the two share one array, and an `append` of 5 to
+# the first then puts 5 in the second, in the initial value itself when
+# read_data gave that. smock has no such caller: the server, the only
+# one that calls set_data, gives it the value that it has just parsed
+# from the body of an Admin API request, and never changes or gives it
+# again. member_value's arm is not reached even so, since a list gives
+# each item to passes before it sorts.
 
 [[exclusion]]
 file = "engine/keyed.mbt"
@@ -7628,7 +7640,7 @@ reviewer = ""
 mutant = "engine/keyed.mbt,new_key,ROR,>=,>,0"
 text = "27385d2478c92fed"
 category = "EQUIVALENT"
-reason = "new_key's `Integer` arm finds the highest integer key of a keyed bucket: for each item whose key member is a number, `if !(highest is Some(h) && h >= key) { highest = Some(key) }`. Here `h >= key` becomes `h > key`. They differ only when an item's key equals the highest so far: the code then keeps `highest`, which is `Some(h)`, and the mutant sets it to `Some(key)`, the same value. So `highest` is the same after every item, and so is the new key. In a keyed bucket that case does not even occur: keys are unique by their key text (data-buckets.md, Keys and key texts), and two integer keys of one value have one key text (key_text writes the digits of `n.to_int64()`, so 2 and 2.0 are the same key). Neither form is a deletion candidate. new_key runs for each `append` without a key to a keyed bucket, a CRUD create included (the request path). Since the sixty-eighth round (point 1) an item that is not an object aborts in place of being skipped, before this comparison and with the mutant as with the code; no keyed bucket holds one. So the argument holds on the new text."
+reason = "new_key's `Integer` arm finds the highest integer key of a keyed bucket: for each item whose key member is a number, `if !(highest is Some(h) && h >= key) { highest = Some(key) }`. Here `h >= key` becomes `h > key`. They differ only when an item's key equals the highest so far: the code then keeps `highest`, which is `Some(h)`, and the mutant sets it to `Some(key)`, the same value. So `highest` is the same after every item, and so is the new key. In a keyed bucket that case does not even occur: keys are unique by their key text (data-buckets.md, Keys and key texts), and two integer keys of one value have one key text (key_text writes the digits of `n.to_int64()`, so 2 and 2.0 are the same key). Neither form is a deletion candidate. new_key runs for each `append` without a key to a keyed bucket, a CRUD create included (the request path). Since the sixty-eighth round (point 1) an item that is not an object aborts in place of being skipped, before this comparison, with the mutant as with the code (the comment on the four aborts for such an item, at the head of this list, says when a keyed bucket holds one). So the argument holds on the new text."
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-24, which proposed none of the sixty-eighth round's entries and wrote none of its changes, on ticket/333-round-68 at b5eb1b07 (new_key's text 27385d2478c92fed)", tests = ["read new_key and data-buckets.md, New keys: for an item whose key equals the highest so far, both leave `highest` at that value; the new abort comes before the comparison", "a scratch black-box test of engine (not committed), its expected keys worked out from the words of New keys (\"one more than the highest integer key, or 1 when there is none\", the next integer free of a string key's text, none past 2^53 - 1) and not from the code: 3,000 random buckets of up to six keys out of 25, set through Engine::set_data, among them negative ones, 0, 2.0, 2^53 - 2, 2^53 - 1 and strings with the texts of integers, each given a CRUD create of {} and, set again, two appends without a key in one request: the keys were the expected ones, 2,647 times, and `no new key` came the 353 times that none is left", "a control by hand, restored after: `h < key` in place of `h >= key` failed the scratch test", "run.py --mutant of the round's twelve entries in two runs of six (one worker, 2G, the runner's work directory in this context's scratch folder), with the scratch tests in engine/ while it ran: it survived engine's 693 tests (its 690 and the 3 scratch ones) and the importers' 63 (settings; cmd/smock and server build only natively and give no credit) on wasm-gc, and the compiler's output differs"] }
 reviewer = ""
