@@ -500,21 +500,21 @@ fn Parser::reference(
 ) -> Expr raise Syntax {
   let steps = self.steps()
   let text = String::from_array(self.chars[start:self.i])
-  let with_name = (root : Root) => {
+  let with_name = (field : Root) => {
     match steps {
-      [Name(_)] => Ref(root, steps, text)
+      [Name(_)] => Ref(field, steps, text)
       _ =>
         raise Syntax(
           start,
-          "\{text}: \{root_word(root)} takes exactly one name, such as \{root_word(root)}.x or \{root_word(root)}['x y']",
+          "\{text}: \{root} takes exactly one name, such as \{root}.x or \{root}['x y']",
         )
     }
   }
-  let alone = (root : Root) => {
+  let alone = (field : Root) => {
     if steps.length() > 0 {
-      raise Syntax(start, "\{text}: \{root_word(root)} has no parts to name")
+      raise Syntax(start, "\{text}: \{root} has no parts to name")
     }
-    Ref(root, steps, text)
+    Ref(field, steps, text)
   }
   if self.scope.vars.contains(root) {
     return Ref(LoopVar(root), steps, text)
@@ -595,25 +595,6 @@ fn Parser::reference(
         start,
         "unknown name \{root.escape()}: not a request field, a loop variable or a helper",
       )
-  }
-}
-
-///|
-/// How a root is written.
-fn root_word(root : Root) -> String {
-  match root {
-    Method => "method"
-    Path => "path"
-    Query => "query"
-    Header => "header"
-    Cookie => "cookie"
-    Body => "body"
-    BodyText => "bodyText"
-    Env(_) => "env"
-    Variable(_) => "vars"
-    Data(_) => "data"
-    LoopIndex => "loop"
-    LoopVar(name) => name
   }
 }
 

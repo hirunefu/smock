@@ -108,8 +108,7 @@
 {"file":"template/expr.mbt","definition":"Parser::number","text":"6c8c3f077fecf821","pinned":{"BODY":1,"ROR":2,"IFC":8,"LCR":2,"NOT":3,"DEL":4,"AOR":4,"INT":5},"full":{"BODY":1,"ROR":2,"IFC":14,"LCR":2,"NOT":3,"DEL":4,"AOR":4,"INT":8}}
 {"file":"template/expr.mbt","definition":"Parser::named","text":"bbd9eeec72fa501b","pinned":{"ROR":4,"IFC":7,"LCR":4,"DEL":5,"BOOL":2,"AOR":6,"INT":8},"full":{"ROR":4,"IFC":14,"LCR":4,"DEL":5,"BOOL":2,"AOR":6,"INT":12}}
 {"file":"template/expr.mbt","definition":"Parser::steps","text":"68094169f8461729","pinned":{"BODY":1,"ROR":2,"IFC":6,"LCR":2,"DEL":4,"AOR":5,"INT":10},"full":{"BODY":1,"ROR":2,"IFC":11,"LCR":2,"DEL":4,"AOR":5,"INT":16}}
-{"file":"template/expr.mbt","definition":"Parser::reference","text":"d85f690fa8dd1f89","pinned":{"ROR":1,"IFC":4,"NOT":1,"DEL":2,"BOOL":2,"INT":2},"full":{"ROR":1,"IFC":8,"NOT":1,"DEL":2,"BOOL":2,"INT":2}}
-{"file":"template/expr.mbt","definition":"root_word","text":"7123ffe4b8660af6","pinned":{"BODY":1},"full":{"BODY":1}}
+{"file":"template/expr.mbt","definition":"Parser::reference","text":"82548c1d6fb0de54","pinned":{"ROR":1,"IFC":4,"NOT":1,"DEL":2,"BOOL":2,"INT":2},"full":{"ROR":1,"IFC":8,"NOT":1,"DEL":2,"BOOL":2,"INT":2}}
 {"file":"template/expr.mbt","definition":"Parser::call","text":"4a779fd1dd50b0f7","pinned":{"IFC":3,"NOT":1,"DEL":3},"full":{"IFC":5,"NOT":1,"DEL":3}}
 {"file":"template/expr.mbt","definition":"literals","text":"7527e7e6b9ec375b","pinned":{"BODY":1,"IFC":1,"DEL":1},"full":{"BODY":1,"IFC":1,"DEL":1}}
 {"file":"template/expr.mbt","definition":"CallSite::count","text":"3a3b3d0c2ba8ea79","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
