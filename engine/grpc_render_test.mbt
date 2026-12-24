@@ -181,6 +181,10 @@ let render_catalog : String =
   #|    response:
   #|      template: true
   #|      json: { count: 2, shelf: "${body.shelf}" }
+  #|  - id: count-any
+  #|    mock: catalog
+  #|    request: { path: /catalog.Catalog/CountItems }
+  #|    response: { json: { count: 2 } }
   #|  - id: priced
   #|    mock: catalog
   #|    request: { path: /catalog.Catalog/GetItem, headers: { x-case: priced } }
@@ -352,6 +356,26 @@ test "a sample's body that is not a message of the input type is refused, with e
     rand: @prng.Generator(1),
     now: fixed_now,
   }
+  // A message whose JSON takes the default exactly renders: refused is only
+  // one "whose JSON takes more than `--body-limit` once read" (the same
+  // section). The JSON is 27 octets beside its shelf, as above, and the
+  // shelf 10,485,733: 3,495,244 times U+3042, of three octets each (RFC
+  // 3629, section 3), and a letter. U+3042 takes one UTF-16 code unit, so
+  // this message costs the test less memory than one of letters, and it
+  // comes before the longer one, so that the peaks of the two do not add
+  // up. The Stub's reply is static: one that repeats the shelf passes the
+  // 1 MiB of a rendered body.
+  inspect(
+    unlimited.catalog(
+      "count-any",
+      "CountItems",
+      "{\"shelf\": \"\{"\u{3042}".repeat(3495244)}a\", \"inStock\": true}",
+    ),
+    content=(
+      #|OK {"count":2} failed=[]
+    ),
+  )
+  // The message of one octet more.
   inspect(
     unlimited.catalog(
       "count-in-stock",
