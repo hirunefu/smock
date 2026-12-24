@@ -132,6 +132,15 @@ test "a form condition holds for the fields of a form body, decoded as query par
   // needed to 0 and return error"). E0 A0 80 is U+0800 and ED 9F BF is
   // U+D7FF (RFC 3629, section 4: "%xE0 %xA0-BF UTF8-tail", "%xED %x80-9F
   // UTF8-tail").
+  //
+  // The other edges of RFC 3629's table (section 3): U+007F is 7F, the
+  // last character of one octet, and U+0080 and U+07FF are C2 80 and DF BF,
+  // the first and the last of two ("0000 0080-0000 07FF | 110xxxxx
+  // 10xxxxxx"). Just past the edges, by the decoder's steps above: C1 and
+  // F5 start no sequence, so C1 BF, an overlong U+007F, is two U+FFFD and
+  // F5 80 80 80, above U+10FFFF, is four; F0 8F BF BF, an overlong U+FFFF,
+  // is four, ED BF BF, the surrogate U+DFFF, is three, and F0 90 80, cut
+  // short at the end, is one.
   let ill = stubs([
     (
       #|{ "id": "fffd1", "mock": "m",
@@ -168,6 +177,21 @@ test "a form condition holds for the fields of a form body, decoded as query par
       #|  "request": { "body": { "form": { "v": "\ud7ff" } } },
       #|  "response": { "status": 200 } }
     ),
+    (
+      #|{ "id": "u007f", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\u007f" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "u0080", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\u0080" } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "u07ff", "mock": "m",
+      #|  "request": { "body": { "form": { "v": "\u07ff" } } },
+      #|  "response": { "status": 200 } }
+    ),
   ])
   inspect(
     posted(ill, [
@@ -181,6 +205,14 @@ test "a form condition holds for the fields of a form body, decoded as query par
       (form, "v=%F4%90%80%80"),
       (form, "v=%E0%A0%80"),
       (form, "v=%ED%9F%BF"),
+      (form, "v=%7F"),
+      (form, "v=%C2%80"),
+      (form, "v=%DF%BF"),
+      (form, "v=%C1%BF"),
+      (form, "v=%F5%80%80%80"),
+      (form, "v=%F0%8F%BF%BF"),
+      (form, "v=%ED%BF%BF"),
+      (form, "v=%F0%90%80"),
     ]),
     content=(
       #|[application/x-www-form-urlencoded] "v=%80" -> fffd1
@@ -193,6 +225,14 @@ test "a form condition holds for the fields of a form body, decoded as query par
       #|[application/x-www-form-urlencoded] "v=%F4%90%80%80" -> fffd4
       #|[application/x-www-form-urlencoded] "v=%E0%A0%80" -> u0800
       #|[application/x-www-form-urlencoded] "v=%ED%9F%BF" -> ud7ff
+      #|[application/x-www-form-urlencoded] "v=%7F" -> u007f
+      #|[application/x-www-form-urlencoded] "v=%C2%80" -> u0080
+      #|[application/x-www-form-urlencoded] "v=%DF%BF" -> u07ff
+      #|[application/x-www-form-urlencoded] "v=%C1%BF" -> fffd2
+      #|[application/x-www-form-urlencoded] "v=%F5%80%80%80" -> fffd4
+      #|[application/x-www-form-urlencoded] "v=%F0%8F%BF%BF" -> fffd4
+      #|[application/x-www-form-urlencoded] "v=%ED%BF%BF" -> fffd3
+      #|[application/x-www-form-urlencoded] "v=%F0%90%80" -> fffd1
     ),
   )
   // A `%` that starts no escape is itself. The WHATWG URL Standard's
