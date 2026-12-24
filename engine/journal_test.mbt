@@ -1543,10 +1543,13 @@ test "each entry has a sequence number, and a query or the unmatched list pages 
     let json = @json.parse(query) catch { _ => abort("not JSON") }
     @engine.JournalQuery::from_json(json).after
   }
+  // The After schema of openapi/admin.json, to which a JournalQuery's
+  // `after` refers, is an integer with the minimum 0 and the maximum
+  // 9007199254740991, 2^53 - 1.
   inspect(
     [
       "{ \"after\": 0 }", "{ \"after\": 9007199254740991 }", "{ \"after\": -1 }",
-      "{ \"after\": 1.5 }", "{ \"after\": \"3\" }",
+      "{ \"after\": 1.5 }", "{ \"after\": \"3\" }", "{ \"after\": 9007199254740992 }",
     ]
     .map(query => {
       let read = @debug.to_string(read(query)) catch { err => err.message() }
@@ -1559,6 +1562,7 @@ test "each entry has a sequence number, and a query or the unmatched list pages 
       #|{ "after": -1 }: /after: must be an integer from 0 to 9007199254740991
       #|{ "after": 1.5 }: /after: must be an integer from 0 to 9007199254740991
       #|{ "after": "3" }: /after: must be an integer from 0 to 9007199254740991
+      #|{ "after": 9007199254740992 }: /after: must be an integer from 0 to 9007199254740991
     ),
   )
 }
