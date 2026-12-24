@@ -84,11 +84,13 @@ fn broken_rules(
 /// The index of the item of `items`, the value of a bucket keyed by the
 /// member `key_member`, whose key text is `key`, if one has it. A string
 /// key has the text it holds, and an integer key the text of its digits,
-/// so no key text is written out to find an item.
+/// so no key text is written out to find an item. Every item is an object:
+/// a keyed bucket's value always keeps the rules that
+/// `@definitions.keyed_problems` checks.
 fn item_index(items : Array[Json], key_member : String, key : String) -> Int32? {
   let number = @definitions.key_text_integer(key)
   for i, item in items {
-    guard item is Object(members) else { continue }
+    guard item is Object(members) else { abort("a keyed bucket holds objects") }
     match members.get(key_member) {
       Some(String(text)) if text == key => return Some(i)
       Some(Number(n, ..)) if number is Some(k) && n == k => return Some(i)

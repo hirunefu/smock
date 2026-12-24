@@ -101,7 +101,7 @@
 {"file":"engine/keyed.mbt","definition":"KeyedFailure::message","text":"c291c24464586b21","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"engine/keyed.mbt","definition":"held_key","text":"f7c3fbb4a51f5f52","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"engine/keyed.mbt","definition":"broken_rules","text":"60e0c1cb9b1c7552","pinned":{"BODY":1,"INT":1},"full":{"BODY":1,"INT":2}}
-{"file":"engine/keyed.mbt","definition":"item_index","text":"7e8692028ec5fbc6","pinned":{"BODY":1,"IFC":2},"full":{"BODY":1,"IFC":4}}
+{"file":"engine/keyed.mbt","definition":"item_index","text":"9a7219f63390a707","pinned":{"BODY":1,"IFC":2},"full":{"BODY":1,"IFC":4}}
 {"file":"engine/keyed.mbt","definition":"kept_key","text":"a277ab66a2890b9c","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
 {"file":"engine/keyed.mbt","definition":"WorkingCopies::set_item","text":"f8cd356c2abe7555","pinned":{"BODY":1,"IFC":1,"DEL":4,"AOR":2},"full":{"BODY":1,"IFC":6,"DEL":4,"AOR":2}}
 {"file":"engine/keyed.mbt","definition":"WorkingCopies::merge_item","text":"128c65c8a21fd362","pinned":{"BODY":1,"DEL":2},"full":{"BODY":1,"IFC":4,"DEL":2}}
