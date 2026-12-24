@@ -60,6 +60,80 @@ async test "a symlink in the body-file subdirectory that leads back to a directo
 }
 
 ///|
+async test "a directory in the body-file subdirectory that two paths lead to gives its files as body files under each, and a Stub names one by either" {
+  // Sources: docs/definition-files.md, "Definition files": "A file is a
+  // body file under each path that leads to it without passing through a
+  // directory twice ...: with `files/latest` pointing at `releases/3`,
+  // `files/releases/3/x.json` is both `latest/x.json` and
+  // `releases/3/x.json`". By docs/definition-files/responses.md, a
+  // `bodyFile` that "names a file that does not exist, is reported", and
+  // both of these exist. The example is #537's first. The maintainer chose
+  // on 2026-12-24 (the sixty-eighth round of #275's answers, point 16,
+  // #537) that a body file is read under each path that leads to it.
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  write(dir, "files/releases/3/x.json", "Alice")
+  @fs.symlink(target="releases/3", "\{dir}/files/latest")
+  write(
+    dir,
+    "stubs.json",
+    (
+      #|{ "mocks": [{ "name": "m" }],
+      #|  "stubs": [
+      #|    { "id": "by-release", "mock": "m", "request": { "path": "/3" },
+      #|      "response": { "status": 200, "bodyFile": "releases/3/x.json" } },
+      #|    { "id": "by-latest", "mock": "m", "request": { "path": "/latest" },
+      #|      "response": { "status": 200, "bodyFile": "latest/x.json" } }] }
+    ),
+  )
+  let (set, _) = @defdir.read(dir, body_file_dir="files")
+  let problems = match
+    @defdir.load(Some(dir), body_file_dir="files", env=@template.no_env) {
+    Ok(_) => "none"
+    Err(problems) => problems.map(problem => problem.message).join("; ")
+  }
+  inspect(
+    (
+      $|body files: \{set.body_files.map(file => file.0).join(", ")}
+      $|each has the file's bytes: \{set.body_files.all(file => file.1 == b"Alice")}
+      $|problems: \{problems}
+    ),
+    content=(
+      #|body files: latest/x.json, releases/3/x.json
+      #|each has the file's bytes: true
+      #|problems: none
+    ),
+  )
+}
+
+///|
+async test "a directory that a path of symlinks leads back up to gives its files under its own path too, and no path passes through a directory twice" {
+  // Source: docs/definition-files.md, "Definition files": "A file is a
+  // body file under each path that leads to it without passing through a
+  // directory twice". The example is #537's second: `files/a` leads to
+  // `d/e`, whose `back` leads up to `files/d`, so `k.json` in `files/d` is
+  // both `a/back/k.json` and `d/k.json`. The maintainer chose it on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 16, #537).
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  write(dir, "files/d/k.json", "Alice")
+  @fs.mkdir("\{dir}/files/d/e")
+  @fs.symlink(target="d/e", "\{dir}/files/a")
+  @fs.symlink(target="..", "\{dir}/files/d/e/back")
+  let names = () => {
+    let (set, _) = @defdir.read(dir, body_file_dir="files")
+    set.body_files.map(file => file.0).join(", ")
+  }
+  inspect(names(), content="a/back/k.json, d/k.json")
+  // A file in `files/d/e` is there as `a` and as `d/e`. The path
+  // `a/back/e/y.json` passes through `files/d/e` twice, as `a` and as
+  // `a/back/e`, and `d/e/back/e/y.json` does too, so neither is a body
+  // file.
+  write(dir, "files/d/e/y.json", "Bob")
+  inspect(names(), content="a/back/k.json, a/y.json, d/e/y.json, d/k.json")
+}
+
+///|
 async test "a symlink in the body-file subdirectory whose target is missing gives no body file" {
   // Sources: read's doc comment, "The files under `body_file_dir` ... are
   // the body files, named relative to it. Symlinks are followed", and

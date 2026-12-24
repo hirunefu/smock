@@ -29,3 +29,5 @@ log
 llm
 definitions
 importopenapi
+unicode
+buildinfo

@@ -73,6 +73,10 @@ pub async fn digest(set : @definitions.DefinitionSet) -> String {
 /// - The files under `body_file_dir`, a subdirectory of `dir`, are the body
 ///   files, named relative to it. Symlinks are followed while they stay
 ///   inside it: a file or a directory that one leads outside is a problem.
+/// - A file is a body file under each path that leads to it without passing
+///   through a directory twice, and is read once for each. So a path that
+///   leads back to a directory it passes through adds none, and a loop of
+///   symlinks ends.
 /// - A missing directory gives an empty definition set.
 /// - A symlink whose target is missing is left out, with no problem, at the
 ///   top level and under `body_file_dir`, and so is a file or a directory
@@ -165,7 +169,7 @@ async fn DirReader::read(
       set.body_files,
       base=body_file_dir,
       inside=None,
-      visited=[],
+      ancestors=[],
     )
   }
   set
@@ -222,6 +226,13 @@ fn DirReader::problem(
 /// really is, once symlinks are resolved, or `None` when `relative` is
 /// `base` itself. A file or a directory whose real path is not inside it
 /// is reported instead: a symlink leads it outside `base`.
+///
+/// `ancestors` holds the real paths of the directories that the walk is
+/// inside, from `base` to the one that `relative` is in, and is as it was
+/// once `relative` is read. A directory among them is not read again, so a
+/// loop of symlinks ends. One that the walk has left is, so a directory
+/// that two paths lead to gives its files under each.
+///
 /// `base` is a subdirectory of the definitions directory, never `""`, and
 /// `relative` is `base` or a path under it.
 async fn DirReader::read_body_files(
@@ -230,7 +241,7 @@ async fn DirReader::read_body_files(
   out : Array[(String, Bytes)],
   base~ : String,
   inside~ : String?,
-  visited~ : Array[String],
+  ancestors~ : Array[String],
 ) -> Unit {
   let real = self.realpath(relative)
   guard real is Some(real) else { return }
@@ -238,11 +249,11 @@ async fn DirReader::read_body_files(
   if !self.stays_inside(relative, real~, inside~, base~) {
     return
   }
-  // A symlink may lead back to a directory read already.
-  if visited.contains(real) {
+  // A symlink may lead back to a directory that the walk is inside.
+  if ancestors.contains(real) {
     return
   }
-  visited.push(real)
+  ancestors.push(real)
   for name in self.visible_entries(relative) {
     let path = "\{relative}/\{name}"
     match self.kind(path) {
@@ -254,10 +265,11 @@ async fn DirReader::read_body_files(
         }
       }
       Some(Directory) =>
-        self.read_body_files(path, out, base~, inside=Some(inside), visited~)
+        self.read_body_files(path, out, base~, inside=Some(inside), ancestors~)
       _ => ()
     }
   }
+  ancestors.pop() |> ignore
 }
 
 ///|

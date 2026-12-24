@@ -51,6 +51,10 @@ test "the version line names the version, the commit and the toolchain" {
 
 ///|
 test "the startup entry carries the version, the commit and the toolchain" {
+  // log_startup's doc comment gives this line as its example. The
+  // maintainer confirmed the level `info` and the keys `version`, `commit`
+  // and `toolchain` on 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 19, #338).
   let lines = []
   let logger = @log.Logger(write_line=line => lines.push(line), now=() => {
     1_791_815_405_123L
@@ -66,6 +70,11 @@ test "the startup entry carries the version, the commit and the toolchain" {
 
 ///|
 test "the startup entry carries further fields after the build" {
+  // log_startup's doc comment: "the version, the commit and the toolchain,
+  // then `fields`", after the entry's own keys, as in its example. The
+  // maintainer confirmed the level `info` and the keys `version`, `commit`
+  // and `toolchain` on 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 19, #338).
   let lines = []
   let logger = @log.Logger(write_line=line => lines.push(line), now=() => {
     1_791_815_405_123L
