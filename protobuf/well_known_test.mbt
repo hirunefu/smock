@@ -714,6 +714,15 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
       "error at /at",
     )
   }
+  // A time written in the year 10000, which its offset brings into the
+  // range, to 9999-12-31T23:00:00Z. The same sentence: "The written year is
+  // 0001 to 9999". RFC 3339, section 5.6: date-fullyear is 4DIGIT.
+  // protobuf's C++ parser (36.1) and its Python one (7.36.1) refuse it
+  // too. The same assertion as above.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "10000-01-01T00:00:00+01:00" }),
+    "error at /at",
+  )
 }
 
 ///|
