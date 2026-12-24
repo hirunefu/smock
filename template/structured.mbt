@@ -428,7 +428,8 @@ fn child_pointer(pointer : String, key : String) -> String {
 
 ///|
 /// Renders the template for the request of `context`, as compact JSON in
-/// UTF-8.
+/// UTF-8. The root always gives a value: Structured::parse refuses a `$if`
+/// without `else` there, and as a branch of a `$if` there, however deep.
 ///
 /// Raises `RenderError` when a value it needs is missing, a value is of a
 /// type it cannot use, or a bound is exceeded.
@@ -440,7 +441,7 @@ pub fn Structured::render(
   let start = context.output
   match context.resolve(self.root, []) {
     Some(node) => context.write_node(out, node, [], start)
-    None => out.write_string_utf8("null")
+    None => abort("the root of a structured template gives a value")
   }
   context.output = start + out.length()
   out.to_bytes()

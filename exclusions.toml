@@ -10371,6 +10371,25 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"each occurrence counted is found again\"."
 reviewer = ""
 
+# Structured::render's `None => out.write_string_utf8("null")`, for a root
+# that resolves to nothing (two points). Context::resolve gives None only
+# for a `$if` without `else` whose condition is false. Structured::parse,
+# the one way to make a Structured, whose fields another package cannot
+# set, parses the root with `required` set to the root's name, and
+# parse_directive refuses a `$if` without `else` when `required` is set,
+# and passes it on to `then` and `else`. So each `$if` that resolve can
+# follow from the root has an `else`. A template with such a problem is
+# refused when it loads, and is never rendered.
+
+[[exclusion]]
+file = "template/structured.mbt"
+definition = "Structured::render"
+position = "9:13"
+text = "ac414e7923bd3565"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"the root of a structured template gives a value\"."
+reviewer = ""
+
 # unicode/unicode.mbt (#338, the triage of unicode and buildinfo):
 # survivors of the weekly run on main at 1db27a17 (47934760578) that no
 # input through unicode's public functions, upper, lower and

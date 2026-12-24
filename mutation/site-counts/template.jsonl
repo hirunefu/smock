@@ -189,7 +189,7 @@
 {"file":"template/structured.mbt","definition":"saturated","text":"3ea7b6f2c9cdc6d1","pinned":{"INT":2},"full":{"INT":5}}
 {"file":"template/structured.mbt","definition":"saturated_sum","text":"adee44e93f999e13","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":1,"AOR":1,"INT":1},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":1,"AOR":1,"INT":2}}
 {"file":"template/structured.mbt","definition":"child_pointer","text":"c4189ebff2e81232","pinned":{"BODY":1},"full":{"BODY":1}}
-{"file":"template/structured.mbt","definition":"Structured::render","text":"0cde4287f2014c76","pinned":{"BODY":1,"DEL":1,"AOR":1},"full":{"BODY":1,"DEL":1,"AOR":1}}
+{"file":"template/structured.mbt","definition":"Structured::render","text":"ac414e7923bd3565","pinned":{"BODY":1,"DEL":1,"AOR":1},"full":{"BODY":1,"DEL":1,"AOR":1}}
 {"file":"template/structured.mbt","definition":"Structured::render_value","text":"398306c98e54846b","pinned":{"BODY":1,"DEL":1,"BOOL":1},"full":{"BODY":1,"DEL":1,"BOOL":1}}
 {"file":"template/text.mbt","definition":"escaping_for","text":"d01ea4b4436da02f","pinned":{"IFC":2,"LCR":2,"AOR":1,"INT":2},"full":{"IFC":6,"LCR":2,"AOR":1,"INT":2}}
 {"file":"template/text.mbt","definition":"impl Eq for Text with equal","text":"6fd3fce9ef20db07","pinned":{"BODY":1,"LCR":2},"full":{"BODY":1,"LCR":2}}
