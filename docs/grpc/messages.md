@@ -183,8 +183,8 @@ not decode:
 
 - A Timestamp outside the range from 0001-01-01T00:00:00Z to
   9999-12-31T23:59:59.999999999Z.
-- A Duration longer than 315,576,000,000 seconds either way, or one whose
-  seconds and nanoseconds have opposite signs.
+- A Duration longer than 315,576,000,000.999999999 seconds either way, or
+  one whose seconds and nanoseconds have opposite signs.
 - A FieldMask with a path that has no lowerCamelCase form, such as
   `user__name`.
 

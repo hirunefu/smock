@@ -208,12 +208,12 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
   ]
   // docs/grpc/messages.md, "Well-known types", names what cannot be
   // printed: "A Timestamp outside the range from 0001-01-01T00:00:00Z to
-  // 9999-12-31T23:59:59.999999999Z", "A Duration longer than 315,576,000,000
-  // seconds either way, or one whose seconds and nanoseconds have opposite
-  // signs" and "A FieldMask with a path that has no lowerCamelCase form,
-  // such as `user__name`". The rows at 0 seconds are of the ranges of
-  // `nanos`, which the guide does not give: "Must be between 0 and
-  // 999,999,999 inclusive" (timestamp.proto) and "Must be from
+  // 9999-12-31T23:59:59.999999999Z", "A Duration longer than
+  // 315,576,000,000.999999999 seconds either way, or one whose seconds and
+  // nanoseconds have opposite signs" and "A FieldMask with a path that has
+  // no lowerCamelCase form, such as `user__name`". The rows at 0 seconds are
+  // of the ranges of `nanos`, which the guide does not give: "Must be
+  // between 0 and 999,999,999 inclusive" (timestamp.proto) and "Must be from
   // -999,999,999 to +999,999,999 inclusive" (duration.proto). No document
   // states the words of the three errors; the maintainer confirmed them as
   // the code has them on 2026-12-24 (the sixty-eighth round of #275's
