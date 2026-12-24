@@ -1645,7 +1645,11 @@ let float_table : Array[DrawnReal] = [
 /// 9999-12-31T23:59:59.999999999Z, once the offset is taken off"
 /// (docs/grpc/messages.md, "The reply"). By that sentence one written in
 /// the year 0000 may be in it, but `encode_json` refuses each (#548), so no
-/// row gives one. Once they are read, the day `0000-12-31` can have a row.
+/// row gives one. Once they are read, the day `0000-12-31` can have a row as
+/// a day given. `Drawing::timestamp` must then also keep the time in UTC
+/// from 0001-01-01 on: it takes any row as the day in UTC, and gives the day
+/// without an offset when no row fits, and either would draw a time in UTC
+/// on `0000-12-31`, which is out of the range.
 let round_trip_days : Array[(String, Int64)] = [
   ("0001-01-01", -719162),
   ("0001-01-02", -719161),
@@ -2935,9 +2939,12 @@ test "a message given as ProtoJSON is encoded, printed as the one text the guide
   // 7% each, an Empty 5%, a FieldMask 4%, an Any with fields or with a value
   // 3% each; records in another order or form 33%; and of what printing
   // drops, a string that is not UTF-8 14%, a closed enum's undefined number
-  // 11%, and an unknown field or one with another wire type 11%. At other
-  // seeds the rarest, an Any with fields and maps keyed by bools, have about
-  // 3%, so that a run of 1,000 cases without one is not to be expected.
+  // 11%, and an unknown field or one with another wire type 11%.
+  //
+  // At other seeds six classes are the rarest, each with 2.6% to 3.2% of the
+  // cases in runs of 40,000: an Any with fields, an Any with a value,
+  // fixed64, sfixed64, sfixed32 and a map keyed by bools. So a run of 1,000
+  // cases without one of the classes is not to be expected.
   //
   // How many cases of each class the run held.
   let counts : Map[String, Int32] = Map([])
