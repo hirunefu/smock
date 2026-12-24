@@ -569,6 +569,15 @@ test "when the byte bound is reached, the oldest entries are evicted; an entry o
       #|1 entries, 320 bytes, 1 evicted
     ),
   )
+  // The smallest entry past the bound, one byte over it: "The Journal
+  // evicts at once an entry that takes more than the bound" (grpc/
+  // unmatched-and-refused-calls.md, "The values a message may print").
+  let one_short = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(max_bytes=319),
+  )
+  let _ = one_short.record("GET", "/users/1")
+  inspect(one_short.stats(), content="0 entries, 0 bytes, 1 evicted")
   // Entries that take the bound exactly together are all kept: only beyond
   // it are the oldest evicted (running.md, Settings, --journal-max-bytes).
   // Two entries of 320 bytes fill a bound of 640; a third evicts the first.
