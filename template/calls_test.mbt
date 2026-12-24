@@ -343,6 +343,12 @@ test "json(), number() and raw() are held to the 1 MiB result bound, in a header
   // character of one length or the first of the next is within the bound
   // when it takes 1 MiB, 1,048,576 octets, and past it when it takes one
   // octet more.
+  // A lone surrogate, U+D800 to U+DFFF, is not among them: UTF-8 has no
+  // form for it (RFC 3629, section 3), and no request brings one, so the
+  // doc comments of `Input` and `Context::new` leave it out. The bound
+  // counts it as three octets, as it counts U+FFFD; the maintainer
+  // confirmed that on 2026-12-24, with no test (the sixty-eighth round of
+  // #275's answers, point 7, #332).
   // raw(x) gives "`x` without escaping" (Conversions). (#332)
   // The words of `<helper>(): the result takes more than 1 MiB`, here and
   // above, are the code's, which the maintainer confirmed as the code has
