@@ -122,6 +122,11 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
       struct_of([("k", number_value(@double.neg_infinity))]),
     ),
   ]
+  // docs/grpc/messages.md, "JSON values": "A Value that holds no value
+  // cannot be printed. Neither can one that holds a number that JSON has
+  // none for, NaN or an infinity". No document states the words of the two
+  // errors; the maintainer confirmed them as the code has them on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(
@@ -202,6 +207,12 @@ test "an Any that holds a type the set lacks, or whose type URL names no type, c
       any_of("type.googleapis.com/helloworld.HelloRequest", b"\x0a\x05Tom"),
     ),
   ]
+  // docs/grpc/messages.md, "Any": "An Any whose type the set lacks cannot be
+  // printed." The other two, an Any "with a value but no type URL" and one
+  // "whose type URL names no type", are in print_any's doc comment alone.
+  // No document states the words of the three errors; the maintainer
+  // confirmed them as the code has them on 2026-12-24 (the sixty-eighth
+  // round of #275's answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(

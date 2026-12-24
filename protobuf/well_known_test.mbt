@@ -136,6 +136,10 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
       "\{seconds} \{nanos}: \{decoded(wellknown_set, "google.protobuf.Timestamp", input)} \{decoded(wellknown_set, "google.protobuf.Duration", input)}",
     )
   }
+  // The error at -1 999000000 is of a Duration whose seconds and nanos have
+  // opposite signs. No document states its words; the maintainer confirmed
+  // them as the code has them on 2026-12-24 (the sixty-eighth round of
+  // #275's answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(
@@ -202,6 +206,14 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
     mask("été"),
     mask("a-b"),
   ]
+  // docs/grpc/messages.md, "Well-known types", names what cannot be
+  // printed: "A Timestamp outside the range from 0001-01-01T00:00:00Z to
+  // 9999-12-31T23:59:59.999999999Z", "A Duration longer than 315,576,000,000
+  // seconds either way, or one whose seconds and nanoseconds have opposite
+  // signs" and "A FieldMask with a path that has no lowerCamelCase form,
+  // such as `user__name`". No document states the words of the three
+  // errors; the maintainer confirmed them as the code has them on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(
