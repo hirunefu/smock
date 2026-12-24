@@ -535,13 +535,13 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="2",
   )
-  // Two integers past 2^53, each written in digits alone. In a condition
-  // numbers compare "by value, as `json` conditions compare them"
-  // (templates.md, Structured templates), and of those matching.md, How a
-  // Stub matches a request, says "Integers are compared exactly however
-  // many digits they have, so a 64-bit ID such as `9007199254740993`
-  // matches only itself": not 9007199254740992, which a 64-bit float does
-  // not tell from it.
+  // An integer past 2^53, compared with itself and with 2^53, each written
+  // in digits alone. In a condition numbers compare "by value, as `json`
+  // conditions compare them" (templates.md, Structured templates), and of
+  // those matching.md, How a Stub matches a request, says "Integers are
+  // compared exactly however many digits they have, so a 64-bit ID such as
+  // `9007199254740993` matches only itself": not 9007199254740992, which a
+  // 64-bit float does not tell from it.
   inspect(
     json_body(
       "[{ \"$if\": \"body.id == 9007199254740993\", \"then\": true, \"else\": false }, { \"$if\": \"body.id == 9007199254740992\", \"then\": true, \"else\": false }]",
