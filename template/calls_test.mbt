@@ -394,4 +394,64 @@ test "json(), number() and raw() are held to the 1 MiB result bound, in a header
       #|U+10000 last, 1048577 octets: error at /response/body: raw(): the result takes more than 1 MiB
     ),
   )
+  // json(x) gives "`x` written as JSON" (Conversions), so the bound counts
+  // a string's two quotes and its escapes too. RFC 8259, section 7: "All
+  // Unicode characters may be placed within the quotation marks, except
+  // for the characters that MUST be escaped: quotation mark, reverse
+  // solidus, and the control characters (U+0000 through U+001F)". So the
+  // six characters above, U+007F among them, may stand as themselves, in
+  // the octets of RFC 3629, and U+0001, a quote, a backslash and a line
+  // feed take an escape, one octet for each of its characters. Where the
+  // RFC allows more than one form, the doc comment of
+  // `@log.write_json_escaped`, with which template writes its JSON strings,
+  // says which one smock writes: "`"` and `\` with a backslash; `\b`,
+  // `\f`, `\n`, `\r` and `\t` by name; the other code units below U+0020
+  // as `\u00xx`, in lower-case hex. Every other code unit is copied as it
+  // is". (#332)
+  let in_json = edges.map(edge => (edge.0, edge.1, edge.1, edge.2))
+  in_json.append([
+    ("U+0001", "\u{1}", "\\u0001", 6),
+    ("quote", "\"", "\\\"", 2),
+    ("backslash", "\\", "\\\\", 2),
+    ("line feed", "\n", "\\n", 2),
+  ])
+  let strings = []
+  for character in in_json {
+    let (name, last, written, octets) = character
+    for size in [mib, mib + 1] {
+      let before = "x".repeat(size - 2 - octets)
+      let result = outcome(
+        "${json(bodyText)}",
+        before + last,
+        "\"\{before}\{written}\"",
+        size,
+      )
+      strings.push("\{name} last, \{size} octets: \{result}")
+    }
+  }
+  inspect(
+    strings.join("\n"),
+    content=(
+      #|U+007F last, 1048576 octets: as expected
+      #|U+007F last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|U+0080 last, 1048576 octets: as expected
+      #|U+0080 last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|U+07FF last, 1048576 octets: as expected
+      #|U+07FF last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|U+0800 last, 1048576 octets: as expected
+      #|U+0800 last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|U+FFFF last, 1048576 octets: as expected
+      #|U+FFFF last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|U+10000 last, 1048576 octets: as expected
+      #|U+10000 last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|U+0001 last, 1048576 octets: as expected
+      #|U+0001 last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|quote last, 1048576 octets: as expected
+      #|quote last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|backslash last, 1048576 octets: as expected
+      #|backslash last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+      #|line feed last, 1048576 octets: as expected
+      #|line feed last, 1048577 octets: error at /response/body: json(): the result takes more than 1 MiB
+    ),
+  )
 }
