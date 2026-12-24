@@ -314,6 +314,67 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/1/response/body: template: column 13: expected , or ), found the end
     ),
   )
+  // A character that is not ASCII where the `}` of `${body.one}`, the end
+  // of a condition or a value is expected. templates.md, Errors when
+  // loading: "After a character that is not ASCII, a message that says
+  // what it found gives its code point, as in `found "あ" (U+3042)`".
+  // The maintainer decided the form on 2026-12-24 (the sixty-eighth round
+  // of #275's answers, point 15, #332) for the bug #545: `U+` and at least
+  // four upper-case hexadecimal digits. The characters are the bug's, with
+  // U+0080, the first that is not ASCII, and U+1F600, whose code point has
+  // five digits. U+0085 and U+2028 keep the escape that a problem's line
+  // has for them; U+007F, the last ASCII character, and U+000B are written
+  // as before, by their escape alone. The column is the character's. Each
+  // character is shown here as <c>, and is given by a YAML escape.
+  let found = [
+    ("\\xA0", '\u{a0}'),
+    ("\\u3042", '\u{3042}'),
+    ("\\u3000", '\u{3000}'),
+    ("\\uFEFF", '\u{feff}'),
+    ("\\u200B", '\u{200b}'),
+    ("\\x80", '\u{80}'),
+    ("\\x9B", '\u{9b}'),
+    ("\\U0001F600", '\u{1f600}'),
+    ("\\x85", '\u{85}'),
+    ("\\u2028", '\u{2028}'),
+    ("\\x7F", '\u{7f}'),
+    ("\\x0B", '\u{b}'),
+  ]
+  let line = (members : String, c : Char) => {
+    template_problems(templated(0, members)).replace_all(
+      old=c.to_string(),
+      new="<c>",
+    )
+  }
+  inspect(
+    found
+    .map(entry => line("body: \"${body.one\{entry.0}}\"", entry.1))
+    .join("\n"),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+00A0)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+3042)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+3000)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+FEFF)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+200B)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+0080)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+009B)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "<c>" (U+1F600)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "\u{85}" (U+0085)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "\u{2028}" (U+2028)
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "\u{7f}"
+      #|m.yaml: /stubs/0/response/body: template: column 11: expected } to end the ${, found "\u{0b}"
+    ),
+  )
+  inspect(
+    [
+      line("json: { $if: \"body.one\\xA0== 1\", then: 1, else: 2 }", '\u{a0}'),
+      line("body: \"${\\u3042}\"", '\u{3042}'),
+    ].join("\n"),
+    content=(
+      #|m.yaml: /stubs/0/response/json/$if: template: column 9: expected the expression to end, found "<c>" (U+00A0)
+      #|m.yaml: /stubs/0/response/body: template: column 3: expected a value, found "<c>" (U+3042)
+    ),
+  )
 }
 
 ///|

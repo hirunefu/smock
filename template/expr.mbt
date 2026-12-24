@@ -206,11 +206,21 @@ fn Parser::expect(
 }
 
 ///|
-/// What is at `i`, for a message.
+/// What is at `i`, for a message: the character in quotation marks, and its
+/// code point after them when it is not ASCII, as in `"あ" (U+3042)`, so
+/// that one that is not seen, or that looks like another, can be told.
 fn Parser::found(self : Parser) -> String {
   match self.peek() {
     None => "the end"
-    Some(c) => c.to_string().escape()
+    Some(c) => {
+      let quoted = c.to_string().escape()
+      if c.is_ascii() {
+        quoted
+      } else {
+        let hex = c.to_int().to_string(radix=16).to_upper().pad_start(4, '0')
+        "\{quoted} (U+\{hex})"
+      }
+    }
   }
 }
 

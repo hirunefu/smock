@@ -355,6 +355,10 @@ call that is wrong as a whole, such as `${path.x}` or `${fake.int(1)}`, it
 is the first character of the reference or the call: column 3 in each of
 these.
 
+After a character that is not ASCII, a message that says what it found
+gives its code point, as in `found "あ" (U+3042)`, so that a no-break space,
+`(U+00A0)`, is not taken for a space.
+
 These are checked when the files are loaded:
 
 - every name, loop variable and helper;

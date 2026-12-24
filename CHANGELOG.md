@@ -40,6 +40,11 @@ of each GitHub release include its section
   for it. It is now refused there too, with the 500 `template failed`, and
   a literal string of that kind is an error when the files are loaded
   ([smock#547](https://github.com/hirunefu/smock/issues/547)).
+- A template error that says what it found gives the code point of a
+  character that is not ASCII, as in `found "あ" (U+3042)`. A no-break
+  space where a condition should end was reported as `found " "`, which
+  reads as if a plain space were refused; its message now ends with
+  `(U+00A0)` ([smock#545](https://github.com/hirunefu/smock/issues/545)).
 
 ## [0.5.0] - 2026-12-08
 

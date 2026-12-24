@@ -95,7 +95,7 @@
 {"file":"template/expr.mbt","definition":"Parser::skip_space","text":"77852e63b48b6dfd","pinned":{"BODY":1,"IFC":1,"DEL":1,"AOR":1,"INT":1},"full":{"BODY":1,"IFC":2,"DEL":1,"AOR":1,"INT":2}}
 {"file":"template/expr.mbt","definition":"Parser::eat","text":"a2f5e3c60f92ac46","pinned":{"BODY":1,"IFC":1,"DEL":1,"BOOL":2,"AOR":1},"full":{"BODY":1,"IFC":2,"DEL":1,"BOOL":2,"AOR":1}}
 {"file":"template/expr.mbt","definition":"Parser::expect","text":"b1b0bd28e48ad34a","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":1},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":1}}
-{"file":"template/expr.mbt","definition":"Parser::found","text":"e521c93eba658152","pinned":{"BODY":1},"full":{"BODY":1}}
+{"file":"template/expr.mbt","definition":"Parser::found","text":"05fdef04a9ff1fa7","pinned":{"BODY":1,"IFC":1,"INT":2},"full":{"BODY":1,"IFC":2,"INT":6}}
 {"file":"template/expr.mbt","definition":"is_name_char","text":"242aee3df95dc7d7","pinned":{"BODY":1,"LCR":3},"full":{"BODY":1,"LCR":3}}
 {"file":"template/expr.mbt","definition":"is_name_start","text":"2f4fe0efea8072de","pinned":{"BODY":1,"LCR":1},"full":{"BODY":1,"LCR":1}}
 {"file":"template/expr.mbt","definition":"is_identifier","text":"9553c08684f5dfd8","pinned":{"BODY":1,"LCR":2,"INT":2},"full":{"BODY":1,"LCR":2,"INT":2}}
