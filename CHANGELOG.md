@@ -25,11 +25,12 @@ of each GitHub release include its section
   ([smock#539](https://github.com/hirunefu/smock/issues/539)).
 - The bound of 1 MiB on a rendered body, or on all the events of a
   response together, also counts what a structured template writes after
-  its last insert. smock checked the bound right after each insert only,
-  so the text, members and brackets that followed the last one could take
-  the output past 1 MiB, and a template with no insert was not checked at
-  all. Such a response is now the 500 `template failed`, with an `at` that
-  names the template. The same holds for the values of `variables` and
+  its last insert. smock checked the bound only after each string that
+  inserts a value, so the members, elements and brackets that followed the
+  last one could take the output past 1 MiB, and a template with no insert
+  was not checked at all. Such a response is now the 500
+  `template failed`, with an `at` that names the template, or INTERNAL for
+  a gRPC call. The same holds for the values of `variables` and
   `dataWrites`
   ([smock#540](https://github.com/hirunefu/smock/issues/540)).
 - A helper's integer argument given as a string that writes a number
@@ -37,8 +38,9 @@ of each GitHub release include its section
   every such string as an integer: `1.`, 400 zeros and `5e400`, which is
   10^400 + 0.5, was refused as a number of a JSON body, but as a string,
   such as a query parameter, `substr('abc', query.n)` gave an empty text
-  for it. It is now refused there too, with the 500 `template failed`, and
-  a literal string of that kind is an error when the files are loaded
+  for it. It is now refused there too, with the 500 `template failed`, or
+  INTERNAL for a gRPC call, and a literal string of that kind is an error
+  when the files are loaded
   ([smock#547](https://github.com/hirunefu/smock/issues/547)).
 - A template error that says what it found gives the code point of a
   character that is not ASCII, as in `found "あ" (U+3042)`. A no-break

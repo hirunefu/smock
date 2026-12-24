@@ -433,9 +433,9 @@ fn child_pointer(pointer : String, key : String) -> String {
 ///
 /// Raises `RenderError` when a value it needs is missing, a value is of a
 /// type it cannot use, or a bound is exceeded. The bound on the output is
-/// checked after each insert, at the insert, and once more at the end, at
-/// the template's own JSON Pointer: what follows the last insert counts
-/// too.
+/// checked after each string that inserts a value, at that string, and once
+/// more at the end, at the template's own JSON Pointer: what follows the
+/// last such string counts too.
 pub fn Structured::render(
   self : Structured,
   context : Context,
