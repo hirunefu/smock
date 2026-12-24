@@ -915,6 +915,15 @@ test "a value of the wrong type or out of its type's range is an error" {
       #|error: /someBytes: must be a string in base64, standard or URL-safe, with or without padding: the field some_bytes of replies.Everything has the type bytes
     ),
   )
+  // A value that is no string: bytes are "A string in base64, standard or
+  // URL-safe, with or without its padding" (docs/grpc/messages.md, "The
+  // reply"), and encode_json's doc comment says that it raises, "at the
+  // JSON Pointer of the value at fault", for "a value of the wrong type".
+  // Only the pointer.
+  inspect(
+    fault(replies(), "replies.Everything", { "someBytes": 5 }),
+    content="error at /someBytes",
+  )
   // A last unit of two characters with one "=" where its padding is two:
   // "the final unit of encoded output will be two characters followed by
   // two "=" padding characters" (RFC 4648, section 4, case 2), and bytes
