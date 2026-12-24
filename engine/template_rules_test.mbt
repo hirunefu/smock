@@ -682,6 +682,15 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
     ),
     content="[1000000000.000000,-1000000000.0]",
   )
+  // template-helpers.md, Fake data: fake.pick takes "1 to 100 literals"
+  // and gives "One of them, with its type". Of a single literal, the
+  // boundary ledger's row L65d at its lower end, it gives that one.
+  inspect(
+    json_body("\"${fake.pick('a')}\""),
+    content=(
+      #|"a"
+    ),
+  )
 }
 
 ///|
