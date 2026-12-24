@@ -549,6 +549,25 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="[true,false]",
   )
+  // A number beyond a 64-bit float's range, compared with itself, with the
+  // same value written in two other ways, and with another value. Numbers
+  // compare "by value, as `json` conditions compare them" (templates.md,
+  // Structured templates), and of those matching.md, How a Stub matches a
+  // request, says "A number beyond a 64-bit float's range is compared
+  // exactly too, by its value: `1e400` matches `10e399` ..., but not
+  // `1e401`". So the first three hold, != does not for the second, and
+  // 1e401 does not equal it. toFixed(9007199254740993, 2), last, is that
+  // integer written with two decimals (template-helpers.md, Arithmetic),
+  // so by value it equals the integer's literal. The first three are the
+  // conditions of the bug #539, whose fix the maintainer decided on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 14, #332).
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.huge == 1e400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1E400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge != 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1e401\", \"then\": true, \"else\": false }, { \"$if\": \"toFixed(9007199254740993, 2) == 9007199254740993\", \"then\": true, \"else\": false }]",
+      body="{\"huge\": 1e400}",
+    ),
+    content="[true,true,true,false,false,true]",
+  )
 }
 
 ///|

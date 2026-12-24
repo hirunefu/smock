@@ -614,15 +614,12 @@ fn Context::holds(
 
 ///|
 /// Whether `json` equals the literal `literal`: strings exactly, numbers by
-/// value, and a string never equals a number.
+/// value, as `same_number` finds them, and a string never equals a number.
 fn same_scalar(json : Json, literal : Json) -> Bool {
   match (json, literal) {
     (String(a), String(b)) => a == b
     (Number(a, repr=a_text), Number(b, repr=b_text)) =>
-      match (a_text, b_text) {
-        (Some(a_text), Some(b_text)) => a_text == b_text
-        _ => a == b
-      }
+      same_number(a, a_text, b, b_text)
     (True, True) | (False, False) | (Null, Null) => true
     _ => false
   }

@@ -17,6 +17,12 @@ of each GitHub release include its section
   an integer, and smock read it as one with a fraction. A request body
   holds such a number only with `--body-limit` raised
   ([smock#538](https://github.com/hirunefu/smock/issues/538)).
+- A `$if` condition compares two large numbers by their value, as the
+  documents say and as `json` conditions do, and no longer as they are
+  written. For the body `{"huge": 1e400}`, `body.huge == 10e399` and
+  `body.huge == 1E400` did not hold, and neither did
+  `toFixed(9007199254740993, 2) == 9007199254740993`
+  ([smock#539](https://github.com/hirunefu/smock/issues/539)).
 
 ## [0.5.0] - 2026-12-08
 
