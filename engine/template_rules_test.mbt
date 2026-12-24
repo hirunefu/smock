@@ -641,6 +641,35 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
       #|other texts: none
     ),
   )
+  // template-helpers.md, Fake data: fake.words(n), "`n` from 1 to 100",
+  // gives "One word, or `n` words separated by spaces, from a built-in list
+  // of 256 lower-case English words". 1 and 100 are its ends, the boundary
+  // ledger's row L23b.
+  let counts = [1, 100]
+  let calls = counts.map(n => "\"${fake.words(\{n})}\"").join(", ")
+  let drawn = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": [\{calls}] }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  guard @json.parse(drawn) is Array(texts) else { fail("not an array") }
+  inspect(
+    counts
+    .mapi((i, n) => {
+      guard texts[i] is String(s) else {
+        return "fake.words(\{n}): not a string"
+      }
+      let words = s.split(" ").collect()
+      let lower_case = words
+        .iter()
+        .all(word => !word.is_empty() && word.iter().all(c => c is ('a'..<='z')))
+      "fake.words(\{n}): words \{words.length()}, all of lower-case letters: \{lower_case}"
+    })
+    .join("\n"),
+    content=(
+      #|fake.words(1): words 1, all of lower-case letters: true
+      #|fake.words(100): words 100, all of lower-case letters: true
+    ),
+  )
 }
 
 ///|
