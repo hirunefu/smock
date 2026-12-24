@@ -670,6 +670,17 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
       #|fake.words(100): words 100, all of lower-case letters: true
     ),
   )
+  // template-helpers.md, Fake data: fake.decimal(min, max, places), of
+  // "integer literals from -10^9 to 10^9", gives "A number from `min` to
+  // `max` in steps of 10^-places, each equally likely, written with exactly
+  // `places` decimals". With `min` equal to `max` there is one step, so
+  // each end of the range, the boundary ledger's row L65b, gives itself.
+  inspect(
+    json_body(
+      "[\"${fake.decimal(1000000000, 1000000000, 6)}\", \"${fake.decimal(-1000000000, -1000000000, 1)}\"]",
+    ),
+    content="[1000000000.000000,-1000000000.0]",
+  )
 }
 
 ///|
