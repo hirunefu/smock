@@ -292,6 +292,28 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/5/response/body: template: column 22: fake.decimal(): argument 3 must be an integer literal from 1 to 6
     ),
   )
+  // A `)` where an expression starts, and a call that the text ends in.
+  // templates.md: "`${ expr }` inserts a value" (Inserting values), and
+  // Errors when loading: "For a message that says what it found, such as
+  // `expected } to end the ${, found "q"`, it is the character found",
+  // column 3 of the first. The second finds no character, and no document
+  // says at what column that is: here the one after the last character, as
+  // in the line of `body.a ==`, `expected a value, found the end`, in the
+  // test of structured templates below.
+  // No document gives the words of `expected a value, found <what>` and
+  // `expected , or ), found <what>` either. They and that column are the
+  // code's, and wait for the maintainer's confirmation (#332).
+  inspect(
+    template_problems(
+      ["${)}", "${len(body.a"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 3: expected a value, found ")"
+      #|m.yaml: /stubs/1/response/body: template: column 13: expected , or ), found the end
+    ),
+  )
 }
 
 ///|
