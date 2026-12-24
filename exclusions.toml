@@ -10390,6 +10390,65 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"the root of a structured template gives a value\"."
 reviewer = ""
 
+# The five points whose code stays, since it gives the right value or the
+# right error for its case, each with its written argument, which the
+# maintainer reads: Kind::accepts' arm for Numeric, Parser::number's
+# catch of `@json.parse`, and the three `_ => None` arms of
+# Context::reference for a query parameter, a header and a cookie. The
+# fifty-ninth round (point 23) kept another `None` of Context::reference,
+# after the loop frames, which is no uncovered point. A separate context
+# tries to reach each point after the context that proposed it.
+
+[[exclusion]]
+file = "template/arguments.mbt"
+definition = "Kind::accepts"
+position = "9:16"
+text = "877da0c8cbef5949"
+category = "UNREACHABLE"
+reason = "The arm for a numeric argument (`Numeric => numeric_value(json) is Some(_)`), which no template reaches: no helper checks its literals with the kind Numeric. The arm gives the right answer for its kind, whether the literal is a number or a string that is one. #275's sixty-eighth round (2026-12-24, point 2) keeps the arm."
+argument = "Kind is private to template, and no test calls Kind::accepts. Its one caller is CallSite::check_kind (template/arguments.mbt), which passes on the kind it was given. check_kind has two callers. CallSite::takes (template/arguments.mbt) gives it a kind from the list that a family of helpers names: string_helper (template/strings.mbt) names Text, TextOrArray, Integer and Array; encoding_helper (template/encoding.mbt) and jwt_helper (template/jwt.mbt) name Text; find_helper (template/find.mbt) names Array, Name and Scalar; last_helper (template/last.mbt) names Array. time_helper (template/time.mbt), for dateFormat and dateTimeShift, gives it Date. conversion_helper (template/conversions.mbt) and fake_helper (template/fake.mbt) check their literals without a Kind. The helpers that take any number, the arithmetic ones, check theirs with CallSite::numeric (template/arithmetic.mbt), which reads each with decimal_value, since the bounds on its digits apply too. decimal_value is the one place outside Kind's own two matches that names Numeric, and only for the words of its message: `argument_problem(name, k, Numeric, json)`, which calls Kind::wanted and not Kind::accepts. So no template, whatever its helpers and arguments, calls Kind::accepts with Numeric."
+reviewer = ""
+
+[[exclusion]]
+file = "template/expr.mbt"
+definition = "Parser::number"
+position = "35:10"
+text = "6c8c3f077fecf821"
+category = "UNREACHABLE"
+reason = "The catch of `@json.parse(text)`, which refuses the text as \"not a number\" and which no text reaches: the checks before it let only a JSON number through, and core's parser reads every JSON number. The arm gives the right error for its case, a text that core does not read. #275's sixty-eighth round (2026-12-24, point 2) keeps the arm."
+argument = "`text` is the characters from `start` to `self.i`, which Parser::number has just passed one by one: an optional `-`; one or more ASCII digits, with no 0 before another digit; optionally a `.` and one or more ASCII digits; optionally an `e` or `E`, an optional `+` or `-`, and one or more ASCII digits. Where a digit is missing, or a 0 leads another digit, it has raised an error of its own before the catch, and it skips no space on the way. So `text` is a number by the grammar of RFC 8259, section 6, with nothing before it or after it. This holds for each of its two callers: Parser::value (template/expr.mbt), for a literal of a template, and number_of (template/render.mbt), for a string that is read as a number. core's `@json.parse` (json/parse.mbt, json/lex_main.mbt and json/lex_number.mbt in the core of moonc v0.10.20) raises, for a text that starts with a `-` or a digit, only where a digit is missing after the `-`, the point, the `e` or the exponent's sign, where a digit follows a leading 0, or where anything but white space follows the number, and `text` has none of these. A number beyond the range of a 64-bit float raises nothing: the lexer catches the error of the conversion and gives an infinity that keeps the number's text. A number has no nesting, so core's limit on depth does not apply. So core reads every `text`, and the catch is never taken."
+reviewer = ""
+
+[[exclusion]]
+file = "template/render.mbt"
+definition = "Context::reference"
+position = "59:14"
+text = "965ea2b6df6a4f73"
+category = "UNREACHABLE"
+reason = "The arm for a query parameter whose steps are not exactly one name (`_ => None` under `Query`), which no template reaches: the parser refuses such a reference. The arm gives the right value for its case: a reference that names nothing is missing. #275's sixty-eighth round (2026-12-24, point 2) keeps the arm."
+argument = "Expr and Root are private to template, and no test makes one. A Ref whose root is Query is made in one place, `with_name(Query)` in Parser::reference (template/expr.mbt), for a reference whose first name is `query`. with_name makes it only when the steps are `[Name(_)]`, exactly one name, and raises an error for any other steps, or for none: `query takes exactly one name, such as query.x or query['x y']`. A template with such an error is refused when it is parsed, so it is never rendered. No code of the package changes the steps of a Ref after that. Context::reference has one caller, Context::eval (template/render.mbt), which gives it the root and the steps that the Ref holds. So the steps are one name whenever the root is Query, and this arm is never taken."
+reviewer = ""
+
+[[exclusion]]
+file = "template/render.mbt"
+definition = "Context::reference"
+position = "65:14"
+text = "965ea2b6df6a4f73"
+category = "UNREACHABLE"
+reason = "The arm for a header whose steps are not exactly one name (`_ => None` under `Header`), which no template reaches: the parser refuses such a reference. The arm gives the right value for its case: a reference that names nothing is missing. #275's sixty-eighth round (2026-12-24, point 2) keeps the arm."
+argument = "Expr and Root are private to template, and no test makes one. A Ref whose root is Header is made in one place, `with_name(Header)` in Parser::reference (template/expr.mbt), for a reference whose first name is `header`. with_name makes it only when the steps are `[Name(_)]`, exactly one name, and raises an error for any other steps, or for none: `header takes exactly one name, such as header.x or header['x y']`. A template with such an error is refused when it is parsed, so it is never rendered. No code of the package changes the steps of a Ref after that. Context::reference has one caller, Context::eval (template/render.mbt), which gives it the root and the steps that the Ref holds. So the steps are one name whenever the root is Header, and this arm is never taken."
+reviewer = ""
+
+[[exclusion]]
+file = "template/render.mbt"
+definition = "Context::reference"
+position = "74:14"
+text = "965ea2b6df6a4f73"
+category = "UNREACHABLE"
+reason = "The arm for a cookie whose steps are not exactly one name (`_ => None` under `Cookie`), which no template reaches: the parser refuses such a reference. The arm gives the right value for its case: a reference that names nothing is missing. #275's sixty-eighth round (2026-12-24, point 2) keeps the arm."
+argument = "Expr and Root are private to template, and no test makes one. A Ref whose root is Cookie is made in one place, `with_name(Cookie)` in Parser::reference (template/expr.mbt), for a reference whose first name is `cookie`. with_name makes it only when the steps are `[Name(_)]`, exactly one name, and raises an error for any other steps, or for none: `cookie takes exactly one name, such as cookie.x or cookie['x y']`. A template with such an error is refused when it is parsed, so it is never rendered. No code of the package changes the steps of a Ref after that. Context::reference has one caller, Context::eval (template/render.mbt), which gives it the root and the steps that the Ref holds. So the steps are one name whenever the root is Cookie, and this arm is never taken."
+reviewer = ""
+
 # unicode/unicode.mbt (#338, the triage of unicode and buildinfo):
 # survivors of the weekly run on main at 1db27a17 (47934760578) that no
 # input through unicode's public functions, upper, lower and
