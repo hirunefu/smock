@@ -314,6 +314,28 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
       #|10000 entries, 3200000 bytes, 1 evicted
     ),
   )
+  // A negative bound "counts as 0" (JournalSettings' doc comment of
+  // max_entries, as the maintainer decided on 2026-12-24, the sixty-eighth
+  // round of #275's answers, point 6, #333): the Journal holds no entry,
+  // and evicts each one it is given.
+  let none = []
+  for max_entries in [0, -1, @int.MIN_VALUE] {
+    let h = harness(
+      [("users.json", journal_users)],
+      journal=@engine.JournalSettings(max_entries~),
+    )
+    let _ = h.record("GET", "/users/1", session="test-a")
+    let _ = h.record("GET", "/users/2")
+    none.push("\{max_entries}: \{h.stats()}; \{h.listed(Some("test-a"))}")
+  }
+  inspect(
+    none.join("\n"),
+    content=(
+      #|0: 0 entries, 0 bytes, 2 evicted; more: false, evicted: 1
+      #|-1: 0 entries, 0 bytes, 2 evicted; more: false, evicted: 1
+      #|-2147483648: 0 entries, 0 bytes, 2 evicted; more: false, evicted: 1
+    ),
+  )
 }
 
 ///|

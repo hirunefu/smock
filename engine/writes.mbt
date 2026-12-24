@@ -391,7 +391,8 @@ fn WorkingCopies::reach(
 /// which `check_write_buckets` passed against `buckets`, the buckets the
 /// Stub's Mock declares now, with its rendered key `key`, if it has one,
 /// and its rendered value `value`, to the working copies. New `uuid` keys
-/// draw from `rand`. Raises `ApplyFailed`, with why, when it cannot be
+/// draw from `rand`. An `append` never has a key, since no Stub that gives
+/// it one is read. Raises `ApplyFailed`, with why, when it cannot be
 /// applied.
 fn WorkingCopies::apply(
   self : WorkingCopies,
@@ -443,8 +444,7 @@ fn WorkingCopies::apply(
           Merge => self.merge_item(i, bucket, key_member, key, value) |> ignore
           Remove => self.remove_item(i, bucket, key_member, key) |> ignore
           // An `append` never has a key.
-          Append =>
-            self.append_item(i, bucket, key_member, value, rand) |> ignore
+          Append => abort("an append with a key reached a keyed bucket")
         }
     }
     return

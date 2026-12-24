@@ -72,7 +72,7 @@
 {"file":"server/grpc.mbt","definition":"has_initial_metadata","text":"5204bd5195f8644e","pinned":{"BODY":1,"IFC":1,"BOOL":2,"STR":1},"full":{"BODY":1,"IFC":2,"BOOL":2,"STR":2}}
 {"file":"server/grpc.mbt","definition":"H2Connection::head_then_trailers","text":"dbad5787232dbada","pinned":{"BODY":1,"DEL":3},"full":{"BODY":1,"DEL":3}}
 {"file":"server/grpc.mbt","definition":"H2Connection::answer_own","text":"efd03a974600acc8","pinned":{"BODY":1,"IFC":1,"DEL":2,"BOOL":1},"full":{"BODY":1,"IFC":1,"DEL":2,"BOOL":1}}
-{"file":"server/grpc.mbt","definition":"encode_reply","text":"5320627b7500a776","pinned":{"BODY":1,"ROR":1,"INT":2,"STR":3},"full":{"BODY":1,"ROR":1,"IFC":1,"INT":2,"STR":4}}
+{"file":"server/grpc.mbt","definition":"encode_reply","text":"86eb33cdf410a698","pinned":{"BODY":1,"ROR":1,"INT":2,"STR":3},"full":{"BODY":1,"ROR":1,"IFC":1,"INT":2,"STR":4}}
 {"file":"server/grpc.mbt","definition":"status_details","text":"efc35f3980f6a6ba","pinned":{"BODY":1,"IFC":2,"BOOL":1,"STR":1},"full":{"BODY":1,"IFC":3,"BOOL":1,"STR":1}}
 {"file":"server/grpc.mbt","definition":"reply_error","text":"ece213e40727bb1d","pinned":{"BODY":1},"full":{"BODY":1,"IFC":1}}
 {"file":"server/grpc.mbt","definition":"reply_error_within","text":"758713f11fa02d8a","pinned":{"BODY":1,"AOR":2},"full":{"BODY":1,"IFC":1,"AOR":2}}

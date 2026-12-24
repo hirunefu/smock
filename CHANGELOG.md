@@ -8,6 +8,13 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Changed
+
+- The `templateError` of a gRPC Stub's rendered reply that nests too deep
+  to be read back now says `the rendered reply nests deeper than 1024
+  levels, the most smock reads`, in place of `the rendered reply is not
+  JSON` ([The reply](docs/grpc/messages.md#the-reply)).
+
 ### Fixed
 
 - A file in the body-file subdirectory is a body file under each path that

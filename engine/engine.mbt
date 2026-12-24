@@ -103,9 +103,10 @@ pub(all) struct Outcome {
 pub(all) struct ContentError {
   /// The ID of the Stub that matched.
   stub : String
-  /// The path of the Stub as written: its exact path, the text of its path
-  /// pattern, or a CRUD Stub's list path. There is none for a Stub with no
-  /// path condition.
+  /// The path of the Stub as written: its exact path or the text of its
+  /// path pattern. There is none for a Stub with no path condition. The
+  /// Stub is an ordinary one: a CRUD Stub has no template and no
+  /// `dataWrites`, so it gives no content error.
   path : String?
   /// What failed. The Journal entry, when there is one, holds the same.
   failure : ContentFailure
@@ -135,12 +136,14 @@ pub fn ContentFailure::message(self : ContentFailure) -> String {
 }
 
 ///|
-/// The content error of `stub`, which failed with `failure`.
+/// The content error of `stub`, which serves `ordinary` and failed with
+/// `failure`.
 fn ContentError::new(
   stub : @definitions.Stub,
+  ordinary : @definitions.Ordinary,
   failure : ContentFailure,
 ) -> ContentError {
-  { stub: stub.id, path: written_path(stub), failure, }
+  { stub: stub.id, path: written_path(ordinary), failure, }
 }
 
 ///|
@@ -835,13 +838,17 @@ pub fn Engine::handle(
               )
             catch {
               ValueFailed(error) => {
-                content_error = Some(ContentError::new(stub, Template(error)))
+                content_error = Some(
+                  ContentError::new(stub, ordinary, Template(error)),
+                )
                 failed = Some(
                   template_failed(stub.id, error, grpc=grpc is Some(_)),
                 )
               }
               ApplyFailed(error) => {
-                content_error = Some(ContentError::new(stub, Data(error)))
+                content_error = Some(
+                  ContentError::new(stub, ordinary, Data(error)),
+                )
                 failed = Some(
                   data_write_failed(stub.id, error, grpc=grpc is Some(_)),
                 )
@@ -892,7 +899,9 @@ pub fn Engine::handle(
               ) catch {
                 RenderError(at~, message~) => {
                   let error = TemplateError::{ at, message, }
-                  content_error = Some(ContentError::new(stub, Template(error)))
+                  content_error = Some(
+                    ContentError::new(stub, ordinary, Template(error)),
+                  )
                   template_failed(stub.id, error, grpc=grpc is Some(_))
                 }
               }
@@ -1019,20 +1028,15 @@ fn on_method(ordinary : @definitions.Ordinary, call : GrpcCall?) -> Bool {
 }
 
 ///|
-/// The path of `stub` as written: an ordinary Stub's exact path or the text
-/// of its path pattern, or a CRUD Stub's list path. There is none for an
-/// ordinary Stub with no path condition.
-fn written_path(stub : @definitions.Stub) -> String? {
-  match stub.serves {
-    Ordinary(ordinary) =>
-      match ordinary.request.path {
-        Some(Has(Exact(path))) => Some(path)
-        Some(Has(Pattern(pattern))) => Some(pattern.source)
-        // A path condition is an exact path or a pattern, never an
-        // operator.
-        Some(Has(Any) | Not(_) | Exists(_)) | None => None
-      }
-    Crud(crud) => Some(crud.path)
+/// The path of a Stub that serves `ordinary`, as written: its exact path or
+/// the text of its path pattern. There is none for a Stub with no path
+/// condition.
+fn written_path(ordinary : @definitions.Ordinary) -> String? {
+  match ordinary.request.path {
+    Some(Has(Exact(path))) => Some(path)
+    Some(Has(Pattern(pattern))) => Some(pattern.source)
+    // A path condition is an exact path or a pattern, never an operator.
+    Some(Has(Any) | Not(_) | Exists(_)) | None => None
   }
 }
 

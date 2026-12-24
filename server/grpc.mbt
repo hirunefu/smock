@@ -629,7 +629,9 @@ fn H2Connection::answer_own(
 /// The reply message that `body`, a plan's body, holds as JSON, read as
 /// ProtoJSON and encoded with `output`, a type of `set`: an empty body is
 /// an empty message. Raises `EncodeError`, at the JSON Pointer of the value
-/// at fault, when the body is not a message of the type.
+/// at fault, when the body is not a message of the type, and at the whole
+/// body when it nests deeper than 1024 levels, the most the JSON parser
+/// reads: smock wrote the JSON, so nothing else keeps it from being read.
 fn encode_reply(
   set : @protobuf.DescriptorSet,
   output : @protobuf.MessageDescriptor,
@@ -640,7 +642,7 @@ fn encode_reply(
     _ =>
       raise @protobuf.EncodeError(
         pointer="",
-        message="the rendered reply is not JSON",
+        message="the rendered reply nests deeper than 1024 levels, the most smock reads",
       )
   }
   set.encode_json(output, value)
