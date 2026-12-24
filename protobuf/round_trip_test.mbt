@@ -2673,8 +2673,11 @@ impl @quickcheck.Arbitrary for Case with fn arbitrary(_size, state) {
   } else {
     []
   }
-  // Drawn last, so that it changes no other draw: an eighth of the cases
-  // nest their message deeper, and a 32nd write an integer with many zeros.
+  // Drawn last, so that it changes no other draw: an eighth of the cases are
+  // to nest their message deeper, and a 32nd to write an integer with many
+  // zeros. Fewer do, about 5.5% and 1.5% of all cases: a message stays as it
+  // is when no type of its set has a place for it, or when it already nests
+  // as many levels as were drawn, and a case may give no integer but 0.
   let message = match kind {
     0 => drawing.deepened(message)
     1 if below(4) == 0 => message.lengthened().unwrap_or(message)
