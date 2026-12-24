@@ -178,15 +178,16 @@ fn numeric_value(json : Json) -> Json? {
 
 ///|
 /// `json` as an integer argument, if it is one: a numeric value without a
-/// fraction. A number that keeps its text, such as an arithmetic result,
-/// is the decimal its text writes, whose fraction its float can lose. It is
+/// fraction. A number that keeps its text, such as an arithmetic result or
+/// a number beyond a 64-bit float's range, which a string may write too, is
+/// the decimal its text writes, whose fraction its float can lose. It is
 /// clamped to the range of an `Int`, which is beyond the length of any
 /// text.
 fn integer_value(json : Json) -> Int32? {
-  guard numeric_value(json) is Some(Number(n, ..)) && n == n.floor() else {
+  guard numeric_value(json) is Some(Number(n, repr~)) && n == n.floor() else {
     return None
   }
-  if json is Number(_, repr=Some(text)) && !writes_integer(text) {
+  if repr is Some(text) && !writes_integer(text) {
     return None
   }
   Some(n.to_int())

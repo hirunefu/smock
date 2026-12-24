@@ -32,6 +32,14 @@ of each GitHub release include its section
   names the template. The same holds for the values of `variables` and
   `dataWrites`
   ([smock#540](https://github.com/hirunefu/smock/issues/540)).
+- A helper's integer argument given as a string that writes a number
+  beyond a 64-bit float's range is judged as that number is. smock took
+  every such string as an integer: `1.`, 400 zeros and `5e400`, which is
+  10^400 + 0.5, was refused as a number of a JSON body, but as a string,
+  such as a query parameter, `substr('abc', query.n)` gave an empty text
+  for it. It is now refused there too, with the 500 `template failed`, and
+  a literal string of that kind is an error when the files are loaded
+  ([smock#547](https://github.com/hirunefu/smock/issues/547)).
 
 ## [0.5.0] - 2026-12-08
 
