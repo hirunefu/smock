@@ -461,6 +461,7 @@ hex_test limits/burrow.binpb burrow "A Burrow that holds another in each way, as
 # the decoder's bound on the values a message prints.
 descriptor_set limits wide.binpb wide.proto
 hex_test limits/wide.binpb wide_set "The Descriptor set of fixtures/protobuf/limits/wide.proto, fixtures/protobuf/limits/wide.binpb, in hex." protobuf
+hex_test limits/wide.binpb wide_set "The Descriptor set of fixtures/protobuf/limits/wide.proto, fixtures/protobuf/limits/wide.binpb, in hex." engine
 
 # protobuf's conformance messages, proto3, proto2 and editions, whose set
 # the testee of protobuf's conformance suite decodes and encodes with

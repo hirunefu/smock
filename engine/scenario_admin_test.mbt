@@ -267,6 +267,15 @@ test "set moves the calling Session's Scenario to a known state, so a test can s
   step("no Session sets Paid", h.set("payments", None, "checkout", "Paid"))
   step("no Session GET", h.step("GET", "/orders/42"))
   step("test-b GET", h.step("GET", "/orders/42", session="test-b"))
+  // test-b never left Started, so there is nothing to reset, and Started
+  // it stays: "`{"state":"Started"}` resets one Scenario" (admin-api.md,
+  // "Sessions and Ephemeral Stubs"); "Sessions that never leave `Started`,
+  // or come back to it, cost nothing" (scenarios.md, "How state grows").
+  step(
+    "test-b sets Started",
+    h.set("payments", Some("test-b"), "checkout", "Started"),
+  )
+  step("test-b GET", h.step("GET", "/orders/42", session="test-b"))
   inspect(
     out.join("\n"),
     content=(
@@ -282,6 +291,8 @@ test "set moves the calling Session's Scenario to a known state, so a test can s
       #|test-a pays: 200  (pay; checkout: Started -> Paid)
       #|no Session sets Paid: {"name":"checkout","state":"Paid","states":["Started","Paid"]}
       #|no Session GET: 200 {"status":"paid"} (order-paid; checkout: Paid -> Paid)
+      #|test-b GET: 200 {"status":"pending"} (order-pending; checkout: Started -> Started)
+      #|test-b sets Started: {"name":"checkout","state":"Started","states":["Started","Paid"]}
       #|test-b GET: 200 {"status":"pending"} (order-pending; checkout: Started -> Started)
     ),
   )

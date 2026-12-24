@@ -514,6 +514,61 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
       #|6 entries, 17689 bytes, 0 evicted
     ),
   )
+  // A character at the limit and across it, whatever its octets: the last
+  // of one octet, the first and the last of two and of three, and the first
+  // of four (RFC 3629, section 3). The value is `a` and the character, so
+  // under a limit of one octet and the character's it is kept whole; under
+  // one octet less, the limit would split the character, or leave no room
+  // for one of one octet, and the value "is cut there, at the start of the
+  // character the limit would split" (matching.md, "When no Stub
+  // matches"): `a` stays.
+  let across = []
+  let edges = [
+    ("U+007F", "\u{7F}", 1),
+    ("U+0080", "\u{80}", 2),
+    ("U+07FF", "\u{7FF}", 2),
+    ("U+0800", "\u{800}", 3),
+    ("U+FFFF", "\u{FFFF}", 3),
+    ("U+10000", "\u{10000}", 4),
+  ]
+  for edge in edges {
+    let (name, character, octets) = edge
+    for body_limit in [1 + octets, octets] {
+      let h = harness(
+        [
+          (
+            "m.json",
+            (
+              #|{ "mocks": [{ "name": "m" }],
+              #|  "stubs": [{ "id": "f", "mock": "m",
+              #|    "request": { "body": { "form": { "a": "x" } } },
+              #|    "response": { "status": 200 } }] }
+            ),
+          ),
+        ],
+        journal=@engine.JournalSettings(body_limit~),
+      )
+      let _ = h.record("POST", "/", headers~, body="a=a\{character}")
+      across.push("\{name} under \{body_limit}: \{h.kept_values()}")
+    }
+  }
+  inspect(
+    across.join("\n"),
+    content=(
+      #|U+007F under 2: form:a: 1 kept [2]
+      #|U+007F under 1: form:a: 1 kept [1]
+      #|U+0080 under 3: form:a: 1 kept [3]
+      #|U+0080 under 2: form:a: 1 kept [1]
+      #|U+07FF under 3: form:a: 1 kept [3]
+      #|U+07FF under 2: form:a: 1 kept [1]
+      #|U+0800 under 4: form:a: 1 kept [4]
+      #|U+0800 under 3: form:a: 1 kept [1]
+      #|U+FFFF under 4: form:a: 1 kept [4]
+      #|U+FFFF under 3: form:a: 1 kept [1]
+      #|U+10000 under 5: form:a: 1 kept [5]
+      #|U+10000 under 4: form:a: 1 kept [1]
+    ),
+  )
 }
 
 ///|
@@ -569,6 +624,15 @@ test "when the byte bound is reached, the oldest entries are evicted; an entry o
       #|1 entries, 320 bytes, 1 evicted
     ),
   )
+  // The smallest entry past the bound, one byte over it: "The Journal
+  // evicts at once an entry that takes more than the bound" (grpc/
+  // unmatched-and-refused-calls.md, "The values a message may print").
+  let one_short = harness(
+    [("users.json", journal_users)],
+    journal=@engine.JournalSettings(max_bytes=319),
+  )
+  let _ = one_short.record("GET", "/users/1")
+  inspect(one_short.stats(), content="0 entries, 0 bytes, 1 evicted")
   // Entries that take the bound exactly together are all kept: only beyond
   // it are the oldest evicted (running.md, Settings, --journal-max-bytes).
   // Two entries of 320 bytes fill a bound of 640; a third evicts the first.
@@ -1534,10 +1598,13 @@ test "each entry has a sequence number, and a query or the unmatched list pages 
     let json = @json.parse(query) catch { _ => abort("not JSON") }
     @engine.JournalQuery::from_json(json).after
   }
+  // The After schema of openapi/admin.json, to which a JournalQuery's
+  // `after` refers, is an integer with the minimum 0 and the maximum
+  // 9007199254740991, 2^53 - 1.
   inspect(
     [
       "{ \"after\": 0 }", "{ \"after\": 9007199254740991 }", "{ \"after\": -1 }",
-      "{ \"after\": 1.5 }", "{ \"after\": \"3\" }",
+      "{ \"after\": 1.5 }", "{ \"after\": \"3\" }", "{ \"after\": 9007199254740992 }",
     ]
     .map(query => {
       let read = @debug.to_string(read(query)) catch { err => err.message() }
@@ -1550,6 +1617,7 @@ test "each entry has a sequence number, and a query or the unmatched list pages 
       #|{ "after": -1 }: /after: must be an integer from 0 to 9007199254740991
       #|{ "after": 1.5 }: /after: must be an integer from 0 to 9007199254740991
       #|{ "after": "3" }: /after: must be an integer from 0 to 9007199254740991
+      #|{ "after": 9007199254740992 }: /after: must be an integer from 0 to 9007199254740991
     ),
   )
 }

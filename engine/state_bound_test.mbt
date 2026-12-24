@@ -222,6 +222,84 @@ test "at the bound: a write that would take the count above it writes nothing an
       #|refused requests: 4
     ),
   )
+  // At the bound and one byte past it by a character of each number of
+  // octets: the last of one octet, the first and the last of two and of
+  // three, and the first of four (RFC 3629, section 3). "Names, Session
+  // keys and JSON count their bytes in UTF-8", and "A request whose writes
+  // would take the count above the bound writes none of them" (variables.md,
+  // "The state bound"). Each write goes to engines of its own. With N the
+  // character's octets, it counts 154 + N either way: as the Session key of
+  // `count: 1`, 4 + N + 64 for the space and 86 for the Variable; as the
+  // value of `last` without a Session, 4 + 64 for the space, and 4 + 64 +
+  // N + 2 + 16 for the Variable, whose string has two quotes and no escape
+  // (RFC 8259, section 7).
+  let across = []
+  let cross = (
+    label : String,
+    count : Int32,
+    write : (Harness) -> @engine.Outcome,
+  ) => {
+    for bound in [count, count - 1] {
+      let h = harness([shop_state], state_max_bytes=bound)
+      let answer = reply(write(h))
+      across.push(
+        "\{label}, under \{bound}: \{answer}; \{h.state_bytes()} bytes",
+      )
+    }
+  }
+  let edges = [
+    ("U+007F", "\u{7F}", 1),
+    ("U+0080", "\u{80}", 2),
+    ("U+07FF", "\u{7FF}", 2),
+    ("U+0800", "\u{800}", 3),
+    ("U+FFFF", "\u{FFFF}", 3),
+    ("U+10000", "\u{10000}", 4),
+  ]
+  for edge in edges {
+    let (name, character, octets) = edge
+    cross("\{name}, a Session key", 154 + octets, h => {
+      h.send("POST", "/count", session=character)
+    })
+    cross("\{name}, a value", 154 + octets, h => {
+      h.send("POST", "/cart/items", body="\"\{character}\"")
+    })
+  }
+  // A lone surrogate in a Session key counts three bytes (the fifty-eighth
+  // round of #275's answers, point 25).
+  cross("U+D800 alone, a Session key", 157, h => {
+    h.send("POST", "/count", session=code_units([0xD800]))
+  })
+  inspect(
+    across.join("\n"),
+    content=(
+      #|U+007F, a Session key, under 155: 204 ; 155 bytes
+      #|U+007F, a Session key, under 154: 507 {"error":"state limit reached","stub":"count","message":"the writes would take per-Session state from 0 to 155 bytes, above its bound of 154 (--state-max-bytes)"}; 0 bytes
+      #|U+007F, a value, under 155: 201 ; 155 bytes
+      #|U+007F, a value, under 154: 507 {"error":"state limit reached","stub":"add-cart-item","message":"the writes would take per-Session state from 0 to 155 bytes, above its bound of 154 (--state-max-bytes)"}; 0 bytes
+      #|U+0080, a Session key, under 156: 204 ; 156 bytes
+      #|U+0080, a Session key, under 155: 507 {"error":"state limit reached","stub":"count","message":"the writes would take per-Session state from 0 to 156 bytes, above its bound of 155 (--state-max-bytes)"}; 0 bytes
+      #|U+0080, a value, under 156: 201 ; 156 bytes
+      #|U+0080, a value, under 155: 507 {"error":"state limit reached","stub":"add-cart-item","message":"the writes would take per-Session state from 0 to 156 bytes, above its bound of 155 (--state-max-bytes)"}; 0 bytes
+      #|U+07FF, a Session key, under 156: 204 ; 156 bytes
+      #|U+07FF, a Session key, under 155: 507 {"error":"state limit reached","stub":"count","message":"the writes would take per-Session state from 0 to 156 bytes, above its bound of 155 (--state-max-bytes)"}; 0 bytes
+      #|U+07FF, a value, under 156: 201 ; 156 bytes
+      #|U+07FF, a value, under 155: 507 {"error":"state limit reached","stub":"add-cart-item","message":"the writes would take per-Session state from 0 to 156 bytes, above its bound of 155 (--state-max-bytes)"}; 0 bytes
+      #|U+0800, a Session key, under 157: 204 ; 157 bytes
+      #|U+0800, a Session key, under 156: 507 {"error":"state limit reached","stub":"count","message":"the writes would take per-Session state from 0 to 157 bytes, above its bound of 156 (--state-max-bytes)"}; 0 bytes
+      #|U+0800, a value, under 157: 201 ; 157 bytes
+      #|U+0800, a value, under 156: 507 {"error":"state limit reached","stub":"add-cart-item","message":"the writes would take per-Session state from 0 to 157 bytes, above its bound of 156 (--state-max-bytes)"}; 0 bytes
+      #|U+FFFF, a Session key, under 157: 204 ; 157 bytes
+      #|U+FFFF, a Session key, under 156: 507 {"error":"state limit reached","stub":"count","message":"the writes would take per-Session state from 0 to 157 bytes, above its bound of 156 (--state-max-bytes)"}; 0 bytes
+      #|U+FFFF, a value, under 157: 201 ; 157 bytes
+      #|U+FFFF, a value, under 156: 507 {"error":"state limit reached","stub":"add-cart-item","message":"the writes would take per-Session state from 0 to 157 bytes, above its bound of 156 (--state-max-bytes)"}; 0 bytes
+      #|U+10000, a Session key, under 158: 204 ; 158 bytes
+      #|U+10000, a Session key, under 157: 507 {"error":"state limit reached","stub":"count","message":"the writes would take per-Session state from 0 to 158 bytes, above its bound of 157 (--state-max-bytes)"}; 0 bytes
+      #|U+10000, a value, under 158: 201 ; 158 bytes
+      #|U+10000, a value, under 157: 507 {"error":"state limit reached","stub":"add-cart-item","message":"the writes would take per-Session state from 0 to 158 bytes, above its bound of 157 (--state-max-bytes)"}; 0 bytes
+      #|U+D800 alone, a Session key, under 157: 204 ; 157 bytes
+      #|U+D800 alone, a Session key, under 156: 507 {"error":"state limit reached","stub":"count","message":"the writes would take per-Session state from 0 to 157 bytes, above its bound of 156 (--state-max-bytes)"}; 0 bytes
+    ),
+  )
 }
 
 ///|
