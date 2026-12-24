@@ -325,12 +325,13 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // what it found gives its code point, as in `found "あ" (U+3042)`".
   // The maintainer decided the form on 2026-12-24 (the sixty-eighth round
   // of #275's answers, point 15, #332) for the bug #545: `U+` and at least
-  // four upper-case hexadecimal digits. The characters are the bug's, with
-  // U+0080, the first that is not ASCII, and U+1F600, whose code point has
-  // five digits. U+0085 and U+2028 keep the escape that a problem's line
-  // has for them; U+007F, the last ASCII character, and U+000B are written
-  // as before, by their escape alone. The column is the character's. Each
-  // character is shown here as <c>, and is given by a YAML escape.
+  // four upper-case hexadecimal digits. The characters are the bug's, but
+  // for U+000C, with U+3042, the sentence's, U+0080, the first that is not
+  // ASCII, and U+1F600, whose code point has five digits. U+0085 and U+2028
+  // keep the escape that a problem's line has for them; U+007F, the last
+  // ASCII character, and U+000B are written as before, by their escape
+  // alone. The column is the character's. Each character is shown here as
+  // <c>, and is given by a YAML escape.
   let found = [
     ("\\xA0", '\u{a0}'),
     ("\\u3042", '\u{3042}'),
