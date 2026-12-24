@@ -16,7 +16,7 @@
 # both files, and the maintainer's acknowledgment of it at the merge is the
 # approval.
 
-buildinfo 1
+buildinfo 0
 cmd/smock 288
 cookies 0
 defdir 4
