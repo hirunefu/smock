@@ -8,6 +8,16 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Fixed
+
+- A template helper's integer argument, such as `substr`'s position, no
+  longer refuses some integers whose text is 214,748,364 characters or
+  longer. smock counted the exponent of such a number in 32 bits, where it
+  wrapped around: `1.5` followed by 299,999,986 zeros and `e3000000000` is
+  an integer, and smock read it as one with a fraction. A request body
+  holds such a number only with `--body-limit` raised
+  ([smock#538](https://github.com/hirunefu/smock/issues/538)).
+
 ## [0.5.0] - 2026-12-08
 
 **Upgrading from 0.4.0.** What a user of 0.4.0 may notice; the entries

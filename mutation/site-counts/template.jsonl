@@ -9,7 +9,7 @@
 {"file":"template/arguments.mbt","definition":"text_argument","text":"0866a949faa68e73","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"template/arguments.mbt","definition":"numeric_value","text":"0b71071765f5ee34","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"template/arguments.mbt","definition":"integer_value","text":"b90ca3f0a6d6e386","pinned":{"BODY":1,"IFC":1,"NOT":1},"full":{"BODY":1,"IFC":2,"NOT":1}}
-{"file":"template/arguments.mbt","definition":"writes_integer","text":"9d55553e653b3a51","pinned":{"BODY":1,"ROR":8,"IFC":9,"LCR":5,"NOT":1,"DEL":6,"BOOL":3,"AOR":10,"INT":10},"full":{"BODY":1,"ROR":8,"IFC":18,"LCR":5,"NOT":1,"DEL":6,"BOOL":3,"AOR":10,"INT":21}}
+{"file":"template/arguments.mbt","definition":"writes_integer","text":"df0f7d54ec85e27f","pinned":{"BODY":1,"ROR":8,"IFC":9,"LCR":5,"NOT":1,"DEL":6,"BOOL":3,"AOR":10,"INT":10},"full":{"BODY":1,"ROR":8,"IFC":18,"LCR":5,"NOT":1,"DEL":6,"BOOL":3,"AOR":10,"INT":21}}
 {"file":"template/arguments.mbt","definition":"integer_argument","text":"2a77da96591e9b44","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"template/arguments.mbt","definition":"check_result","text":"3ca5de2470bcb607","pinned":{"BODY":1,"ROR":1,"IFC":1},"full":{"BODY":1,"ROR":1,"IFC":2}}
 {"file":"template/arithmetic.mbt","definition":"ArithmeticHelper::name","text":"84235f41c2ae1cd1","pinned":{"BODY":1},"full":{"BODY":1}}
