@@ -514,6 +514,61 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
       #|6 entries, 17689 bytes, 0 evicted
     ),
   )
+  // A character at the limit and across it, whatever its octets: the last
+  // of one octet, the first and the last of two and of three, and the first
+  // of four (RFC 3629, section 3). The value is `a` and the character, so
+  // under a limit of one octet and the character's it is kept whole; under
+  // one octet less, the limit would split the character, or leave no room
+  // for one of one octet, and the value "is cut there, at the start of the
+  // character the limit would split" (matching.md, "When no Stub
+  // matches"): `a` stays.
+  let across = []
+  let edges = [
+    ("U+007F", "\u{7F}", 1),
+    ("U+0080", "\u{80}", 2),
+    ("U+07FF", "\u{7FF}", 2),
+    ("U+0800", "\u{800}", 3),
+    ("U+FFFF", "\u{FFFF}", 3),
+    ("U+10000", "\u{10000}", 4),
+  ]
+  for edge in edges {
+    let (name, character, octets) = edge
+    for body_limit in [1 + octets, octets] {
+      let h = harness(
+        [
+          (
+            "m.json",
+            (
+              #|{ "mocks": [{ "name": "m" }],
+              #|  "stubs": [{ "id": "f", "mock": "m",
+              #|    "request": { "body": { "form": { "a": "x" } } },
+              #|    "response": { "status": 200 } }] }
+            ),
+          ),
+        ],
+        journal=@engine.JournalSettings(body_limit~),
+      )
+      let _ = h.record("POST", "/", headers~, body="a=a\{character}")
+      across.push("\{name} under \{body_limit}: \{h.kept_values()}")
+    }
+  }
+  inspect(
+    across.join("\n"),
+    content=(
+      #|U+007F under 2: form:a: 1 kept [2]
+      #|U+007F under 1: form:a: 1 kept [1]
+      #|U+0080 under 3: form:a: 1 kept [3]
+      #|U+0080 under 2: form:a: 1 kept [1]
+      #|U+07FF under 3: form:a: 1 kept [3]
+      #|U+07FF under 2: form:a: 1 kept [1]
+      #|U+0800 under 4: form:a: 1 kept [4]
+      #|U+0800 under 3: form:a: 1 kept [1]
+      #|U+FFFF under 4: form:a: 1 kept [4]
+      #|U+FFFF under 3: form:a: 1 kept [1]
+      #|U+10000 under 5: form:a: 1 kept [5]
+      #|U+10000 under 4: form:a: 1 kept [1]
+    ),
+  )
 }
 
 ///|
