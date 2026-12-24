@@ -463,6 +463,18 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
       #|error: /userId: names the field user_id of replies.User, as "user_id" does: give a field once, by its proto name or its JSON name
     ),
   )
+  // The other order, the JSON name first: "Giving both in one object is a
+  // problem, at the key that comes later" (docs/grpc/messages.md, "The
+  // reply", the row "Any field"), here the proto name. The words are the
+  // case's above with the two names in each other's place, as the same
+  // words of a condition have them: "`<other key>` is the one that comes
+  // first, as written" (docs/ledgers/use-cases.md, M151).
+  inspect(
+    reply("User", { "userId": 1, "user_id": 2 }),
+    content=(
+      #|error: /user_id: names the field user_id of replies.User, as "userId" does: give a field once, by its proto name or its JSON name
+    ),
+  )
   inspect(
     reply("Everything", { "word": "a", "number": 1 }),
     content=(
