@@ -354,8 +354,9 @@ fn index_of(text : String, search : String, from : Int32) -> Int32 {
 /// it. The occurrences are found from the start, without overlap. Both the
 /// search and the replacement are literal text, and an empty search leaves
 /// the text unchanged. Either way, the result is bounded before it is
-/// built: the occurrences are counted first, and the search that builds it,
-/// over the same text from the same places, finds each of them again.
+/// built: for a search that is not empty, the occurrences are counted
+/// first, and the search that builds the result, over the same text from
+/// the same places, finds each of them again.
 fn replaced(
   text : String,
   search : String,
