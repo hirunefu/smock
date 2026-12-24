@@ -9711,9 +9711,11 @@ reviewer = ""
 # again on it: each, run alone by key (run.py --mutant), survives
 # template's 106 tests and the importers' 1398 on wasm-gc, and the
 # compiler's output differs. Neither reaches the abort. So each is
-# proposed again under its key, its reason argued on the new text, its
-# attempt pending and its reviewer empty: IFC of `count == 0` was a drawn
-# entry, so it is read again.
+# proposed again under its key, its reason argued on the new text and its
+# reviewer empty: IFC of `count == 0` was a drawn entry, so it is read
+# again. A separate context then tried both again (2026-12-24, on
+# 432614c6), through templates and white-box, and killed neither: each
+# attempt is in its entry.
 
 [[exclusion]]
 mutant = "template/strings.mbt,padded,ROR,<=,<,0"
@@ -9820,7 +9822,7 @@ text = "ff25f6e5fbc31e6a"
 category = "EQUIVALENT"
 reason = "replaced, for `replace(s, search, replacement)` and `replaceAll`, returns the text as it is for an empty search, after its bound check; otherwise it counts the occurrences of `search`, found from the start without overlap (`count`, at most one for replace), checks `text_bytes + count * growth` against the 1 MiB bound, returns the text as it is when `count == 0`, and otherwise builds the result: for each of the `count` occurrences, the text before it and the replacement, then the rest of the text from `offset`. The mutant writes `if false`, so with no occurrence it goes on to build: the loop over `0..<count` runs no time, `offset` is 0, and the rest of the text from 0, the whole text, is written: the same text that the code returns, after the same bound check, for every text, search and replacement. The sixty-eighth round of #275's answers (2026-12-24, point 2) made the `else` of the building loop's search an abort in place of a `break`; with no occurrence that loop runs no time, so the mutant does not reach it. The return at `count == 0` is a shortcut that saves the copy, not a check that decides nothing. replaced differs nowhere, called alone too. Class: equivalent."
 compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #332's sixty-eighth round (ticket/332-round-68) proposed it again under the same key on replaced's text with the abort (ff25f6e5fbc31e6a)", tests = ["none yet; the proposer's own check: read replaced as it is now: with no occurrence the mutant goes on to the build, whose loop over `0..<count` runs no time, so its abort is not reached, and which writes the whole text from offset 0, after the same bound check; run.py --mutant (one worker, 4G) on ticket/332-round-68 at 797a2fb8: it survived template's 106 tests and the importers' 1398 (definitions, engine, importopenapi, llm, serverparsers, settings) on wasm-gc, its compiler output differing; then once more with a scratch white-box sweep in template/ while it ran (not committed): 60000 well-formed texts of up to 8 pieces, with searches of 1 to 3 pieces and replacements of up to 2, drawn from a, b, ab, U+00E9, U+3042, U+1F600 and a quote, or in every second round from a and b alone, each result of replace and replaceAll compared with an oracle written apart from the code on UTF-16 code units: it survived that too"] }
+adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-24, which wrote none of the sixty-eighth round's changes to template and none of its entries, on ticket/332-round-68 at 432614c6 (replaced's text ff25f6e5fbc31e6a)", tests = ["read replaced as the abort left it: with no occurrence the mutant goes on to the build, whose loop over `0..<count` runs no time, so neither its search nor its abort is reached, and writes the text from offset 0, after the same bound check; a text that starts with a lone trailing surrogate, outside the contract, stops the code and the mutant alike, at the counting loop's first `exact_view`, before the mutated test", "scratch tests (not committed), each expected value from template-helpers.md (Strings: `s` with the first, or every, occurrence of `search` replaced; How helpers read their arguments: a result of at most 1 MiB of UTF-8), not from the code's lines: replace and replaceAll through templates in 8 texts (a query value, an empty one, U+1F600 then a, an integer beyond 2^53, 1.50, true, a header value, a literal) with 6 searches that occur in none of them (zz, abcabcabc, U+1F601, 0.25, false, cb) and 4 replacements (the empty text, r, a query value, and one of 1 MiB and one byte, which is padEnd's own error), each result as the text itself, and also through json(), len() and split() in a JSON body; white-box, texts of 1 MiB less one byte, of 1 MiB and of one byte more, in characters of 1, 2, 3 and 4 bytes, in which nothing occurs: the text, the text, the error; every text of up to 6 of a, b and U+1F600 with every search of up to 3 and 3 replacements, for the first occurrence and for all, 262320 results, 198546 of them with none, against a walk over the characters written apart from the code; and, outside the contract, 4 texts with a lone surrogate, compared by their code units", "run.py --mutant (one worker, 4G) with these present (template's 111 tests, 5 of them these, then the importers' 1398): this mutant survived both, its compiler output differing; applied by hand, it passed the 5 natively too. Two controls by hand failed them: a return at every count, and no check of the bound before that return"] }
 reviewer = ""
 
 [[exclusion]]
@@ -9829,7 +9831,7 @@ text = "ff25f6e5fbc31e6a"
 category = "EQUIVALENT"
 reason = "replaced, for `replace(s, search, replacement)` and `replaceAll`, returns the text as it is for an empty search, after its bound check; otherwise it counts the occurrences of `search`, found from the start without overlap (`count`, at most one for replace), checks `text_bytes + count * growth` against the 1 MiB bound, returns the text as it is when `count == 0`, and otherwise builds the result: for each of the `count` occurrences, the text before it and the replacement, then the rest of the text from `offset`. The mutant tests `count == -1`, which never holds, since `count` starts at 0 and only grows, so with no occurrence it goes on to build: the loop over `0..<count` runs no time, `offset` is 0, and the rest of the text from 0, the whole text, is written: the same text that the code returns, after the same bound check, for every text, search and replacement. The sixty-eighth round of #275's answers (2026-12-24, point 2) made the `else` of the building loop's search an abort in place of a `break`; with no occurrence that loop runs no time, so the mutant does not reach it. The return at `count == 0` is a shortcut that saves the copy, not a check that decides nothing. replaced differs nowhere, called alone too. Class: equivalent."
 compiler_output = "differs"
-adversarial = { context = "pending: a separate agent context, after #332's sixty-eighth round (ticket/332-round-68) proposed it again under the same key on replaced's text with the abort (ff25f6e5fbc31e6a)", tests = ["none yet; the proposer's own check: read replaced as it is now: `count` starts at 0 and only grows, so `count == -1` never holds, and with no occurrence the mutant goes on to the build, whose loop over `0..<count` runs no time, so its abort is not reached, and which writes the whole text from offset 0, after the same bound check; run.py --mutant (one worker, 4G) on ticket/332-round-68 at 797a2fb8: it survived template's 106 tests and the importers' 1398 (definitions, engine, importopenapi, llm, serverparsers, settings) on wasm-gc, its compiler output differing; then once more with a scratch white-box sweep in template/ while it ran (not committed): 60000 well-formed texts of up to 8 pieces, with searches of 1 to 3 pieces and replacements of up to 2, drawn from a, b, ab, U+00E9, U+3042, U+1F600 and a quote, or in every second round from a and b alone, each result of replace and replaceAll compared with an oracle written apart from the code on UTF-16 code units: it survived that too"] }
+adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-24, which wrote none of the sixty-eighth round's changes to template and none of its entries, on ticket/332-round-68 at 432614c6 (replaced's text ff25f6e5fbc31e6a)", tests = ["read replaced as the abort left it: `count` starts at 0 and only grows, so `count == -1` never holds, and with no occurrence the mutant goes on to the build, whose loop over `0..<count` runs no time, so neither its search nor its abort is reached, and writes the text from offset 0, after the same bound check", "scratch tests (not committed), each expected value from template-helpers.md (Strings: `s` with the first, or every, occurrence of `search` replaced; How helpers read their arguments: a result of at most 1 MiB of UTF-8), not from the code's lines: replace and replaceAll through templates in 8 texts (a query value, an empty one, U+1F600 then a, an integer beyond 2^53, 1.50, true, a header value, a literal) with 6 searches that occur in none of them (zz, abcabcabc, U+1F601, 0.25, false, cb) and 4 replacements (the empty text, r, a query value, and one of 1 MiB and one byte, which is padEnd's own error), each result as the text itself, and also through json(), len() and split() in a JSON body; white-box, texts of 1 MiB less one byte, of 1 MiB and of one byte more, in characters of 1, 2, 3 and 4 bytes, in which nothing occurs: the text, the text, the error; every text of up to 6 of a, b and U+1F600 with every search of up to 3 and 3 replacements, for the first occurrence and for all, 262320 results, 198546 of them with none, against a walk over the characters written apart from the code; and, outside the contract, 4 texts with a lone surrogate, compared by their code units", "run.py --mutant (one worker, 4G) with these present (template's 111 tests, 5 of them these, then the importers' 1398): this mutant survived both, its compiler output differing; applied by hand, it passed the 5 natively too. Two controls by hand failed them: a return at every count, and no check of the bound before that return"] }
 reviewer = ""
 
 # template/strings.mbt (#512, part 12 of 14 of template's triage for
@@ -9938,7 +9940,9 @@ reviewer = ""
 # on it: run alone by key, it survives template's 106 tests and the
 # importers' 1398 on wasm-gc, and the compiler's output differs. So it is
 # proposed again under its key, ARID, its reviewer empty: it was a drawn
-# entry, so it is read again.
+# entry, so it is read again. A separate context ran it again too
+# (2026-12-24, on 432614c6): 300 arrays of split, of 1 to 300 elements,
+# joined with another and pushed to, were the same with it.
 
 [[exclusion]]
 mutant = "template/strings.mbt,split_text,INT,1,2,1"
@@ -10349,6 +10353,20 @@ reviewer = ""
 # each with inputs before the merge. template is outside the scope of
 # STR, so their messages have no mutant and no ARID entry.
 #
+# That context (2026-12-24, on 432614c6) reached none of the ten points,
+# with an abort in place of each of the five arms that stay, on wasm-gc
+# and natively: every root of a reference with 39 forms of steps in 31
+# places of a template, for 2 requests; 206,628 results of the arithmetic
+# helpers at the ends of their bounds, and 120,000 chains of random ones;
+# 60,000 random texts and searches, and texts of up to 4 MiB; 60,000
+# random templates of `$if`s, `$each`s, objects and arrays, of which each
+# of the 6,361 with a `$if` without `else` at the root, or in a branch of
+# one there, was refused; 118,041 texts read as numbers; 712,320 calls of
+# helpers with arguments of every kind; and, on wasm-gc alone, 98,010
+# requests to Stubs with templates in a body, a header, `json`, events,
+# an LLM response, `variables` and `dataWrites`. Each gave what it gave
+# at 1890a723, before the round.
+#
 # Context::write_node's arm for a `$if`, which followed it a second time
 # and wrote null when nothing was left (seven points). Its four callers,
 # Structured::render and write_node's own arms for an object's members,
@@ -10441,8 +10459,7 @@ reviewer = ""
 # catch of `@json.parse`, and the three `_ => None` arms of
 # Context::reference for a query parameter, a header and a cookie. The
 # fifty-ninth round (point 23) kept another `None` of Context::reference,
-# after the loop frames, which is no uncovered point. A separate context
-# tries to reach each point after the context that proposed it.
+# after the loop frames, which is no uncovered point.
 
 [[exclusion]]
 file = "template/arguments.mbt"
