@@ -45,6 +45,14 @@ of each GitHub release include its section
   condition gave a value for a field of it never finished loading.
   protobuf's own wrappers are read and printed as before
   ([smock#546](https://github.com/hirunefu/smock/issues/546)).
+- A gRPC reply or error detail is now refused when it holds a value of a
+  type with a ProtoJSON form of its own, such as a wrapper or a Timestamp,
+  that the Descriptor set declares in an editions file or as a MessageSet,
+  kinds of type that smock does not serve. A message in an Any could hold
+  such a value: smock sent it, though its own decoder refuses it. It is
+  now a problem when the files load, at the JSON Pointer of the value; one
+  that a template renders gets INTERNAL `template failed`
+  ([smock#549](https://github.com/hirunefu/smock/issues/549)).
 
 ## [0.5.0] - 2026-12-08
 

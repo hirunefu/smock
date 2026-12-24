@@ -457,7 +457,7 @@ fn DescriptorSet::encoded_message(
 /// `json`, a message of the type `message`, a well-known type whose form is
 /// `form`, nested at depth `depth`, encoded, as `write_well_known` reads
 /// it. Raises `Unfit` when it is not such a message, and `EncodeError` when
-/// it nests too deep.
+/// the type is not encoded yet or nests too deep.
 fn DescriptorSet::encoded_well_known(
   self : DescriptorSet,
   message : MessageDescriptor,
@@ -465,6 +465,9 @@ fn DescriptorSet::encoded_well_known(
   json : Json,
   depth : Int32,
 ) -> Bytes raise {
+  if not_encoded(message) is Some(why) {
+    raise EncodeError(pointer="", message=why)
+  }
   if depth >= max_depth {
     raise EncodeError(
       pointer="",
