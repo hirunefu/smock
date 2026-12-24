@@ -38,6 +38,13 @@ of each GitHub release include its section
   100,000 characters or more it could encode a value that is no integer, or
   refuse one that is
   ([smock#543](https://github.com/hirunefu/smock/issues/543)).
+- A type that a Descriptor set names as a wrapper, such as
+  `google.protobuf.Int64Value`, but gives a field 1 of another type than
+  protobuf does, is now read and printed as an object of its fields. When
+  field 1 of such a type led back to the type, a gRPC Stub whose `json`
+  condition gave a value for a field of it never finished loading.
+  protobuf's own wrappers are read and printed as before
+  ([smock#546](https://github.com/hirunefu/smock/issues/546)).
 
 ## [0.5.0] - 2026-12-08
 

@@ -67,9 +67,9 @@ pub(all) enum JsonForm {
 
 ///|
 /// How ProtoJSON writes a message of this type. A type named as a wrapper
-/// that has no field numbered 1, or named `google.protobuf.Struct` or
-/// `google.protobuf.ListValue` whose field 1 is missing or is not a
-/// repeated message, is `Fields`.
+/// whose field 1 is missing or has another type than the one it wraps, or
+/// named `google.protobuf.Struct` or `google.protobuf.ListValue` whose
+/// field 1 is missing or is not a repeated message, is `Fields`.
 pub fn MessageDescriptor::json_form(self : MessageDescriptor) -> JsonForm {
   match well_known_form(self) {
     None => Fields
@@ -97,8 +97,8 @@ let max_duration_seconds : Int64 = 315576000000L
 
 ///|
 /// The form of its own in which ProtoJSON prints `message`, or `None` for a
-/// message that it prints as an object of its fields, Empty included. A
-/// wrapper that has no field numbered 1 is printed as an object.
+/// message that it prints as an object of its fields, Empty included. A type
+/// named as a wrapper is one only as `wrapper_form` says.
 fn well_known_form(message : MessageDescriptor) -> WellKnown? {
   let name = message.full_name
   if !name.has_prefix("google.protobuf.") {
@@ -108,22 +108,15 @@ fn well_known_form(message : MessageDescriptor) -> WellKnown? {
     "google.protobuf.Timestamp" => Some(Timestamp)
     "google.protobuf.Duration" => Some(Duration)
     "google.protobuf.FieldMask" => Some(FieldMask)
-    "google.protobuf.DoubleValue"
-    | "google.protobuf.FloatValue"
-    | "google.protobuf.Int64Value"
-    | "google.protobuf.UInt64Value"
-    | "google.protobuf.Int32Value"
-    | "google.protobuf.UInt32Value"
-    | "google.protobuf.BoolValue"
-    | "google.protobuf.StringValue"
-    | "google.protobuf.BytesValue" => {
-      let index = message.field_index(1)
-      if index >= 0 {
-        Some(Wrapper(index))
-      } else {
-        None
-      }
-    }
+    "google.protobuf.DoubleValue" => wrapper_form(message, Double)
+    "google.protobuf.FloatValue" => wrapper_form(message, Float)
+    "google.protobuf.Int64Value" => wrapper_form(message, Int64)
+    "google.protobuf.UInt64Value" => wrapper_form(message, UInt64)
+    "google.protobuf.Int32Value" => wrapper_form(message, Int32)
+    "google.protobuf.UInt32Value" => wrapper_form(message, UInt32)
+    "google.protobuf.BoolValue" => wrapper_form(message, Bool)
+    "google.protobuf.StringValue" => wrapper_form(message, String)
+    "google.protobuf.BytesValue" => wrapper_form(message, Bytes)
     "google.protobuf.Struct" | "google.protobuf.ListValue" => {
       let index = message.field_index(1)
       guard index >= 0 &&
@@ -140,6 +133,20 @@ fn well_known_form(message : MessageDescriptor) -> WellKnown? {
     "google.protobuf.Value" => Some(Value)
     "google.protobuf.Any" => Some(Any)
     _ => None
+  }
+}
+
+///|
+/// The form of `message`, a type named as the wrapper of a value of the type
+/// `wrapped`: a wrapper when its field numbered 1 has that type, and `None`
+/// when that field is missing or has another. `wrapped` is never a message,
+/// so no wrapper leads to another one, or back to itself.
+fn wrapper_form(message : MessageDescriptor, wrapped : FieldType) -> WellKnown? {
+  let index = message.field_index(1)
+  if index >= 0 && message.fields[index].type_ == wrapped {
+    Some(Wrapper(index))
+  } else {
+    None
   }
 }
 
