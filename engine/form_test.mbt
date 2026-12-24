@@ -520,6 +520,46 @@ test "a form pattern matches the decoded value, with U+FFFD for each byte that i
       #|[application/x-www-form-urlencoded] "v=%78zy" -> s
     ),
   )
+  // A pattern "is matched against the same value as an exact condition"
+  // (matching.md, "Pattern conditions"), so each character of RFC 3629's
+  // table (section 3) is one character to it, and not U+FFFD, however many
+  // octets it takes: the last of one octet, U+007F; the first and the last
+  // of two, U+0080 and U+07FF, and of three, U+0800 and U+FFFF; and the
+  // first of four, U+10000. ED A0 80, the surrogate U+D800, is three
+  // U+FFFD, since the WHATWG Encoding Standard's UTF-8 decoder finds an
+  // error at each of its bytes, as for an exact condition above.
+  let edges = stubs([
+    (
+      #|{ "id": "one", "mock": "m",
+      #|  "request": { "body": { "form": { "v": { "pattern": "[^\ufffd]" } } } },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "three", "mock": "m",
+      #|  "request": { "body": { "form": { "v": { "pattern": "\ufffd{3}" } } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  inspect(
+    posted(edges, [
+      (form, "v=%7F"),
+      (form, "v=%C2%80"),
+      (form, "v=%DF%BF"),
+      (form, "v=%E0%A0%80"),
+      (form, "v=%EF%BF%BF"),
+      (form, "v=%F0%90%80%80"),
+      (form, "v=%ED%A0%80"),
+    ]),
+    content=(
+      #|[application/x-www-form-urlencoded] "v=%7F" -> one
+      #|[application/x-www-form-urlencoded] "v=%C2%80" -> one
+      #|[application/x-www-form-urlencoded] "v=%DF%BF" -> one
+      #|[application/x-www-form-urlencoded] "v=%E0%A0%80" -> one
+      #|[application/x-www-form-urlencoded] "v=%EF%BF%BF" -> one
+      #|[application/x-www-form-urlencoded] "v=%F0%90%80%80" -> one
+      #|[application/x-www-form-urlencoded] "v=%ED%A0%80" -> three
+    ),
+  )
 }
 
 ///|
