@@ -907,18 +907,19 @@ reason = "The call `@env.args()` in main, which gives run the process's argument
 argument = "These points are the entry of the testee of protobuf's conformance suite, a native executable that no package imports and smock's image does not hold: `main` (protobuf-conformance/main.mbt), which passes the process's arguments, stdin and stdout to `run` and ends the process with the status that `run` returns, and `exit`, which only `main` calls and which ends the process through `@sys.exit`. No test can run them in-process: `main` is the program's entry, which no code calls, and a test that called `exit` would end its own test executable. The conformance job runs every one of them in each CI run (.github/workflows/build-test.yml, job `protobuf-conformance`, through scripts/check-conformance.sh): protobuf's conformance_test_runner starts the testee with the committed Descriptor set, and the testee calls `exit` with 0 once its stdin ends, when the runner has ended. `run`, and the functions that it calls, the package's own tests call in-process."
 reviewer = "the maintainer, 2026-12-17, who approved this argument in the sixty-fourth round"
 
-# The two abort arms that #275's sixty-fourth round (2026-12-17, point
-# 12) put in place of respond's `catch` arms on smock/protobuf's own
-# output, in its arm for a binary message asked for in the binary
-# encoding: the parse of the JSON that decode_canonical_json has just
-# printed, which it promises as compact JSON text in UTF-8, of messages
-# nested no deeper than 100, far below @json.parse's bound of 1024; and
-# encode_json of that JSON, which reads JSON as ProtoJSON reads it. The
-# first rests on that reason, the second on a search for an input that
-# reaches it, which found none. A case of the conformance suite that
-# reached either would end the testee and fail the conformance job.
-# protobuf-conformance is outside the scope of STR, so the messages have
-# no mutant and no ARID entry.
+# The abort arm that #275's sixty-fourth round (2026-12-17, point 12) put
+# in place of respond's `catch` arm on the parse of the JSON that
+# decode_canonical_json has just printed, in its arm for a binary message
+# asked for in the binary encoding. decode_canonical_json promises compact
+# JSON text in UTF-8, of messages nested no deeper than 100, far below
+# @json.parse's bound of 1024. That round made the `catch` arm on
+# encode_json of that JSON an abort too, on a search that found no input
+# that reaches it. Since #544's fix one does, and the sixty-ninth round
+# (2026-12-24, point 1) made that arm answer with a serialize error; its
+# entry is gone. A case of the conformance suite that reached the abort
+# would end the testee and fail the conformance job. protobuf-conformance
+# is outside the scope of STR, so the message has no mutant and no ARID
+# entry.
 
 [[exclusion]]
 file = "protobuf-conformance/testee.mbt"
@@ -927,15 +928,6 @@ position = "35:14"
 text = "45b090d3ffd8cea4"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"smock/protobuf prints JSON that parses\"."
-reviewer = ""
-
-[[exclusion]]
-file = "protobuf-conformance/testee.mbt"
-definition = "respond"
-position = "38:14"
-text = "45b090d3ffd8cea4"
-category = "UNREACHABLE"
-reason = "An abort arm, which an invariant guards; its message: \"smock/protobuf encodes the JSON it prints\". The invariant rests on a search and not on a reason: no input that reaches it was found by the three contexts that searched for one."
 reviewer = ""
 
 # engine's uncovered points that are no abort arm (#333, the criterion
