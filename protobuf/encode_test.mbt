@@ -469,6 +469,9 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
   // case's above with the two names in each other's place, as the same
   // words of a condition have them: "`<other key>` is the one that comes
   // first, as written" (docs/ledgers/use-cases.md, M151).
+  // The maintainer confirmed these words for a reply too, as the code has
+  // them, on 2026-12-24 (the sixty-eighth round of #275's answers, point 8,
+  // #331).
   inspect(
     reply("User", { "userId": 1, "user_id": 2 }),
     content=(
