@@ -36,9 +36,11 @@
 # (UNREACHABLE: an arm that an invariant guards with an abort). The
 # baseline counted 29 such points, but two of them are no abort arm: the
 # two points of `Remove => return self.apply_whole(at, write.op, bucket,
-# value)` in engine/writes.mbt's WorkingCopies::apply, at 37:17 and 37:29
-# in the definition. They have no entry: they stay uncovered, to be tested
-# by engine's L4 ticket (#333).
+# value)` in engine/writes.mbt's WorkingCopies::apply, at 37:17 and
+# 37:29 in the definition. They are not of this batch. No input reaches
+# them, so no test covers them: #275's sixty-eighth round (2026-12-24,
+# point 1) kept the arm, and each has an entry of its own with a written
+# argument, below, among engine's points that are no abort arm.
 
 [[exclusion]]
 file = "definitions/read.mbt"
@@ -922,6 +924,90 @@ position = "38:14"
 text = "45b090d3ffd8cea4"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"smock/protobuf encodes the JSON it prints\". The invariant rests on a search and not on a reason: no input that reaches it was found by the three contexts that searched for one."
+reviewer = ""
+
+# engine's uncovered points that are no abort arm (#333, the criterion
+# "L1 and L2"): the arm of Engine::recheck_ephemeral for a Mock that is
+# gone, the arm of Engine::render for writes past the bound on
+# per-Session state (two points), and the arms of WorkingCopies::apply
+# and apply_whole for a `remove` without a key (two points each). No
+# input reaches them, and each gives the right result or the right error
+# for its case, so #275's sixty-eighth round (2026-12-24, point 1) kept
+# the code as it is and gave each point an UNREACHABLE entry with its
+# written argument, which the maintainer reads; the code of the four
+# arms is unchanged. The arms that gave a wrong value without a sign, or
+# skipped data that breaks a rule, became the aborts above. A separate
+# agent context tries to reach each point after the context that
+# proposed it.
+
+[[exclusion]]
+file = "engine/ephemeral.mbt"
+definition = "Engine::recheck_ephemeral"
+position = "6:52"
+text = "d94503b55f91082a"
+category = "UNREACHABLE"
+reason = "The arm `else { continue }` of the guard that the Mock of the Ephemeral Stubs is among those of the new snapshot. No input reaches it: a reload drops the Ephemeral Stubs of a Mock that is gone just before. To skip such a Mock is right."
+argument = "Engine::recheck_ephemeral is private to engine, and no test calls it. Its one caller is Engine::reload (engine/engine.mbt), which gives it `mocks`, every Mock of the snapshot it has just taken in, by name. Just before the call, with the same map, reload runs `self.ephemeral.remove_where((mock, _) => !mocks.contains(mock))`. EphemeralStubs::remove_where (engine/ephemeral.mbt) goes through every Mock that `by_mock` names, removes the list of each of its Sessions for which the test holds, the no-Session space included, and then the Mock itself when no list is left. The test depends on the Mock alone, so for a Mock that `mocks` lacks every list goes, and the Mock with them. Nothing runs between the two calls, since reload is synchronous. So every Mock that recheck_ephemeral takes from `by_mock` is in `mocks`, and the arm is never taken. If it ever were, to skip the Mock would be right: its set is gone with it, so there is no method to look up."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/render.mbt"
+definition = "Engine::render"
+position = "85:13"
+text = "be907505b941e4e9"
+category = "UNREACHABLE"
+reason = "The arm `StateLimitReached(message)` of the catch around preview_writes: its `failed = Some(...)`, which would show the answer for writes past the bound on per-Session state. No input reaches it: a rendering applies no bound."
+argument = "The arm is in the `catch` around Engine::render's one call of preview_writes (engine/render.mbt), which raises a WriteFailure: ValueFailed, ApplyFailed or StateLimitReached. WriteFailure is private to engine, and no test raises one. StateLimitReached of WriteFailure is raised in one place, Engine::write_state (engine/writes.mbt), when the growth of the count does not fit the bound; the errors of that name that Engine::set_data and Engine::set_variable raise are AdminError's, another type. preview_writes neither calls write_state nor reads the bound. What it does call raises only the other two: check_write_buckets, WorkingCopies::apply and apply_whole raise only what apply_failed makes, an ApplyFailed, since apply takes the KeyedFailure of a write to one item and raises it as one; and preview_writes itself raises the RenderError of render_writes as a ValueFailed. So the arm is never taken. It stays, since the match must cover every WriteFailure. If it ever were taken, its answer would be the right one: what a request whose writes do not fit gets from Engine::handle, 507, or RESOURCE_EXHAUSTED for a gRPC Stub."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/render.mbt"
+definition = "Engine::render"
+position = "87:17"
+text = "be907505b941e4e9"
+category = "UNREACHABLE"
+reason = "The arm `StateLimitReached(message)` of the catch around preview_writes: its call of state_limit_reached, which would make the answer for writes past the bound on per-Session state. No input reaches it: a rendering applies no bound."
+argument = "The arm is in the `catch` around Engine::render's one call of preview_writes (engine/render.mbt), which raises a WriteFailure: ValueFailed, ApplyFailed or StateLimitReached. WriteFailure is private to engine, and no test raises one. StateLimitReached of WriteFailure is raised in one place, Engine::write_state (engine/writes.mbt), when the growth of the count does not fit the bound; the errors of that name that Engine::set_data and Engine::set_variable raise are AdminError's, another type. preview_writes neither calls write_state nor reads the bound. What it does call raises only the other two: check_write_buckets, WorkingCopies::apply and apply_whole raise only what apply_failed makes, an ApplyFailed, since apply takes the KeyedFailure of a write to one item and raises it as one; and preview_writes itself raises the RenderError of render_writes as a ValueFailed. So the arm is never taken. It stays, since the match must cover every WriteFailure. If it ever were taken, its answer would be the right one: what a request whose writes do not fit gets from Engine::handle, 507, or RESOURCE_EXHAUSTED for a gRPC Stub."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/writes.mbt"
+definition = "WorkingCopies::apply"
+position = "37:17"
+text = "a7ac0962640c41bc"
+category = "UNREACHABLE"
+reason = "The arm for a `remove` without a key from a keyed bucket, `Remove => return self.apply_whole(at, write.op, bucket, value)`: its `return`. No input reaches it: every `remove` has a key."
+argument = "WorkingCopies::apply is private to engine, and no test calls it. Its two callers, apply_writes (engine/writes.mbt) and preview_writes (engine/render.mbt), give it each write with the key that render_writes made for it, which is `Some` of the rendered text for every write that has a key template. The arm is inside `if key is None`, for the op `remove`. Every `remove` has a key. Only definitions builds a DataWrite, which is read-only outside its package, and there only File::read_data_write (definitions/writes.mbt) does, for a Stub of the Definition files and for an Ephemeral Stub alike. It reports a `remove` without `key`, a `key` that is not a string and one that does not parse as a template, and it gives a write only when it has reported nothing, so a `remove` it gives has the template of its key. So the key of a `remove` is never None there, and the arm is never taken. If it ever were, apply_whole's own arm for a `remove` would answer it with the right error, `\"remove\" needs \"key\"`, and nothing would be written."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/writes.mbt"
+definition = "WorkingCopies::apply"
+position = "37:29"
+text = "a7ac0962640c41bc"
+category = "UNREACHABLE"
+reason = "The arm for a `remove` without a key from a keyed bucket, `Remove => return self.apply_whole(at, write.op, bucket, value)`: its call of apply_whole. No input reaches it: every `remove` has a key."
+argument = "WorkingCopies::apply is private to engine, and no test calls it. Its two callers, apply_writes (engine/writes.mbt) and preview_writes (engine/render.mbt), give it each write with the key that render_writes made for it, which is `Some` of the rendered text for every write that has a key template. The arm is inside `if key is None`, for the op `remove`. Every `remove` has a key. Only definitions builds a DataWrite, which is read-only outside its package, and there only File::read_data_write (definitions/writes.mbt) does, for a Stub of the Definition files and for an Ephemeral Stub alike. It reports a `remove` without `key`, a `key` that is not a string and one that does not parse as a template, and it gives a write only when it has reported nothing, so a `remove` it gives has the template of its key. So the key of a `remove` is never None there, and the arm is never taken. If it ever were, apply_whole's own arm for a `remove` would answer it with the right error, `\"remove\" needs \"key\"`, and nothing would be written."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/writes.mbt"
+definition = "WorkingCopies::apply_whole"
+position = "46:15"
+text = "af34eed022fc49c7"
+category = "UNREACHABLE"
+reason = "The arm for a `remove` applied to a whole bucket, `Remove => raise apply_failed(at, \"\\\"remove\\\" needs \\\"key\\\"\")`: its `raise`. No input reaches it: every `remove` has a key, and is applied to one item of a keyed bucket."
+argument = "WorkingCopies::apply_whole is private to engine, and only WorkingCopies::apply calls it, in three places: for a bucket without `key`, whatever the op; for a `set` without a key to a keyed bucket, whose op is `set`; and for a `remove` without a key from a keyed bucket. Every `remove` has a key. Only definitions builds a DataWrite, which is read-only outside its package, and there only File::read_data_write (definitions/writes.mbt) does, for a Stub of the Definition files and for an Ephemeral Stub alike. It reports a `remove` without `key`, a `key` that is not a string and one that does not parse as a template, and it gives a write only when it has reported nothing, so a `remove` it gives has the template of its key. So the third place is never reached, as apply's entries at 37:17 and 37:29 say. The first never has a `remove` either: check_write_buckets, which Engine::write_state and preview_writes call before any write renders or applies, refuses a write with a key to a bucket without `key`, and a `remove` always has one. A CRUD Stub's delete calls remove_item itself. So the op is never `remove` here, and the arm is never taken. If it ever were, its error is the right one for its case: a request gets 500 `data write failed`, a gRPC call INTERNAL, and nothing is written."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/writes.mbt"
+definition = "WorkingCopies::apply_whole"
+position = "46:21"
+text = "af34eed022fc49c7"
+category = "UNREACHABLE"
+reason = "The arm for a `remove` applied to a whole bucket, `Remove => raise apply_failed(at, \"\\\"remove\\\" needs \\\"key\\\"\")`: its call of apply_failed. No input reaches it: every `remove` has a key, and is applied to one item of a keyed bucket."
+argument = "WorkingCopies::apply_whole is private to engine, and only WorkingCopies::apply calls it, in three places: for a bucket without `key`, whatever the op; for a `set` without a key to a keyed bucket, whose op is `set`; and for a `remove` without a key from a keyed bucket. Every `remove` has a key. Only definitions builds a DataWrite, which is read-only outside its package, and there only File::read_data_write (definitions/writes.mbt) does, for a Stub of the Definition files and for an Ephemeral Stub alike. It reports a `remove` without `key`, a `key` that is not a string and one that does not parse as a template, and it gives a write only when it has reported nothing, so a `remove` it gives has the template of its key. So the third place is never reached, as apply's entries at 37:17 and 37:29 say. The first never has a `remove` either: check_write_buckets, which Engine::write_state and preview_writes call before any write renders or applies, refuses a write with a key to a bucket without `key`, and a `remove` always has one. A CRUD Stub's delete calls remove_item itself. So the op is never `remove` here, and the arm is never taken. If it ever were, its error is the right one for its case: a request gets 500 `data write failed`, a gRPC call INTERNAL, and nothing is written."
 reviewer = ""
 
 # #328's batch (cookies and metrics; the survivors of the first weekly
