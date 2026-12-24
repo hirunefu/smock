@@ -977,20 +977,18 @@ fn DescriptorSet::print_map(
         }
     }
     out.write_byte(b':')
-    let entry_depth = depth + 1
     match values[value_index] {
-      // A message value that the entry leaves out prints as an empty
-      // message. No message was sent, so it is no deeper than its entry.
-      None if self.message_of(value_field) is Some(type_) =>
-        self.print_message(
+      // A message value that the entry leaves out is an empty message. No
+      // message was sent, so it is no deeper than its entry.
+      None if value_field.type_ is (Message | Group) =>
+        self.print_value(
           out,
-          type_,
-          [entries[i][0:0]],
-          entry_depth,
+          value_field,
+          Some(Messages([entries[i][0:0]])),
+          depth,
           canonical~,
         )
-      value =>
-        self.print_value(out, value_field, value, entry_depth, canonical~)
+      value => self.print_value(out, value_field, value, depth + 1, canonical~)
     }
     out.release_to(before)
   }
