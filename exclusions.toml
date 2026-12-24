@@ -578,18 +578,21 @@ reviewer = ""
 # scope of STR, so the messages have no mutant and no ARID entry.
 #
 # A caller of engine's public functions can reach three of the four, all
-# but member_value's, if it does what the doc comment of Engine::set_data
-# rules out (the sixty-ninth round, 2026-12-24, point 5): give it a value
-# that the engine returned. Engine::set_data keeps the value it is given,
-# not a copy, and Engine::read_data gives the value that is kept. So a
-# caller that sets a bucket without `key` to the value that read_data gave
-# it for a keyed one makes the two share one array, and an `append` of 5 to
-# the first then puts 5 in the second, in the initial value itself when
-# read_data gave that. smock has no such caller: the server, the only
-# one that calls set_data, gives it the value that it has just parsed
-# from the body of an Admin API request, and never changes or gives it
-# again. member_value's arm is not reached even so, since a list gives
-# each item to passes before it sorts.
+# but member_value's, by a change to a value that the engine holds.
+# Engine::set_data keeps the value it is given, not a copy, and
+# Engine::read_data gives the value that is kept. So a caller that sets a
+# bucket without `key` to the value that read_data gave it for a keyed
+# one makes the two share one array, and an `append` of 5 to the first
+# then puts 5 in the second, in the initial value itself when read_data
+# gave that. Engine::set_data's doc comment rules that out, and a change
+# to the value once it is given (the sixty-ninth round, 2026-12-24, point
+# 5). A caller that puts 5 in the array that read_data, list_data,
+# set_data or drop_data gave it reaches them too, and no doc comment
+# speaks of that. smock has no such caller: the server, the only one that
+# calls set_data, gives it the value that it has just parsed from the
+# body of an Admin API request, never changes or gives it again, and only
+# prints what those four functions return. member_value's arm is not
+# reached even so, since a list gives each item to passes before it sorts.
 
 [[exclusion]]
 file = "engine/keyed.mbt"
