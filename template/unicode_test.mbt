@@ -33,6 +33,12 @@ let spaced : @template.Input = {
 
 ///|
 test "uppercase and lowercase map each code point to its simple case, one to one, so ß, which has no upper case of one code point, stays" {
+  // docs/definition-files/template-helpers.md, Strings: "Case mapping is
+  // the simple one in the Unicode Character Database: each code point maps
+  // to one code point", so "`ß`, whose upper case is two letters, stays
+  // `ß`, and `İ` becomes `i`". The mappings are fields 12 and 13 (the
+  // simple uppercase and lowercase mappings) of UnicodeData.txt of Unicode
+  // 18.0.0, where ß, ŉ, ﬀ and ǰ have no uppercase. (#338)
   inspect(
     [
       rendered(
