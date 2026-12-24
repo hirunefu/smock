@@ -10356,6 +10356,21 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"each occurrence counted is found again\"."
 reviewer = ""
 
+# split_text's `else { break }`, for an occurrence of the separator that
+# the second loop does not find, as in replaced above: for a separator
+# that is not empty, the first loop counts the occurrences from offset 0,
+# and the second makes the same searches of the same text from the same
+# offsets, `count` times.
+
+[[exclusion]]
+file = "template/strings.mbt"
+definition = "split_text"
+position = "41:7"
+text = "a5a428190c3100ec"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"each occurrence counted is found again\"."
+reviewer = ""
+
 # unicode/unicode.mbt (#338, the triage of unicode and buildinfo):
 # survivors of the weekly run on main at 1db27a17 (47934760578) that no
 # input through unicode's public functions, upper, lower and

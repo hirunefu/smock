@@ -403,7 +403,9 @@ fn replaced(
 /// `name`, inserted at `at` gives it. The occurrences are found from the start, without
 /// overlap, and an empty separator splits into code points. An empty text
 /// gives one empty string, whatever the separator. The array is bounded, as
-/// its compact JSON, before it is built.
+/// its compact JSON, before it is built: for a separator that is not empty,
+/// the occurrences are counted first, and the search that builds the array,
+/// over the same text from the same places, finds each of them again.
 fn split_text(
   text : String,
   separator : String,
@@ -444,7 +446,7 @@ fn split_text(
   offset = 0
   for _ in 0..<count {
     guard text.exact_view(start=offset).find(separator) is Some(found) else {
-      break
+      abort("each occurrence counted is found again")
     }
     items.push(
       Json::string(text.exact_view(start=offset, end=offset + found).to_owned()),
