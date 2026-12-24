@@ -554,29 +554,39 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a place's pointer is a JSON Pointer\"."
 reviewer = ""
 
-# The abort arm that #275's sixty-eighth round (2026-12-24, point 1) put
-# in place of an `else` that skipped, without a sign, an item of a keyed
-# bucket that is not an object: item_index's `continue`. Its callers give
-# it the items of a bucket that has `key` now, and such a bucket's value
-# is always an array of objects, as @definitions.keyed_problems checks:
-# its initial value when the files load (File::read_bucket), a copy that
-# the Admin API sets (Engine::set_data) and a sample's data
-# (check_sample_data). WorkingCopies::apply checks the value of a `set`
-# without a key the same way; set_item and append_item refuse a value
-# that is not an object, merge_item merges into an item's own object, and
-# remove_item only takes an item out. A CRUD Stub writes through the same
-# four. Engine::reload drops the copies of a bucket whose `key` or
-# initial value changed, so no copy written without `key` is read with
-# one. So nothing reaches the arm (UNREACHABLE), as nothing reaches the
+# The two abort arms that #275's sixty-eighth round (2026-12-24, point
+# 1) put in place of an `else` that skipped, without a sign, an item of
+# a keyed bucket that is not an object, each in a commit of its own:
+# item_index's `continue` and new_key's. The callers give them the items
+# of a bucket that has `key` now, and such a bucket's value is always an
+# array of objects, as @definitions.keyed_problems checks: its initial
+# value when the files load (File::read_bucket), a copy that the Admin
+# API sets (Engine::set_data) and a sample's data (check_sample_data).
+# WorkingCopies::apply checks the value of a `set` without a key the
+# same way; set_item and append_item refuse a value that is not an
+# object, merge_item merges into an item's own object, and remove_item
+# only takes an item out. A CRUD Stub writes through the same four.
+# Engine::reload drops the copies of a bucket whose `key` or initial
+# value changed, so no copy written without `key` is read with one. So
+# nothing reaches either arm (UNREACHABLE), as nothing reaches the
 # aborts of crud_read, crud_list and merge_item above, which guard the
-# same rules. engine is outside the scope of STR, so the message has no
-# mutant and no ARID entry.
+# same rules. engine is outside the scope of STR, so the messages have
+# no mutant and no ARID entry.
 
 [[exclusion]]
 file = "engine/keyed.mbt"
 definition = "item_index"
 position = "4:42"
 text = "9a7219f63390a707"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a keyed bucket holds objects\"."
+reviewer = ""
+
+[[exclusion]]
+file = "engine/keyed.mbt"
+definition = "new_key"
+position = "15:11"
+text = "27385d2478c92fed"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a keyed bucket holds objects\"."
 reviewer = ""

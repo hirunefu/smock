@@ -257,6 +257,8 @@ fn WorkingCopies::append_item(
 /// - `Uuid`: a version 4 UUID drawn from `rand`, the request's helper
 ///   generator, as `fake.uuid()` draws it, and drawn again while an item
 ///   has it.
+///
+/// Every item is an object, as for `item_index`.
 fn new_key(
   items : Array[Json],
   key_member : String,
@@ -270,7 +272,9 @@ fn new_key(
       // there is one.
       let mut taken : Set[String]? = None
       for item in items {
-        guard item is Object(members) else { continue }
+        guard item is Object(members) else {
+          abort("a keyed bucket holds objects")
+        }
         match members.get(key_member) {
           Some(Number(n, ..)) => {
             let key = n.to_int64()
