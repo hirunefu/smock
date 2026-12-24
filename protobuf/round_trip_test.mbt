@@ -2168,15 +2168,17 @@ fn moment(
 }
 
 ///|
-/// Nanoseconds from 0 to 999,999,999, whole milliseconds and microseconds
-/// among them, with the fraction of a second they are given as, with "0 to
-/// 9 fractional digits" (docs/grpc/messages.md, "The reply"), and the one
-/// they print as: "the fewest fractional digits of 0, 3, 6 and 9 that hold
-/// their nanoseconds" ("Well-known types").
+/// Nanoseconds from 0 to 999,999,999, with the fraction of a second they
+/// are given as, with "0 to 9 fractional digits" (docs/grpc/messages.md,
+/// "The reply"), and the one they print as: "the fewest fractional digits
+/// of 0, 3, 6 and 9 that hold their nanoseconds" ("Well-known types").
+/// Whole milliseconds and microseconds are among them, and fractions of 4
+/// and of 7 digits, the shortest that 3 and 6 digits do not hold.
 fn Drawing::nanos(self : Drawing) -> (Int64, String, String) {
   let nanos = match self.below(6) {
     0 => 0
-    1 => self.pick([1, 999_999_999, 500_000_000, 120_000])
+    1 =>
+      self.pick([1, 999_999_999, 500_000_000, 123_400_000, 120_000, 123_456_700])
     2 => self.below(1000) * 1_000_000
     3 | 4 => self.below(1_000_000) * 1000
     _ => self.below(1_000_000_000)
