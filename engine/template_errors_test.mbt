@@ -256,6 +256,27 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/2/response/body: template: column 8: expected a name after .
     ),
   )
+  // The value past an end of each range of integers that a fake helper's
+  // literal arguments take and that the lines above leave out, the
+  // boundary ledger's rows. templates.md, Errors when loading, checks "the
+  // kinds and bounds of its literal arguments" when the files are loaded,
+  // and "gives the column of the problem", here the argument's first
+  // character, as above. template-helpers.md, Fake data, gives the ranges:
+  // - L23a: `fake.hex(n)`, "`n` from 1 to 64": 0 (65 is above).
+  // The words of `<helper>(): argument <n> must be an integer literal from
+  // <min> to <max>` are the code's, a form which the maintainer confirmed
+  // as the code has it on 2026-12-17, for toFixed's places (the
+  // fifty-ninth round of #275's answers, point 38, #332).
+  inspect(
+    template_problems(
+      ["${fake.hex(0)}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 12: fake.hex(): argument 1 must be an integer literal from 1 to 64
+    ),
+  )
 }
 
 ///|
