@@ -1083,6 +1083,31 @@ test "type errors are render errors: a loop over what is not an array, number() 
       #|500 {"error":"template failed","stub":"s","at":"/response/body","message":"now(): the time is outside the years 0 to 9999"}
     ),
   )
+  // A boolean and a null, which are present and no arrays, in a loop, and
+  // a boolean in number(). templates.md, Missing values and render errors:
+  // "Type errors are errors as well: a loop over what is not an array,
+  // ..., a helper argument of the wrong kind", and the 500's form,
+  // `{"error":"template failed","stub":"<id>","at":"<JSON Pointer within
+  // the Stub>","message":"<what>"}`. template-helpers.md, Conversions:
+  // `number(x)` takes "a string or a number".
+  // No document gives the words of `$each walks an array, not <kind>` and
+  // `number() takes a string or a number, not <kind>`, here as in the
+  // lines above: they are the code's, and wait for the maintainer's
+  // confirmation (#332).
+  let kinds = [
+    "{ \"$each\": \"body.flag\", \"as\": \"i\", \"do\": 1 }", "{ \"$each\": \"body.none\", \"as\": \"i\", \"do\": 1 }",
+    "\"${number(body.flag)}\"",
+  ]
+  inspect(
+    kinds
+    .map(json => json_body(json, body="{\"flag\": true, \"none\": null}"))
+    .join("\n"),
+    content=(
+      #|500 {"error":"template failed","stub":"s","at":"/response/json/$each","message":"$each walks an array, not a boolean"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/json/$each","message":"$each walks an array, not null"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"number() takes a string or a number, not a boolean"}
+    ),
+  )
 }
 
 ///|
