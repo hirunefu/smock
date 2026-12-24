@@ -29,7 +29,7 @@
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_file","text":"cd93a16abc045a9f","pinned":{"BODY":1,"ROR":1,"IFC":4,"LCR":1,"NOT":1,"DEL":11,"AOR":3,"INT":3,"STR":2},"full":{"BODY":1,"ROR":1,"IFC":8,"LCR":1,"NOT":1,"DEL":11,"AOR":3,"INT":7,"STR":3}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_message","text":"39cddc8a90b7b3f0","pinned":{"BODY":1,"ROR":2,"IFC":3,"LCR":1,"NOT":2,"DEL":11,"INT":2,"STR":2},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":1,"NOT":2,"DEL":11,"INT":2,"STR":4}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_enum","text":"66e55b8b67900822","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":4},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":4}}
-{"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_extension","text":"8901cae2aa6a35e0","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":3},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":3}}
+{"file":"protobuf/descriptor_set.mbt","definition":"Checker::define_extension","text":"c4d6aee0cca5a3b8","pinned":{"BODY":1,"IFC":2,"NOT":1,"DEL":4,"STR":1},"full":{"BODY":1,"IFC":3,"NOT":1,"DEL":4,"STR":2}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::message_named","text":"7634eb1b285d0922","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"protobuf/descriptor_set.mbt","definition":"Checker::enum_named","text":"a887cb640d6337dc","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"protobuf/descriptor_set.mbt","definition":"without_dot","text":"e7a5c083caed54ea","pinned":{"BODY":1,"IFC":1,"INT":2,"STR":1},"full":{"BODY":1,"IFC":2,"INT":2,"STR":2}}

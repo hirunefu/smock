@@ -26,6 +26,12 @@ of each GitHub release include its section
   it. smock counted the value that was not sent as one more level, and
   answered INTERNAL for a message nested too deep
   ([smock#544](https://github.com/hirunefu/smock/issues/544)).
+- A Descriptor set with an extension that is in a oneof, which protoc
+  refuses, is now a problem at the JSON Pointer of its `descriptorSet`.
+  smock loaded such a set, and could stop on an array access out of bounds
+  when a reply set that extension or a call's message held it. No set that
+  protoc or buf writes has one
+  ([smock#541](https://github.com/hirunefu/smock/issues/541)).
 
 ## [0.5.0] - 2026-12-08
 

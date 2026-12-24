@@ -16,11 +16,11 @@
 //
 // What the cases leave out, since an open bug is met there: numbers written
 // with more zeros than `MOST_ZEROS` (#543), and a Timestamp written in the
-// year 0000 (#548, `round_trip_days`). Three more open bugs need sets that
-// the fixtures do not hold: an extension that names a oneof, which protoc
-// refuses (#541), a wrapper type whose field 1 leads back to it (#546), and
-// a well-known type that an editions file or a MessageSet declares (#549).
-// No case is filtered out, and nothing is asserted about what is left out.
+// year 0000 (#548, `round_trip_days`). Two more open bugs need sets that
+// the fixtures do not hold: a wrapper type whose field 1 leads back to it
+// (#546), and a well-known type that an editions file or a MessageSet
+// declares (#549). No case is filtered out, and nothing is asserted about
+// what is left out.
 
 ///|
 /// The seed of the property that a message given as ProtoJSON, encoded,

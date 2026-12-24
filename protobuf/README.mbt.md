@@ -162,13 +162,13 @@ It raises `DescriptorSetError`:
 - `Invalid(problems)`, with every problem, when a file is in the set more
   than once or imports one that is not in it, when a full name is defined
   twice, when a message uses a field number twice or names a oneof it
-  does not have, when a type that a field, a method or an extension names
-  is not in the set, and when an extension's number is not one its
-  message declares for extensions, or is taken by another extension.
-  Types are checked once every import is in the set and every name is
-  defined once, so a missing import gives no other problem. A set whose
-  full names would take more than 16 MiB is refused too, as soon as they
-  do, with that problem alone.
+  does not have, when an extension names a oneof, when a type that a
+  field, a method or an extension names is not in the set, and when an
+  extension's number is not one its message declares for extensions, or is
+  taken by another extension. Types are checked once every import is in
+  the set and every name is defined once, so a missing import gives no
+  other problem. A set whose full names would take more than 16 MiB is
+  refused too, as soon as they do, with that problem alone.
 
 smock reads a set with another fault that protoc refuses, such as a field
 without a number or a required extension, as its descriptors give it;

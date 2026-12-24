@@ -51,8 +51,8 @@ pub impl Show for DescriptorSetError with fn output(self, logger) {
 /// - a full name is defined twice: a package, message, enum, enum value
 ///   (in the scope that holds its enum, as protobuf scopes them), field,
 ///   oneof, extension, service or method;
-/// - a message uses a field number twice, or a field names a oneof its
-///   message does not have;
+/// - a message uses a field number twice, a field names a oneof its
+///   message does not have, or an extension names a oneof;
 /// - a type that a field, an extension or a method names is not defined in
 ///   the set as the kind of type it needs, or a field has no type;
 /// - an extension's number is not one that its message declares for
@@ -348,7 +348,7 @@ fn Checker::define_enum(
 }
 
 ///|
-/// Defines `extension` of `file`, and indexes it.
+/// Defines `extension` of `file`, which is in no oneof, and indexes it.
 fn Checker::define_extension(
   self : Checker,
   extension : FieldDescriptor,
@@ -357,6 +357,11 @@ fn Checker::define_extension(
   self.add_symbol(extension.full_name, Extension, file)
   if !self.set.extensions.contains(extension.full_name) {
     self.set.extensions[extension.full_name] = extension
+  }
+  if extension.oneof_index is Some(index) {
+    self.problems.push(
+      "the extension \{extension.full_name} is in oneof \{index}, but an extension cannot be in a oneof",
+    )
   }
   self.extensions.push(extension)
 }
