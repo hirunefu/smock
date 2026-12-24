@@ -17,6 +17,15 @@
 // No case gives a Timestamp written in the year 0000, which `encode_json`
 // refuses, as docs/grpc/messages.md says (`round_trip_days`). No case is
 // filtered out.
+//
+// A float whose printed text reads back as the float next to it would fail
+// the property. A `float` is "read as a 64-bit number, then rounded to the
+// nearest 32-bit float" (docs/grpc/messages.md, "The reply", as the
+// maintainer decided on 2026-12-24, the sixty-eighth round of #275's
+// answers, point 18, #331), and the two roundings may give the next one:
+// `7.038531e-26`, the text of the float whose bits are 0x15ae43fd, reads
+// back as 0x15ae43fe. About one float in a billion is so, by an estimate,
+// and none is drawn at the seed.
 
 ///|
 /// The seed of the property that a message given as ProtoJSON, encoded,
