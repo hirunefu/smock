@@ -415,7 +415,9 @@ test "a write that cannot be applied writes nothing, Variables included, picks n
   // cannot be applied, and gives 500 with "the write's pointer and what
   // went wrong" (data-buckets.md, "When a write fails"). JSON's kinds are
   // "object, array, string, number, boolean and null" (variables.md, "The
-  // state bound").
+  // state bound"). The words of the message are the code's, which the
+  // maintainer confirmed as the code has them on 2026-12-24 (the
+  // sixty-eighth round of #275's answers, point 8, #333).
   let failed = h.send("POST", "/merge", body="true", session="s")
   step("merge true", failed)
   out.push("the answer: \{reply(failed)}")
