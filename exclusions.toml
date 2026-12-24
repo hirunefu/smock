@@ -916,16 +916,17 @@ reviewer = "the maintainer, 2026-12-17, who approved this argument in the sixty-
 # encode_json of that JSON an abort too, on a search that found no input
 # that reaches it. Since #544's fix one does, and the sixty-ninth round
 # (2026-12-24, point 1) made that arm answer with a serialize error; its
-# entry is gone. A case of the conformance suite that reached the abort
-# would end the testee and fail the conformance job. protobuf-conformance
-# is outside the scope of STR, so the message has no mutant and no ARID
-# entry.
+# entry is gone, and the entry below is written again on respond's new
+# text, at the same position. A case of the conformance suite that reached
+# the abort would end the testee and fail the conformance job.
+# protobuf-conformance is outside the scope of STR, so the message has no
+# mutant and no ARID entry.
 
 [[exclusion]]
 file = "protobuf-conformance/testee.mbt"
 definition = "respond"
 position = "35:14"
-text = "45b090d3ffd8cea4"
+text = "0bbba23a7609251e"
 category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"smock/protobuf prints JSON that parses\"."
 reviewer = ""
