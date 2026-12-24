@@ -118,6 +118,23 @@ test "structured templates are equal when they are written the same, for the sam
 }
 
 ///|
+test "a structured template's Debug text shows the template as it is written" {
+  // Source: the doc comment of `impl Debug for Structured`, "Shows the
+  // template as it is written." No document of smock gives the text's
+  // shape: it is core's rendering of `Repr::ctor` with the template, a JSON
+  // value, as its one positional argument, `Structured(<the template>)`.
+  // (#332)
+  let json = @json.parse("{ \"id\": \"${path[1]}\" }")
+  let template = @template.Structured::parse(json, pointer="/response/json").unwrap()
+  debug_inspect(
+    template,
+    content=(
+      #|Structured(Object({ "id": String("${path[1]}") }))
+    ),
+  )
+}
+
+///|
 test "text templates are equal when they are written the same, for the same field and kind" {
   // The doc comment of Text's Eq: "Text templates are equal when they are
   // written the same, for the same field and kind." So the same template
