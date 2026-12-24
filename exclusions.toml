@@ -10346,10 +10346,10 @@ reviewer = ""
 # `@string.parse_double` does not read. Its one caller, arithmetic_value,
 # gives it what Decimal::text or Decimal::fixed writes: a plain decimal,
 # digits after a `-` for a negative number, with a point and more digits
-# for one that is not whole or that toFixed writes, at most 18 on either
-# side. `@string.parse_double` raises only for a text that is no number,
-# or for a number past the largest double, which has 309 digits before
-# its point.
+# for one that is not whole or that toFixed writes with decimals, at most
+# 18 on either side. `@string.parse_double` raises only for a text that is
+# no number, or for a number past the largest double, which has 309 digits
+# before its point.
 
 [[exclusion]]
 file = "template/arithmetic.mbt"
