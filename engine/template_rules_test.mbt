@@ -1111,8 +1111,9 @@ test "type errors are render errors: a loop over what is not an array, number() 
   // `number(x)` takes "a string or a number".
   // No document gives the words of `$each walks an array, not <kind>` and
   // `number() takes a string or a number, not <kind>`, here as in the
-  // lines above: they are the code's, and wait for the maintainer's
-  // confirmation (#332).
+  // lines above: they are the code's, which the maintainer confirmed for
+  // the three lines below as the code has them on 2026-12-24 (the
+  // sixty-eighth round of #275's answers, point 8, #332).
   let kinds = [
     "{ \"$each\": \"body.flag\", \"as\": \"i\", \"do\": 1 }", "{ \"$each\": \"body.none\", \"as\": \"i\", \"do\": 1 }",
     "\"${number(body.flag)}\"",

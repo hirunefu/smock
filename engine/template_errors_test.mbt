@@ -300,9 +300,10 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // says at what column that is: here the one after the last character, as
   // in the line of `body.a ==`, `expected a value, found the end`, in the
   // test of structured templates below.
-  // No document gives the words of `expected a value, found <what>` and
-  // `expected , or ), found <what>` either. They and that column are the
-  // code's, and wait for the maintainer's confirmation (#332).
+  // No document gives the words of `expected a value, found ")"` and
+  // `expected , or ), found the end` either. They and that column are the
+  // code's, which the maintainer confirmed as the code has them on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 8, #332).
   inspect(
     template_problems(
       ["${)}", "${len(body.a"]

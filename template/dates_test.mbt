@@ -155,7 +155,8 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
   // `s`, `ss`; and `T`.
   // No document gives the words of `the format "<format>" has <run>, but
   // <letter> is written <lengths>`, here as in the lines above: they are
-  // the code's, and wait for the maintainer's confirmation (#332).
+  // the code's, which the maintainer confirmed as the code has them on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 8, #332).
   inspect(
     ["HHH", "hhh", "mmm", "sss", "TT"]
     .map(format => rendered("${now('\{format}')}"))
