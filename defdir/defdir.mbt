@@ -74,9 +74,9 @@ pub async fn digest(set : @definitions.DefinitionSet) -> String {
 ///   files, named relative to it. Symlinks are followed while they stay
 ///   inside it: a file or a directory that one leads outside is a problem.
 /// - A file is a body file under each path that leads to it without passing
-///   through a directory twice, and is read once for each. So a symlink
-///   that leads back to a directory its own name passes through adds none,
-///   and a loop of symlinks ends.
+///   through a directory twice, and is read once for each. So a path that
+///   leads back to a directory it passes through adds none, and a loop of
+///   symlinks ends.
 /// - A missing directory gives an empty definition set.
 /// - A symlink whose target is missing is left out, with no problem, at the
 ///   top level and under `body_file_dir`, and so is a file or a directory
