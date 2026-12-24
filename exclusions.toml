@@ -11000,6 +11000,14 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # printed.mbt. No survivor rests on them, and their reviewers are empty:
 # the maintainer reads each argument. The 12 points no longer count
 # against protobuf's floor.
+#
+# The same round (point 4) accepted map_key's last arm (13:10) as
+# UNREACHABLE, with a written argument: only a use outside the
+# documented contract reaches it, a set that protoc refuses or a call of
+# check_printed_key on a field that is no map's key field. No survivor
+# rests on it, and its reviewer is empty: the maintainer reads the
+# argument. write_extension_name's two points of that answer are in the
+# block of message.mbt's third part. protobuf's floor is 0 with them.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,Writer::utf8,INT,0xDC00,0xDBFF,2"
@@ -11105,6 +11113,16 @@ text = "f229a9db8a69a7ea"
 category = "UNREACHABLE"
 reason = "scalar_bits' last arm, for a field of type String, Bytes, Message or Group (`raise Unfit`), which no call reaches: its two callers write such a field another way. The match must name those types."
 argument = "scalar_bits has two callers, both in encode.mbt. write_value calls it in the last arm of its match of the field's type, whose arms before it take Message and Group, String, and Bytes. write_list calls it only when it packs the list, and `packed` holds only for a field whose type is none of String, Bytes, Message and Group. Neither changes the field between that test and the call, and a field's type does not change once read_descriptor_set has returned. So no call gives scalar_bits a field of one of those four types, for any set, message and JSON."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/encode.mbt"
+definition = "map_key"
+position = "13:10"
+text = "94f77deb910ffcf9"
+category = "UNREACHABLE"
+reason = "map_key's last arm, for a key of type double, float, bytes, enum, message or group (`_ => raise Unfit`), which only a use outside the documented contract reaches: a set with a map that protoc refuses, or a call of check_printed_key on a field that is no map's key field."
+argument = "map_key has two callers: write_map (encode.mbt), which calls it for a key field whose type is not String, and check_printed_key (printed.mbt), which calls it for one whose type is neither String nor Bool. Its arms before the last one name Bool and the ten integer types, so, of the types that they give it, the last one is left for double, float, bytes, enum, message and group. The key of a map in a .proto file is an integer, a bool or a string (the proto3 language guide, Maps: \"where the `key_type` can be any integral or string type (so, any scalar type except for floating point types and `bytes`). Note that neither enum nor proto messages are valid for `key_type`\"), and protoc refuses a set with another: \"Key in map fields cannot be float/double, bytes or message types.\", and \"Key in map fields cannot be enum types.\" (protoc 36.1 on such sets). Two uses reach the arm, both outside the documented contract. The first is a set put together by hand whose map entry type has such a key field, which read_descriptor_set reads: encode_json then refuses every key of that map, and check_printed_key every key given for that key field. read_descriptor_set's doc comment says of a set with a fault that protoc refuses: \"what `encode_json` and `decode_json` give for the definitions at fault is not promised\", and \"What `check_printed_key`, `printed_value` and `printed_message` raise for those definitions is not promised either.\" The second is a call of check_printed_key on a field that is no map's key field, in a set that protoc writes too, such as scalars.Every's a_double: its doc comment covers only \"a key of a map whose key field is this field\", and its one caller, definitions' ConditionCheck::map_condition, calls it on the key field of a map alone. So no set that protoc or buf writes reaches the arm through smock, and nothing is promised for a use that does."
 reviewer = ""
 
 [[exclusion]]
@@ -11797,6 +11815,14 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 #
 # The maintainer accepted these 22 entries on 2026-12-20 (#331), in the
 # sixty-sixth round of #275's answers.
+#
+# The sixty-eighth round of #275's answers (2026-12-24, point 4)
+# accepted the two points where write_extension_name escapes a full name
+# (11:7 and 11:30) as UNREACHABLE, with a written argument: only a use
+# outside the documented contract reaches them, a set with an extension
+# whose name protoc refuses. The nine entries of that path's mutants
+# stand as they are. The reviewers of the two points are empty: the
+# maintainer reads the argument.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,sorted_entries,ROR,<,<=,2"
@@ -11986,6 +12012,26 @@ reason = "write_extension_name writes the key of an extension that a message hol
 compiler_output = "differs"
 adversarial = { context = "a separate agent context of #275's step 3 (stage 2), on 2026-12-18, which proposed none of #524's entries and wrote none of its tests, on ticket/331-protobuf after 8f7dc98c (write_extension_name's text 493f91261ce52e22)", tests = ["read write_extension_name, write_json_string, Output's write_byte, write_bytes and reserve, and print_message, its only caller: the plain path writes `\"[` and `]\"` with write_bytes, which raises TooLarge when the two octets would pass `most`, and the other path writes every octet with write_byte, which raises at the second in that same case; TooLarge is never caught, so the octets written before it are dropped. protobuf's descriptor.cc at v36.2 (ValidateSymbolName, and AddPackage for each part of a package) and the proto2 language specification (`ident = letter { letter | decimalDigit | \"_\" }`) make every full name of a set that protoc writes ASCII letters, digits, `_` and dots", "a scratch black-box test of protobuf (not committed; in protobuf/ only while it ran), its expected values from the sources (docs/grpc/messages.md: an extension \"prints under its full name in brackets, as ProtoJSON writes it\"; decode_json's doc comment on the limit; decode_canonical_json's doc comment: a 64-bit integer is a string): protoc's shop set (the fixture), a shop.Order with its id, every extension (shop.priority, shop.codes with two strings, the group shop.label, shop.Gift.gift) and urgent, through both forms, the keys read back in field-number order, and both forms held at every limit from 0 to the text's length and 2; each extension alone, held at every limit. Passed with this mutant", "a probe outside the documented contract (not committed): proto2 sets put together by hand, a message Order with extensions 100 to 199, with no package and in the package shop, extended by int32 extensions named with a quote, a space, a tilde, DEL, U+001F, a backslash, U+00E9 or two kanji, first, inside or last, and plain ones, each alone and all together, the key read back with a JSON parser as the full name in brackets, in both forms and held at every limit. It killed this mutant, at the names this reason gives. Only a set that protoc refuses holds such a name, and read_descriptor_set's doc comment says what decode_json gives for it \"is not promised\" (the sixty-first round of #275's answers, point 4), so it pins what the code does and is not committed", "run.py --list (one worker, 4G, the runner's work directory in this context's scratch folder) of #524's 22 entries and 6 controls with the scratch tests present: this mutant was killed by the probe `adv524 probe 1` alone, protobuf's other 204 tests (199 and 5 scratch ones, the sourced test of protoc's shop set among them) passing with it, its compiler output differing; the proposer's run, without the probe, gives the importers' 1219, which it survived"] }
 reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry of this protocol package"
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "write_extension_name"
+position = "11:7"
+text = "493f91261ce52e22"
+category = "UNREACHABLE"
+reason = "The path of write_extension_name for a full name that holds a control character, `\"`, `\\`, DEL or a character past ASCII (`write_json_string(out, @utf8.encode(\"[\" + full_name + \"]\"))`), which only a use outside the documented contract reaches: a set with an extension whose name protoc refuses."
+argument = "write_extension_name has one caller, print_message (message.mbt), which gives it the full name of an extension that a message holds. A full name joins the file's package, the names of the messages that declare the extension and its own name with dots, and each name in a .proto file is an identifier (the proto2 language specification: `ident = letter { letter | decimalDigit | \"_\" }`). protoc refuses a set whose names are not (descriptor.cc, ValidateSymbolName), as protoc 36.1 refuses one with an extension `pri\"ority` in the package shop. So only a set put together by hand, which read_descriptor_set reads, holds such a full name, and that use is outside the documented contract: read_descriptor_set's doc comment says of a set with a fault that protoc refuses that \"what `encode_json` and `decode_json` give for the definitions at fault is not promised\", and decode_canonical_json's that it prints extensions as decode_json does. No set that protoc or buf writes reaches the two points of this path, and nothing is promised for one that does. The path keeps the key a JSON string there: decode_json prints an Order that holds 3 for that extension as `{\"[shop.pri\\\"ority]\":3}`."
+reviewer = ""
+
+[[exclusion]]
+file = "protobuf/message.mbt"
+definition = "write_extension_name"
+position = "11:30"
+text = "493f91261ce52e22"
+category = "UNREACHABLE"
+reason = "The path of write_extension_name for a full name that holds a control character, `\"`, `\\`, DEL or a character past ASCII (`write_json_string(out, @utf8.encode(\"[\" + full_name + \"]\"))`), which only a use outside the documented contract reaches: a set with an extension whose name protoc refuses."
+argument = "write_extension_name has one caller, print_message (message.mbt), which gives it the full name of an extension that a message holds. A full name joins the file's package, the names of the messages that declare the extension and its own name with dots, and each name in a .proto file is an identifier (the proto2 language specification: `ident = letter { letter | decimalDigit | \"_\" }`). protoc refuses a set whose names are not (descriptor.cc, ValidateSymbolName), as protoc 36.1 refuses one with an extension `pri\"ority` in the package shop. So only a set put together by hand, which read_descriptor_set reads, holds such a full name, and that use is outside the documented contract: read_descriptor_set's doc comment says of a set with a fault that protoc refuses that \"what `encode_json` and `decode_json` give for the definitions at fault is not promised\", and decode_canonical_json's that it prints extensions as decode_json does. No set that protoc or buf writes reaches the two points of this path, and nothing is promised for one that does. The path keeps the key a JSON string there: decode_json prints an Order that holds 3 for that extension as `{\"[shop.pri\\\"ority]\":3}`."
+reviewer = ""
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,utf8_sequence,INT,0,1,0"
