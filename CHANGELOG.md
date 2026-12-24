@@ -11,12 +11,13 @@ of each GitHub release include its section
 ### Fixed
 
 - A file in the body-file subdirectory is a body file under each path that
-  leads to it. When a symlink there gave a directory a second path, such as
-  `files/latest` pointing at `releases/3`, smock read the directory only at
-  the path it met first, here `latest`, and refused a Stub whose `bodyFile`
-  was `releases/3/x.json` as if there were no such file. It now reads the
-  directory at each of its paths, and reads and holds each file once for
-  each path. A loop of symlinks still ends
+  leads to it without passing through a directory twice. When a symlink
+  there gave a directory a second path, such as `files/latest` pointing at
+  `releases/3`, smock read the directory only at the path it met first,
+  here `latest`, and refused a Stub whose `bodyFile` was
+  `releases/3/x.json` as if there were no such file. It now reads the
+  directory at each such path, and reads and holds each file once for each
+  path. A loop of symlinks still ends
   ([smock#537](https://github.com/hirunefu/smock/issues/537)).
 
 ## [0.5.0] - 2026-12-08
