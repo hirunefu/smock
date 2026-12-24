@@ -10321,6 +10321,24 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a $if is resolved before it is written\"."
 reviewer = ""
 
+# decimal_number's `catch { _ => 0.0 }`, for a text that
+# `@string.parse_double` does not read. Its one caller, arithmetic_value,
+# gives it what Decimal::text or Decimal::fixed writes: a plain decimal,
+# digits after a `-` for a negative number, with a point and more digits
+# for one that is not whole or that toFixed writes, at most 18 on either
+# side. `@string.parse_double` raises only for a text that is no number,
+# or for a number past the largest double, which has 309 digits before
+# its point.
+
+[[exclusion]]
+file = "template/arithmetic.mbt"
+definition = "decimal_number"
+position = "4:10"
+text = "f41511978cb0ba59"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a plain decimal reads as a float\"."
+reviewer = ""
+
 # unicode/unicode.mbt (#338, the triage of unicode and buildinfo):
 # survivors of the weekly run on main at 1db27a17 (47934760578) that no
 # input through unicode's public functions, upper, lower and

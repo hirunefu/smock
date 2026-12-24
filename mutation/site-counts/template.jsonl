@@ -19,7 +19,7 @@
 {"file":"template/arithmetic.mbt","definition":"CallSite::numeric","text":"e534587c71c458fb","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":1}}
 {"file":"template/arithmetic.mbt","definition":"decimal_value","text":"c47379ecf6235ece","pinned":{"IFC":1,"AOR":1,"INT":1},"full":{"IFC":2,"AOR":1,"INT":2}}
 {"file":"template/arithmetic.mbt","definition":"arithmetic_value","text":"c2b84b761cd37364","pinned":{"BODY":1,"IFC":1,"LCR":1,"INT":7},"full":{"BODY":1,"IFC":2,"LCR":1,"INT":10}}
-{"file":"template/arithmetic.mbt","definition":"decimal_number","text":"047b153c65178656","pinned":{"BODY":1},"full":{"BODY":1}}
+{"file":"template/arithmetic.mbt","definition":"decimal_number","text":"f41511978cb0ba59","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"template/compare.mbt","definition":"same_number","text":"0dd5d6a09cabd880","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"template/compare.mbt","definition":"compare_numbers","text":"b72fba16ced723b7","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"template/compare.mbt","definition":"ExactNumber::parse","text":"99d47511681daaa1","pinned":{"ROR":1,"IFC":4,"DEL":2,"AOR":6,"INT":10},"full":{"ROR":1,"IFC":8,"DEL":2,"AOR":6,"INT":21}}
