@@ -439,7 +439,7 @@ is:
 | Any field | Its name as the `.proto` file spells it, such as `user_id`, or its JSON name, such as `userId`. Giving both in one object is a problem, at the key that comes later. |
 | `int32`, `sint32`, `sfixed32`, `uint32`, `fixed32` | A number or a string, in its type's range: `7` or `"7"`. An exponent or a fraction of zeros is fine, such as `1e3` or `"100.0"`. A number with a fraction or an exponent within the range of a 64-bit float, about 1.8e308 either way, is read as the float nearest it, so a fraction that the float does not keep is lost: `1.0000000000000001` gives 1. A number beyond that range is read by its digits, as a string is. |
 | `int64`, `sint64`, `sfixed64`, `uint64`, `fixed64` | The same, exact at any size: `"9223372036854775807"`, or the number written in digits alone, whose digits smock keeps. A number with a fraction or an exponent within a 64-bit float's range is read as the float nearest it, as ProtoJSON reads a number for a 64-bit integer, so past 2^53 it may give another integer: `9007199254740993.0` gives 9007199254740992, and `18446744073709551615.0` is out of range. One beyond that range is read by its digits, as a string is. |
-| `float`, `double` | A number or a string, or `"NaN"`, `"Infinity"` or `"-Infinity"`. A `float` is rounded to the nearest 32-bit float, and one beyond its range is a problem. |
+| `float`, `double` | A number or a string, or `"NaN"`, `"Infinity"` or `"-Infinity"`. A `float` is read as a 64-bit number, then rounded to the nearest 32-bit float, as protobuf's C++ and Python parsers read it, and one beyond its range is a problem. |
 | `bool` | `true` or `false`. |
 | `string` | A string. |
 | `bytes` | A string in base64, standard or URL-safe, with or without its padding. Bits after its last octet are ignored, so `"QR=="` gives the octet of `"QQ=="`. |
@@ -450,7 +450,7 @@ is:
 | A oneof | One of its members. Two members in one object are a problem, at the member that comes later, but a member that is `null` does not count. |
 | A proto2 group | An object, as for a message. |
 | A proto2 extension | Its full name in brackets, such as `"[shop.priority]": 3`. It must name an extension of the set that extends the type. |
-| `google.protobuf.Timestamp` | A string in RFC 3339 form, with 0 to 9 fractional digits, then `Z` or an offset such as `+09:00`: `"1970-01-01T09:00:01.5+09:00"`. From 0001-01-01T00:00:00Z to 9999-12-31T23:59:59.999999999Z, once the offset is taken off. |
+| `google.protobuf.Timestamp` | A string in RFC 3339 form, with 0 to 9 fractional digits, then `Z` or an offset such as `+09:00`: `"1970-01-01T09:00:01.5+09:00"`. From 0001-01-01T00:00:00Z to 9999-12-31T23:59:59.999999999Z, once the offset is taken off. The written year is 0001 to 9999, so `"0000-12-31T23:00:00-01:00"` is a problem. |
 | `google.protobuf.Duration` | A string of seconds, with 0 to 9 fractional digits, then `s`: `"1.5s"`, `"-0.25s"`. At most `315576000000.999999999s` either way. |
 | `google.protobuf.FieldMask` | A string of paths in lowerCamelCase, joined by commas: `"userName,address.city"`. An underscore in it is a problem. |
 | A wrapper | The value it wraps, as its type reads it: `5` or `"5"` for an `Int64Value`. |

@@ -136,6 +136,10 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
       "\{seconds} \{nanos}: \{decoded(wellknown_set, "google.protobuf.Timestamp", input)} \{decoded(wellknown_set, "google.protobuf.Duration", input)}",
     )
   }
+  // The error at -1 999000000 is of a Duration whose seconds and nanos have
+  // opposite signs. No document states its words; the maintainer confirmed
+  // them as the code has them on 2026-12-24 (the sixty-eighth round of
+  // #275's answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(
@@ -202,6 +206,18 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
     mask("été"),
     mask("a-b"),
   ]
+  // docs/grpc/messages.md, "Well-known types", names what cannot be
+  // printed: "A Timestamp outside the range from 0001-01-01T00:00:00Z to
+  // 9999-12-31T23:59:59.999999999Z", "A Duration longer than 315,576,000,000
+  // seconds either way, or one whose seconds and nanoseconds have opposite
+  // signs" and "A FieldMask with a path that has no lowerCamelCase form,
+  // such as `user__name`". The rows at 0 seconds are of the ranges of
+  // `nanos`, which the guide does not give: "Must be between 0 and
+  // 999,999,999 inclusive" (timestamp.proto) and "Must be from
+  // -999,999,999 to +999,999,999 inclusive" (duration.proto). No document
+  // states the words of the three errors; the maintainer confirmed them as
+  // the code has them on 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(
@@ -687,6 +703,30 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
   // google.protobuf.Duration: "A string of seconds, with 0 to 9
   // fractional digits, then `s`".
   assert_eq(fault(set, "wellknown.Known", { "ttl": "1." }), "error at /ttl")
+  // A time written in the year 0000, which its offset brings into the
+  // range: RFC 3339, section 4.2, has the time in UTC "by subtracting the
+  // offset from the local time", so the first is 0001-01-01T00:00:00Z, the
+  // first instant of the range, and the second 0001-01-01T00:00:59Z.
+  // docs/grpc/messages.md, the reply's row for google.protobuf.Timestamp:
+  // "The written year is 0001 to 9999", as the maintainer decided on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 11, #548).
+  // Python's protobuf 7.36.1 refuses both too: "year must be in 1..9999, not
+  // 0". The same assertion as above.
+  for text in ["0000-12-31T23:00:00-01:00", "0000-12-31T23:59:59-00:01"] {
+    assert_eq(
+      fault(set, "wellknown.Known", { "at": Json::string(text) }),
+      "error at /at",
+    )
+  }
+  // A time written in the year 10000, which its offset brings into the
+  // range, to 9999-12-31T23:00:00Z. The same sentence: "The written year is
+  // 0001 to 9999". RFC 3339, section 5.6: date-fullyear is 4DIGIT.
+  // protobuf's C++ parser (36.1) and its Python one (7.36.1) refuse it
+  // too. The same assertion as above.
+  assert_eq(
+    fault(set, "wellknown.Known", { "at": "10000-01-01T00:00:00+01:00" }),
+    "error at /at",
+  )
 }
 
 ///|

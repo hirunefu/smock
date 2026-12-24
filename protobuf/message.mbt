@@ -115,17 +115,16 @@ let no_runs : Array[BytesView] = []
 /// that has one, an Empty's object of no fields included.
 ///
 /// Those forms are for the shapes that protobuf gives its types. A type
-/// named as a wrapper that has no field numbered 1, and a type named
-/// `google.protobuf.Struct` or `google.protobuf.ListValue` whose field 1 is
-/// missing or is not a repeated message, has no form of its own: it prints
-/// as an object of its fields. A message value prints as `{}` in three
-/// places where a set gives a type another shape: the value of a map
+/// named as a wrapper, such as `google.protobuf.Int64Value`, whose field 1
+/// is missing or has another type than the one it wraps, such as `int64`,
+/// and a type named `google.protobuf.Struct` or `google.protobuf.ListValue`
+/// whose field 1 is missing or is not a repeated message, has no form of its
+/// own: it prints as an object of its fields. A message value prints as `{}`
+/// in two places where a set gives a type another shape: the value of a map
 /// field's entry, when the entry holds it and its type's value field is a
-/// repeated message or group, which protoc refuses; a type named as a
-/// wrapper, such as `google.protobuf.Int64Value`, whose field 1 is a
-/// message or a group, when it holds no field 1 or that field is repeated;
-/// and a type named `google.protobuf.Value` whose last held field by number
-/// is a repeated message or group.
+/// repeated message or group, which protoc refuses; and a type named
+/// `google.protobuf.Value` whose last held field by number is a repeated
+/// message or group.
 ///
 /// The JSON is bounded by `limit`: it is counted as it is printed, and
 /// printing stops as soon as it passes `limit` octets, so a small message
@@ -169,14 +168,15 @@ let no_runs : Array[BytesView] = []
 /// Raises `DecodeError` when the input is not protobuf, when a proto3
 /// string is not UTF-8, when a message lacks a proto2 required field, as
 /// protobuf's parsers refuse it, when messages nest deeper than 100, a map
-/// entry counting as a message, when a well-known type has a value that
-/// ProtoJSON cannot print, such as a Timestamp out of range, a Value that
-/// holds nothing or NaN, or an Any whose type the set lacks, when a message
-/// it prints is a type of an editions file or a MessageSet, and when a
-/// message it prints is or has a field that it does not decode yet: one
-/// declared in an editions file. Raises `TooLarge` when the JSON, or what
-/// it holds to print it, passes `limit`, and `TooManyValues` when the JSON
-/// would hold more values than a message of the size of `input` may print.
+/// entry counting as a message and a message value that an entry leaves out
+/// as none, when a well-known type has a value that ProtoJSON cannot print,
+/// such as a Timestamp out of range, a Value that holds nothing or NaN, or
+/// an Any whose type the set lacks, when a message it prints is a type of
+/// an editions file or a MessageSet, and when a message it prints is or has
+/// a field that it does not decode yet: one declared in an editions file.
+/// Raises `TooLarge` when the JSON, or what it holds to print it, passes
+/// `limit`, and `TooManyValues` when the JSON would hold more values than a
+/// message of the size of `input` may print.
 pub fn decode_json(
   set : DescriptorSet,
   message : MessageDescriptor,
@@ -680,10 +680,9 @@ fn DescriptorSet::print_value(
         String | Bytes => out.write_bytes(b"\"\"")
         // A message field the message leaves out is not printed, and a map
         // entry's message value that it leaves out is given as an empty
-        // message, so only the three shapes of decode_json's doc comment
-        // come here: a map entry type's repeated message value, a message
-        // as a wrapper's field 1, and a repeated message as a Value's held
-        // field.
+        // message, so only the two shapes of decode_json's doc comment
+        // come here: a map entry type's repeated message value, and a
+        // repeated message as a Value's held field.
         Message | Group => out.write_bytes(b"{}")
         _ => self.print_number(out, field, 0, canonical~)
       }
@@ -817,6 +816,8 @@ fn is_map_entry(entry : MessageDescriptor) -> Bool {
 /// value takes the default, and of the entries with one key, the last
 /// wins. An entry whose value is a number that a closed enum does not
 /// define is skipped, as protobuf's parsers keep it as an unknown field.
+/// An entry counts as a message nested in the map's, and a message value
+/// that it leaves out as none.
 fn DescriptorSet::print_map(
   self : DescriptorSet,
   out : Output,
@@ -974,13 +975,19 @@ fn DescriptorSet::print_map(
         }
     }
     out.write_byte(b':')
-    let value = match values[value_index] {
-      // A message value that the entry leaves out is an empty message.
+    match values[value_index] {
+      // A message value that the entry leaves out is an empty message. No
+      // message was sent, so it is no deeper than its entry.
       None if value_field.type_ is (Message | Group) =>
-        Some(Messages([entries[i][0:0]]))
-      value => value
+        self.print_value(
+          out,
+          value_field,
+          Some(Messages([entries[i][0:0]])),
+          depth,
+          canonical~,
+        )
+      value => self.print_value(out, value_field, value, depth + 1, canonical~)
     }
-    self.print_value(out, value_field, value, depth + 1, canonical~)
     out.release_to(before)
   }
   out.write_byte(b'}')

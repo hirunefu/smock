@@ -19,6 +19,49 @@ of each GitHub release include its section
   directory at each such path, and reads and holds each file once for each
   path. A loop of symlinks still ends
   ([smock#537](https://github.com/hirunefu/smock/issues/537)).
+- A gRPC reply or error detail that nests more than 100 messages deep
+  through maps is now refused. Each map entry is a level
+  ([The decoder's limits](docs/grpc/unmatched-and-refused-calls.md#the-decoders-limits)),
+  but smock counted none when it encoded a message. A reply of the type
+  `google.protobuf.Struct` that is 34 to 50 objects deep, the innermost
+  with a member, loaded, and smock sent octets that nest too deep for its
+  own decoder and for protobuf's C++ and Java parsers at their defaults.
+  It is now a problem when the files load, at the JSON Pointer of the
+  value that nests too deep, as a deeper one was; one that a template
+  renders gets INTERNAL `template failed`
+  ([smock#542](https://github.com/hirunefu/smock/issues/542)).
+- A gRPC request whose message has a map entry at the 100th level that
+  leaves out its message value is now decoded, as protobuf's parsers decode
+  it. smock counted the value that was not sent as one more level, and
+  answered INTERNAL for a message nested too deep
+  ([smock#544](https://github.com/hirunefu/smock/issues/544)).
+- A Descriptor set with an extension that is in a oneof, which protoc
+  refuses, is now a problem at the JSON Pointer of its `descriptorSet`.
+  smock loaded such a set, and could stop on an array access out of bounds
+  when a reply set that extension or a call's message held it. No set that
+  protoc or buf writes has one
+  ([smock#541](https://github.com/hirunefu/smock/issues/541)).
+- An integer that a gRPC reply or error detail gives as a string with a
+  long exponent is now read exactly. smock stopped reading an exponent once
+  its digits made 100,000 or more, and read `e1000000` as `e100000`, so from
+  a string of about 100,000 characters or more it could encode a value that
+  is no integer, or refuse one that is
+  ([smock#543](https://github.com/hirunefu/smock/issues/543)).
+- A type that a Descriptor set names as a wrapper, such as
+  `google.protobuf.Int64Value`, but gives a field 1 of another type than
+  protobuf does, is now read and printed as an object of its fields. When
+  field 1 of such a type led back to the type, a gRPC Stub whose `json`
+  condition gave a value for a field of it never finished loading.
+  protobuf's own wrappers are read and printed as before
+  ([smock#546](https://github.com/hirunefu/smock/issues/546)).
+- A gRPC reply or error detail is now refused when it holds a value of a
+  type with a ProtoJSON form of its own, such as a wrapper or a Timestamp,
+  that the Descriptor set declares in an editions file or as a MessageSet,
+  kinds of type that smock does not serve. A message in an Any could hold
+  such a value: smock sent it, though its own decoder refuses it. It is
+  now a problem when the files load, at the JSON Pointer of the value; one
+  that a template renders gets INTERNAL `template failed`
+  ([smock#549](https://github.com/hirunefu/smock/issues/549)).
 
 ## [0.5.0] - 2026-12-08
 

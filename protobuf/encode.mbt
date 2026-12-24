@@ -79,12 +79,12 @@ let no_oneofs : FixedArray[Int32] = []
 /// write, a message without one of its required fields, an Any whose type
 /// this set does not define, a map field whose entry type lacks its key or
 /// its value, given a value other than `null`, and messages nested deeper
-/// than 100. It also raises for a type it does not encode: a type of an
-/// editions file, not yet, and a MessageSet, at the value of that type, or
-/// at the `@type` of an Any that holds one. A type named
-/// `google.protobuf.Value` that has no member for the kind of a JSON value,
-/// which only a set that gives it another shape than protobuf's has,
-/// refuses that value as a value of the wrong type.
+/// than 100, a map entry counting as a message. It also raises for a type
+/// it does not encode: a type of an editions file, not yet, and a
+/// MessageSet, at the value of that type, or at the `@type` of an Any that
+/// holds one. A type named `google.protobuf.Value` that has no member for
+/// the kind of a JSON value, which only a set that gives it another shape
+/// than protobuf's has, refuses that value as a value of the wrong type.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,
@@ -457,7 +457,7 @@ fn DescriptorSet::encoded_message(
 /// `json`, a message of the type `message`, a well-known type whose form is
 /// `form`, nested at depth `depth`, encoded, as `write_well_known` reads
 /// it. Raises `Unfit` when it is not such a message, and `EncodeError` when
-/// it nests too deep.
+/// the type is not encoded yet or nests too deep.
 fn DescriptorSet::encoded_well_known(
   self : DescriptorSet,
   message : MessageDescriptor,
@@ -465,6 +465,9 @@ fn DescriptorSet::encoded_well_known(
   json : Json,
   depth : Int32,
 ) -> Bytes raise {
+  if not_encoded(message) is Some(why) {
+    raise EncodeError(pointer="", message=why)
+  }
   if depth >= max_depth {
     raise EncodeError(
       pointer="",
@@ -551,6 +554,8 @@ fn DescriptorSet::unfit_element(
 /// Writes `json`, the value of `field`, a map field of `message` whose
 /// entries have the type `entry`, from an object: one entry per member,
 /// sorted by key, each with its key and its value, as protoc writes them.
+/// An entry is a message nested in `message`, which is at nesting depth
+/// `depth`, and its value is one deeper, as `print_map` counts them.
 fn DescriptorSet::write_map(
   self : DescriptorSet,
   writer : Writer,
@@ -633,7 +638,14 @@ fn DescriptorSet::write_map(
       pair.tag(1, wire_type_of(key_type))
       pair.scalar(key_type, zigzag(key_type, numbers[index]))
     }
-    self.write_value(pair, value_field, value, depth, present=true) catch {
+    // An entry is a message nested in the map's.
+    if depth >= max_depth {
+      raise EncodeError(
+        pointer=pointer_of(key),
+        message="nests messages deeper than \{max_depth}",
+      )
+    }
+    self.write_value(pair, value_field, value, depth + 1, present=true) catch {
       Unfit =>
         raise EncodeError(
           pointer=pointer_of(key),
@@ -1047,8 +1059,13 @@ fn integer_of_text(
   let mut digits = 0UL
   let mut zeros = 0
   let mut fraction = 0
-  let mut exponent = 0
-  let mut exponent_sign = 1
+  let mut exponent = 0L
+  let mut exponent_sign = 1L
+  // `zeros` and `fraction` are each at most the text's length, and a 64-bit
+  // integer has at most 20 digits. So an exponent past this puts any digits
+  // but 0 out of range, or leaves them a fraction, whatever digits of its
+  // own follow.
+  let most_exponent = text.length().to_int64() + 20
   // is_number_text takes no empty text, so the text has a first unit.
   let negative = text.unsafe_get(0).to_int() == '-'.to_int()
   // 0 in the integer, 1 in the fraction, 2 in the exponent.
@@ -1061,14 +1078,13 @@ fn integer_of_text(
       part = 2
     } else if unit == '-'.to_int() {
       if part == 2 {
-        exponent_sign = -1
+        exponent_sign = -1L
       }
     } else if unit >= '0'.to_int() && unit <= '9'.to_int() {
       let digit = unit - '0'.to_int()
       if part == 2 {
-        // Large enough to put any other digits out of range.
-        if exponent < 100_000 {
-          exponent = exponent * 10 + digit
+        if exponent <= most_exponent {
+          exponent = exponent * 10 + digit.to_int64()
         }
       } else {
         if part == 1 {
@@ -1091,14 +1107,14 @@ fn integer_of_text(
     }
   }
   // The value is the digits times 10 to `shift`.
-  let shift = zeros + exponent_sign * exponent - fraction
+  let shift = zeros.to_int64() + exponent_sign * exponent - fraction.to_int64()
   let mut magnitude = digits
   if digits != 0 {
     if shift < 0 {
       // The last digit is not zero, so the value has a fraction.
       raise Unfit
     }
-    for _ in 0..<shift {
+    for _ in 0L..<shift {
       magnitude = times_ten(magnitude)
     }
   }

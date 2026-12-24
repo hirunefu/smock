@@ -14,14 +14,19 @@
 //   request message as JSON", "Well-known types", "JSON values" and "Any")
 //   and, for canonical ProtoJSON, of the README ("Two forms of JSON").
 //
-// What the cases leave out, since an open bug is met there: messages nested
-// deeper than `MOST_NESTED` (#542, #544), numbers written with more zeros
-// than `MOST_ZEROS` (#543), and a Timestamp written in the year 0000 (#548,
-// `round_trip_days`). Three more open bugs need sets that the fixtures do
-// not hold: an extension that names a oneof, which protoc refuses (#541), a
-// wrapper type whose field 1 leads back to it (#546), and a well-known type
-// that an editions file or a MessageSet declares (#549). No case is
-// filtered out, and nothing is asserted about what is left out.
+// No case gives a Timestamp written in the year 0000, which `encode_json`
+// refuses, as docs/grpc/messages.md says (`round_trip_days`). No case is
+// filtered out.
+//
+// A float whose printed text reads back as the float next to it would fail
+// the property. A `float` is "read as a 64-bit number, then rounded to the
+// nearest 32-bit float" (docs/grpc/messages.md, "The reply", as the
+// maintainer decided on 2026-12-24, the sixty-eighth round of #275's
+// answers, point 18, #331), and the two roundings may give the next one:
+// `7.038531e-26`, the text of the float whose bits are 0x15ae43fd, reads
+// back as 0x15ae43fe. Only that float and its negative are so, as a run
+// that printed every finite float and read its text back showed, and
+// neither is drawn at the seed.
 
 ///|
 /// The seed of the property that a message given as ProtoJSON, encoded,
@@ -33,23 +38,32 @@
 const CODEC_ROUND_TRIP_SEED : UInt64 = 6805466198644370951
 
 ///|
-/// The most messages around a drawn one, a Struct, a ListValue, a Value and
-/// an Any counting as messages. With a map entry around each, that is far
-/// from the 100 levels that the decoder takes. Near 100, `encode_json`
-/// encodes maps of messages that nest deeper than its decoder takes (#542),
-/// and `decode_json` refuses an entry at level 100 that leaves out its
-/// message value (#544), which no input here does. Once both are gone, some
-/// cases can nest 100 levels, as docs/grpc/unmatched-and-refused-calls.md
-/// ("The decoder's limits") counts them.
+/// The most messages around a message that is drawn with members of its own,
+/// a Struct, a ListValue, a Value and an Any counting as messages. Each can
+/// hold several, so this keeps a case small. `Drawing::deepened` then nests
+/// some of the messages drawn as deep as `MOST_LEVELS`.
 const MOST_NESTED : Int32 = 4
 
 ///|
-/// The most zeros that a drawn integer is written with beyond its digits,
-/// before them or after them, where an exponent takes them off again.
-/// `encode_json` misreads an exponent of 1,000,000 or more (#543), so an
-/// integer written with that many zeros is refused. Once that is gone, a
-/// case can hold so many.
-const MOST_ZEROS : Int32 = 6
+/// The most levels that nest in a case's message:
+/// docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits":
+/// "Messages may nest 100 deep."
+const MOST_LEVELS : Int32 = 100
+
+///|
+/// The most zeros that most drawn integers are written with beyond their
+/// digits, before them or after them, where an exponent takes them off
+/// again. `Drawn::lengthened` then writes one integer of some cases with
+/// `MOST_ZEROS`.
+const FEW_ZEROS : Int32 = 6
+
+///|
+/// The most zeros that an integer of a case is written with after its
+/// digits, where an exponent takes them off again. docs/grpc/messages.md,
+/// "The reply": "An exponent or a fraction of zeros is fine", and a 64-bit
+/// integer is read "exact at any size". A text this long takes some
+/// milliseconds to read, so few cases hold one.
+const MOST_ZEROS : Int32 = 1_000_000
 
 ///|
 /// Which JSON text of a message is meant: the one that a case gives to
@@ -1410,14 +1424,19 @@ fn Case::describe(self : Case) -> String {
 }
 
 ///|
-/// A case as a failure shows it, on one line: the type, the JSON given, the
-/// keys of the order and the extra records.
+/// A case as a failure shows it, on one line: the type, the JSON given, with
+/// `MOST_ZEROS` zeros told and not written, the keys of the order and the
+/// extra records.
 impl @debug.Debug for Case with fn to_repr(self) {
   let extras = self.extras.map(extra => {
     "(message \{extra.message}, at \{extra.at}, number \{extra.number}, field \{extra.field}, payload \{extra.payload})"
   })
+  let given = in_ascii(self.message.text(self.set, Given)).replace_all(
+    old="0".repeat(MOST_ZEROS),
+    new="<\{MOST_ZEROS} zeros>",
+  )
   @debug.Repr::literal(
-    "\{self.message.type_.full_name} \{in_ascii(self.message.text(self.set, Given))}, order \{@debug.to_string(self.order)}, extras [\{extras.join(", ")}]",
+    "\{self.message.type_.full_name} \{given}, order \{@debug.to_string(self.order)}, extras [\{extras.join(", ")}]",
   )
 }
 
@@ -1642,14 +1661,11 @@ let float_table : Array[DrawnReal] = [
 /// calendar, as timestamp.proto does.
 ///
 /// A time is in the range "From 0001-01-01T00:00:00Z to
-/// 9999-12-31T23:59:59.999999999Z, once the offset is taken off"
-/// (docs/grpc/messages.md, "The reply"). By that sentence one written in
-/// the year 0000 may be in it, but `encode_json` refuses each (#548), so no
-/// row gives one. Once they are read, the day `0000-12-31` can have a row as
-/// a day given. `Drawing::timestamp` must then also keep the time in UTC
-/// from 0001-01-01 on: it takes any row as the day in UTC, and gives the day
-/// without an offset when no row fits, and either would draw a time in UTC
-/// on `0000-12-31`, which is out of the range.
+/// 9999-12-31T23:59:59.999999999Z, once the offset is taken off", and "The
+/// written year is 0001 to 9999" (docs/grpc/messages.md, "The reply"). So
+/// no row is a day of the year 0000: `encode_json` refuses a time written
+/// on one, also when its offset brings it into the range, which
+/// well_known_test.mbt tests.
 let round_trip_days : Array[(String, Int64)] = [
   ("0001-01-01", -719162),
   ("0001-01-02", -719161),
@@ -1967,12 +1983,12 @@ fn Drawing::integer(self : Drawing, type_ : @protobuf.FieldType) -> Drawn {
   Integer(bits, {
     quoted,
     leading: if quoted {
-      self.below(MOST_ZEROS + 1)
+      self.below(FEW_ZEROS + 1)
     } else {
       0
     },
     ending,
-    zeros: self.below(MOST_ZEROS + 1),
+    zeros: self.below(FEW_ZEROS + 1),
   })
 }
 
@@ -2320,7 +2336,18 @@ fn Drawing::any(
     .iter()
     .filter_map(name => self.set.find_message(name))
     .collect()
-  let held = self.message(self.pick(types), depth + 1)
+  self.packing(type_, self.message(self.pick(types), depth + 1))
+}
+
+///|
+/// An Any, whose type is `type_`, that holds the message `held`: a type URL,
+/// its field 1, that names the message's type, and the message's octets, its
+/// field 2 (any.proto).
+fn Drawing::packing(
+  self : Drawing,
+  type_ : @protobuf.MessageDescriptor,
+  held : DrawnMessage,
+) -> DrawnMessage {
   let url = self.pick(round_trip_url_prefixes) + held.type_.full_name
   let item = (number, value) => {
     field: numbered_field(type_, number),
@@ -2335,6 +2362,175 @@ fn Drawing::any(
     ],
     texts: None,
   }
+}
+
+///|
+/// The largest of `values`, 0 when there is none.
+fn largest(values : Iter[Int32]) -> Int32 {
+  values.fold(init=0, (most, value) => if value > most { value } else { most })
+}
+
+///|
+/// How many levels nest in the message.
+/// docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits": "Each
+/// nested message is a level, and so is each group, each map entry and the
+/// message an Any holds."
+fn DrawnMessage::levels(self : DrawnMessage) -> Int32 {
+  largest(self.members.iter().map(item => item.value.levels()))
+}
+
+///|
+/// How many levels the value takes in the message that holds it.
+fn Drawn::levels(self : Drawn) -> Int32 {
+  match self {
+    Message(message) | Packed(message, _) => 1 + message.levels()
+    List(values) => largest(values.iter().map(value => value.levels()))
+    Entries(entries) => largest(entries.iter().map(pair => 1 + pair.1.levels()))
+    _ => 0
+  }
+}
+
+///|
+/// The types of `messages` and those nested in them, but the entries of
+/// maps, that `encode_json` takes with one member: none of an editions file,
+/// no MessageSet, and none with a required field.
+fn collect_holders(
+  messages : ReadOnlyArray[@protobuf.MessageDescriptor],
+  out : Array[@protobuf.MessageDescriptor],
+) -> Unit {
+  for type_ in messages {
+    if !type_.map_entry &&
+      !type_.message_set_wire_format &&
+      !(type_.syntax is Editions) &&
+      numbered(type_)
+      .iter()
+      .all(field => !(field.syntax is Editions) && !(field.label is Required)) {
+      out.push(type_)
+    }
+    collect_holders(type_.messages, out)
+  }
+}
+
+///|
+/// `message` in another one, that one in another, and so on, each holding
+/// nothing else: in a message field, a group, a list, a map or an Any of
+/// the case's set, as long as one has a place for it and no more than a
+/// number of levels nest in the outermost, for half of the messages
+/// `MOST_LEVELS` and for the others a random number up to that.
+fn Drawing::deepened(self : Drawing, message : DrawnMessage) -> DrawnMessage {
+  let most = if self.below(2) == 0 {
+    MOST_LEVELS
+  } else {
+    1 + self.below(MOST_LEVELS)
+  }
+  let types = []
+  for file in self.set.files {
+    collect_holders(file.messages, types)
+  }
+  let mut message = message
+  let mut levels = message.levels()
+  for ;; {
+    let name = message.type_.full_name
+    // The fields that can hold the message, each with its message's type:
+    // the field `value` of an Any too, though it is one of bytes.
+    let places = []
+    for type_ in types {
+      for field in numbered(type_) {
+        let held = if type_.full_name == "google.protobuf.Any" {
+          field.number == 2
+        } else if !(field.type_ is (Message | Group)) {
+          false
+        } else if is_map(self.set, field) {
+          let value = numbered_field(type_in(self.set, field), 2)
+          value.type_ is Message &&
+          type_in(self.set, value).full_name == name &&
+          levels + 2 <= most
+        } else {
+          type_in(self.set, field).full_name == name
+        }
+        if held {
+          places.push((type_, field))
+        }
+      }
+    }
+    if places.is_empty() || levels >= most {
+      return message
+    }
+    let (type_, field) = self.pick(places)
+    message = if type_.full_name == "google.protobuf.Any" {
+      self.packing(type_, message)
+    } else if is_map(self.set, field) {
+      levels += 1
+      let key = self.key(numbered_field(type_in(self.set, field), 1))
+      one_member(type_, field, Entries([(key, Message(message))]))
+    } else if field.label is Repeated {
+      one_member(type_, field, List([Message(message)]))
+    } else {
+      one_member(type_, field, Message(message))
+    }
+    levels += 1
+  }
+}
+
+///|
+/// `values` with the first that `change` changes in its place, or `None`
+/// when it changes none.
+fn[T] with_first_changed(values : Array[T], change : (T) -> T?) -> Array[T]? {
+  for i, value in values {
+    if change(value) is Some(changed) {
+      let values = values.copy()
+      values[i] = changed
+      return Some(values)
+    }
+  }
+  None
+}
+
+///|
+/// The value with its first integer but 0, a map's keys and the integers of
+/// nested messages included, given as a string with `MOST_ZEROS` zeros after
+/// its digits and the exponent that takes them off, such as `"7000e-3"` with
+/// 3; or `None` when it holds none.
+fn Drawn::lengthened(self : Drawn) -> Drawn? {
+  match self {
+    Integer(bits, _) if bits != 0 =>
+      Some(
+        Integer(bits, {
+          quoted: true,
+          leading: 0,
+          ending: Exponent,
+          zeros: MOST_ZEROS,
+        }),
+      )
+    Message(message) => message.lengthened().map(changed => Message(changed))
+    Packed(message, last) =>
+      message.lengthened().map(changed => Packed(changed, last))
+    List(values) =>
+      with_first_changed(values, value => value.lengthened()).map(values => {
+        List(values)
+      })
+    Entries(entries) =>
+      with_first_changed(entries, pair => {
+        match pair.0.lengthened() {
+          Some(key) => Some((key, pair.1))
+          None => pair.1.lengthened().map(value => (pair.0, value))
+        }
+      }).map(entries => Entries(entries))
+    _ => None
+  }
+}
+
+///|
+/// The message with the first integer but 0 that it is given lengthened, as
+/// `Drawn::lengthened` does it, or `None` when it is given none. A
+/// Timestamp and a Duration are given as a string, not as their integers.
+fn DrawnMessage::lengthened(self : DrawnMessage) -> DrawnMessage? {
+  if self.texts is Some(_) {
+    return None
+  }
+  with_first_changed(self.members, item => {
+    item.value.lengthened().map(value => { ..item, value, })
+  }).map(members => { ..self, members, })
 }
 
 ///|
@@ -2476,6 +2672,16 @@ impl @quickcheck.Arbitrary for Case with fn arbitrary(_size, state) {
     })
   } else {
     []
+  }
+  // Drawn last, so that it changes no other draw: an eighth of the cases are
+  // to nest their message deeper, and a 32nd to write an integer with many
+  // zeros. Fewer do, about 5.5% and 1.5% of all cases: a message stays as it
+  // is when no type of its set has a place for it, or when it already nests
+  // as many levels as were drawn, and a case may give no integer but 0.
+  let message = match kind {
+    0 => drawing.deepened(message)
+    1 if below(4) == 0 => message.lengthened().unwrap_or(message)
+    _ => message
   }
   { set, message, order, extras, }
 }
@@ -2835,6 +3041,9 @@ fn Drawn::classes(
       if !(spelling.ending is Digits) {
         seen["an integer given with a fraction or an exponent"] = true
       }
+      if spelling.zeros == MOST_ZEROS {
+        seen["an integer given with \{MOST_ZEROS} zeros"] = true
+      }
     }
     Real(real) => if real.canonical == "-0" { seen["a negative zero"] = true }
     Text(_, Some(_)) => seen["a string that is not UTF-8"] = true
@@ -2887,10 +3096,14 @@ fn Drawn::classes(
 ///|
 /// The classes of the case, beside those of its message: what of the drops
 /// its input holds, and whether its records are in another order, or a
-/// field in another form, than `encode_json` writes them in.
+/// field in another form, than `encode_json` writes them in. A message that
+/// nests `MOST_LEVELS` levels is a class too.
 fn Case::classes(self : Case) -> Map[String, Bool] {
   let seen : Map[String, Bool] = Map([])
   self.message.classes(self.set, 0, seen)
+  if self.message.levels() == MOST_LEVELS {
+    seen["\{MOST_LEVELS} levels"] = true
+  }
   for extra in self.extras {
     seen["an unknown field, or a field with another wire type"] = true
     seen[if extra.number == 0 {
@@ -2930,21 +3143,24 @@ let round_trip_classes : Array[String] = [
 ///|
 test "a message given as ProtoJSON is encoded, printed as the one text the guide gives it, whatever its records' order and whatever printing drops, and encoded again to the same octets" {
   // The classes that #331's box names, at CODEC_ROUND_TRIP_SEED, of 1,000
-  // cases: a string 74%, int32 44%, int64 39%, bool 24%, float 12%, double
+  // cases: a string 74%, int32 44%, int64 39%, bool 25%, float 12%, double
   // 10%, the other nine scalar types 3% to 7% each, an enum 27%; a packed
   // list 17%, an unpacked one of numbers 13%, one of strings, bytes or
-  // messages 32%; a map keyed by strings 24%, integers 13% and bools 3%; a
-  // oneof's member 19%, messages 3 deep or more 16%; a Value 9%, a wrapper
+  // messages 35%; a map keyed by strings 24%, integers 14% and bools 5%; a
+  // oneof's member 20%, messages 3 deep or more 17%; a Value 9%, a wrapper
   // 8%, a Struct, a ListValue, a NullValue, a Duration and a Timestamp 6% or
-  // 7% each, an Empty 5%, a FieldMask 4%, an Any with fields or with a value
-  // 3% each; records in another order or form 33%; and of what printing
+  // 7% each, an Empty 5%, a FieldMask 4%, an Any with fields 4% and with a
+  // value 5%; records in another order or form 33%; and of what printing
   // drops, a string that is not UTF-8 14%, a closed enum's undefined number
-  // 11%, and an unknown field or one with another wire type 11%.
+  // 11%, and an unknown field or one with another wire type 11%. Beside
+  // them, 3% nest `MOST_LEVELS` levels, the most that may nest, and 1.4%
+  // give an integer with `MOST_ZEROS` zeros.
   //
-  // At other seeds six classes are the rarest, each with 2.6% to 3.2% of the
-  // cases in runs of 40,000: an Any with fields, an Any with a value,
-  // fixed64, sfixed64, sfixed32 and a map keyed by bools. So a run of 1,000
-  // cases without one of the classes is not to be expected.
+  // At other seeds three classes are the rarest, each with 2.8% to 3.1% of
+  // the cases in runs of 40,000: fixed64, sfixed64 and sfixed32. Of all
+  // cases, 1.9% to 2.1% nest `MOST_LEVELS` levels, and 1.5% or 1.6% give an
+  // integer with `MOST_ZEROS` zeros. So a run of 1,000 cases without one of
+  // these is not to be expected.
   //
   // How many cases of each class the run held.
   let counts : Map[String, Int32] = Map([])
@@ -2968,6 +3184,14 @@ test "a message given as ProtoJSON is encoded, printed as the one text the guide
   for name in round_trip_classes {
     assert_true(counts.get_or_default(name, 0) > 0, msg="no case of \{name}")
   }
+  assert_true(
+    counts.get_or_default("\{MOST_LEVELS} levels", 0) > 0,
+    msg="no case of \{MOST_LEVELS} levels",
+  )
+  assert_true(
+    counts.get_or_default("an integer given with \{MOST_ZEROS} zeros", 0) > 0,
+    msg="no case of an integer given with \{MOST_ZEROS} zeros",
+  )
   // An eighth of the cases is drawn for each drop.
   for
     name in [

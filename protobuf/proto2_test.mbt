@@ -247,6 +247,169 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
     assert_true(refused)
     assert_eq(fault(both, "google.protobuf.Any", json), "error at /@type")
   }
+  // Nor is a value whose type has a ProtoJSON form of its own, as a field's
+  // value, a list's element, a map's value or a field of the message an Any
+  // holds: "at the value of that type". The bug #549: such a value was
+  // encoded in its form. "Such a value is then refused at its JSON Pointer,
+  // such as `/v`, `/vs/0` or `/t`, with the words of `not_encoded`" (#549's
+  // "A fix"; the maintainer's answer of 2026-12-24, the sixty-eighth round
+  // of #275's answers, point 13). The words are those for labels.Label and
+  // shipping.Bag above. The issue's set, written field by field, with a map:
+  // a wrappers.proto of an editions file in google.protobuf with
+  // `Int32Value { int32 value = 1; }` and `Timestamp { int64 seconds = 1;
+  // int32 nanos = 2; }`, a proto3 any.proto, and a proto3 h.proto with
+  // `Holder { Int32Value v = 1; repeated Int32Value vs = 2; Timestamp t =
+  // 3; map<string, Int32Value> m = 4; }`.
+  let repeated = (name, number, type_name) => {
+    nested(w => {
+      string_field(w, 1, name)
+      varint_field(w, 3, number)
+      varint_field(w, 4, 3)
+      varint_field(w, 5, 11)
+      string_field(w, 6, type_name)
+    })
+  }
+  let editions = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto(
+        "google/protobuf/wrappers.proto",
+        package_name="google.protobuf",
+        syntax="editions",
+        body=w => {
+          message_field(
+            w,
+            4,
+            message_proto("Int32Value", body=w => {
+              message_field(w, 2, field_proto("value", 1, 5))
+            }),
+          )
+          message_field(
+            w,
+            4,
+            message_proto("Timestamp", body=w => {
+              message_field(w, 2, field_proto("seconds", 1, 3))
+              message_field(w, 2, field_proto("nanos", 2, 5))
+            }),
+          )
+        },
+      ),
+      file_proto("google/protobuf/any.proto", package_name="google.protobuf", body=w => {
+        message_field(
+          w,
+          4,
+          message_proto("Any", body=w => {
+            message_field(w, 2, field_proto("type_url", 1, 9))
+            message_field(w, 2, field_proto("value", 2, 12))
+          }),
+        )
+      }),
+      file_proto(
+        "h.proto",
+        package_name="h",
+        dependencies=["google/protobuf/wrappers.proto"],
+        body=w => {
+          let int32_value = ".google.protobuf.Int32Value"
+          message_field(
+            w,
+            4,
+            message_proto("Holder", body=w => {
+              message_field(
+                w,
+                2,
+                field_proto("v", 1, 11, type_name=int32_value),
+              )
+              message_field(w, 2, repeated("vs", 2, int32_value))
+              message_field(
+                w,
+                2,
+                field_proto("t", 3, 11, type_name=".google.protobuf.Timestamp"),
+              )
+              message_field(w, 2, repeated("m", 4, ".h.Holder.MEntry"))
+              message_field(
+                w,
+                3,
+                message_proto("MEntry", body=w => {
+                  message_field(w, 2, field_proto("key", 1, 9))
+                  message_field(
+                    w,
+                    2,
+                    field_proto("value", 2, 11, type_name=int32_value),
+                  )
+                  message_field(w, 7, nested(w => varint_field(w, 7, 1)))
+                }),
+              )
+            }),
+          )
+        },
+      ),
+    ]),
+  )
+  let refused = (set : @protobuf.DescriptorSet, name : String, json : Json) => {
+    guard set.find_message(name) is Some(message) else {
+      abort("no message \{name}")
+    }
+    @hex.encode(set.encode_json(message, json)) catch {
+      err => "error: \{err}"
+    }
+  }
+  inspect(
+    [
+      refused(editions, "google.protobuf.Int32Value", 5),
+      refused(editions, "h.Holder", { "v": 5 }),
+      refused(editions, "h.Holder", { "vs": [5] }),
+      refused(editions, "h.Holder", { "t": "1970-01-01T00:00:01Z" }),
+      refused(editions, "h.Holder", { "m": { "a": 5 } }),
+      refused(editions, "google.protobuf.Any", {
+        "@type": "type.googleapis.com/h.Holder",
+        "v": 5,
+      }),
+    ].join("\n"),
+    content=(
+      #|error: smock does not encode google.protobuf.Int32Value yet: it is a type of an editions file
+      #|error: /v: smock does not encode google.protobuf.Int32Value yet: it is a type of an editions file
+      #|error: /vs/0: smock does not encode google.protobuf.Int32Value yet: it is a type of an editions file
+      #|error: /t: smock does not encode google.protobuf.Timestamp yet: it is a type of an editions file
+      #|error: /m/a: smock does not encode google.protobuf.Int32Value yet: it is a type of an editions file
+      #|error: /v: smock does not encode google.protobuf.Int32Value yet: it is a type of an editions file
+    ),
+  )
+  // The same for a MessageSet named as a type with a form of its own: a
+  // proto2 google.protobuf.Any with the option message_set_wire_format, in
+  // a field of `Box { optional Any a = 1; }`, given an empty Any.
+  let message_set = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto(
+        "google/protobuf/any.proto",
+        package_name="google.protobuf",
+        syntax="proto2",
+        body=w => {
+          message_field(
+            w,
+            4,
+            message_proto("Any", body=w => {
+              // MessageOptions (7): message_set_wire_format (1), true.
+              message_field(w, 7, nested(w => varint_field(w, 1, 1)))
+            }),
+          )
+          message_field(
+            w,
+            4,
+            message_proto("Box", body=w => {
+              message_field(
+                w,
+                2,
+                field_proto("a", 1, 11, type_name=".google.protobuf.Any"),
+              )
+            }),
+          )
+        },
+      ),
+    ]),
+  )
+  inspect(
+    refused(message_set, "google.protobuf.Box", { "a": {} }),
+    content="error: /a: smock does not encode google.protobuf.Any: it is a MessageSet, whose extensions use another wire form",
+  )
 }
 
 ///|

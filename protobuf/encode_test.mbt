@@ -469,6 +469,9 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
   // case's above with the two names in each other's place, as the same
   // words of a condition have them: "`<other key>` is the one that comes
   // first, as written" (docs/ledgers/use-cases.md, M151).
+  // The maintainer confirmed these words for a reply too, as the code has
+  // them, on 2026-12-24 (the sixty-eighth round of #275's answers, point 8,
+  // #331).
   inspect(
     reply("User", { "userId": 1, "user_id": 2 }),
     content=(
@@ -861,6 +864,32 @@ test "a value of the wrong type or out of its type's range is an error" {
     ].join("\n"),
     content=(
       #|0801
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+    ),
+  )
+  // An exponent in a long text is read whole too, by the same sentences:
+  // the maintainer's answer of 2026-12-24 (the sixty-eighth round of
+  // #275's answers, point 13, #543). In that issue's first example, 1 and
+  // 100000 zeros, times 10^-1000000, is 10^-900000, a fraction that is not
+  // zeros, so the guide's problem for user_id. In its second, 0.0...01 with
+  // 999990 zeros after the point, times 10^1000000, is 10^9, whose 7-bit
+  // payloads, the low one first, are 0x00, 0x14, 0x6b, 0x5c and 0x03: 80 94
+  // eb dc 03 with their continuation bits. 1 times 10^(2^64) is an integer,
+  // but far out of an int64's range, though 2^64 is 0 in 64 bits, and
+  // 10^(-2^64) is a fraction: the guide's problem for both.
+  inspect(
+    [
+      reply("User", { "userId": zeros(100000, "e-1000000") }),
+      reply("User", {
+        "userId": Json::string("0." + "0".repeat(999990) + "1e1000000"),
+      }),
+      reply("User", { "userId": "1e18446744073709551616" }),
+      reply("User", { "userId": "1e-18446744073709551616" }),
+    ].join("\n"),
+    content=(
+      #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
+      #|088094ebdc03
       #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
       #|error: /userId: must be an integer from -9223372036854775808 to 9223372036854775807: the field user_id of replies.User has the type int64
     ),
@@ -1279,5 +1308,77 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   assert_eq(
     fault(dynamic, "dynamic.Document", documents_json(51)),
     "error at \{attachments.to_string()}",
+  )
+  // Each map entry is a level too: "each object in a Struct takes three
+  // levels, for the Struct, its entry and the Value"
+  // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits").
+  // That the encoder counts an entry as the decoder does is the
+  // maintainer's answer of 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 12, #542). `levels` objects of one member, `x`, around
+  // `last`:
+  fn objects(levels : Int32, last : Json) -> Json {
+    let mut json = last
+    for _ in 0..<levels {
+      json = { "x": json }
+    }
+    json
+  }
+
+  // 33 objects around a number put the last Struct at depth 96 and its
+  // Value at 98: the message that the decoder reads in limits_test. 34 put
+  // the last Struct at depth 99, its entry at 100 and its Value at 101,
+  // which the decoder refuses there: an error, at the JSON Pointer of that
+  // Value, the member `x` of each of the 34.
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Struct", objects(33, Json::number(1))),
+    @hex.encode(structs(33, number_value(1.0))),
+  )
+  assert_eq(
+    encoded(dynamic_set, "google.protobuf.Struct", objects(34, Json::number(1))),
+    "error: \{"/x".repeat(34)}: nests messages deeper than 100",
+  )
+  // A map whose values are messages takes two levels, for its entry and
+  // its value. `levels` Burrows, each in the `rooms` of the one before,
+  // around an empty one:
+  fn rooms(levels : Int32) -> Json {
+    let mut json = Json::empty_object()
+    for _ in 0..<levels {
+      json = { "rooms": { "a": json } }
+    }
+    json
+  }
+
+  // 50 put the last Burrow at depth 100. 51 give that Burrow an entry, at
+  // 101, "whatever it holds" (limits_test, "The map entry is the level past
+  // 100"): an error, at the JSON Pointer of the entry.
+  let limits = hex_set(limits_set)
+  assert_eq(fault(limits, "limits.Burrow", rooms(50)), "encoded")
+  assert_eq(
+    encoded(limits_set, "limits.Burrow", rooms(51)),
+    "error: \{"/rooms/a".repeat(51)}: nests messages deeper than 100",
+  )
+  // An entry whose value is a number is a level as well. An Everything with
+  // `levels` messages around it, by turns a Nested, which holds it as
+  // `recursive`, and an Everything, which holds that as `inner`; the
+  // innermost holds `last` as its `counts`:
+  fn counted(levels : Int32, last : Json) -> Json {
+    let mut json : Json = { "counts": last }
+    for i in 0..<levels {
+      json = if i % 2 == 0 { { "recursive": json } } else { { "inner": json } }
+    }
+    json
+  }
+
+  // At depth 99, the entry of its `counts` is at 100. At depth 100, a map
+  // without an entry nests nothing, and an entry is at 101: an error, at
+  // the JSON Pointer of the entry.
+  assert_eq(
+    fault(replies(), "replies.Everything.Nested", counted(99, { "a": 1 })),
+    "encoded",
+  )
+  assert_eq(reply("Everything", counted(100, {})).has_prefix("error"), false)
+  assert_eq(
+    reply("Everything", counted(100, { "a": 1 })),
+    "error: \{"/inner/recursive".repeat(50)}/counts/a: nests messages deeper than 100",
   )
 }
