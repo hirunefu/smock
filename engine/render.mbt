@@ -707,7 +707,8 @@ pub fn Engine::render(
 ///   `grpc/details`.
 ///
 /// smock's own answers (`grpc_failure`) carry none of the Stub's metadata,
-/// and no message.
+/// and no message. A reply's body is never a stream of events: the load
+/// refuses `events` and `llm` on a gRPC Stub.
 fn call_answer(
   set : @protobuf.DescriptorSet,
   rpc : @protobuf.MethodDescriptor,
@@ -726,8 +727,7 @@ fn call_answer(
     if part.encoded is None {
       let body = match plan.body {
         Bytes(json) => json
-        // A gRPC Stub's reply is never a stream of events.
-        Events(_) => b""
+        Events(_) => abort("a gRPC Stub's reply is never a stream of events")
       }
       // An empty body is an empty message.
       if body.length() > 0 {

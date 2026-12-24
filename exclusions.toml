@@ -611,6 +611,29 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a keyed bucket holds objects\"."
 reviewer = ""
 
+# The abort arm that the same round and point put in place of the empty
+# body that call_answer took for a gRPC Stub's reply that is a stream of
+# events. Its one caller, Engine::render, gives it the plan of a gRPC
+# Stub of the Definition files, and the arm is read only for a plan with
+# the status OK. smock's own answers in gRPC's form (grpc_failure) have
+# another status, so the plan is plan_response's, whose body is a stream
+# only for a response with `events` or `llm`. File::refuse_reply reports
+# either on a gRPC Stub, in `response` and in each of `responses`, and a
+# set with a problem does not load. So nothing reaches the arm
+# (UNREACHABLE). The server's encode_reply, which answers a real call,
+# still takes such a body for an empty message, as the same answer keeps
+# it. engine is outside the scope of STR, so the message has no mutant
+# and no ARID entry.
+
+[[exclusion]]
+file = "engine/render.mbt"
+definition = "call_answer"
+position = "19:22"
+text = "989a22fe6e7b7336"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a gRPC Stub's reply is never a stream of events\"."
+reviewer = ""
+
 # The default of --journal, which follows the engine's (#320): UNREACHABLE,
 # with a written argument, which the maintainer accepted on 2026-11-18.
 
@@ -7753,6 +7776,12 @@ reviewer = ""
 # in place of calling them redundant code and a deletion candidate;
 # their arguments and the definition's text are unchanged, so none is
 # stale. None of the three was a drawn entry.
+#
+# The sixty-eighth round (2026-12-24, point 1) made an abort of
+# call_answer's arm for a reply that is a stream of events, whose point
+# entry is at the head of this list. call_answer's entry here (LCR `&&`
+# to `||`, ordinal 0) and its point entry at 13:5 are stale with the new
+# text until they are triaged again.
 
 [[exclusion]]
 mutant = "engine/render.mbt,Engine::render,IFC,sample.data.is_empty(),false,0"
