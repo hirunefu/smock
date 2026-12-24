@@ -108,14 +108,12 @@ async test "a directory in the body-file subdirectory that two paths lead to giv
 
 ///|
 async test "a directory that a path of symlinks leads back up to gives its files under its own path too, and no path passes through a directory twice" {
-  // Sources: docs/definition-files.md, "Definition files": "A file is a
+  // Source: docs/definition-files.md, "Definition files": "A file is a
   // body file under each path that leads to it without passing through a
-  // directory twice", and "A symlink that leads to a directory its own
-  // name passes through ... adds no body file". The example is #537's
-  // second: `files/a` leads to `d/e`, whose `back` leads up to `files/d`,
-  // so `k.json` in `files/d` is both `a/back/k.json` and `d/k.json`. The
-  // maintainer chose it on 2026-12-24 (the sixty-eighth round of #275's
-  // answers, point 16, #537).
+  // directory twice". The example is #537's second: `files/a` leads to
+  // `d/e`, whose `back` leads up to `files/d`, so `k.json` in `files/d` is
+  // both `a/back/k.json` and `d/k.json`. The maintainer chose it on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 16, #537).
   let dir = @fs.tmpdir(prefix="smock-read-")
   defer @fs.rmdir(dir, recursive=true)
   write(dir, "files/d/k.json", "Alice")
