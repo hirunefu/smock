@@ -601,6 +601,44 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
       #|error: /nested: must be an object: the field nested of replies.Everything has the type replies.Everything.Nested
     ),
   )
+  // The same where a set built by hand names the type without its leading
+  // dot: a proto3 file in no package with `message Item {}` and `message M
+  // { Item item = 1; }`, whose field's type name is `Item`, not `.Item`. "A
+  // type name without its leading dot, which buf and protoc never write
+  // but a set put together by hand may, is read as a full name"
+  // (docs/grpc.md, "What smock checks"), and an error names a field's type
+  // by "the full name of a message or enum type, without a leading dot"
+  // (type_of's doc comment): `Item`, as the set gives it. The other words
+  // are the case's above.
+  let undotted = @protobuf.read_descriptor_set(
+    set_of([
+      file_proto("m.proto", body=w => {
+        message_field(w, 4, message_proto("Item"))
+        message_field(
+          w,
+          4,
+          message_proto("M", body=w => {
+            message_field(w, 2, field_proto("item", 1, 11, type_name="Item"))
+          }),
+        )
+      }),
+    ]),
+  ) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard undotted.find_message("M") is Some(holder) else {
+    abort("no message M")
+  }
+  inspect(
+    try undotted.encode_json(holder, { "item": 5 }) catch {
+      err => err.to_string()
+    } noraise {
+      _ => "encoded"
+    },
+    content=(
+      #|/item: must be an object: the field item of M has the type Item
+    ),
+  )
   inspect(
     reply("User", { "tags": "a" }),
     content=(
