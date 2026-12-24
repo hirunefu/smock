@@ -10980,7 +10980,8 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 #
 # The sixty-eighth round of #275's answers (2026-12-24, point 13) had
 # integer_of_text hold an exponent in an Int64 and add its digits until it
-# passes the text's length plus 20 (#543), where it stopped at the sixth.
+# passes the text's length plus 20 (#543), where it stopped once they made
+# 100,000 or more.
 # Its two entries went stale with the new text, and were triaged again on
 # it: each mutant survives protobuf's 204 tests and the importers' 1225
 # on wasm-gc, and no named source gives a value that tells it from the
