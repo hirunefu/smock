@@ -353,7 +353,9 @@ says what it found, such as `expected } to end the ${, found "q"`, it is
 the character found. For an unknown name or helper, or a reference or a
 call that is wrong as a whole, such as `${path.x}` or `${fake.int(1)}`, it
 is the first character of the reference or the call: column 3 in each of
-these.
+these. For an argument of the wrong kind or out of its bounds, such as the
+`0` in `${fake.hex(0)}`, it is the argument's first character, here
+column 12.
 
 After a character that is not ASCII, a message that says what it found
 gives its code point, as in `found "あ" (U+3042)`, so that a no-break space,

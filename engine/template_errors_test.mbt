@@ -260,8 +260,12 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // literal arguments take and that the lines above leave out, the
   // boundary ledger's rows. templates.md, Errors when loading, checks "the
   // kinds and bounds of its literal arguments" when the files are loaded,
-  // and "gives the column of the problem", here the argument's first
-  // character, as above. template-helpers.md, Fake data, gives the ranges:
+  // and gives the column of such a problem, here as in the lines above:
+  // "For an argument of the wrong kind or out of its bounds, such as the
+  // `0` in `${fake.hex(0)}`, it is the argument's first character", a
+  // sentence that the sixty-eighth round of #275's answers added
+  // (2026-12-24, point 8, #332). template-helpers.md, Fake data, gives the
+  // ranges:
   // - L23a: `fake.hex(n)`, "`n` from 1 to 64": 0 (65 is above).
   // - L23b: `fake.words(n)`, "`n` from 1 to 100": 101 (0 is above).
   // - L65a: `fake.int(min, max)`, "integer literals from -(2^53 - 1) to
