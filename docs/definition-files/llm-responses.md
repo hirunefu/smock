@@ -686,7 +686,8 @@ The JSON reply carries the text once, so it holds almost 1 MiB of it.
   of its strings with an `${ }` after which the count is past 1 MiB, such as
   `/response/llm/toolCalls/0/arguments/city`, or `arguments` itself when
   there is none. A string counts here as it is rendered, before the reply
-  escapes it.
+  escapes it, but an `arguments` object counts as the compact JSON it
+  renders to, with the quotes and escapes of the strings in it.
 - smock counts a JSON reply's bytes before it writes the body, and writes
   no body over the bound. A stream checks the bound before each piece of
   the text or of a tool call's arguments, before each tool call, and
