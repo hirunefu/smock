@@ -522,6 +522,13 @@ hex_test extensions/box.binpb box_extensions_set "The Descriptor set of fixtures
 descriptor_set shipping sorting.binpb sorting.proto
 hex_test shipping/sorting.binpb sorting_set "The Descriptor set of fixtures/protobuf/shipping/sorting.proto and its imports, fixtures/protobuf/shipping/sorting.binpb, in hex." definitions
 
+# A method whose message is an Any, in a set with shop.Order, a proto2
+# message that notes.proto, an editions file, extends: only a value in the
+# Any reaches shop.Order. The Any brings protobuf's any.proto into the set.
+notes_licence="It holds protobuf's any.proto, under protobuf's licence: fixtures/protobuf/notes/LICENSE."
+descriptor_set notes notes.binpb calls.proto notes.proto
+hex_test notes/notes.binpb notes_set "The Descriptor set of fixtures/protobuf/notes/calls.proto and notes.proto, with orders.proto and any.proto, which they import, fixtures/protobuf/notes/notes.binpb, in hex." engine "$notes_licence"
+
 # The end of the list of fixtures. With --check: every file the script
 # wrote, compared with the committed one.
 if [ -n "$check" ]; then

@@ -42,8 +42,8 @@ async test "a symlink in the body-file subdirectory that leads back to a directo
   // Which names the read gives through it: docs/definition-files.md,
   // "Definition files": "A symlink that leads to a directory its own name
   // passes through, such as `files/loop` pointing at `.` or `files/a/b/up`
-  // pointing at `..`, adds no body file, so a loop of symlinks ends." So
-  // the body files are `a.json` and nothing else.
+  // pointing at `..`, adds no body file under that name, so a loop of
+  // symlinks ends." So the body files are `a.json` and nothing else.
   let dir = @fs.tmpdir(prefix="smock-read-")
   defer @fs.rmdir(dir, recursive=true)
   write(dir, "files/a.json", "Alice")

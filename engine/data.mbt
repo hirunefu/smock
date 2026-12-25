@@ -68,6 +68,9 @@ pub fn Engine::read_data(
 /// a Stub's writes do, and is taken only if it fits. Returns the bucket as
 /// `read_data` then gives it.
 ///
+/// The engine keeps `value` itself, so the caller neither changes it
+/// afterwards nor gives a value that the engine returned.
+///
 /// Raises `UnknownMock` when no Mock has the name `mock`, `UnknownBucket`
 /// when the Mock has no bucket `bucket`, `InvalidData` when the bucket is
 /// keyed and `value` breaks the rules of keyed buckets, and

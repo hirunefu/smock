@@ -744,10 +744,11 @@ test "a map entry's value that is a repeated message prints as {}, whatever it h
 ///|
 test "a type named as a wrapper whose field 1 is a message prints as an object of its fields" {
   // decode_json's doc comment: "A type named as a wrapper, such as
-  // `google.protobuf.Int64Value`, whose field 1 is missing or has another
-  // type than the one it wraps, such as `int64`, ... has no form of its
-  // own: it prints as an object of its fields." The maintainer's answer of
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 13, #546).
+  // `google.protobuf.Int64Value`, whose field 1 is missing, is repeated or
+  // has another type than the one it wraps, such as `int64`, ... has no
+  // form of its own: it prints as an object of its fields." The maintainer's
+  // answer of 2026-12-24 (the sixty-eighth round of #275's answers, point
+  // 13, #546).
   // A set whose google.protobuf.Int64Value has a message, a
   // google.protobuf.Inner, as field 1, given a message with no record,
   // whose message field is then not printed, and one whose field 1 holds an
@@ -950,17 +951,19 @@ test "a Value whose held field is a repeated message prints as {}" {
 ///|
 test "a type named as a wrapper with no field 1, or as a Struct or a ListValue whose field 1 is not a repeated message, prints as an object of its fields" {
   // decode_json's doc comment: "A type named as a wrapper, such as
-  // `google.protobuf.Int64Value`, whose field 1 is missing or has another
-  // type than the one it wraps, such as `int64`, and a type named
-  // `google.protobuf.Struct` or `google.protobuf.ListValue` whose field 1 is
-  // missing or is not a repeated message, has no form of its own: it prints
-  // as an object of its fields." json_form's doc comment: "A type named as
-  // a wrapper whose field 1 is missing or has another type than the one it
-  // wraps, or named `google.protobuf.Struct` or `google.protobuf.ListValue`
-  // whose field 1 is missing or is not a repeated message, is `Fields`." The
-  // maintainer chose both on 2026-12-20 (the sixty-sixth round of #275's
-  // answers, point 23, #331), and the type of a wrapper's field 1 on
-  // 2026-12-24 (the sixty-eighth round, point 13, #546).
+  // `google.protobuf.Int64Value`, whose field 1 is missing, is repeated or
+  // has another type than the one it wraps, such as `int64`, and a type
+  // named `google.protobuf.Struct` or `google.protobuf.ListValue` whose
+  // field 1 is missing or is not a repeated message, has no form of its own:
+  // it prints as an object of its fields." json_form's doc comment: "A type
+  // named as a wrapper whose field 1 is missing, is repeated or has another
+  // type than the one it wraps, or named `google.protobuf.Struct` or
+  // `google.protobuf.ListValue` whose field 1 is missing or is not a
+  // repeated message, is `Fields`." The maintainer chose both on 2026-12-20
+  // (the sixty-sixth round of #275's answers, point 23, #331), and on
+  // 2026-12-24 the type of a wrapper's field 1 (the sixty-eighth round,
+  // point 13, #546) and that it is not repeated (the sixty-ninth round,
+  // point 2).
   // A set of the package google.protobuf whose Int32Value has only a string
   // field `name` numbered 2, whose Struct has no field, and whose ListValue
   // has a string field `value` numbered 1, given a name of "x" (12 01 78),
@@ -1188,6 +1191,135 @@ test "types named as wrappers whose field 1 leads back to them are objects of th
       #|error: /w: must be an object: the field w of google.protobuf.Holder has the type google.protobuf.BoolValue
       #|0a020a00
       #|{"w":{"value":{}}}
+    ),
+  )
+}
+
+///|
+test "a type named as a wrapper whose field 1 is repeated is an object of its fields, checked, encoded and decoded" {
+  // decode_json's doc comment: "A type named as a wrapper, such as
+  // `google.protobuf.Int64Value`, whose field 1 is missing, is repeated or
+  // has another type than the one it wraps, such as `int64`, ... has no
+  // form of its own: it prints as an object of its fields." json_form's doc
+  // comment: such a type "is `Fields`". The maintainer's answer of
+  // 2026-12-24 (the sixty-ninth round of #275's answers, point 2, #331).
+  // Each of the nine wrappers of protobuf's wrappers.proto, with a field 1
+  // of the type it wraps, by the numbers of descriptor.proto's
+  // FieldDescriptorProto.Type, that is repeated, such as `message
+  // Int64Value { repeated int64 value = 1; }`, and a Holder with a field w
+  // of it.
+  let set_with = (name : String, type_ : UInt64) => {
+    set_of([
+      file_proto(
+        "google/protobuf/wrappers.proto",
+        package_name="google.protobuf",
+        body=w => {
+          message_field(
+            w,
+            4,
+            message_proto(name, body=w => {
+              message_field(w, 2, shaped_field("value", 1, 3, type_))
+            }),
+          )
+          message_field(
+            w,
+            4,
+            message_proto("Holder", body=w => {
+              message_field(
+                w,
+                2,
+                shaped_field(
+                  "w",
+                  1,
+                  1,
+                  11,
+                  type_name=".google.protobuf.\{name}",
+                ),
+              )
+            }),
+          )
+        },
+      ),
+    ])
+  }
+  let named : Array[(String, UInt64)] = [
+    ("DoubleValue", 1),
+    ("FloatValue", 2),
+    ("Int64Value", 3),
+    ("UInt64Value", 4),
+    ("Int32Value", 5),
+    ("UInt32Value", 13),
+    ("BoolValue", 8),
+    ("StringValue", 9),
+    ("BytesValue", 12),
+  ]
+  for pair in named {
+    let (name, type_) = pair
+    let set = @protobuf.read_descriptor_set(set_with(name, type_)) catch {
+      err => abort("not a set: \{err}")
+    }
+    guard set.find_message("google.protobuf.\{name}") is Some(message) else {
+      abort("no \{name}")
+    }
+    if !(message.json_form() is Fields) {
+      fail("\{name} has a form of its own")
+    }
+  }
+  // The values 5 and 6, packed (0a 02 05 06) and not (08 05 08 06), as
+  // "repeated scalars are read packed or not", and in a Holder; and no
+  // value, whose list decode_json prints as `[]` and canonical ProtoJSON
+  // leaves out. Canonical ProtoJSON prints an int64 as a string.
+  let ints = set_with("Int64Value", 3)
+  inspect(
+    [
+      in_both_forms(ints, "google.protobuf.Int64Value", b"\x0a\x02\x05\x06"),
+      in_both_forms(ints, "google.protobuf.Int64Value", b"\x08\x05\x08\x06"),
+      in_both_forms(ints, "google.protobuf.Int64Value", b""),
+      in_both_forms(ints, "google.protobuf.Holder", b"\x0a\x04\x0a\x02\x05\x06"),
+    ].join("\n"),
+    content=(
+      #|{"value":[5,6]}
+      #|{"value":["5","6"]}
+      #|{"value":[5,6]}
+      #|{"value":["5","6"]}
+      #|{"value":[]}
+      #|{}
+      #|{"w":{"value":[5,6]}}
+      #|{"w":{"value":["5","6"]}}
+    ),
+  )
+  // A reply gives it as that object, which is encoded as protoc 36.2
+  // encodes `w { value: 5 value: 6 }`. Neither a value nor a list of values
+  // is one: both are refused in the words for a message
+  // (docs/grpc/messages.md, "The reply"), by the encoder and by the check of
+  // a value of w.
+  let set = @protobuf.read_descriptor_set(ints) catch {
+    err => abort("not a set: \{err}")
+  }
+  guard set.find_message("google.protobuf.Holder") is Some(holder) &&
+    holder.find_field_by_name("w") is Some(field) else {
+    abort("no field w in Holder")
+  }
+  let replies : Array[Json] = [{ "value": [5, 6] }, 5, [5]]
+  let outcomes = replies.map(json => {
+    let encoded = @hex.encode(set.encode_json(holder, { "w": json })) catch {
+      err => "error: \{err}"
+    }
+    let printed = set.printed_value(field, json).stringify() catch {
+        NotOfType(wanted~) => "must be \{wanted}"
+        NotPrinted(printed~) => "must be written \{printed}"
+      }
+    "\{encoded}\n\{printed}"
+  })
+  inspect(
+    outcomes.join("\n"),
+    content=(
+      #|0a040a020506
+      #|{"value":[5,6]}
+      #|error: /w: must be an object: the field w of google.protobuf.Holder has the type google.protobuf.Int64Value
+      #|must be an object
+      #|error: /w: must be an object: the field w of google.protobuf.Holder has the type google.protobuf.Int64Value
+      #|must be an object
     ),
   )
 }

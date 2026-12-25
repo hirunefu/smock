@@ -1,0 +1,12 @@
+// Written for smock's tests: a method whose message is an Any, which can
+// hold a type that no field reaches, such as shop.Order. Its set holds
+// orders.proto and notes.proto too.
+syntax = "proto3";
+
+package shop.calls;
+
+import "google/protobuf/any.proto";
+
+service Calls {
+  rpc Place (google.protobuf.Any) returns (google.protobuf.Any);
+}

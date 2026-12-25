@@ -1,0 +1,20 @@
+
+ä
+google/protobuf/any.protogoogle.protobuf"6
+Any
+type_url (	RtypeUrl
+value (RvalueBv
+com.google.protobufBAnyProtoPZ,google.golang.org/protobuf/types/known/anypb¢GPBªGoogle.Protobuf.WellKnownTypesbproto3
+z
+calls.proto
+shop.callsgoogle/protobuf/any.proto2<
+Calls3
+Place.google.protobuf.Any.google.protobuf.Anybproto3
+4
+orders.protoshop"
+Order
+id (Rid*dÈ
+W
+notes.proto
+shop.notesorders.proto:!
+stars.shop.Orderd (Rstarsbeditionspè

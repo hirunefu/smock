@@ -67,9 +67,9 @@ pub(all) enum JsonForm {
 
 ///|
 /// How ProtoJSON writes a message of this type. A type named as a wrapper
-/// whose field 1 is missing or has another type than the one it wraps, or
-/// named `google.protobuf.Struct` or `google.protobuf.ListValue` whose
-/// field 1 is missing or is not a repeated message, is `Fields`.
+/// whose field 1 is missing, is repeated or has another type than the one it
+/// wraps, or named `google.protobuf.Struct` or `google.protobuf.ListValue`
+/// whose field 1 is missing or is not a repeated message, is `Fields`.
 pub fn MessageDescriptor::json_form(self : MessageDescriptor) -> JsonForm {
   match well_known_form(self) {
     None => Fields
@@ -138,12 +138,15 @@ fn well_known_form(message : MessageDescriptor) -> WellKnown? {
 
 ///|
 /// The form of `message`, a type named as the wrapper of a value of the type
-/// `wrapped`: a wrapper when its field numbered 1 has that type, and `None`
-/// when that field is missing or has another. `wrapped` is never a message,
-/// so no wrapper leads to another one, or back to itself.
+/// `wrapped`: a wrapper when its field numbered 1 has that type and is not
+/// repeated, and `None` when that field is missing, is repeated or has
+/// another type. `wrapped` is never a message, so no wrapper leads to another
+/// one, or back to itself.
 fn wrapper_form(message : MessageDescriptor, wrapped : FieldType) -> WellKnown? {
   let index = message.field_index(1)
-  if index >= 0 && message.fields[index].type_ == wrapped {
+  if index >= 0 &&
+    message.fields[index].type_ == wrapped &&
+    !(message.fields[index].label is Repeated) {
     Some(Wrapper(index))
   } else {
     None

@@ -106,6 +106,69 @@ async test "a binary message asked for in the binary encoding is encoded again a
 }
 
 ///|
+/// A TestAllTypesProto3 in protobuf's binary encoding that holds `levels`
+/// more, each in the one before, through `recursive_message`, field 27. The
+/// last holds `last`.
+fn recursive_messages(levels : Int32, last : Bytes) -> Bytes {
+  let mut message = last
+  for _ in 0..<levels {
+    let writer = @protobuf.Writer()
+    writer.tag(27, Len)
+    writer.length_delimited(message[:])
+    message = writer.to_bytes()
+  }
+  message
+}
+
+///|
+async test "a binary message whose JSON does not encode again is a serialize error in the binary encoding" {
+  // conformance.proto: serialize_error, field 6, is set "If the input was
+  // successfully parsed but errors occurred when serializing it to the
+  // requested output format". README.md, "What is here": "a serialize error
+  // when it writes the answer after that". The testee gives it for a binary
+  // message too, as it does for JSON to JSON, and this input is its test:
+  // the maintainer's answer of 2026-12-24 (the sixty-ninth round of #275's
+  // answers, point 1, #331).
+  //
+  // The input is 99 recursive_message in one another. The last holds an
+  // entry of map_string_nested_message, field 71, with the key "a" and no
+  // value: ba 04 03, then 0a 01 61. The entry is at level 100, and a value
+  // that is not sent is no level (#544), so the message is decoded, and is
+  // answered as JSON (field 4), as protoc 36.2 decodes it. The JSON gives
+  // the entry's value, `{}`, a message at level 101, and encode_json
+  // refuses "messages nested deeper than 100, a map entry counting as a
+  // message" (its doc comment).
+  let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
+  // The answer to a ConformanceRequest for `payload`, by conformance.proto's
+  // numbers: protobuf_payload 1, requested_output_format 3 and message_type 4.
+  let answered = (payload : Bytes, output : UInt64) => {
+    let request = @protobuf.Writer()
+    request.tag(1, Len)
+    request.length_delimited(payload[:])
+    request.tag(3, Varint)
+    request.varint(output)
+    request.tag(4, Len)
+    request.length_delimited(
+      b"protobuf_test_messages.proto3.TestAllTypesProto3",
+    )
+    result_member(answer(set, request.to_bytes()[:]))
+  }
+  // conformance.proto's WireFormat: PROTOBUF is 1, and JSON 2.
+  let no_value = b"\xba\x04\x03\x0a\x01\x61"
+  let (as_json, _) = answered(recursive_messages(99, no_value), 2)
+  assert_eq(as_json, 4)
+  let (as_binary, _) = answered(recursive_messages(99, no_value), 1)
+  assert_eq(as_binary, 6)
+  // One message fewer is answered in the binary encoding (field 3), with the
+  // entry's value written, 12 00, as protoc 36.2 encodes the message again.
+  let empty_value = b"\xba\x04\x05\x0a\x01\x61\x12\x00"
+  assert_eq(
+    answered(recursive_messages(98, no_value), 1),
+    (3, recursive_messages(98, empty_value)),
+  )
+}
+
+///|
 async test "a message in protobuf's text format is skipped, and so is one asked for in it" {
   check("text-format")
   check("text-format-output")

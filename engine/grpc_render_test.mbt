@@ -431,6 +431,56 @@ test "a sample's body that is not a message of the input type is refused, with e
       #|refused: the sample request's body must be a wide.Table as JSON, the message that the method of the gRPC Stub "load" takes: encodes to 1238 octets and holds more than 37720 values as JSON once decoded, the most for a call's message of that size
     ),
   )
+  // An Any may hold a type that no field of the method's input reaches:
+  // here shop.Order, "A type that an extension declared in an editions file
+  // extends", which is not served (messages.md, "What is not served"). A
+  // call whose message holds "a value of such a type, which smock does not
+  // decode" never reaches a Stub (the same section), and a sample's message
+  // is read "as it reads a call's" (rendering-and-journal.md, "The sample's
+  // message"), so the sample is refused. The maintainer chose on 2026-12-24
+  // that this holds the refusal alone, not its words, which change when the
+  // encoder refuses such a value before the decoder does, #551 (the
+  // sixty-ninth round of #275's answers, point 4, #333).
+  let calls = harness(
+    [
+      (
+        "calls.yaml",
+        (
+          #|mocks:
+          #|  - name: calls
+          #|    grpc: { descriptorSet: notes.binpb }
+          #|stubs:
+          #|  - id: place
+          #|    mock: calls
+          #|    request: { path: /shop.calls.Calls/Place }
+          #|    response: { json: {} }
+        ),
+      ),
+    ],
+    body_files=[
+      ("notes.binpb", @hex.decode(notes_set.replace_all(old="\n", new=""))),
+    ],
+  )
+  // The Stub itself is served: "An empty body is the empty message" (the
+  // same section), and an Any without a type is `{}`.
+  inspect(
+    calls.catalog("place", "Place", "", service="shop.calls.Calls"),
+    content=(
+      #|OK {} failed=[]
+    ),
+  )
+  let order : Json = {
+    "method": "POST",
+    "path": "/shop.calls.Calls/Place",
+    "body": "{\"@type\": \"type.googleapis.com/shop.Order\", \"id\": 3}",
+  }
+  let refused = try calls.render("place", order) catch {
+    @engine.RenderFailure::InvalidSampleMessage(..) => true
+    error => raise error
+  } noraise {
+    _ => false
+  }
+  assert_true(refused)
 }
 
 ///|

@@ -120,6 +120,54 @@ async test "smock's INTERNAL answers to calls that reached the Stubs are journal
 }
 
 ///|
+async test "a rendered reply that a Variable set through the Admin API takes past 1024 levels gets INTERNAL, and its entry's templateError says that it nests deeper than smock reads" {
+  // Source: docs/grpc/messages.md, "The reply": "A rendered reply that nests
+  // deeper than 1024 levels of objects and arrays gets the same INTERNAL"
+  // (Trailers-Only, with the message `template failed`), and its
+  // templateError, "at the JSON Pointer of the whole `json`, such as
+  // `/response/json`", says the words, which the maintainer chose on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 5, #333).
+  // The server reads a call's reply back in code of its own, beside the
+  // engine's for a rendering, so this holds the server's copy of the words
+  // (the sixty-ninth round, 2026-12-24, point 9, #333).
+  let yaml =
+    #|mocks:
+    #|  - name: greeter
+    #|    grpc: { descriptorSet: greeter.binpb }
+    #|stubs:
+    #|  - id: deep
+    #|    mock: greeter
+    #|    request: { path: /helloworld.Greeter/SayHello }
+    #|    response: { template: true, json: { message: ["${vars.deep}"] } }
+  with_greeter_set([("greeter.yaml", yaml)], dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      // 1,023 arrays, one in the other, which the reply holds in an array of
+      // its object: 1,025 levels. The Admin API answers with the value in an
+      // object, 1,024 levels, the most that the harness's parser reads too.
+      let set = smock.admin(
+        "PUT",
+        "/v1/mocks/greeter/variables/deep",
+        body="[".repeat(1023) + "]".repeat(1023),
+      )
+      inspect(set.status, content="200")
+      let client = smock.h2c()
+      defer client.close()
+      let reply = client.call("/helloworld.Greeter/SayHello")
+      inspect(
+        reply.outline(),
+        content=":status: 200, grpc-status: 13, grpc-message: template failed, 0 DATA (end)",
+      )
+      inspect(
+        smock.calls_of(),
+        content=(
+          #|"deep" 200 "INTERNAL" templateError={"at":"/response/json","message":"the rendered reply nests deeper than 1024 levels, the most smock reads"}
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "a call's decoded body longer than --journal-body-limit is cut at it, truncated, and its size still counts the octets received" {
   with_greeter_set([("greeter.yaml", greeter_example)], dir => {
     let _ = with_smock(

@@ -1,0 +1,12 @@
+// Written for smock's tests: an extension of shop.Order declared in an
+// editions file, so that smock does not serve shop.Order, since what the
+// extension is depends on features that it does not read.
+edition = "2023";
+
+package shop.notes;
+
+import "orders.proto";
+
+extend shop.Order {
+  int32 stars = 100;
+}

@@ -678,6 +678,16 @@ The JSON reply carries the text once, so it holds almost 1 MiB of it.
   reply takes more than 1 MiB as a stream`. When both forms of a reply as
   written pass it, the load error is `the reply takes more than 1 MiB as a
   JSON body and as a stream`.
+- A rendered string, or a tool call's `arguments`, that passes 1 MiB by
+  itself, or together with the reply's strings rendered before it, is
+  reported at its own field, not at the `llm` field, such as
+  `"at":"/response/llm/text","message":"the rendered body or events take
+  more than 1 MiB"`. For `arguments` given as an object, `at` is the first
+  of its strings with an `${ }` after which the count is past 1 MiB, such as
+  `/response/llm/toolCalls/0/arguments/city`, or `arguments` itself when
+  there is none. A string counts here as it is rendered, before the reply
+  escapes it, but an `arguments` object counts as the compact JSON it
+  renders to, with the quotes and escapes of the strings in it.
 - smock counts a JSON reply's bytes before it writes the body, and writes
   no body over the bound. A stream checks the bound before each piece of
   the text or of a tool call's arguments, before each tool call, and
