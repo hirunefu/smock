@@ -332,7 +332,7 @@ test "an extension declared in an editions file is neither decoded nor encoded, 
     text,
     content="/[shop.edition.label]: smock does not encode the extension shop.edition.label yet: it is declared in an editions file",
   )
-  // The extensions of shop.proto, in the same set, are served.
+  // The extensions of shop.proto, in a set of its own, are served.
   inspect(
     shop_encoded("shop.Order", "{\"id\": 7, \"[shop.priority]\": 3}"),
     content="0807a00603",
