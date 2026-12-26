@@ -279,6 +279,36 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1119 octets
     ),
   )
+  // The notes of the places where a map's records break off stay until the
+  // message is printed. The guide, the same paragraph: "smock keeps notes
+  // of a message until it has printed that message. It notes each place
+  // where the records of a list or a map do not follow its last ones", as
+  // the maintainer reworded it on 2026-12-26 (the seventieth round of
+  // #275's answers, point 8, #331), who asked for this case on the same
+  // date (point 13). A Maps whose 10 by_id and 10 by_name entries
+  // alternate, by_id's first, has 9 such places for each map, one before
+  // each entry after the map's first: 18 notes of 48 octets, 864. Beside
+  // them it holds by_name's 10 entries, 64 and 48 octets each, 1,120,
+  // while it prints by_name: 1,984. by_id's own 640 do not add to that:
+  // smock notes a map's entries "when it comes to print the map, and lets
+  // go of those notes once it has printed it", so it never holds the
+  // entries of both, and 864 and 640 are fewer. The JSON is the one above,
+  // 510 octets.
+  let alternating = @buffer.Buffer()
+  for n in 0..<10 {
+    alternating.write_bytes(b"\x0a\x04\x08")
+    alternating.write_byte((n + 1).to_byte())
+    alternating.write_bytes(b"\x12\x00\x2a\x05\x0a\x01")
+    alternating.write_byte((0x61 + n).to_byte())
+    alternating.write_bytes(b"\x12\x00")
+  }
+  inspect(
+    [mapped(alternating, 1984), mapped(alternating, 1983)].join("\n"),
+    content=(
+      #|510 octets
+      #|error: the decoded message passes the limit of 1983 octets
+    ),
+  )
   // The repaired copy of a proto2 map's string key that is not UTF-8. The
   // guide, the same paragraph: "For a string key of a proto2 map that is
   // not UTF-8, it also counts the key's octets once it is repaired, with
