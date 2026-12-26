@@ -455,7 +455,8 @@ pub fn Engine::has_grpc_stub(
 /// call `request` that no Stub gives, such as a built-in service's: the
 /// Mock's name and `via=default` when the Default Mock answers the call,
 /// as `handle` adds it to every answer of the Default Mock, or `None` when
-/// a Mock's Hosts include the call's Host, given by `authority` when given.
+/// there is no Default Mock, or when a Mock's Hosts include the call's
+/// Host, given by `authority` when given.
 pub fn Engine::default_mock_field(
   self : Engine,
   request : Request,
