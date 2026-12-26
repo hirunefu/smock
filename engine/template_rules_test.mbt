@@ -592,6 +592,16 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
     Array::makei(3, _ => h.body("/")).join("\n")
   }
   let first_run = run()
+  // The 14 members of fake data, `uuid` to `email`, in three responses: no
+  // document gives these 42 values, only the form and the range of each
+  // (template-helpers.md, Fake data). They are regression values, which the
+  // maintainer confirmed as the code has them on 2026-12-26 (the seventieth
+  // round of #275's answers, point 6, #332). #2 and #25 are why they may
+  // not change: helpers draw "from a generator seeded with `u` XOR a fixed
+  // 64-bit constant written in the code", and the word and name lists "do
+  // not change within format version 1" (#2's decision); with a seed, "a
+  // fixed sequence of requests gives the same responses on every run, on
+  // native and on `wasm-gc`" (#25's acceptance criteria).
   inspect(
     first_run,
     content=(
