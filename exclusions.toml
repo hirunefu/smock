@@ -7930,7 +7930,14 @@ reviewer = ""
 # it again (2026-12-24, on b5eb1b07) and did not kill it: the attempt is
 # in the entry. call_answer's point entry at 13:5, at the head of this
 # list too, has the new text; its reviewer, the maintainer in the first
-# batch's sample, is empty again.
+# batch's sample, was empty again until the maintainer read it (below).
+#
+# The maintainer's sample of the batch of 86 entries since 99d53626,
+# frozen at 63429e2b, was drawn with the seed 51816906402, the ID of the
+# packages run on that tip: 10 of the 49 entries outside the protocol
+# packages and serverparsers, two of them call_answer's, its LCR `&&` to
+# `||` 0 here and its point entry at 13:5. The maintainer read them and
+# accepted them on 2026-12-26 (the seventieth round of #275's answers).
 
 [[exclusion]]
 mutant = "engine/render.mbt,Engine::render,IFC,sample.data.is_empty(),false,0"
@@ -8604,6 +8611,13 @@ reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 4808559410
 # killed. A separate context then tried the six again (2026-12-24, on
 # 06496a45), through templates and white-box, and killed none: each
 # attempt is in its entry.
+#
+# The maintainer's sample of the batch of 86 entries since 99d53626,
+# frozen at 63429e2b, was drawn with the seed 51816906402, the ID of the
+# packages run on that tip: 10 of the 49 entries outside the protocol
+# packages and serverparsers, one of them in this block,
+# writes_integer's INT `0` to 1 0. The maintainer read them and accepted
+# them on 2026-12-26 (the seventieth round of #275's answers).
 
 [[exclusion]]
 mutant = "template/arguments.mbt,writes_integer,INT,0,1,0"
@@ -9951,6 +9965,13 @@ reviewer = ""
 # again. A separate context then tried both again (2026-12-24, on
 # 432614c6), through templates and white-box, and killed neither: each
 # attempt is in its entry.
+#
+# The maintainer's sample of the batch of 86 entries since 99d53626,
+# frozen at 63429e2b, was drawn with the seed 51816906402, the ID of the
+# packages run on that tip: 10 of the 49 entries outside the protocol
+# packages and serverparsers, one of them in this block, replaced's IFC
+# of `count == 0`. The maintainer read them and accepted them on
+# 2026-12-26 (the seventieth round of #275's answers).
 
 [[exclusion]]
 mutant = "template/strings.mbt,padded,ROR,<=,<,0"
@@ -11138,7 +11159,12 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # write_message's IFC and INT entries said that such an extension stops
 # the code and the mutant on the same access; that sentence alone is
 # worded again. Their texts, keys, classes and attempts are as they
-# were, and their reviewers are empty: the maintainer reads them again.
+# were, and their reviewers were empty until the maintainer read them
+# (below).
+#
+# The maintainer accepted these 7 entries, write_map's five and
+# write_message's IFC and INT, read again, on 2026-12-26 (#331), in the
+# seventieth round of #275's answers.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,DescriptorSet::write_message,IFC,message.oneofs.length() == 0,false,0"
@@ -11454,17 +11480,22 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # (5:14 and 5:52), write_value's guard after message_of (11:58), and
 # scalar_bits' guard after enum_of (42:55) and last arm (62:41). The
 # other seven are in the blocks of message.mbt's first part and of
-# printed.mbt. No survivor rests on them, and their reviewers are empty:
-# the maintainer reads each argument. The 12 points no longer count
-# against protobuf's floor.
+# printed.mbt. No survivor rests on them, and their reviewers were empty
+# until the maintainer read each argument (below). The 12 points no
+# longer count against protobuf's floor.
 #
 # The same round (point 4) accepted map_key's last arm (13:10) as
 # UNREACHABLE, with a written argument: only a use outside the
 # documented contract reaches it, a set that protoc refuses or a call of
 # check_printed_key on a field that is no map's key field. No survivor
-# rests on it, and its reviewer is empty: the maintainer reads the
-# argument. write_extension_name's two points of that answer are in the
-# block of message.mbt's third part. protobuf's floor is 0 with them.
+# rests on it, and its reviewer was empty until the maintainer read the
+# argument (below). write_extension_name's two points of that answer are
+# in the block of message.mbt's third part. protobuf's floor is 0 with
+# them.
+#
+# The maintainer accepted these 10 entries, integer_of_text's four and
+# the six points of nested, write_value, scalar_bits and map_key, on
+# 2026-12-26 (#331), in the seventieth round of #275's answers.
 
 [[exclusion]]
 mutant = "protobuf/encode.mbt,Writer::utf8,INT,0xDC00,0xDBFF,2"
@@ -11862,8 +11893,8 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # `message.oneofs.length() == 0` to false 0 and INT `0` to -1 0 said
 # that such an extension stops the code and the mutant on the same
 # access; that sentence alone is worded again. Their texts, keys,
-# classes and attempts are as they were, and their reviewers are empty:
-# the maintainer reads them again.
+# classes and attempts are as they were, and their reviewers were empty
+# until the maintainer read them (below).
 #
 # The same round and point had a type named as a wrapper be one only when
 # its field 1 has the type it wraps (#546), so a message as a wrapper's
@@ -11873,16 +11904,22 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # point 2 went stale: the two points of the `None` arm, whose argument is
 # word for word the one approved, and the STR of its `{}`, whose mutant
 # survives protobuf's 204 tests and the importers' 1225 on wasm-gc. Their
-# keys and positions are as they were, and their reviewers are empty: the
-# maintainer reads them again. A separate context then tried the three
-# (2026-12-24, on c728cac5): it did not reach the arm, and the STR's
-# attempt is in its entry.
+# keys and positions are as they were, and their reviewers were empty
+# until the maintainer read them (below). A separate context then tried
+# the three (2026-12-24, on c728cac5): it did not reach the arm, and the
+# STR's attempt is in its entry.
 #
 # The same round (point 3) accepted three points of print_number that no
 # message reaches as UNREACHABLE, each with a written argument, and kept
 # the code: the `None` arm after enum_of (54:17 and 54:42) and the last
-# arm (57:10). No survivor rests on them, and their reviewers are empty:
-# the maintainer reads each argument.
+# arm (57:10). No survivor rests on them, and their reviewers were empty
+# until the maintainer read each argument (below).
+#
+# The maintainer accepted these 8 entries, scan's IFC and INT `0` to -1
+# 0, print_value's two points and STR, and print_number's three points,
+# on 2026-12-26 (#331), in the seventieth round of #275's answers. The
+# same round (point 1) worded a clause of the argument for 57:10 again,
+# and the maintainer accepted it in the new words.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,json_size_hint,BODY,{…},{ 0 },0"
@@ -12119,6 +12156,12 @@ reviewer = "the maintainer, 2026-12-26, who approved this argument on a reading 
 # ProtoJSON does print such a map, as `{}`, where a set declares it as
 # field 1 of a type named google.protobuf.Struct or
 # google.protobuf.ListValue.
+#
+# The maintainer accepted these 5 entries, read again, on 2026-12-26
+# (#331), in the seventieth round of #275's answers. The same round
+# (point 1) had that sentence, here and in the reasons of the first two,
+# name google.protobuf.ListValue too, and the maintainer accepted the
+# two reasons in the new words.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,DescriptorSet::print_map,IFC,count == 0,false,0"
@@ -12285,8 +12328,13 @@ reviewer = "the maintainer, 2026-12-17, on a reading page that gives every entry
 # (11:7 and 11:30) as UNREACHABLE, with a written argument: only a use
 # outside the documented contract reaches them, a set with an extension
 # whose name protoc refuses. The nine entries of that path's mutants
-# stand as they are. The reviewers of the two points are empty: the
-# maintainer reads the argument.
+# stayed as they were. The reviewers of the two points were empty until
+# the maintainer read the argument (below).
+#
+# The maintainer accepted the entries of the two points on 2026-12-26
+# (#331), in the seventieth round of #275's answers. The same round
+# (point 1) worded two clauses of the nine older entries' reasons again,
+# and the maintainer accepted them in the new words.
 
 [[exclusion]]
 mutant = "protobuf/message.mbt,sorted_entries,ROR,<,<=,2"
@@ -12776,8 +12824,12 @@ reviewer = "the maintainer, 2026-12-20, on a reading page that gives every entry
 # where it prints the octets it has just read (16:14 and 18:63) and
 # printed_message's two where it prints the message it has just written
 # (38:10 and 40:59). One of them, 16:14, needs a text of 2^31 - 2
-# characters or more. No survivor rests on them, and their reviewers are
-# empty: the maintainer reads each argument.
+# characters or more. No survivor rests on them, and their reviewers
+# were empty until the maintainer read each argument (below).
+#
+# The maintainer accepted these 4 entries, printed_value's two points
+# and printed_message's two, on 2026-12-26 (#331), in the seventieth
+# round of #275's answers.
 
 [[exclusion]]
 mutant = "protobuf/output.mbt,Output::new,INT,0,1,0"
@@ -13183,6 +13235,9 @@ reviewer = "the maintainer, 2026-12-23, on a reading page that gives every entry
 # reviewer empty: the maintainer reads it again. A separate context then
 # tried it again (2026-12-24, on c728cac5) and did not kill it: the
 # attempt is in its entry.
+#
+# The maintainer accepted well_known_form's entry, read again, on
+# 2026-12-26 (#331), in the seventieth round of #275's answers.
 
 [[exclusion]]
 mutant = "protobuf/well_known.mbt,well_known_form,IFC,!name.has_prefix(\"google.protobuf.\"),false,0"
