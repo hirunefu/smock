@@ -214,6 +214,14 @@ test "a Parcel has protoc's bytes: proto2 fields written whenever set, at their 
 
 ///|
 test "a type of an editions file, and a MessageSet, are not encoded" {
+  // The README, "Messages", gives the conditions: encode_json raises "for
+  // the types it does not encode: types and extensions of editions files,
+  // not yet, and MessageSets". No document states the words of `smock does
+  // not encode <name> yet: it is a type of an editions file` and `smock
+  // does not encode <name>: it is a MessageSet, whose extensions use
+  // another wire form`, here and in the lines below; the maintainer
+  // confirmed them as the code has them on 2026-12-26 (the seventieth
+  // round of #275's answers, point 7, #331).
   inspect(
     shipped("labels.Label", "{\"text\": \"a\"}"),
     content="error: smock does not encode labels.Label yet: it is a type of an editions file",

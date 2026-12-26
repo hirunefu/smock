@@ -420,6 +420,11 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
   // depth after the last Burrow.
   let empty_group = b"\x1b\x1c"
   let empty_entry = b"\x22\x00"
+  // The README, "Messages", gives the condition in the same words,
+  // "messages nest deeper than 100", but no document states them as the
+  // text of the error, here and in the lines below. The maintainer
+  // confirmed the text as the code has it on 2026-12-26 (the seventieth
+  // round of #275's answers, point 7, #331).
   inspect(
     [
       // The last Burrow at depth 100, then one deeper.
