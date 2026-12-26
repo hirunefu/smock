@@ -567,6 +567,29 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // says: "For an unknown name or helper, or a reference or a call that is
   // wrong as a whole, ..., it is the first character of the reference or
   // the call".
+  // No document states the words of 14 of the texts below. templates.md and
+  // template-helpers.md give the condition of each, such as "Other keys
+  // that start with `$` are reserved" and, for `k`, "The name in `as` is
+  // ASCII letters, digits, `_` and `-`, starting with a letter or `_`"
+  // (Structured templates). The maintainer confirmed the 14 as the code has
+  // them on 2026-12-26 (the seventieth round of #275's answers, point 5,
+  // #332):
+  // - `a $each needs "as" and "do"`: `b` and `c`;
+  // - `an object with "$each" has only ...`: `d`, and `f` for "$if";
+  // - `a $if needs "then"`: `e`;
+  // - `write the expression of $each without ${ }, ...`: `g`;
+  // - `"<name>" cannot be a loop variable: ...`: `h`, `i` and `j`;
+  // - `a loop variable is a name of letters, digits, ...`: `k`;
+  // - `unknown name "<name>": ...`: `m`, `n1` and the event's `id` and
+  //   `data`;
+  // - `"$foo" is reserved; ...`: the first key of `o`;
+  // - `${ in a key: keys are never templated`: its two keys with a `${`;
+  // - `json() is for text templates; ...`: `p`, and `q` for raw();
+  // - `== compares with a literal: ...`: `s`;
+  // - `expected the expression to end, found "b"`: `t`;
+  // - `range(1, 1001) gives 1001 values; ...`: `u`;
+  // - `a $if at the root of json needs "else", ...`: the Stubs `root-if`
+  //   and `root-if-nested`, and the second event.
   inspect(
     template_problems(
       (

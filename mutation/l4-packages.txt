@@ -31,3 +31,6 @@ definitions
 importopenapi
 unicode
 buildinfo
+engine
+template
+protobuf

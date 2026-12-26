@@ -357,7 +357,7 @@ test "a map entry without a key or a value takes the default, and of the entries
     collected("Maps", nested(write))
   }
   let text = maps(w => {
-    // byId: no key, no value, neither, and the key 7 twice.
+    // byId: no key, no value, and the key 7 twice.
     message_field(w, 1, nested(w => string_field(w, 2, "no key")))
     message_field(w, 1, nested(w => varint_field(w, 1, 5)))
     message_field(w, 1, named(7, "first"))

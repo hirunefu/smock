@@ -466,7 +466,7 @@ test "a form field takes patterns, $not and $exists as a query parameter does: a
 }
 
 ///|
-test "a form pattern matches the decoded value, with U+FFFD for each byte that is not UTF-8" {
+test "a form pattern matches the decoded value, with U+FFFD for each error in its UTF-8" {
   let h = stubs([
     "{ \"id\": \"s\", \"mock\": \"m\", \"request\": { \"body\": { \"form\": { \"v\": { \"pattern\": \"caf. au lait|x.y\" } } } }, \"response\": { \"status\": 200 } }",
   ])
@@ -775,7 +775,7 @@ test "the Journal keeps the values of failed form fields up to its body limit in
 }
 
 ///|
-test "a form value that decodes longer than the body, as each byte that is not UTF-8 becomes U+FFFD, is cut to the Journal body limit though the body is not" {
+test "a form value that decodes longer than the body, as each error in its UTF-8 becomes U+FFFD, is cut to the Journal body limit though the body is not" {
   let h = harness(
     [
       (

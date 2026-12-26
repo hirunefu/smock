@@ -316,6 +316,14 @@ test "an extension follows the syntax of the file that declares it: one of a pro
 test "an extension declared in an editions file is neither decoded nor encoded, since what it is depends on features smock does not read" {
   // fixtures/protobuf/extensions/edition.proto extends shop.Order with
   // shop.edition.counts and shop.edition.label.
+  // The README, "Messages", gives the conditions: decode_json does not
+  // decode "types of editions files, extensions declared in one, and
+  // MessageSets", and encode_json does not encode "types and extensions of
+  // editions files, not yet". No document states the words of the two
+  // errors; the maintainer confirmed them as the code has them on
+  // 2026-12-26 (the seventieth round of #275's answers, point 7, #331).
+  // The bug #551, which quotes both texts, is open: if its answer changes
+  // one of them, the maintainer is asked about it again.
   inspect(
     decoded(edition_extensions_set, "shop.Order", b"\x08\x07"),
     content="error: octet 0: the extension shop.edition.counts is declared in an editions file, which smock does not decode yet",
@@ -332,7 +340,7 @@ test "an extension declared in an editions file is neither decoded nor encoded, 
     text,
     content="/[shop.edition.label]: smock does not encode the extension shop.edition.label yet: it is declared in an editions file",
   )
-  // The extensions of shop.proto, in the same set, are served.
+  // The extensions of shop.proto, in a set of its own, are served.
   inspect(
     shop_encoded("shop.Order", "{\"id\": 7, \"[shop.priority]\": 3}"),
     content="0807a00603",

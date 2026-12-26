@@ -143,11 +143,13 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // The same at any depth. smock's gRPC guide
   // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits",
   // "What smock holds to print it"): "It notes each place where the
-  // records of a list do not follow the list's last ones", and "It counts
-  // 48 octets for a note". An Item in a Lists' items, whose 200 sizes,
-  // each an unpacked record of 0, come together, takes no note, so the
-  // Lists prints at the limit of its JSON, 550 octets; whose sizes come
-  // each after a name, takes 199 notes, 9,552 octets.
+  // records of a list or a map do not follow its last ones", as the
+  // maintainer reworded it on 2026-12-26 (the seventieth round of #275's
+  // answers, point 8, #331), and "It counts 48 octets for a note". An
+  // Item in a Lists' items, whose 200 sizes, each an unpacked record of 0,
+  // come together, takes no note, so the Lists prints at the limit of its
+  // JSON, 550 octets; whose sizes come each after a name, takes 199 notes,
+  // 9,552 octets.
   let in_items = (item : Bytes) => nested(w => message_field(w, 10, item))
   let sizes_together = in_items(repeated(b"\x10\x00", 200))
   let sizes_apart = in_items(repeated(b"\x0a\x00\x10\x00", 200))
@@ -277,6 +279,36 @@ test "what the decoder holds to print a message is bounded by the limit too: the
       #|error: the decoded message passes the limit of 1119 octets
     ),
   )
+  // The notes of the places where a map's records break off stay until the
+  // message is printed. The guide, the same paragraph: "smock keeps notes
+  // of a message until it has printed that message. It notes each place
+  // where the records of a list or a map do not follow its last ones", as
+  // the maintainer reworded it on 2026-12-26 (the seventieth round of
+  // #275's answers, point 8, #331), who asked for this case on the same
+  // date (point 13). A Maps whose 10 by_id and 10 by_name entries
+  // alternate, by_id's first, has 9 such places for each map, one before
+  // each entry after the map's first: 18 notes of 48 octets, 864. Beside
+  // them it holds by_name's 10 entries, 64 and 48 octets each, 1,120,
+  // while it prints by_name: 1,984. by_id's own 640 do not add to that:
+  // smock notes a map's entries "when it comes to print the map, and lets
+  // go of those notes once it has printed it", so it never holds the
+  // entries of both, and 864 and 640 are fewer. The JSON is the one above,
+  // 510 octets.
+  let alternating = @buffer.Buffer()
+  for n in 0..<10 {
+    alternating.write_bytes(b"\x0a\x04\x08")
+    alternating.write_byte((n + 1).to_byte())
+    alternating.write_bytes(b"\x12\x00\x2a\x05\x0a\x01")
+    alternating.write_byte((0x61 + n).to_byte())
+    alternating.write_bytes(b"\x12\x00")
+  }
+  inspect(
+    [mapped(alternating, 1984), mapped(alternating, 1983)].join("\n"),
+    content=(
+      #|510 octets
+      #|error: the decoded message passes the limit of 1983 octets
+    ),
+  )
   // The repaired copy of a proto2 map's string key that is not UTF-8. The
   // guide, the same paragraph: "For a string key of a proto2 map that is
   // not UTF-8, it also counts the key's octets once it is repaired, with
@@ -303,14 +335,16 @@ test "what the decoder holds to print a message is bounded by the limit too: the
     ),
   )
   // The entries that a closed enum leaves out go with the map too. The
-  // guide, the same paragraph: "It lets go of the notes of a map's
-  // entries, those that a closed enum leaves out included, once it has
-  // printed the map", which the maintainer confirmed on 2026-12-17 (the
-  // sixty-second round of #275's answers, point 5, #331). A Parcel whose
-  // states hold 10 entries, keys "a" to "j" each with 9, which the closed
-  // enum State does not define, then whose notes hold 10 entries, keys
-  // "a" to "j" with "", holds the states' 1,120 only until it has printed
-  // the states, so it prints at the notes' 1,120, and not one below.
+  // guide, the same paragraph: "It notes a map's entries, those that a
+  // closed enum leaves out included, when it comes to print the map, and
+  // lets go of those notes once it has printed it", which the maintainer
+  // confirmed on 2026-12-17 (the sixty-second round of #275's answers,
+  // point 5, #331) and reworded on 2026-12-26 (the seventieth round of
+  // #275's answers, point 8, #331). A Parcel whose states hold 10 entries,
+  // keys "a" to "j" each with 9, which the closed enum State does not
+  // define, then whose notes hold 10 entries, keys "a" to "j" with "",
+  // holds the states' 1,120 only until it has printed the states, so it
+  // prints at the notes' 1,120, and not one below.
   let left_out = @buffer.Buffer()
   for n in 0..<10 {
     left_out.write_bytes(b"\x3a\x05\x0a\x01")
@@ -416,6 +450,11 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
   // depth after the last Burrow.
   let empty_group = b"\x1b\x1c"
   let empty_entry = b"\x22\x00"
+  // The README, "Messages", gives the condition in the same words,
+  // "messages nest deeper than 100", but no document states them as the
+  // text of the error, here and in the lines below. The maintainer
+  // confirmed the text as the code has it on 2026-12-26 (the seventieth
+  // round of #275's answers, point 7, #331).
   inspect(
     [
       // The last Burrow at depth 100, then one deeper.

@@ -301,6 +301,9 @@ pub(all) enum Body {
 /// `body_limit` is `--body-limit`: by default, `default_body_limit`
 /// (10 MiB). A sample request that renders a gRPC Stub may give a message
 /// whose JSON takes at most that many octets once decoded, as a call's may.
+///
+/// The engine keeps `snapshot` itself: do not change what it holds
+/// afterwards.
 pub fn Engine::Engine(
   snapshot : @definitions.Snapshot,
   match_index~ : Bool = true,
@@ -403,7 +406,8 @@ pub fn Engine::mock_for_host(self : Engine, host : String) -> String? {
 /// request's Host, given by `authority` when given, else the Default Mock.
 /// `None` when neither answers. Its Descriptor set, if it has one, is its
 /// `descriptor_set`. Unlike `mock_for_host`, it answers with the Default
-/// Mock, since a call that it answers is served.
+/// Mock, since a call that it answers is served. The Mock is the engine's
+/// own, not a copy: do not change what it holds.
 pub fn Engine::mock_for_call(
   self : Engine,
   request : Request,
@@ -451,7 +455,8 @@ pub fn Engine::has_grpc_stub(
 /// call `request` that no Stub gives, such as a built-in service's: the
 /// Mock's name and `via=default` when the Default Mock answers the call,
 /// as `handle` adds it to every answer of the Default Mock, or `None` when
-/// a Mock's Hosts include the call's Host, given by `authority` when given.
+/// there is no Default Mock, or when a Mock's Hosts include the call's
+/// Host, given by `authority` when given.
 pub fn Engine::default_mock_field(
   self : Engine,
   request : Request,

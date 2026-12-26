@@ -157,9 +157,10 @@ In `json`:
 - `{ "$each": expr, "as": name, "do": template }` gives an array, one
   element per item. It walks an array (from `body` or a loop variable),
   every value of a query parameter, a header or a cookie (none when it is
-  absent), or `range(a, b)`. The name in `as` cannot be a request field
-  (`method`, `path`, `query`, `header`, `cookie`, `body` or `bodyText`),
-  `env`, `vars`, `data`, `loop` or a reserved word.
+  absent), or `range(a, b)`. The name in `as` is ASCII letters, digits, `_`
+  and `-`, starting with a letter or `_`. The name in `as` cannot be a
+  request field (`method`, `path`, `query`, `header`, `cookie`, `body` or
+  `bodyText`), `env`, `vars`, `data`, `loop` or a reserved word.
 - `{ "$if": cond, "then": template, "else": template }` gives `then` or
   `else`. Without `else`, a false condition leaves the member or the array
   element out; at the root of `json`, `else` is required. A condition is

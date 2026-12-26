@@ -18,7 +18,8 @@ pub(all) struct SessionBucket {
   new_key : @definitions.NewKey?
   /// Whether the Session holds its own copy of the bucket.
   written : Bool
-  /// What the Session reads: its copy, or else the initial value.
+  /// What the Session reads: its copy, or else the initial value. It is the
+  /// engine's own value, not a copy: do not change it.
   value : Json
 }
 
