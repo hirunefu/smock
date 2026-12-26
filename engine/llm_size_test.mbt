@@ -154,8 +154,9 @@ test "two rendered strings that pass 1 MiB together, each of them within it, get
     ),
   ])
   // The same sentence of llm-responses.md: "or together with the reply's
-  // strings rendered before it". The render order puts "the text or each
-  // chunk" first and "the error's `message`" last, so the two strings take
+  // strings rendered before it". The render order (the same document,
+  // "Templates in LLM replies") has "the text or each chunk in order"
+  // before "the error's `message`", its last, so the two strings take
   // 1,048,578 bytes at `message`, or 1,048,576, which is 1 MiB. The reply
   // sent holds the text alone: "A request that does not stream gets the
   // ordinary reply, whole" (llm-errors.md, "Mid-stream errors"). The case
