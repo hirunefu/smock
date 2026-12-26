@@ -417,16 +417,16 @@ send:
   counts as a value, and which messages pass.
 - **What smock holds to print it.** smock keeps notes of a message until
   it has printed that message. It notes each place where the records of a
-  list do not follow the list's last ones, each record of a message field
-  after its first, and each map entry. It lets go of the notes of a map's
-  entries, those that a closed enum leaves out included, once it has
-  printed the map. It counts 48 octets for a note, 64 for a map entry,
-  and 48 more for a map entry with a string key. For a string key of a
-  proto2 map that is not UTF-8, it also counts the key's octets once it
-  is repaired, with U+FFFD, 3 octets, for each bad sequence: it copies
-  the key so repaired to put the map in key order and to tell which keys
-  are one key. These too may take at most `--body-limit`. A message as
-  clients encode it needs few such notes.
+  list or a map do not follow its last ones, each record of a message
+  field after its first, and each map entry. It notes a map's entries,
+  those that a closed enum leaves out included, when it comes to print the
+  map, and lets go of those notes once it has printed it. It counts 48
+  octets for a note, 64 for a map entry, and 48 more for a map entry with
+  a string key. For a string key of a proto2 map that is not UTF-8, it
+  also counts the key's octets once it is repaired, with U+FFFD, 3 octets,
+  for each bad sequence: it copies the key so repaired to put the map in
+  key order and to tell which keys are one key. These too may take at most
+  `--body-limit`. A message as clients encode it needs few such notes.
   One of 10 MiB whose records alternate between two lists gets
   RESOURCE_EXHAUSTED.
 

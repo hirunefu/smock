@@ -143,11 +143,13 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // The same at any depth. smock's gRPC guide
   // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits",
   // "What smock holds to print it"): "It notes each place where the
-  // records of a list do not follow the list's last ones", and "It counts
-  // 48 octets for a note". An Item in a Lists' items, whose 200 sizes,
-  // each an unpacked record of 0, come together, takes no note, so the
-  // Lists prints at the limit of its JSON, 550 octets; whose sizes come
-  // each after a name, takes 199 notes, 9,552 octets.
+  // records of a list or a map do not follow its last ones", as the
+  // maintainer reworded it on 2026-12-26 (the seventieth round of #275's
+  // answers, point 8, #331), and "It counts 48 octets for a note". An
+  // Item in a Lists' items, whose 200 sizes, each an unpacked record of 0,
+  // come together, takes no note, so the Lists prints at the limit of its
+  // JSON, 550 octets; whose sizes come each after a name, takes 199 notes,
+  // 9,552 octets.
   let in_items = (item : Bytes) => nested(w => message_field(w, 10, item))
   let sizes_together = in_items(repeated(b"\x10\x00", 200))
   let sizes_apart = in_items(repeated(b"\x0a\x00\x10\x00", 200))
@@ -303,14 +305,16 @@ test "what the decoder holds to print a message is bounded by the limit too: the
     ),
   )
   // The entries that a closed enum leaves out go with the map too. The
-  // guide, the same paragraph: "It lets go of the notes of a map's
-  // entries, those that a closed enum leaves out included, once it has
-  // printed the map", which the maintainer confirmed on 2026-12-17 (the
-  // sixty-second round of #275's answers, point 5, #331). A Parcel whose
-  // states hold 10 entries, keys "a" to "j" each with 9, which the closed
-  // enum State does not define, then whose notes hold 10 entries, keys
-  // "a" to "j" with "", holds the states' 1,120 only until it has printed
-  // the states, so it prints at the notes' 1,120, and not one below.
+  // guide, the same paragraph: "It notes a map's entries, those that a
+  // closed enum leaves out included, when it comes to print the map, and
+  // lets go of those notes once it has printed it", which the maintainer
+  // confirmed on 2026-12-17 (the sixty-second round of #275's answers,
+  // point 5, #331) and reworded on 2026-12-26 (the seventieth round of
+  // #275's answers, point 8, #331). A Parcel whose states hold 10 entries,
+  // keys "a" to "j" each with 9, which the closed enum State does not
+  // define, then whose notes hold 10 entries, keys "a" to "j" with "",
+  // holds the states' 1,120 only until it has printed the states, so it
+  // prints at the notes' 1,120, and not one below.
   let left_out = @buffer.Buffer()
   for n in 0..<10 {
     left_out.write_bytes(b"\x3a\x05\x0a\x01")
