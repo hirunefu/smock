@@ -464,6 +464,17 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
     // of #275's answers, point 38, #332).
      "'PD'", "'PTH'",
   ]
+  // template-helpers.md, "Dates", gives the conditions of the errors of
+  // this test: "Weeks (`W`) and fractions are errors when the files are
+  // loaded", an amount is "a whole number of at most 9 digits", "The
+  // format, the offset and the duration are string literals", and `YYYY`,
+  // "the week-numbering year", is an error "when the files are loaded". No
+  // document states the words of five of them: `the duration "<duration>"
+  // has weeks, ...`, `... has a fraction; ...` and `... has an amount of
+  // more than 9 digits`, and, in the second snapshot, `dateFormat():
+  // argument 2 must be a format, ...` and `the format "YYYY" has YYYY,
+  // ...`. The maintainer confirmed the five as the code has them on
+  // 2026-12-26 (the seventieth round of #275's answers, point 5, #332).
   inspect(
     durations
     .map(duration => {

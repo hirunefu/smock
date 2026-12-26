@@ -215,6 +215,11 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
       Err(problems) => problems
     }
   }
+  // variables.md, When Variables are written: "Each value is bounded as a
+  // rendered body is, on its own, ...: at most 1 MiB of compact JSON". No
+  // document states the words of `the rendered value takes more than 1
+  // MiB`; the maintainer confirmed them as the code has them on 2026-12-26
+  // (the seventieth round of #275's answers, point 5, #332).
   inspect(
     [
       value(

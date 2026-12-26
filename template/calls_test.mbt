@@ -48,6 +48,12 @@ fn rendered_json(source : String, input~ : @template.Input = request) -> String 
 
 ///|
 test "a call may be followed by steps, as a reference may; a step into what is not an object or an array, or past its end, gives a missing value" {
+  // templates.md, Inserting values: "A helper call can be followed by steps
+  // into what it gives, as `body` can: `.name`, `[n]` and `['name']`", and
+  // the `[ ]` of a step holds "its index or quoted name". No document
+  // states the words of `expected an index or a quoted name in [ ], found
+  // "}"`; the maintainer confirmed them as the code has them on 2026-12-26
+  // (the seventieth round of #275's answers, point 5, #332).
   inspect(
     [
       rendered("${range(1, 3)[1]}"),
