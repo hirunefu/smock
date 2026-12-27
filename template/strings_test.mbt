@@ -296,6 +296,53 @@ test "substr gives the code points from a position, a negative one counting from
       #|1(400 zeros)5(99 zeros)e-100 = 10^400 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not x
     ),
   )
+  // The same numbers, each in a string. The same passage: "A numeric
+  // argument is a number, or a string that is a JSON number, as
+  // `number(x)` reads it. An integer argument is a numeric one without a
+  // fraction". So a string gives what its number gives, and the message
+  // names the string. This is the bug #547; the maintainer decided its
+  // fix on 2026-12-24 (the sixty-eighth round of #275's answers, point
+  // 14, #332).
+  inspect(
+    beyond
+    .map(entry => {
+      let (label, x) = entry
+      let input = { ..texts, body: @utf8.encode("{ \"x\": \"\{x}\" }"), }
+      let out = rendered("[${substr('abc', body.x)}]", input~)
+      "\{label}: \{out.replace(old=x, new="x")}"
+    })
+    .join("\n"),
+    content=(
+      #|1.(308 zeros)5e309 = 10^309 + 5: []
+      #|1.(309 zeros)5e309 = 10^309 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not "x"
+      #|-1.(308 zeros)5e309 = -(10^309 + 5): [abc]
+      #|1(500 zeros).0e-100 = 10^400: []
+      #|1(399 zeros)5(100 zeros)e-100 = 10^400 + 5: []
+      #|1(400 zeros)5(99 zeros)e-100 = 10^400 + 0.5: error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not "x"
+    ),
+  )
+  // The number of #547, 1.(400 zeros)5e400 = 10^400 + 0.5, from the query
+  // and as a literal. "A literal of the wrong kind ... is an error when
+  // the files are loaded" (the same passage), here at the literal, the
+  // 17th character. Beside it, `'1e400'`, an integer, loads and clamps.
+  let g = "1.\{zeros(400)}5e400"
+  inspect(
+    [
+      rendered("[${substr('abc', query.g)}]", input={
+        ..texts,
+        query: [("g", g)],
+      }),
+      rendered("${substr('abc', '\{g}')}", input=texts),
+      rendered("[${substr('abc', '1e400')}]", input=texts),
+    ]
+    .map(out => out.replace(old=g, new="g"))
+    .join("\n"),
+    content=(
+      #|error at /response/body: substr(): argument 2 must be an integer, or a string that is one, not "g"
+      #|problem at /response/body: template: column 17: substr(): argument 2 must be an integer, or a string that is one, not "g"
+      #|[]
+    ),
+  )
   // A code point beyond the BMP at the end of the text counts as one, as
   // every code point does (template-helpers.md, Strings: "Lengths count
   // Unicode code points, so an emoji or a Japanese character counts as

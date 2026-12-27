@@ -535,6 +535,39 @@ test "a condition is true when its value is present and neither null nor false; 
     ),
     content="2",
   )
+  // An integer past 2^53, compared with itself and with 2^53, each written
+  // in digits alone. In a condition numbers compare "by value, as `json`
+  // conditions compare them" (templates.md, Structured templates), and of
+  // those matching.md, How a Stub matches a request, says "Integers are
+  // compared exactly however many digits they have, so a 64-bit ID such as
+  // `9007199254740993` matches only itself": not 9007199254740992, which a
+  // 64-bit float does not tell from it.
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.id == 9007199254740993\", \"then\": true, \"else\": false }, { \"$if\": \"body.id == 9007199254740992\", \"then\": true, \"else\": false }]",
+      body="{\"id\": 9007199254740993}",
+    ),
+    content="[true,false]",
+  )
+  // A number beyond a 64-bit float's range, compared with itself, with the
+  // same value written in two other ways, and with another value. Numbers
+  // compare "by value, as `json` conditions compare them" (templates.md,
+  // Structured templates), and of those matching.md, How a Stub matches a
+  // request, says "A number beyond a 64-bit float's range is compared
+  // exactly too, by its value: `1e400` matches `10e399` ..., but not
+  // `1e401`". So the first three hold, != does not for the second, and
+  // 1e401 does not equal it. toFixed(9007199254740993, 2), last, is that
+  // integer written with two decimals (template-helpers.md, Arithmetic),
+  // so by value it equals the integer's literal. The first three are the
+  // conditions of the bug #539, whose fix the maintainer decided on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 14, #332).
+  inspect(
+    json_body(
+      "[{ \"$if\": \"body.huge == 1e400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1E400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge != 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1e401\", \"then\": true, \"else\": false }, { \"$if\": \"toFixed(9007199254740993, 2) == 9007199254740993\", \"then\": true, \"else\": false }]",
+      body="{\"huge\": 1e400}",
+    ),
+    content="[true,true,true,false,false,true]",
+  )
 }
 
 ///|
@@ -559,6 +592,16 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
     Array::makei(3, _ => h.body("/")).join("\n")
   }
   let first_run = run()
+  // The 14 members of fake data, `uuid` to `email`, in three responses: no
+  // document gives these 42 values, only the form and the range of each
+  // (template-helpers.md, Fake data). They are regression values, which the
+  // maintainer confirmed as the code has them on 2026-12-26 (the seventieth
+  // round of #275's answers, point 6, #332). #2 and #25 are why they may
+  // not change: helpers draw "from a generator seeded with `u` XOR a fixed
+  // 64-bit constant written in the code", and the word and name lists "do
+  // not change within format version 1" (#2's decision); with a seed, "a
+  // fixed sequence of requests gives the same responses on every run, on
+  // native and on `wasm-gc`" (#25's acceptance criteria).
   inspect(
     first_run,
     content=(
@@ -639,6 +682,56 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
       #|fake.decimal(0, 0, 1): 0.0
       #|steps drawn: -1.0 -0.9 -0.8 -0.7 -0.6 -0.5 -0.4 -0.3 -0.2 -0.1 0.0
       #|other texts: none
+    ),
+  )
+  // template-helpers.md, Fake data: fake.words(n), "`n` from 1 to 100",
+  // gives "One word, or `n` words separated by spaces, from a built-in list
+  // of 256 lower-case English words". 1 and 100 are its ends, the boundary
+  // ledger's row L23b.
+  let counts = [1, 100]
+  let calls = counts.map(n => "\"${fake.words(\{n})}\"").join(", ")
+  let drawn = one_response(
+    "{ \"status\": 200, \"template\": true, \"json\": [\{calls}] }",
+    fault="{ \"seed\": 42 }",
+  ).body("/")
+  guard @json.parse(drawn) is Array(texts) else { fail("not an array") }
+  inspect(
+    counts
+    .mapi((i, n) => {
+      guard texts[i] is String(s) else {
+        return "fake.words(\{n}): not a string"
+      }
+      let words = s.split(" ").collect()
+      let lower_case = words
+        .iter()
+        .all(word => !word.is_empty() && word.iter().all(c => c is ('a'..<='z')))
+      "fake.words(\{n}): words \{words.length()}, all of lower-case letters: \{lower_case}"
+    })
+    .join("\n"),
+    content=(
+      #|fake.words(1): words 1, all of lower-case letters: true
+      #|fake.words(100): words 100, all of lower-case letters: true
+    ),
+  )
+  // template-helpers.md, Fake data: fake.decimal(min, max, places), of
+  // "integer literals from -10^9 to 10^9", gives "A number from `min` to
+  // `max` in steps of 10^-places, each equally likely, written with exactly
+  // `places` decimals". With `min` equal to `max` there is one step, so
+  // each end of the range, the boundary ledger's row L65b, gives itself.
+  // The places are the ends of "`places` from 1 to 6", its row L65c.
+  inspect(
+    json_body(
+      "[\"${fake.decimal(1000000000, 1000000000, 6)}\", \"${fake.decimal(-1000000000, -1000000000, 1)}\"]",
+    ),
+    content="[1000000000.000000,-1000000000.0]",
+  )
+  // template-helpers.md, Fake data: fake.pick takes "1 to 100 literals"
+  // and gives "One of them, with its type". Of a single literal, the
+  // boundary ledger's row L65d at its lower end, it gives that one.
+  inspect(
+    json_body("\"${fake.pick('a')}\""),
+    content=(
+      #|"a"
     ),
   )
 }
@@ -1019,6 +1112,32 @@ test "type errors are render errors: a loop over what is not an array, number() 
       #|500 {"error":"template failed","stub":"s","at":"/response/body","message":"now(): the time is outside the years 0 to 9999"}
     ),
   )
+  // A boolean and a null, which are present and no arrays, in a loop, and
+  // a boolean in number(). templates.md, Missing values and render errors:
+  // "Type errors are errors as well: a loop over what is not an array,
+  // ..., a helper argument of the wrong kind", and the 500's form,
+  // `{"error":"template failed","stub":"<id>","at":"<JSON Pointer within
+  // the Stub>","message":"<what>"}`. template-helpers.md, Conversions:
+  // `number(x)` takes "a string or a number".
+  // No document gives the words of `$each walks an array, not <kind>` and
+  // `number() takes a string or a number, not <kind>`, here as in the
+  // lines above: they are the code's, which the maintainer confirmed for
+  // the three lines below as the code has them on 2026-12-24 (the
+  // sixty-eighth round of #275's answers, point 8, #332).
+  let kinds = [
+    "{ \"$each\": \"body.flag\", \"as\": \"i\", \"do\": 1 }", "{ \"$each\": \"body.none\", \"as\": \"i\", \"do\": 1 }",
+    "\"${number(body.flag)}\"",
+  ]
+  inspect(
+    kinds
+    .map(json => json_body(json, body="{\"flag\": true, \"none\": null}"))
+    .join("\n"),
+    content=(
+      #|500 {"error":"template failed","stub":"s","at":"/response/json/$each","message":"$each walks an array, not a boolean"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/json/$each","message":"$each walks an array, not null"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"number() takes a string or a number, not a boolean"}
+    ),
+  )
 }
 
 ///|
@@ -1120,6 +1239,37 @@ test "bounds from the request are checked when rendering:range gives at most 100
     content=(
       #|2 events
       #|500 {"error":"template failed","stub":"s","at":"/response/events/1/json","message":"the rendered body or events take more than 1 MiB"}
+    ),
+  )
+  // The same sentence, for a `json` that ends in static text after its last
+  // insert: that text counts too. The compact JSON of { a: the request's
+  // text, pad: ten x } takes 27 bytes beside the text: `{"a":"` is 6,
+  // `","pad":"` 9, the pad 10 and `"}` 2. So a text of 1,048,549 bytes
+  // gives a body of 1 MiB, 1,048,576 bytes, one of 1,048,550 bytes one
+  // byte more, and one of 1,048,569 bytes 20 more. The three texts are
+  // those of the bug #540; the maintainer decided its fix on 2026-12-24
+  // (the sixty-eighth round of #275's answers, point 14, #332): the total
+  // is checked once more at the end, at the template's own JSON Pointer.
+  let padded = one_response(
+    (
+      #|{ "status": 200, "template": true,
+      #|  "json": { "a": "${bodyText}", "pad": "xxxxxxxxxx" } }
+    ),
+  )
+  let taken = (bytes : Int32) => {
+    let body = padded.body("/", body="a".repeat(bytes))
+    if body.has_prefix("500") {
+      body
+    } else {
+      "\{@utf8.encode(body).length()} bytes"
+    }
+  }
+  inspect(
+    [taken(1_048_549), taken(1_048_550), taken(1_048_569)].join("\n"),
+    content=(
+      #|1048576 bytes
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"the rendered body or events take more than 1 MiB"}
+      #|500 {"error":"template failed","stub":"s","at":"/response/json","message":"the rendered body or events take more than 1 MiB"}
     ),
   )
 }

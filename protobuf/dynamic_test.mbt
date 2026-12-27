@@ -122,6 +122,11 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
       struct_of([("k", number_value(@double.neg_infinity))]),
     ),
   ]
+  // docs/grpc/messages.md, "JSON values": "A Value that holds no value
+  // cannot be printed. Neither can one that holds a number that JSON has
+  // none for, NaN or an infinity". No document states the words of the two
+  // errors; the maintainer confirmed them as the code has them on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(
@@ -202,6 +207,12 @@ test "an Any that holds a type the set lacks, or whose type URL names no type, c
       any_of("type.googleapis.com/helloworld.HelloRequest", b"\x0a\x05Tom"),
     ),
   ]
+  // docs/grpc/messages.md, "Any": "An Any whose type the set lacks cannot be
+  // printed." The other two, an Any "with a value but no type URL" and one
+  // "whose type URL names no type", are in print_any's doc comment alone.
+  // No document states the words of the three errors; the maintainer
+  // confirmed them as the code has them on 2026-12-24 (the sixty-eighth
+  // round of #275's answers, point 9, #331).
   inspect(
     lines.join("\n"),
     content=(
@@ -389,6 +400,22 @@ test "an Any whose type the set lacks, or whose members do not fit the type it n
       #|error: /list: must be an array, whose elements are any JSON values: the field list of dynamic.Document has the type google.protobuf.ListValue
       #|error: /nothing: must be null: the field nothing of dynamic.Document has the type google.protobuf.NullValue
     ),
+  )
+  // A type URL with a surrogate that is not in a pair before its last `/`,
+  // though "the full name after the URL's last `/`" (docs/grpc/messages.md,
+  // "Any"), helloworld.HelloRequest, is a type of the set, as in the test
+  // above. The URL is a string (any.proto: `string type_url = 1`), and
+  // encode_json's doc comment says that it raises, "at the JSON Pointer of
+  // the value at fault", for a value "such as a string that holds a
+  // surrogate not in a pair, which UTF-8 cannot write". Only the pointer:
+  // the error's words are those of a URL that names no type.
+  let lone = String::from_array([(0xD800).unsafe_to_char()])
+  inspect(
+    fault(hex_set(dynamic_set), "google.protobuf.Any", {
+      "@type": Json::string("\{lone}/helloworld.HelloRequest"),
+      "name": "Tom",
+    }),
+    content="error at /@type",
   )
   // A Struct's keys are data, `@type` included: a Struct is no Any.
   let labels = encoded(dynamic_set, "dynamic.Document", {

@@ -210,10 +210,14 @@ fn arithmetic_value(
 ///|
 /// The number that `text`, a plain decimal, writes, keeping `text`. Its
 /// 64-bit float, which only other helpers' checks read, is the nearest one,
-/// as reading `text` as JSON gives.
+/// as reading `text` as JSON gives. `@string.parse_double` raises only for
+/// a text that is no number, or for a number past the largest double, and
+/// `text` has at most 18 digits before its point.
 fn decimal_number(text : String) -> Json {
   // The text is a plain decimal, which always reads as a float.
-  let float = @string.parse_double(text) catch { _ => 0.0 }
+  let float = @string.parse_double(text) catch {
+    _ => abort("a plain decimal reads as a float")
+  }
   Json::number(float, repr=text)
 }
 

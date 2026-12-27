@@ -157,9 +157,10 @@ In `json`:
 - `{ "$each": expr, "as": name, "do": template }` gives an array, one
   element per item. It walks an array (from `body` or a loop variable),
   every value of a query parameter, a header or a cookie (none when it is
-  absent), or `range(a, b)`. The name in `as` cannot be a request field
-  (`method`, `path`, `query`, `header`, `cookie`, `body` or `bodyText`),
-  `env`, `vars`, `data`, `loop` or a reserved word.
+  absent), or `range(a, b)`. The name in `as` is ASCII letters, digits, `_`
+  and `-`, starting with a letter or `_`. The name in `as` cannot be a
+  request field (`method`, `path`, `query`, `header`, `cookie`, `body` or
+  `bodyText`), `env`, `vars`, `data`, `loop` or a reserved word.
 - `{ "$if": cond, "then": template, "else": template }` gives `then` or
   `else`. Without `else`, a false condition leaves the member or the array
   element out; at the root of `json`, `else` is required. A condition is
@@ -353,7 +354,13 @@ says what it found, such as `expected } to end the ${, found "q"`, it is
 the character found. For an unknown name or helper, or a reference or a
 call that is wrong as a whole, such as `${path.x}` or `${fake.int(1)}`, it
 is the first character of the reference or the call: column 3 in each of
-these.
+these. For an argument of the wrong kind or out of its bounds, such as the
+`0` in `${fake.hex(0)}`, it is the argument's first character, here
+column 12.
+
+After a character that is not ASCII, a message that says what it found
+gives its code point, as in `found "あ" (U+3042)`, so that a no-break space,
+`(U+00A0)`, is not taken for a space.
 
 These are checked when the files are loaded:
 

@@ -1,7 +1,7 @@
 // Comparing JSON values by what they mean rather than how they are written:
-// numbers by their value, which `json` conditions, `find` and list filters
-// share, and list sorts order by, and members with a value taken as text,
-// as `find` and list filters compare them.
+// numbers by their value, which `json` conditions, the conditions of `$if`,
+// `find` and list filters share, and list sorts order by, and members with
+// a value taken as text, as `find` and list filters compare them.
 
 ///|
 /// Whether two parsed JSON numbers, `a` and `b`, have the same value.

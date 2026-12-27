@@ -347,8 +347,8 @@ smock refuses a set when:
   files. An enum value's full name is in the scope of its enum's package
   or message, as protobuf scopes it. So two enums of one package cannot
   share a value name.
-- A message uses a field number twice, or a field is in a oneof that its
-  message does not have.
+- A message uses a field number twice, a field is in a oneof that its
+  message does not have, or an extension is in a oneof.
 - A type that a field, a method or an extension names is not defined in
   the set.
 - An extension's number is not one that its message declares for

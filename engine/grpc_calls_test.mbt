@@ -161,6 +161,25 @@ test "a call's Mock is the Mock that lists its Host, or else the Default Mock, e
     .unwrap_or("none"),
     content="other",
   )
+  // With neither :authority nor a host field the call has no Host: "A
+  // request with neither has no Host, and the Default Mock answers it"
+  // (http2.md, "What a Stub sees"). Without a Default Mock no Mock answers
+  // it: "With neither, the call gets UNIMPLEMENTED `no Mock for this Host`"
+  // (grpc.md, "The call's Mock").
+  let no_host : @engine.Request = { ..request, headers: [], }
+  let answers = (h : Harness) => {
+    h.engine.mock_for_call(no_host).map(mock => mock.name).unwrap_or("no Mock")
+  }
+  inspect(
+    [
+      "with the Default Mock: \{answers(h)}",
+      "without one: \{answers(no_default)}",
+    ].join("\n"),
+    content=(
+      #|with the Default Mock: plain
+      #|without one: no Mock
+    ),
+  )
 }
 
 ///|

@@ -103,9 +103,10 @@ pub(all) struct Outcome {
 pub(all) struct ContentError {
   /// The ID of the Stub that matched.
   stub : String
-  /// The path of the Stub as written: its exact path, the text of its path
-  /// pattern, or a CRUD Stub's list path. There is none for a Stub with no
-  /// path condition.
+  /// The path of the Stub as written: its exact path or the text of its
+  /// path pattern. There is none for a Stub with no path condition. The
+  /// Stub is an ordinary one: a CRUD Stub has no template and no
+  /// `dataWrites`, so it gives no content error.
   path : String?
   /// What failed. The Journal entry, when there is one, holds the same.
   failure : ContentFailure
@@ -135,12 +136,14 @@ pub fn ContentFailure::message(self : ContentFailure) -> String {
 }
 
 ///|
-/// The content error of `stub`, which failed with `failure`.
+/// The content error of `stub`, which serves `ordinary` and failed with
+/// `failure`.
 fn ContentError::new(
   stub : @definitions.Stub,
+  ordinary : @definitions.Ordinary,
   failure : ContentFailure,
 ) -> ContentError {
-  { stub: stub.id, path: written_path(stub), failure, }
+  { stub: stub.id, path: written_path(ordinary), failure, }
 }
 
 ///|
@@ -298,6 +301,9 @@ pub(all) enum Body {
 /// `body_limit` is `--body-limit`: by default, `default_body_limit`
 /// (10 MiB). A sample request that renders a gRPC Stub may give a message
 /// whose JSON takes at most that many octets once decoded, as a call's may.
+///
+/// The engine keeps `snapshot` itself: do not change what it holds
+/// afterwards.
 pub fn Engine::Engine(
   snapshot : @definitions.Snapshot,
   match_index~ : Bool = true,
@@ -400,7 +406,8 @@ pub fn Engine::mock_for_host(self : Engine, host : String) -> String? {
 /// request's Host, given by `authority` when given, else the Default Mock.
 /// `None` when neither answers. Its Descriptor set, if it has one, is its
 /// `descriptor_set`. Unlike `mock_for_host`, it answers with the Default
-/// Mock, since a call that it answers is served.
+/// Mock, since a call that it answers is served. The Mock is the engine's
+/// own, not a copy: do not change what it holds.
 pub fn Engine::mock_for_call(
   self : Engine,
   request : Request,
@@ -448,7 +455,8 @@ pub fn Engine::has_grpc_stub(
 /// call `request` that no Stub gives, such as a built-in service's: the
 /// Mock's name and `via=default` when the Default Mock answers the call,
 /// as `handle` adds it to every answer of the Default Mock, or `None` when
-/// a Mock's Hosts include the call's Host, given by `authority` when given.
+/// there is no Default Mock, or when a Mock's Hosts include the call's
+/// Host, given by `authority` when given.
 pub fn Engine::default_mock_field(
   self : Engine,
   request : Request,
@@ -835,13 +843,17 @@ pub fn Engine::handle(
               )
             catch {
               ValueFailed(error) => {
-                content_error = Some(ContentError::new(stub, Template(error)))
+                content_error = Some(
+                  ContentError::new(stub, ordinary, Template(error)),
+                )
                 failed = Some(
                   template_failed(stub.id, error, grpc=grpc is Some(_)),
                 )
               }
               ApplyFailed(error) => {
-                content_error = Some(ContentError::new(stub, Data(error)))
+                content_error = Some(
+                  ContentError::new(stub, ordinary, Data(error)),
+                )
                 failed = Some(
                   data_write_failed(stub.id, error, grpc=grpc is Some(_)),
                 )
@@ -892,7 +904,9 @@ pub fn Engine::handle(
               ) catch {
                 RenderError(at~, message~) => {
                   let error = TemplateError::{ at, message, }
-                  content_error = Some(ContentError::new(stub, Template(error)))
+                  content_error = Some(
+                    ContentError::new(stub, ordinary, Template(error)),
+                  )
                   template_failed(stub.id, error, grpc=grpc is Some(_))
                 }
               }
@@ -1019,20 +1033,15 @@ fn on_method(ordinary : @definitions.Ordinary, call : GrpcCall?) -> Bool {
 }
 
 ///|
-/// The path of `stub` as written: an ordinary Stub's exact path or the text
-/// of its path pattern, or a CRUD Stub's list path. There is none for an
-/// ordinary Stub with no path condition.
-fn written_path(stub : @definitions.Stub) -> String? {
-  match stub.serves {
-    Ordinary(ordinary) =>
-      match ordinary.request.path {
-        Some(Has(Exact(path))) => Some(path)
-        Some(Has(Pattern(pattern))) => Some(pattern.source)
-        // A path condition is an exact path or a pattern, never an
-        // operator.
-        Some(Has(Any) | Not(_) | Exists(_)) | None => None
-      }
-    Crud(crud) => Some(crud.path)
+/// The path of a Stub that serves `ordinary`, as written: its exact path or
+/// the text of its path pattern. There is none for a Stub with no path
+/// condition.
+fn written_path(ordinary : @definitions.Ordinary) -> String? {
+  match ordinary.request.path {
+    Some(Has(Exact(path))) => Some(path)
+    Some(Has(Pattern(pattern))) => Some(pattern.source)
+    // A path condition is an exact path or a pattern, never an operator.
+    Some(Has(Any) | Not(_) | Exists(_)) | None => None
   }
 }
 

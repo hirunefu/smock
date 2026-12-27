@@ -299,4 +299,33 @@ test "a call whose plan has a reset or close Fault has no status and no gRPC sta
       },
     },
   ])
+  // An HTTP request's outcome without its Fault: "the plan without the
+  // Fault, and its Journal entry, if it has one, as the engine would have
+  // made it for that plan, with the plan's status and gRPC status and no
+  // Fault" (Outcome::without_fault's doc comment). An entry records "the
+  // status, or the connection Fault" (admin-api.md, "The Journal"), here
+  // the Stub's status once the Fault is gone, and "The entry of an HTTP
+  // request has no `grpcStatus`" (grpc/rendering-and-journal.md, "The
+  // Journal and the metrics").
+  let h = harness([
+    (
+      "users.yaml",
+      (
+        #|mocks: [{ name: users }]
+        #|stubs:
+        #|  - id: add-user
+        #|    mock: users
+        #|    request: { method: POST, path: /users }
+        #|    response: { status: 201 }
+        #|    fault: { connection: { kind: reset } }
+      ),
+    ),
+  ])
+  let http = h.send("POST", "/users")
+  let planned = fault_members(http)
+  let without = fault_members(http.without_fault())
+  json_inspect({ "planned": planned, "without": without }, content={
+    "planned": { "status": null, "fault": "reset", "plan": "reset" },
+    "without": { "status": 201, "fault": null, "plan": null },
+  })
 }

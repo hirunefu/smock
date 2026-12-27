@@ -338,6 +338,51 @@ test "a field number used twice in a message, or a oneof the message lacks, is a
     )
   })
   inspect(set_outcome(set_of([negative])[:]), content="invalid")
+  // An extension is in no oneof, whatever its message has: protoc's
+  // descriptor.cc refuses a set with "FieldDescriptorProto.oneof_index
+  // should not be set for extensions." That smock refuses it too is the
+  // maintainer's answer of 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 13, #541). The issue's example, o.proto, in package o: a
+  // message M with the extension range 100 to 199 and no oneof, and an
+  // extension e of M whose oneof_index is 3.
+  inspect(
+    read(
+      b"\x0a\x2b\x0a\x07\x6f\x2e\x70\x72\x6f\x74\x6f\x12\x01\x6f\x22\x0a\x0a\x01\x4d\x2a\x05\x08\x64\x10\xc8\x01\x3a\x11\x0a\x01\x65\x12\x04\x2e\x6f\x2e\x4d\x18\x64\x20\x01\x28\x05\x48\x03",
+    ),
+    content=(
+      #|error: the extension o.e is in oneof 3, but an extension cannot be in a oneof
+    ),
+  )
+  // Nor one that its message has, for an extension declared in a message.
+  let known = file_proto("c.proto", package_name="shop", syntax="proto2", body=w => {
+    message_field(
+      w,
+      4,
+      message_proto("Order", body=w => {
+        message_field(w, 2, field_proto("name", 1, 9, oneof_index=0))
+        message_field(
+          w,
+          5,
+          nested(w => {
+            varint_field(w, 1, 100)
+            varint_field(w, 2, 200)
+          }),
+        )
+        message_field(
+          w,
+          6,
+          field_proto("rank", 100, 5, extendee=".shop.Order", oneof_index=0),
+        )
+        message_field(w, 8, nested(w => string_field(w, 1, "payer")))
+      }),
+    )
+  })
+  inspect(
+    read(set_of([known])),
+    content=(
+      #|error: the extension shop.Order.rank is in oneof 0, but an extension cannot be in a oneof
+    ),
+  )
 }
 
 ///|

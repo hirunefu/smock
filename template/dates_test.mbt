@@ -147,6 +147,28 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       #|problem at /response/body: template: column 7: now(): the format "yyyy '" has a quote that is not closed; write '' for a quote
     ),
   )
+  // A run too long of the five listed letters that no line above has.
+  // template-helpers.md, "Dates": "So is any other unquoted ASCII letter, a
+  // run of a letter of a length the table does not list, such as `yyy`,
+  // ..." (an error when the files are loaded). The lengths that a message
+  // names are those of the token table: `H`, `HH`; `h`, `hh`; `m`, `mm`,
+  // `s`, `ss`; and `T`.
+  // No document gives the words of `the format "<format>" has <run>, but
+  // <letter> is written <lengths>`, here as in the lines above: they are
+  // the code's, which the maintainer confirmed as the code has them on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 8, #332).
+  inspect(
+    ["HHH", "hhh", "mmm", "sss", "TT"]
+    .map(format => rendered("${now('\{format}')}"))
+    .join("\n"),
+    content=(
+      #|problem at /response/body: template: column 7: now(): the format "HHH" has HHH, but H is written H or HH
+      #|problem at /response/body: template: column 7: now(): the format "hhh" has hhh, but h is written h or hh
+      #|problem at /response/body: template: column 7: now(): the format "mmm" has mmm, but m is written m or mm
+      #|problem at /response/body: template: column 7: now(): the format "sss" has sss, but s is written s or ss
+      #|problem at /response/body: template: column 7: now(): the format "TT" has TT, but T is written T
+    ),
+  )
 }
 
 ///|
@@ -442,6 +464,17 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
     // of #275's answers, point 38, #332).
      "'PD'", "'PTH'",
   ]
+  // template-helpers.md, "Dates", gives the conditions of the errors of
+  // this test: "Weeks (`W`) and fractions are errors when the files are
+  // loaded", an amount is "a whole number of at most 9 digits", "The
+  // format, the offset and the duration are string literals", and `YYYY`,
+  // "the week-numbering year", is an error "when the files are loaded". No
+  // document states the words of five of them: `the duration "<duration>"
+  // has weeks, ...`, `... has a fraction; ...` and `... has an amount of
+  // more than 9 digits`, and, in the second snapshot, `dateFormat():
+  // argument 2 must be a format, ...` and `the format "YYYY" has YYYY,
+  // ...`. The maintainer confirmed the five as the code has them on
+  // 2026-12-26 (the seventieth round of #275's answers, point 5, #332).
   inspect(
     durations
     .map(duration => {

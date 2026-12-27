@@ -162,13 +162,13 @@ It raises `DescriptorSetError`:
 - `Invalid(problems)`, with every problem, when a file is in the set more
   than once or imports one that is not in it, when a full name is defined
   twice, when a message uses a field number twice or names a oneof it
-  does not have, when a type that a field, a method or an extension names
-  is not in the set, and when an extension's number is not one its
-  message declares for extensions, or is taken by another extension.
-  Types are checked once every import is in the set and every name is
-  defined once, so a missing import gives no other problem. A set whose
-  full names would take more than 16 MiB is refused too, as soon as they
-  do, with that problem alone.
+  does not have, when an extension names a oneof, when a type that a
+  field, a method or an extension names is not in the set, and when an
+  extension's number is not one its message declares for extensions, or is
+  taken by another extension. Types are checked once every import is in
+  the set and every name is defined once, so a missing import gives no
+  other problem. A set whose full names would take more than 16 MiB is
+  refused too, as soon as they do, with that problem alone.
 
 smock reads a set with another fault that protoc refuses, such as a field
 without a number or a required extension, as its descriptors give it;
@@ -495,7 +495,9 @@ known by its full name, such as `google.protobuf.Duration`.
 - A Timestamp prints as a string of the date and time in UTC, with 0, 3,
   6 or 9 fractional digits, then `Z`, such as `"1970-01-01T00:00:01.500Z"`,
   and reads with any offset, such as `+09:00`, and 0 to 9 fractional
-  digits. It is from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59.999999999Z.
+  digits. It is from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59.999999999Z,
+  and the year written in JSON, before the offset is taken off, is 0001 to
+  9999.
 - A Duration prints as a string of seconds, with 0, 3, 6 or 9 fractional
   digits, then `s`, such as `"1.500s"`, and reads with 0 to 9 fractional
   digits. It is at most 315,576,000,000 seconds and 999,999,999

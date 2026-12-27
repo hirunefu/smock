@@ -18,7 +18,8 @@ pub(all) struct SessionBucket {
   new_key : @definitions.NewKey?
   /// Whether the Session holds its own copy of the bucket.
   written : Bool
-  /// What the Session reads: its copy, or else the initial value.
+  /// What the Session reads: its copy, or else the initial value. It is the
+  /// engine's own value, not a copy: do not change it.
   value : Json
 }
 
@@ -67,6 +68,9 @@ pub fn Engine::read_data(
 /// makes a copy. The copy counts against the bound on per-Session state as
 /// a Stub's writes do, and is taken only if it fits. Returns the bucket as
 /// `read_data` then gives it.
+///
+/// The engine keeps `value` itself, so the caller neither changes it
+/// afterwards nor gives a value that the engine returned.
 ///
 /// Raises `UnknownMock` when no Mock has the name `mock`, `UnknownBucket`
 /// when the Mock has no bucket `bucket`, `InvalidData` when the bucket is

@@ -181,6 +181,10 @@ let render_catalog : String =
   #|    response:
   #|      template: true
   #|      json: { count: 2, shelf: "${body.shelf}" }
+  #|  - id: count-any
+  #|    mock: catalog
+  #|    request: { path: /catalog.Catalog/CountItems }
+  #|    response: { json: { count: 2 } }
   #|  - id: priced
   #|    mock: catalog
   #|    request: { path: /catalog.Catalog/GetItem, headers: { x-case: priced } }
@@ -205,18 +209,20 @@ let render_catalog : String =
   #|  - { mock: catalog, name: counts, json: 0 }
 
 ///|
-/// The rendering of `id` for a call to `rpc`, a method of catalog.Catalog, whose
-/// message is `body`, as JSON text: its reply JSON, its gRPC status and
-/// the conditions it fails, or why it cannot be rendered.
+/// The rendering of `id` for a call to `rpc`, a method of `service`, by
+/// default catalog.Catalog, whose message is `body`, as JSON text: its reply
+/// JSON, its gRPC status and the conditions it fails, or why it cannot be
+/// rendered.
 fn Harness::catalog(
   self : Harness,
   id : String,
   rpc : String,
   body : String,
+  service~ : String = "catalog.Catalog",
 ) -> String {
   let sample : Json = {
     "method": "POST",
-    "path": "/catalog.Catalog/\{rpc}",
+    "path": "/\{service}/\{rpc}",
     "body": Json::string(body),
   }
   let rendering = self.engine.render(
@@ -350,6 +356,26 @@ test "a sample's body that is not a message of the input type is refused, with e
     rand: @prng.Generator(1),
     now: fixed_now,
   }
+  // A message whose JSON takes the default exactly renders: refused is only
+  // one "whose JSON takes more than `--body-limit` once read" (the same
+  // section). The JSON is 27 octets beside its shelf, as above, and the
+  // shelf 10,485,733: 3,495,244 times U+3042, of three octets each (RFC
+  // 3629, section 3), and a letter. U+3042 takes one UTF-16 code unit, so
+  // this message costs the test less memory than one of letters, and it
+  // comes before the longer one, so that the peaks of the two do not add
+  // up. The Stub's reply is static: one that repeats the shelf passes the
+  // 1 MiB of a rendered body.
+  inspect(
+    unlimited.catalog(
+      "count-any",
+      "CountItems",
+      "{\"shelf\": \"\{"\u{3042}".repeat(3495244)}a\", \"inStock\": true}",
+    ),
+    content=(
+      #|OK {"count":2} failed=[]
+    ),
+  )
+  // The message of one octet more.
   inspect(
     unlimited.catalog(
       "count-in-stock",
@@ -360,6 +386,101 @@ test "a sample's body that is not a message of the input type is refused, with e
       #|refused: the sample request's body must be a catalog.CountRequest as JSON, the message that the method of the gRPC Stub "count-in-stock" takes: takes more than 10485760 octets as JSON once decoded, the body limit of a call's message (--body-limit)
     ),
   )
+  // "A sample whose message would be refused for its values is refused the
+  // same way" (rendering-and-journal.md, "The sample's message", whose
+  // example is this Stub and its 619 rows). A message of N octets "may
+  // print at most 32,768 + 4 × N values" (unmatched-and-refused-calls.md,
+  // "The values a message may print"). An empty Row of wide.proto encodes
+  // to 2 octets and prints 61 values, and the Table prints 3 more: itself,
+  // `rows` and `note`. So 618 Rows print 37,701 values where 1,236 octets
+  // may print 37,712, and 619 print 37,762 where 1,238 octets may print
+  // 37,720.
+  let tables = harness(
+    [
+      (
+        "tables.yaml",
+        (
+          #|mocks:
+          #|  - name: tables
+          #|    grpc: { descriptorSet: wide.binpb }
+          #|stubs:
+          #|  - id: load
+          #|    mock: tables
+          #|    request: { path: /wide.Tables/Load }
+          #|    response: { json: {} }
+        ),
+      ),
+    ],
+    body_files=[
+      ("wide.binpb", @hex.decode(wide_set.replace_all(old="\n", new=""))),
+    ],
+  )
+  let load = (rows : Int32) => {
+    let elements = Array::make(rows, "{}").join(",")
+    tables.catalog(
+      "load",
+      "Load",
+      "{\"rows\":[\{elements}]}",
+      service="wide.Tables",
+    )
+  }
+  inspect(
+    "\{load(618)}\n\{load(619)}",
+    content=(
+      #|OK {} failed=[]
+      #|refused: the sample request's body must be a wide.Table as JSON, the message that the method of the gRPC Stub "load" takes: encodes to 1238 octets and holds more than 37720 values as JSON once decoded, the most for a call's message of that size
+    ),
+  )
+  // An Any may hold a type that no field of the method's input reaches:
+  // here shop.Order, "A type that an extension declared in an editions file
+  // extends", which is not served (messages.md, "What is not served"). A
+  // call whose message holds "a value of such a type, which smock does not
+  // decode" never reaches a Stub (the same section), and a sample's message
+  // is read "as it reads a call's" (rendering-and-journal.md, "The sample's
+  // message"), so the sample is refused. The maintainer chose on 2026-12-24
+  // that this holds the refusal alone, not its words, which change when the
+  // encoder refuses such a value before the decoder does, #551 (the
+  // sixty-ninth round of #275's answers, point 4, #333).
+  let calls = harness(
+    [
+      (
+        "calls.yaml",
+        (
+          #|mocks:
+          #|  - name: calls
+          #|    grpc: { descriptorSet: notes.binpb }
+          #|stubs:
+          #|  - id: place
+          #|    mock: calls
+          #|    request: { path: /shop.calls.Calls/Place }
+          #|    response: { json: {} }
+        ),
+      ),
+    ],
+    body_files=[
+      ("notes.binpb", @hex.decode(notes_set.replace_all(old="\n", new=""))),
+    ],
+  )
+  // The Stub itself is served: "An empty body is the empty message" (the
+  // same section), and an Any without a type is `{}`.
+  inspect(
+    calls.catalog("place", "Place", "", service="shop.calls.Calls"),
+    content=(
+      #|OK {} failed=[]
+    ),
+  )
+  let order : Json = {
+    "method": "POST",
+    "path": "/shop.calls.Calls/Place",
+    "body": "{\"@type\": \"type.googleapis.com/shop.Order\", \"id\": 3}",
+  }
+  let refused = try calls.render("place", order) catch {
+    @engine.RenderFailure::InvalidSampleMessage(..) => true
+    error => raise error
+  } noraise {
+    _ => false
+  }
+  assert_true(refused)
 }
 
 ///|
@@ -469,6 +590,10 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
           #|    mock: greeter
           #|    request: { path: /helloworld.Greeter/SayHello }
           #|    response: { template: true, json: 7 }
+          #|  - id: deep
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response: { template: true, json: { message: "${vars.deep}" } }
         ),
       ),
     ],
@@ -510,6 +635,47 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
     status("digit"),
     content=(
       #|digit: INTERNAL, message "template failed", templateError at /response/json
+    ),
+  )
+  // A rendered reply is read back before it is encoded, and smock reads at
+  // most 1024 levels of objects and arrays. One of 1025 gets the same
+  // INTERNAL, its templateError at the reply's whole `json`
+  // (grpc/messages.md, The reply), in the words the maintainer chose on
+  // 2026-12-24 (the sixty-eighth round of #275's answers, point 5, #333).
+  // One of 1024 is read: its templateError is at the value at fault, the
+  // array that `message`, a string, cannot be. No reply so deep fits its
+  // type, since messages nest at most 100 deep.
+  let deep = (levels : Int32) => {
+    // The reply is an object, one level, that holds `levels - 1` arrays,
+    // one in the other.
+    let mut value = Json::array([])
+    for _ in 0..<(levels - 2) {
+      value = Json::array([value])
+    }
+    let sample : Json = {
+      "path": "/helloworld.Greeter/SayHello",
+      "body": "{\"name\":\"Ann\"}",
+      "vars": { "deep": value },
+    }
+    guard @json.parse(replies.render("deep", sample))
+      is {
+        "response": { "grpc": { "status": String(status), .. }, .. },
+        "templateError": { "at": String(at), "message": String(message), .. },
+        ..
+      } else {
+      return "no template error"
+    }
+    if at == "/response/json" {
+      "\{levels} levels: \{status}, at \{at}: \{message}"
+    } else {
+      "\{levels} levels: \{status}, at \{at}"
+    }
+  }
+  inspect(
+    "\{deep(1024)}\n\{deep(1025)}",
+    content=(
+      #|1024 levels: INTERNAL, at /response/json/message
+      #|1025 levels: INTERNAL, at /response/json: the rendered reply nests deeper than 1024 levels, the most smock reads
     ),
   )
 }

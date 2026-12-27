@@ -6,6 +6,42 @@ let sample : @buildinfo.BuildInfo = {
 }
 
 ///|
+/// Whether `value` can be one of the values that gen_build_info.sh
+/// records. Its last comment: "The values become MoonBit string literals,
+/// so only plain characters pass", and its `case` gives the set, letters,
+/// digits, `.`, `+`, `_`, a space and `-`, and refuses an empty value.
+fn recordable(value : String) -> Bool {
+  value != "" &&
+  value
+  .iter()
+  .all(c => {
+    c is ('A'..<='Z' | 'a'..<='z' | '0'..<='9' | '.' | '+' | '_' | ' ' | '-')
+  })
+}
+
+///|
+test "the current build carries a version, a commit and the moonc that compiled it" {
+  // current's doc comment: "The build information of this binary,
+  // recorded when it was built"; BuildInfo's: "its version, its commit
+  // and the MoonBit toolchain that compiled it". No value is pinned:
+  // gen_build_info.sh says that SMOCK_VERSION overrides the version and
+  // SMOCK_COMMIT the commit, and a build_info.mbt that is already there
+  // may name an older commit; e2e/serve_test.mbt holds the commit of a
+  // native build. The toolchain's form: openapi/admin.json, the schema
+  // Status, `toolchain`: "The MoonBit toolchain smock was built with, as
+  // `smock --version` prints it, such as `moonc v0.10.20+65efd5b93`".
+  // (#338)
+  let build = @buildinfo.current()
+  assert_true(recordable(build.version))
+  assert_true(recordable(build.commit))
+  assert_true(recordable(build.toolchain))
+  guard build.toolchain is [.. "moonc ", .. version] else {
+    fail("the toolchain is \{build.toolchain}")
+  }
+  assert_true(version.length() > 0)
+}
+
+///|
 test "the version line names the version, the commit and the toolchain" {
   inspect(
     sample.version_line(),
@@ -15,6 +51,10 @@ test "the version line names the version, the commit and the toolchain" {
 
 ///|
 test "the startup entry carries the version, the commit and the toolchain" {
+  // log_startup's doc comment gives this line as its example. The
+  // maintainer confirmed the level `info` and the keys `version`, `commit`
+  // and `toolchain` on 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 19, #338).
   let lines = []
   let logger = @log.Logger(write_line=line => lines.push(line), now=() => {
     1_791_815_405_123L
@@ -30,6 +70,11 @@ test "the startup entry carries the version, the commit and the toolchain" {
 
 ///|
 test "the startup entry carries further fields after the build" {
+  // log_startup's doc comment: "the version, the commit and the toolchain,
+  // then `fields`", after the entry's own keys, as in its example. The
+  // maintainer confirmed the level `info` and the keys `version`, `commit`
+  // and `toolchain` on 2026-12-24 (the sixty-eighth round of #275's
+  // answers, point 19, #338).
   let lines = []
   let logger = @log.Logger(write_line=line => lines.push(line), now=() => {
     1_791_815_405_123L

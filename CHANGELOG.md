@@ -8,6 +8,107 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Changed
+
+- The `templateError` of a gRPC Stub's rendered reply that nests too deep
+  to be read back now says `the rendered reply nests deeper than 1024
+  levels, the most smock reads`, in place of `the rendered reply is not
+  JSON` ([The reply](docs/grpc/messages.md#the-reply)).
+
+### Fixed
+
+- A file in the body-file subdirectory is a body file under each path that
+  leads to it without passing through a directory twice. When a symlink
+  there gave a directory a second path, such as `files/latest` pointing at
+  `releases/3`, smock read the directory only at the path it met first,
+  here `latest`, and refused a Stub whose `bodyFile` was
+  `releases/3/x.json` as if there were no such file. It now reads the
+  directory at each such path, and reads and holds each file once for each
+  path. A loop of symlinks still ends
+  ([smock#537](https://github.com/hirunefu/smock/issues/537)).
+- A gRPC reply or error detail that nests more than 100 messages deep
+  through maps is now refused. Each map entry is a level
+  ([The decoder's limits](docs/grpc/unmatched-and-refused-calls.md#the-decoders-limits)),
+  but smock counted none when it encoded a message. A reply of the type
+  `google.protobuf.Struct` that is 34 to 50 objects deep, the innermost
+  with a member, loaded, and smock sent octets that nest too deep for its
+  own decoder and for protobuf's C++ and Java parsers at their defaults.
+  It is now a problem when the files load, at the JSON Pointer of the
+  value that nests too deep, as a deeper one was; one that a template
+  renders gets INTERNAL `template failed`
+  ([smock#542](https://github.com/hirunefu/smock/issues/542)).
+- A gRPC request whose message has a map entry at the 100th level that
+  leaves out its message value is now decoded, as protobuf's parsers decode
+  it. smock counted the value that was not sent as one more level, and
+  answered INTERNAL for a message nested too deep
+  ([smock#544](https://github.com/hirunefu/smock/issues/544)).
+- A Descriptor set with an extension that is in a oneof, which protoc
+  refuses, is now a problem at the JSON Pointer of its `descriptorSet`.
+  smock loaded such a set, and could stop on an array access out of bounds
+  when a reply set that extension or a call's message held it. No set that
+  protoc or buf writes has one
+  ([smock#541](https://github.com/hirunefu/smock/issues/541)).
+- An integer that a gRPC reply or error detail gives as a string with a
+  long exponent is now read exactly. smock stopped reading an exponent once
+  its digits made 100,000 or more, and read `e1000000` as `e100000`, so from
+  a string of about 100,000 characters or more it could encode a value that
+  is no integer, or refuse one that is
+  ([smock#543](https://github.com/hirunefu/smock/issues/543)).
+- A type that a Descriptor set names as a wrapper, such as
+  `google.protobuf.Int64Value`, but gives a field 1 of another type than
+  protobuf does, or a repeated one, is now read and printed as an object of
+  its fields. When field 1 of such a type led back to the type, a gRPC Stub
+  whose `json` condition gave a value for a field of it never finished
+  loading. When field 1 was repeated and of protobuf's type, smock printed
+  its type's default, such as `0`, whatever values a message held.
+  protobuf's own wrappers are read and printed as before
+  ([smock#546](https://github.com/hirunefu/smock/issues/546)).
+- A gRPC reply or error detail is now refused when it holds a value of a
+  type with a ProtoJSON form of its own, such as a wrapper or a Timestamp,
+  that the Descriptor set declares in an editions file or as a MessageSet,
+  kinds of type that smock does not serve. A message in an Any could hold
+  such a value: smock sent it, though its own decoder refuses it. It is
+  now a problem when the files load, at the JSON Pointer of the value; one
+  that a template renders gets INTERNAL `template failed`
+  ([smock#549](https://github.com/hirunefu/smock/issues/549)).
+- A template helper's integer argument, such as `substr`'s position, no
+  longer refuses some integers whose text is 214,748,364 characters or
+  longer. smock counted the exponent of such a number in 32 bits, where it
+  wrapped around: `1.5` followed by 299,999,986 zeros and `e3000000000` is
+  an integer, and smock read it as one with a fraction. A request body
+  holds such a number only with `--body-limit` raised
+  ([smock#538](https://github.com/hirunefu/smock/issues/538)).
+- A `$if` condition compares two large numbers by their value, as the
+  documents say and as `json` conditions do, and no longer as they are
+  written. For the body `{"huge": 1e400}`, `body.huge == 10e399` and
+  `body.huge == 1E400` did not hold, and neither did
+  `toFixed(9007199254740993, 2) == 9007199254740993`
+  ([smock#539](https://github.com/hirunefu/smock/issues/539)).
+- The bound of 1 MiB on a rendered body, or on all the events of a
+  response together, also counts what a structured template writes after
+  its last insert. smock checked the bound only after each string that
+  inserts a value, so the members, elements and brackets that followed the
+  last one could take the output past 1 MiB, and a template with no insert
+  was not checked at all. Such a response is now the 500
+  `template failed`, with an `at` that names the template, or INTERNAL for
+  a gRPC call. The same holds for the values of `variables` and
+  `dataWrites`
+  ([smock#540](https://github.com/hirunefu/smock/issues/540)).
+- A helper's integer argument given as a string that writes a number
+  beyond a 64-bit float's range is judged as that number is. smock took
+  every such string as an integer: `1.`, 400 zeros and `5e400`, which is
+  10^400 + 0.5, was refused as a number of a JSON body, but as a string,
+  such as a query parameter, `substr('abc', query.n)` gave an empty text
+  for it. It is now refused there too, with the 500 `template failed`, or
+  INTERNAL for a gRPC call, and a literal string of that kind is an error
+  when the files are loaded
+  ([smock#547](https://github.com/hirunefu/smock/issues/547)).
+- A template error that says what it found gives the code point of a
+  character that is not ASCII, as in `found "あ" (U+3042)`. A no-break
+  space where a condition should end was reported as `found " "`, which
+  reads as if a plain space were refused; its message now ends with
+  `(U+00A0)` ([smock#545](https://github.com/hirunefu/smock/issues/545)).
+
 ## [0.5.0] - 2026-12-08
 
 **Upgrading from 0.4.0.** What a user of 0.4.0 may notice; the entries

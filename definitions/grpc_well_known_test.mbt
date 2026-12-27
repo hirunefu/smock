@@ -234,3 +234,71 @@ test "a static reply with a value out of its type's range, or in a form ProtoJSO
     ),
   )
 }
+
+///|
+/// The Descriptor set that protoc 36.1 writes with `--include_imports -o`
+/// for this holder.proto (#546), in hex:
+///
+/// ```proto
+/// syntax = "proto3";
+/// package google.protobuf;
+/// message Int64Value { Int64Value value = 1; }
+/// message Holder { Int64Value w = 1; }
+/// service Holders { rpc Get(Holder) returns (Holder); }
+/// ```
+let holder_set : String =
+  #|0ae1010a0c686f6c6465722e70726f746f120f676f6f676c652e70726f746f62
+  #|7566223f0a0a496e74363456616c756512310a0576616c756518012001280b32
+  #|1b2e676f6f676c652e70726f746f6275662e496e74363456616c756552057661
+  #|6c756522330a06486f6c64657212290a017718012001280b321b2e676f6f676c
+  #|652e70726f746f6275662e496e74363456616c756552017732420a07486f6c64
+  #|65727312370a0347657412172e676f6f676c652e70726f746f6275662e486f6c
+  #|6465721a172e676f6f676c652e70726f746f6275662e486f6c64657262067072
+  #|6f746f33
+
+///|
+test "a type named as a wrapper whose field 1 has its own type is a message of fields in a condition: the files load, and a value that is no object is a problem" {
+  // The bug #546: the check of `{ w: 5 }` never ended. "The load then ends,
+  // `{ w: 5 }` gets `must be an object`" (#546's "A fix"; the maintainer's
+  // answer of 2026-12-24, the sixty-eighth round of #275's answers, point
+  // 13). docs/grpc/messages.md, "Conditions on the message": a literal that
+  // can never match is a problem, such as "a map or a message that is not an
+  // object", and its example gives the words after the colon. "A key that
+  // names a field is always that field", so an object in w is a condition on
+  // Int64Value's fields.
+  let holders = (condition : String) => {
+    let yaml =
+      $|mocks:
+      $|  - { name: m, grpc: { descriptorSet: s.binpb } }
+      $|stubs:
+      $|  - id: s
+      $|    mock: m
+      $|    request: { path: /google.protobuf.Holders/Get, body: { json: \{condition} } }
+      $|    response: {}
+    match
+      @definitions.load({
+        files: [("a.yaml", @utf8.encode(yaml))],
+        body_files: [("s.binpb", set_bytes(holder_set))],
+      }) {
+      Ok(snapshot) =>
+        match snapshot.mocks[0].stubs[0].serves {
+          Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) =>
+            condition.to_json().stringify()
+          _ => "no json condition"
+        }
+      Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+    }
+  }
+  inspect(
+    [
+      holders("{ w: 5 }"),
+      holders("{ w: { value: { value: 5 } } }"),
+      holders("{ w: { value: {} } }"),
+    ].join("\n"),
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/w: must be an object: the field w of google.protobuf.Holder has the type google.protobuf.Int64Value
+      #|a.yaml: /stubs/0/request/body/json/w/value/value: must be an object: the field value of google.protobuf.Int64Value has the type google.protobuf.Int64Value
+      #|{"w":{"value":{}}}
+    ),
+  )
+}

@@ -137,6 +137,10 @@ test "several ranges, another unit and a malformed field get the whole body with
      "", "bytes", "bytes=", "bytes=-", "bytes=a-b", "bytes=1-a", "bytes=+1-2", "bytes=1--2",
     "bytes=1-2-", "bytes = 0-1", "bytes= 0-1", "bytes=0 -1", "bytes=0x1-2", "bytes=0-1 ",
     "bytes=0.5-1", "bytes=,", "=0-1",
+    // Nor is a position alone: `int-range = first-pos "-" [ last-pos ]`
+    // (RFC 9110, section 14.1.1), and "a malformed field" gets the whole
+    // body (responses.md, "Range requests").
+     "bytes=5",
   ]
   inspect(
     ranges.map(range => letters_with(h, range)).join("\n"),
@@ -167,6 +171,7 @@ test "several ranges, another unit and a malformed field get the whole body with
       #|bytes=0.5-1: 200 - abcdefghijklmnopqrstuvwxyz
       #|bytes=,: 200 - abcdefghijklmnopqrstuvwxyz
       #|=0-1: 200 - abcdefghijklmnopqrstuvwxyz
+      #|bytes=5: 200 - abcdefghijklmnopqrstuvwxyz
     ),
   )
 }
