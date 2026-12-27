@@ -8,6 +8,41 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
+**Upgrading from 0.5.0.** This release corrects bugs, most of them in
+gRPC messages and templates. No flag, operation of the Admin API or key of
+the Definition files changes. A few things that 0.5.0 took are now
+refused, so run `smock check` of this release on your Definition files
+first. What a user of 0.5.0 may notice; the entries below give the
+detail:
+
+- When the files load, each of these is now a problem, and an Ephemeral
+  Stub with one gets 400 `invalid_stub`:
+  - a gRPC reply or error detail that nests more than 100 messages deep
+    through maps, or that holds, in a message inside an `Any`, a value of
+    a type such as a wrapper or a Timestamp that the Descriptor set
+    declares in an editions file or as a MessageSet;
+  - in a reply, an error detail or a `json` condition, a bare value, such
+    as `5`, for a type that the Descriptor set names as a wrapper but
+    gives another field 1 than protobuf does;
+  - a Descriptor set with an extension that is in a oneof;
+  - a literal string for a helper's integer argument that writes a number
+    with a fraction beyond a 64-bit float's range.
+- When a request is answered, each of these now gets the 500
+  `template failed`, or INTERNAL for a gRPC call: a structured template
+  whose output passes 1 MiB after the last string that inserts a value,
+  or that inserts none; and a helper's integer argument that the request
+  gives as a string such as the one above. A gRPC reply or error detail
+  that a template renders gets INTERNAL for what is a problem in a
+  written one.
+- A directory that symlinks in the body-file subdirectory lead to along
+  several paths is read, and held in memory, once for each path.
+
+The two known issues of 0.5.0 are still open
+([smock#392](https://github.com/hirunefu/smock/issues/392),
+[smock#262](https://github.com/hirunefu/smock/issues/262)).
+
 ### Changed
 
 - The `templateError` of a gRPC Stub's rendered reply that nests too deep
@@ -24,7 +59,8 @@ of each GitHub release include its section
   here `latest`, and refused a Stub whose `bodyFile` was
   `releases/3/x.json` as if there were no such file. It now reads the
   directory at each such path, and reads and holds each file once for each
-  path. A loop of symlinks still ends
+  path, so the digest of such a set of files changes. A loop of symlinks
+  still ends
   ([smock#537](https://github.com/hirunefu/smock/issues/537)).
 - A gRPC reply or error detail that nests more than 100 messages deep
   through maps is now refused. Each map entry is a level
@@ -60,8 +96,10 @@ of each GitHub release include its section
   its fields. When field 1 of such a type led back to the type, a gRPC Stub
   whose `json` condition gave a value for a field of it never finished
   loading. When field 1 was repeated and of protobuf's type, smock printed
-  its type's default, such as `0`, whatever values a message held.
-  protobuf's own wrappers are read and printed as before
+  its type's default, such as `0`, whatever values a message held. A
+  reply, an error detail or a `json` condition that gives a bare value
+  for such a type, such as `5`, is now refused: give an object of its
+  fields. protobuf's own wrappers are read and printed as before
   ([smock#546](https://github.com/hirunefu/smock/issues/546)).
 - A gRPC reply or error detail is now refused when it holds a value of a
   type with a ProtoJSON form of its own, such as a wrapper or a Timestamp,
@@ -1738,7 +1776,8 @@ below and the sections linked give the detail:
 
 - The first public release.
 
-[Unreleased]: https://github.com/hirunefu/smock/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/hirunefu/smock/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/hirunefu/smock/releases/tag/v0.5.1
 [0.5.0]: https://github.com/hirunefu/smock/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hirunefu/smock/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hirunefu/smock/releases/tag/v0.3.0
