@@ -242,6 +242,80 @@ async test "h2c: an event stream that the client resets, or that moonhttp resets
 }
 
 ///|
+/// A Stub for `huge_definitions` that streams two events from `/feed`, both
+/// at once.
+let feed_stub : String =
+  #|{ "id": "feed", "mock": "m", "request": { "path": "/feed" },
+  #|  "response": { "status": 200, "events": [{ "data": "a" }, { "data": "b" }] } }
+
+///|
+async test "h2c: an event stream that the client opens and resets in one write, while another stream's task writes to a client that does not read, ends before its first event: its HEADERS, which smock queued before it read the reset, are all that comes of it, and its request is in the Journal" {
+  // docs/http2.md, Server-Sent Events: "The HEADERS go out at once", and "A
+  // client that resets the HTTP/2 stream ends the event stream at once [...]
+  // No more events go out on it, and its request is in the Journal, as a
+  // request whose client goes away is." The same document, Streams that
+  // wait, says so of stream 1's body.
+  //
+  // smock reads the frames while stream 1's task writes a DATA frame that
+  // fills the output bound. The HEADERS of stream 3 then pass the bound, so
+  // smock reads the reset of stream 3 only once that write is done, when
+  // the task of stream 3 is about to send its first event. That needs the
+  // socket's buffers to take less than the client grants; where they take
+  // it all, smock reads the reset before that task runs, and the client
+  // gets the same.
+  with_definitions(huge_definitions([feed_stub]), dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      let out = [raw.begin_huge([raw.get(1, "/huge")])]
+      out.push(
+        "--- the connection window widened by \{huge_grant}, then stream 1 reset, and stream 3 opened and reset, while the client does not read",
+      )
+      let granted = raw.block_huge()
+      @async.sleep(300)
+      raw.send([
+        RstStream(stream_id=1, error_code=@http2.error_cancel),
+        raw.get(3, "/feed"),
+        RstStream(stream_id=3, error_code=@http2.error_cancel),
+        fence,
+      ])
+      @async.sleep(200)
+      out.append(
+        raw.unblock_huge(granted, frame => frame is Ping(ack=true, ..)),
+      )
+      // Both tasks have ended once both entries are there. They end
+      // together, in any order, so the entries are sorted.
+      let entries = smock.journal_once(2, within=patience_ms)
+      entries.sort()
+      out.push("--- nothing more on either stream")
+      raw.send([fence])
+      let more = raw.frames_until_ping_ack()
+      out.push(if more == "" { "(no frame)" } else { more })
+      out.push("---")
+      out.append(entries)
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 9000000]
+          #|DATA 1: 4 frames, 65535 octets
+          #|--- the connection window widened by 8000000, then stream 1 reset, and stream 3 opened and reset, while the client does not read
+          #|DATA 1: whole frames, some of the 8000000 octets granted
+          #|HEADERS 3 END_HEADERS [:status: 200, content-type: text/event-stream, date: <now>]
+          #|PING ACK
+          #|--- nothing more on either stream
+          #|(no frame)
+          #|---
+          #|/feed: stub "feed", status 200
+          #|/huge: stub "huge", status 200
+        ),
+      )
+    })
+  })
+}
+
+///|
 /// Mock `m`, for `localhost`, whose Stub streams from `/big` an event of
 /// 20,008 octets, more than a DATA frame carries, then one of 13.
 fn h2_big_event() -> String {
