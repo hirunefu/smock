@@ -315,19 +315,34 @@ async test "HTTP requests to the port that serves gRPC are unchanged: over HTTP/
 }
 
 ///|
-async test "a reply larger than the windows is sent as the client widens them, then the trailers end the stream" {
+/// The Mock `greeter`, the Default Mock, with the set, and two gRPC Stubs
+/// on SayHello that answer with a message of 100,000 `a`s, more than each
+/// of the windows a client starts with (65,535 octets): `delayed`, for calls
+/// with `x-case: delayed`, after a delay of 200 ms, and `hello`, for any
+/// other call, at once.
+fn long_greeter() -> String {
   let long = "a".repeat(100_000)
-  let yaml = (
-      #|mocks:
-      #|  - name: greeter
-      #|    grpc: { descriptorSet: greeter.binpb }
-      #|stubs:
-      #|  - id: hello
-      #|    mock: greeter
-      #|    request: { path: /helloworld.Greeter/SayHello }
-    ) +
-    "\n    response: { json: { message: \{long} } }\n"
-  with_greeter_set([("greeter.yaml", yaml)], dir => {
+  (
+    $|mocks:
+    $|  - name: greeter
+    $|    grpc: { descriptorSet: greeter.binpb }
+    $|stubs:
+    $|  - id: delayed
+    $|    mock: greeter
+    $|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: delayed } }
+    $|    response: { json: { message: \{long} } }
+    $|    fault: { delay: { fixed: 200 } }
+    $|  - id: hello
+    $|    mock: greeter
+    $|    request: { path: /helloworld.Greeter/SayHello }
+    $|    response: { json: { message: \{long} } }
+    $|
+  )
+}
+
+///|
+async test "a reply larger than the windows is sent as the client widens them, then the trailers end the stream" {
+  with_greeter_set([("greeter.yaml", long_greeter())], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let client = smock.h2c()
       defer client.close()
@@ -348,6 +363,97 @@ async test "a reply larger than the windows is sent as the client widens them, t
         smock.metric("smock_requests_total"),
         content=(
           #|smock_requests_total{mock="greeter",stub="hello"} 1
+        ),
+      )
+      // A delay "waits before the reply's HEADERS" (docs/grpc/
+      // state-and-faults.md, Faults), then the reply goes out as any does:
+      // "A reply larger than the client's flow-control windows goes out as
+      // the client widens them, and the trailers follow it"
+      // (docs/grpc/messages.md, The reply).
+      let start = @async.now()
+      let delayed = client.call("/helloworld.Greeter/SayHello", headers=[
+        ("x-case", "delayed"),
+      ])
+      let late = @async.now() - start >= 200L
+      let same = @buffer.Buffer()
+      for octets in delayed.data {
+        same.write_bytes(octets)
+      }
+      inspect(
+        "after its delay: \{late}, the same octets: \{same.to_bytes() == data}, \{delayed.ended}",
+        content="after its delay: true, the same octets: true, end",
+      )
+      debug_inspect(
+        delayed.trailers,
+        content="Some([(\"grpc-status\", \"0\")])",
+      )
+    })
+  })
+}
+
+///|
+async test "a call that the client resets while its delayed reply waits for window ends there: no more of the reply and no trailers go out, and its entry is committed as planned" {
+  with_greeter_set([("greeter.yaml", long_greeter())], dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      let hello = framed(@fs.read_file(hello_request_path).binary())
+      raw.send([
+        Settings(
+          params=[(@http2.settings_initial_window_size, 1_000_000)],
+          ack=false,
+        ),
+        headers_frame(
+          1,
+          raw.block(
+            call_fields("/helloworld.Greeter/SayHello", "localhost", more=[
+              ("x-case", "delayed"),
+            ]),
+          ),
+          end_stream=false,
+        ),
+        Data(stream_id=1, data=hello, end_stream=true, padding=0),
+      ])
+      // The reply fills the connection window, 65,535 octets, then waits.
+      let octets = Ref(0)
+      let frames = raw.frames_until(@async.now(), frame => {
+        if frame is Data(stream_id=1, data~, ..) {
+          octets.val += data.length()
+        }
+        octets.val >= 65_535
+      })
+      let out = frames.shown.filter(frame => !frame.has_prefix("DATA 1 "))
+      out.push("DATA 1: \{octets.val} octets")
+      // A stream that the client resets "while its body waits for window,
+      // stops waiting at once, and gets no more of its response"
+      // (docs/http2.md, Streams that wait), here one that the window has
+      // just woken, in the same read.
+      out.push("--- the connection window widened by 10, and the call reset")
+      raw.send([
+        WindowUpdate(stream_id=0, increment=10),
+        RstStream(stream_id=1, error_code=@http2.error_cancel),
+      ])
+      // Its entry comes before the window that the rest would need, and
+      // "keeps the HTTP status and the `grpcStatus` that its Stub's reply
+      // planned" (docs/grpc/state-and-faults.md, A client that resets at its
+      // deadline).
+      let _ = smock.journal_once(1, within=patience_ms)
+      out.push(smock.calls_of())
+      out.push("--- the connection window widened by 200,000")
+      raw.send([WindowUpdate(stream_id=0, increment=200_000), fence])
+      let more = raw.frames_until_ping_ack()
+      out.push(if more == "" { "(no frame)" } else { more })
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, content-type: application/grpc, smock-mock: greeter; via=default, date: <now>]
+          #|DATA 1: 65535 octets
+          #|--- the connection window widened by 10, and the call reset
+          #|"delayed" 200 "OK"
+          #|--- the connection window widened by 200,000
+          #|(no frame)
         ),
       )
     })
