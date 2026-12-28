@@ -361,3 +361,81 @@ async test "h2c: the acknowledgement of the drain's PING answers a PING smock se
     inspect(defence_entries(stopped.logs), content="")
   })
 }
+
+///|
+async test "h2c: a connection whose preface is still arriving when SIGTERM comes drains as any other once the rest arrives: it gets GOAWAY naming 2^31-1 and a PING, the request it sends with the rest is answered, and the final GOAWAY names it" {
+  with_definitions([("m.json", drain_defs)], dir => {
+    let stopped = with_smock(
+      ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],
+      smock => {
+        let raw = smock.raw_h2(preface=false)
+        defer raw.close()
+        let preface = @http2.preface
+        raw.send_bytes(preface[:12].to_owned())
+        @async.sleep(settle_ms)
+        smock.terminate()
+        // smock drains from when /readyz fails.
+        let draining = wait_for(patience_ms, () => {
+          if smock.probes().contains("/readyz: 503") {
+            Some(())
+          } else {
+            None
+          }
+        })
+        guard draining is Some(_) else { fail("smock did not drain in time") }
+        let start = @async.now()
+        // The rest of the preface, the client's SETTINGS and a request, in
+        // one write.
+        raw.send_bytes(
+          preface[12:].to_owned() +
+          @http2.Frame::Settings(params=[], ack=false).encode() +
+          raw.get(1, "/fast").encode(),
+        )
+        // docs/http2.md, The drain: "The connection, idle or not, gets
+        // GOAWAY with NO_ERROR and the highest stream ID there is, 2^31-1,
+        // then a PING", and "the streams it has already sent, which smock
+        // may not have received yet, are still served" (step 1); the second
+        // GOAWAY "names the last stream it received" (step 2). It does not
+        // say whether a response comes before the first GOAWAY or after
+        // it, so the frames of the stream are shown apart.
+        let warned = raw.frames_until_ping_acked(start)
+        let told = raw.frames_until(start, is_goaway)
+        let after = raw.frames_until(start, _ => false)
+        let frames = [..warned.shown, ..told.shown]
+        let on_stream = (shown : String) => {
+          shown.has_prefix("HEADERS 1 ") || shown.has_prefix("DATA 1 ")
+        }
+        inspect(
+          [
+            "the connection:",
+            ..frames.filter(shown => !on_stream(shown)),
+            "the stream:",
+            ..frames.filter(on_stream),
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(after.end_ms - told.end_ms)}",
+            "exit status \{smock.exited()}",
+          ].join("\n"),
+          content=(
+            #|the connection:
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|GOAWAY last=2147483647 NO_ERROR
+            #|PING
+            #|GOAWAY last=1 NO_ERROR
+            #|the stream:
+            #|HEADERS 1 END_HEADERS [:status: 200, smock-mock: m; via=default, date: <now>, content-length: 4]
+            #|DATA 1 END_STREAM 4 octets
+            #|then: 0 frames, a FIN, about a second after the final GOAWAY: true
+            #|exit status 0
+          ),
+        )
+      },
+    )
+    inspect(
+      drain_entries(stopped.logs),
+      content=(
+        #|{"level":"info","msg":"drain started","timeoutMs":10000}
+        #|{"level":"info","msg":"drain ended","connectionsCut":0}
+      ),
+    )
+  })
+}
