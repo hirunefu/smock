@@ -614,3 +614,63 @@ async test "h2c: while a GOAWAY of the drain waits for a client that does not re
     )
   })
 }
+
+///|
+async test "h2c: a close Fault on a request that ends after the final GOAWAY of the drain sends its own GOAWAY NO_ERROR, which names the same stream, and the connection closes with a FIN a second later" {
+  with_definitions(fault_definitions(), dir => {
+    let stopped = with_smock(
+      ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],
+      smock => {
+        let raw = smock.raw_h2()
+        defer raw.close()
+        // A request still arriving when the drain starts.
+        raw.send([
+          headers_frame(
+            1,
+            raw.block(request_fields("POST", "/close", "localhost")),
+            end_stream=false,
+          ),
+          fence,
+        ])
+        let _ = raw.frames_until_ping_ack()
+        let start = @async.now()
+        smock.terminate()
+        let warned = raw.frames_until_ping_acked(start)
+        let told = raw.frames_until(start, is_goaway)
+        // docs/http2.md, The drain, step 3: "The streams up to that ID
+        // finish". The same document, Faults, `close`: "GOAWAY with
+        // NO_ERROR, naming the highest stream the client has opened, then
+        // nothing more", and the connection closes "after a second".
+        raw.send([Data(stream_id=1, data=b"late", end_stream=true, padding=0)])
+        let fault = raw.frames_until(start, is_goaway)
+        let after = raw.frames_until(start, _ => false)
+        inspect(
+          [
+            ..warned.shown,
+            ..told.shown,
+            "--- the request ends",
+            ..fault.shown,
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after that GOAWAY: \{about_a_second(after.end_ms - fault.end_ms)}",
+            "exit status \{smock.exited()}",
+          ].join("\n"),
+          content=(
+            #|GOAWAY last=2147483647 NO_ERROR
+            #|PING
+            #|GOAWAY last=1 NO_ERROR
+            #|--- the request ends
+            #|GOAWAY last=1 NO_ERROR
+            #|then: 0 frames, a FIN, about a second after that GOAWAY: true
+            #|exit status 0
+          ),
+        )
+      },
+    )
+    inspect(
+      drain_entries(stopped.logs),
+      content=(
+        #|{"level":"info","msg":"drain started","timeoutMs":10000}
+        #|{"level":"info","msg":"drain ended","connectionsCut":0}
+      ),
+    )
+  })
+}
