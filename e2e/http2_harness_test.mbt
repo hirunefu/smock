@@ -1272,6 +1272,25 @@ async fn RawH2::runs_until(
 }
 
 ///|
+/// `line`, a line of `RawH2::runs_until` that shows a run of DATA frames on
+/// stream 1 without its end, shown as part of the `granted` octets when it
+/// carries more than none and fewer than all of them, since how many it
+/// carries depends on the socket's buffers; any other line as it is.
+fn granted_part(line : String, granted : Int32) -> String {
+  guard line.strip_prefix("DATA 1: ") is Some(run) &&
+    run.split(", ").collect() is [_, octets] &&
+    octets.strip_suffix(" octets") is Some(octets) else {
+    return line
+  }
+  let octets = @string.parse_int(octets) catch { _ => return line }
+  if octets > 0 && octets < granted {
+    "DATA 1: whole frames, some of the \{granted} octets granted"
+  } else {
+    line
+  }
+}
+
+///|
 /// Whether `frame` ends `stream`: DATA or HEADERS with END_STREAM, or
 /// RST_STREAM.
 fn ends_stream(frame : @http2.Frame, stream : Int32) -> Bool {
