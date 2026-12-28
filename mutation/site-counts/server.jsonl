@@ -202,7 +202,7 @@
 {"file":"server/http2_output.mbt","definition":"H2Writer::frame_room","text":"f5a351c08d4630dc","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":1,"AOR":2,"INT":4},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":1,"AOR":2,"INT":7}}
 {"file":"server/http2_output.mbt","definition":"H2Writer::sends","text":"c69e12c7c5f9cb59","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":2,"DEL":2,"AOR":7,"INT":13},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":2,"DEL":2,"AOR":7,"INT":24}}
 {"file":"server/http2_output.mbt","definition":"write_queued","text":"be91021e857df83f","pinned":{"BODY":1,"ROR":1,"IFC":2,"DEL":2,"INT":2},"full":{"BODY":1,"ROR":1,"IFC":4,"DEL":2,"INT":2}}
-{"file":"server/http2_output.mbt","definition":"H2Writer::write_for","text":"be1fb8dddf96074f","pinned":{"BODY":1,"IFC":1,"DEL":3,"BOOL":2,"INT":1},"full":{"BODY":1,"IFC":2,"DEL":3,"BOOL":2,"INT":2}}
+{"file":"server/http2_output.mbt","definition":"H2Writer::write_for","text":"54cf197aa84c5b8b","pinned":{"BODY":1,"DEL":2,"INT":1},"full":{"BODY":1,"DEL":2,"INT":2}}
 {"file":"server/http2_output.mbt","definition":"H2Writer::writes_for","text":"b4e9d16a37c6eeb1","pinned":{"BODY":1,"LCR":1},"full":{"BODY":1,"LCR":1}}
 {"file":"server/http2_output.mbt","definition":"H2Writer::write_last","text":"458a400a25af6b78","pinned":{"BODY":1,"DEL":1},"full":{"BODY":1,"DEL":1}}
 {"file":"server/http2_output.mbt","definition":"H2Writer::wait","text":"ac53e6b8d44c9eab","pinned":{"BODY":1,"IFC":1,"DEL":1},"full":{"BODY":1,"IFC":2,"DEL":1}}
