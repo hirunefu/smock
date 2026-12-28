@@ -726,10 +726,10 @@ async test "smock import-openapi writes nothing and exits 1 when it may no longe
   // The import guide (docs/importing-openapi.md, Regenerating): the file is
   // written to a temporary file "such as `.petstore.yaml.tmp`, then renamed
   // to `--output`", which "is removed when anything fails. It stays behind
-  // if smock may no longer write in the directory by then." Problems and
-  // exit codes: exit status 1 is "Nothing was written: the document or the
-  // output had an error". What stands after `cannot be written: ` is the
-  // system's.
+  // if smock may no longer write in the directory by then, or is killed
+  // before." Problems and exit codes: exit status 1 is "Nothing was written:
+  // the document or the output had an error". What stands after `cannot be
+  // written: ` is the system's.
   with_petstore(petstore_document, dir => {
     let defs = "\{dir}/defs"
     @fs.chmod(defs, 0o000)
