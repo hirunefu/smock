@@ -715,6 +715,9 @@ waits for it sends its body. One whose `content-length` is over the limit
 gets 413 instead. One with a `content-length` of 0 has no body to send, so
 it gets no `100 Continue`, as over HTTP/1.1. Nor does one that smock
 refuses with 400 or 431 ([Requests smock refuses](#requests-smock-refuses)).
+A gRPC call that smock refuses or answers from its HEADERS, such as one to
+an unknown method, gets no `100 Continue` either ([The order of the
+checks](grpc/unmatched-and-refused-calls.md#the-order-of-the-checks)).
 
 ### Header lists
 
