@@ -332,6 +332,16 @@ async test "errors take the form {error, message, warnings}: a missing token, an
       head="GET /v1/status HTTP/1.1\r\nHost : localhost\r\nAuthorization: Bearer \{test_token}\r\n\r\n",
     )
     out.push("GET /v1/status, whitespace before a colon: \{summary(not_http)}")
+    // smock takes no transfer coding but chunked, so gzip before it gets 501
+    // (RFC 9112, section 6.1): not_implemented, whose message is what
+    // openapi/admin.json, ErrorCode, says of it: "the request uses a
+    // transfer coding other than chunked".
+    let gzipped = smock.admin_bytes(
+      "POST",
+      "/v1/reset",
+      head="POST /v1/reset HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer \{test_token}\r\nTransfer-Encoding: gzip, chunked\r\n\r\n",
+    )
+    out.push("POST /v1/reset, gzip as a transfer coding: \{summary(gzipped)}")
     inspect(
       out.join("\n"),
       content=(
@@ -351,6 +361,8 @@ async test "errors take the form {error, message, warnings}: a missing token, an
         #|{"error":"malformed_json","message":"the body is not valid JSON: it is not UTF-8","warnings":[]}
         #|GET /v1/status, whitespace before a colon: 400
         #|{"error":"bad_request","message":"the request is not valid HTTP/1.1","warnings":[]}
+        #|POST /v1/reset, gzip as a transfer coding: 501
+        #|{"error":"not_implemented","message":"the request uses a transfer coding other than chunked","warnings":[]}
       ),
     )
   })
