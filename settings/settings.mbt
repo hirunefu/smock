@@ -567,7 +567,7 @@ pub fn import_openapi_command() -> @argparse.Command {
       @argparse.OptionArg(
         "overwrite",
         long="overwrite",
-        about="Whether an existing --output is replaced: on or off. Off, an existing file is refused before the document is read, and nothing is written. Either way, a directory, a symlink, or the document or a file it refers to is refused.",
+        about="Whether an existing --output is replaced: on or off. Off, an existing file is refused before the document is read, and nothing is written. Either way, anything but a regular file is refused, such as a directory or a symlink, and so is the document, a file it refers to, or a file that smock cannot tell from them.",
         default_values=["off"],
       ),
     ],
