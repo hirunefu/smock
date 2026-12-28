@@ -63,6 +63,9 @@ It is `unknown` when the system gives smock no host name, or one that is
 not UTF-8. Every JSON response has a `warnings` array, which carries a
 `per_replica_state` warning when `--replicas` is above 1.
 
+HEAD is answered wherever GET is, with the header fields that GET gets, but
+no body.
+
 Errors take the form `{"error": <code>, "message": ..., "warnings": [...]}`,
 unknown operations (404), unsupported methods (405) and malformed JSON
 (400) included.

@@ -369,6 +369,61 @@ async test "errors take the form {error, message, warnings}: a missing token, an
 }
 
 ///|
+/// Sends `meth path` to the Admin API with the token and
+/// `Connection: close`, and gives all that smock sends until it closes the
+/// connection: the head, with its Date masked, and what follows the empty
+/// line that ends the head. It does not check the response against the
+/// OpenAPI document, which describes no HEAD operation.
+async fn Smock::admin_exchange(
+  self : Smock,
+  meth : String,
+  path : String,
+) -> (String, String) {
+  let conn = PlainConn(
+    @socket.Tcp::connect(@socket.Addr::parse("127.0.0.1:\{self.admin_port}")),
+  )
+  defer conn.close()
+  conn.write(
+    raw_request(meth, path, host="localhost", headers=[
+      ("Authorization", "Bearer \{test_token}"),
+      ("Connection", "close"),
+    ]),
+  )
+  let response = read_to_end(conn)
+  guard response.find("\n\n") is Some(end) else {
+    fail("no head in \{response}")
+  }
+  (response[:end].to_owned(), response[end + 2:].to_owned())
+}
+
+///|
+/// docs/admin-api.md, Responses and errors: "HEAD is answered wherever GET
+/// is, with the header fields that GET gets, but no body." The Content-Length
+/// is one of them: that of the body that GET gets (RFC 9110, sections 8.6
+/// and 9.3.2).
+async test "the Admin API answers HEAD where it answers GET, with the same header fields, Content-Length included, and no body" {
+  let _ = with_smock(["--port", "0"], smock => {
+    let out = []
+    for path in ["/v1/status", "/livez"] {
+      let (get, body) = smock.admin_exchange("GET", path)
+      let (head, after) = smock.admin_exchange("HEAD", path)
+      assert_eq(head, get)
+      let length = "Content-Length: \{@utf8.encode(body).length()}"
+      out.push(
+        "\{path}: \{head.split("\n").nth(0).unwrap()}, the length of GET's body: \{head.split("\n").any(line => line == length)}, after the head: \{after.escape()}",
+      )
+    }
+    inspect(
+      out.join("\n"),
+      content=(
+        #|/v1/status: HTTP/1.1 200 OK, the length of GET's body: true, after the head: ""
+        #|/livez: HTTP/1.1 200 OK, the length of GET's body: true, after the head: ""
+      ),
+    )
+  })
+}
+
+///|
 async test "with more than one replica, every JSON response, errors included, warns that state is per replica" {
   let (_, uname) = @process.collect_stdout("uname", ["-n"])
   let host = uname.text().trim().to_owned()
