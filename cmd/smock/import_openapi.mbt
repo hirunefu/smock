@@ -12,8 +12,8 @@
 /// The output is checked before the document is read (see
 /// `refused_output`), so that a mistyped path never costs a hand-written
 /// file, and the refusal comes at once. The documents that references name
-/// are known only once read, so an output that is one of them is refused
-/// just before writing.
+/// are known only once read, so an output that is one of them, or that may
+/// be one, is refused just before writing (see `refused_replacement`).
 async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
   let (inside, document_dir) = real_directories(settings)
   let named : Result[String, @settings.InvalidSetting] = try
@@ -31,10 +31,14 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
     return usage_error(err)
   }
   let output = settings.output
-  if refused_output(settings) is Some(reason) {
+  let document = settings.document
+  // Taken before the document is read. When it cannot be resolved, nothing
+  // is refused for that until the document has been read
+  // (`refused_replacement`).
+  let document_path = real_path(document).to_option()
+  if refused_output(settings, document_path) is Some(reason) {
     return nothing_written(output, reason)
   }
-  let document = settings.document
   let bytes = match
     read_document(document, limit=@importopenapi.max_read_bytes + 1) {
     Ok(bytes) => bytes
@@ -75,14 +79,12 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
     )
     return 1
   }
-  let written = if is_read(output, read_paths) {
-    Err(
-      "is one of the documents being imported, and smock import-openapi does not replace it with its own conversion",
-    )
-  } else {
-    write_atomically(output, file, replace=settings.overwrite).map_err(reason => {
-      "cannot be written: \{reason}"
-    })
+  let written = match refused_replacement(settings, document_path, read_paths) {
+    Some(reason) => Err(reason)
+    None =>
+      write_atomically(output, file, replace=settings.overwrite).map_err(reason => {
+        "cannot be written: \{reason}"
+      })
   }
   if written is Err(reason) {
     // A problem with the output comes before the document's.
@@ -224,11 +226,50 @@ async fn read_referenced(
 }
 
 ///|
-/// Whether `output` is one of the documents whose real paths are
-/// `read_paths`.
-async fn is_read(output : String, read_paths : Array[String]) -> Bool {
-  read_paths.contains(@fs.realpath(output)) catch {
+/// Why the output of `settings`, which `refused_output` let pass, is
+/// refused just before it is written, if it is, as the message of a problem
+/// about it:
+/// - it is one of the documents that references name, whose real paths are
+///   `read_paths`;
+/// - it exists, and `--overwrite on` would replace it, but it cannot be told
+///   from the documents, since its real path cannot be resolved, or since
+///   the document's, `document_path`, cannot be. The system may open such a
+///   file all the same: one whose real path is too long for it to give, or
+///   one named from a working directory below one that may not be searched.
+///   One of the two is enough, since a symlink can lead from such a place
+///   back to a file whose real path can be resolved.
+async fn refused_replacement(
+  settings : @settings.ImportOpenapiSettings,
+  document_path : String?,
+  read_paths : Array[String],
+) -> String? {
+  let output = settings.output
+  let output_path = real_path(output).to_option()
+  if output_path is Some(path) && read_paths.contains(path) {
+    return Some(
+      "is one of the documents being imported, and smock import-openapi does not replace it with its own conversion",
+    )
+  }
+  // An output that does not exist has no real path either.
+  if settings.overwrite &&
+    (output_path is None || document_path is None) &&
+    exists(output) {
+    Some(
+      "already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved",
+    )
+  } else {
+    None
+  }
+}
+
+///|
+/// Whether something is at `path`, such as a file or a symlink. False when
+/// that cannot be looked at: writing there reports why.
+async fn exists(path : String) -> Bool {
+  try @fs.kind(path, follow_symlink=false) catch {
     _ => false
+  } noraise {
+    _ => true
   }
 }
 
@@ -299,12 +340,19 @@ async fn read_at_most(path : String, limit : Int32) -> Bytes {
 /// - its directory does not exist, since the command makes no directory;
 /// - it exists and is not a regular file: a directory, or a symlink, even
 ///   to a regular file;
-/// - it is the document, which `--overwrite on` would replace with its own
-///   conversion;
+/// - it is the document, whose real path is `document_path`, and which
+///   `--overwrite on` would replace with its own conversion;
 /// - it exists, and `--overwrite` is off.
 ///
-/// When the output cannot be looked at, writing it reports why.
-async fn refused_output(settings : @settings.ImportOpenapiSettings) -> String? {
+/// When the output cannot be looked at, writing it reports why. When it
+/// cannot be told from the document, since the real path of one of them
+/// cannot be resolved, `refused_replacement` refuses it once the document
+/// has been read, so that a document that cannot be read is reported as
+/// that.
+async fn refused_output(
+  settings : @settings.ImportOpenapiSettings,
+  document_path : String?,
+) -> String? {
   let output = settings.output
   let kind = @fs.kind(output, follow_symlink=false) catch {
     @os_error.OSError(_) as err if err.is_ENOENT() || err.is_ENOTDIR() =>
@@ -326,7 +374,7 @@ async fn refused_output(settings : @settings.ImportOpenapiSettings) -> String? {
         "is not a regular file, and smock import-openapi replaces only a regular file",
       )
   }
-  if same_file(output, settings.document) {
+  if document_path is Some(path) && real_path(output) == Ok(path) {
     Some(
       "is the document being imported, and smock import-openapi does not replace it with its own conversion",
     )
@@ -359,15 +407,6 @@ async fn refused_directory(output : String) -> String? {
     None
   } else {
     Some("cannot be written: its directory does not exist")
-  }
-}
-
-///|
-/// Whether `a` and `b` name the same file, once symlinks, `.` and `..`
-/// are resolved. False when either cannot be resolved.
-async fn same_file(a : String, b : String) -> Bool {
-  (@fs.realpath(a) == @fs.realpath(b)) catch {
-    _ => false
   }
 }
 

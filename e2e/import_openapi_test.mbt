@@ -2708,3 +2708,158 @@ async test "smock import-openapi refuses a referenced document as --output, even
     inspect(listing("\{dir}/api/responses"), content="pets.yaml")
   })
 }
+
+///|
+async test "smock import-openapi --overwrite on refuses an existing --output that it cannot tell from the documents, since a real path is too long for the system, once it has read the document, and leaves each file as it was; an --output that does not exist is written" {
+  // The import guide (docs/importing-openapi.md, Regenerating): the document
+  // and a file its references name are refused even with `--overwrite on`,
+  // and "An output that exists is refused there too when its real path or
+  // the document's cannot be resolved, such as one longer than 4,095 bytes:
+  // the error then says that smock `cannot tell whether it is one of the
+  // documents being imported`" (#559). "Without `--overwrite on`, an
+  // existing `--output` is refused before the document is read". Problems
+  // and exit codes: exit status 1 is for a document or an output that "had
+  // an error".
+  let referring = "{ \"openapi\": \"3.1.0\", \"paths\": { \"/a\": { \"$ref\": \"part.json\" } } }"
+  let part = "{ \"get\": { \"responses\": { \"200\": { \"description\": \"OK\" } } } }"
+  with_definitions(
+    [
+      ("near/doc.json", one_operation),
+      ("near/main.json", referring),
+      ("near/part.json", part),
+    ],
+    dir => {
+      make_hops(dir)
+      // The real path of hop3 takes about 3,300 bytes, which the system
+      // gives.
+      write(dir, "hop3/doc.json", one_operation)
+      write(dir, "hop5/doc.json", one_operation)
+      write(dir, "hop5/other.json", "hand-written")
+      // From the deep directory back to near: what it holds has a short real
+      // path, but the system gives none for a path that leads through hop5.
+      @fs.symlink(target="\{dir}/near", "\{dir}/hop5/back")
+      let before = "\{listing("\{dir}/hop5")}\n--\n\{listing("\{dir}/near")}"
+      let cases = [
+        // The document itself. Its real path can be had, then cannot.
+        ("hop3/doc.json", "hop3/doc.json", "on"),
+        ("hop5/doc.json", "hop5/doc.json", "on"),
+        // The same file, of which one name alone cannot be resolved.
+        ("near/doc.json", "hop5/back/doc.json", "on"),
+        ("hop5/back/doc.json", "near/doc.json", "on"),
+        // A file that a reference names.
+        ("near/main.json", "hop5/back/part.json", "on"),
+        // Another file, which smock cannot tell from the document.
+        ("near/doc.json", "hop5/other.json", "on"),
+        // A document that cannot be read is reported as that, and an output
+        // that exists is refused without `--overwrite on` as ever.
+        ("hop5/missing.json", "hop5/doc.json", "on"),
+        ("hop5/doc.json", "hop5/doc.json", "off"),
+      ]
+      let reports = []
+      for case in cases {
+        let (document, output, overwrite) = case
+        let report = import_openapi(
+          [
+            document, "--mock", "m", "--output", output, "--overwrite", overwrite,
+          ],
+          cwd=dir,
+        )
+        reports.push("\{document}, --overwrite \{overwrite}: \{report}")
+      }
+      inspect(
+        reports.join(""),
+        content=(
+          #|hop3/doc.json, --overwrite on: status 1
+          #|hop3/doc.json: is the document being imported, and smock import-openapi does not replace it with its own conversion
+          #|nothing written: 1 errors
+          #|hop5/doc.json, --overwrite on: status 1
+          #|hop5/doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|near/doc.json, --overwrite on: status 1
+          #|hop5/back/doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|hop5/back/doc.json, --overwrite on: status 1
+          #|near/doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|near/main.json, --overwrite on: status 1
+          #|hop5/back/part.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|near/doc.json, --overwrite on: status 1
+          #|hop5/other.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|hop5/missing.json, --overwrite on: status 1
+          #|hop5/missing.json: cannot be read: no such file
+          #|nothing written: 1 errors
+          #|hop5/doc.json, --overwrite off: status 1
+          #|hop5/doc.json: already exists, and smock import-openapi replaces a file only with --overwrite on
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
+      for
+        file in [
+          ("hop3/doc.json", one_operation),
+          ("hop5/doc.json", one_operation),
+          ("hop5/other.json", "hand-written"),
+          ("near/doc.json", one_operation),
+          ("near/main.json", referring),
+          ("near/part.json", part),
+        ] {
+        assert_eq(@fs.read_file("\{dir}/\{file.0}").text(), file.1)
+      }
+      inspect(
+        "\{listing("\{dir}/hop5")}\n--\n\{listing("\{dir}/near")}",
+        content=before,
+      )
+      inspect(
+        import_openapi(
+          [
+            "hop5/doc.json", "--mock", "m", "--output", "hop5/new.json", "--overwrite",
+            "on",
+          ],
+          cwd=dir,
+        ),
+        content=(
+          #|status 0
+          #|wrote hop5/new.json: 1 Stubs from 1 operations, 0 warnings
+          #|
+        ),
+      )
+    },
+  )
+}
+
+///|
+async test "smock import-openapi --overwrite on does not replace the document with its own conversion when a directory above the working directory may not be searched" {
+  // The sentence of the test before: no real path can be had for the
+  // document here either (#559).
+  with_definitions([("closed/work/doc.json", one_operation)], dir => {
+    let closed = "\{dir}/closed"
+    @fs.chmod(closed, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(closed, 0o755))
+    if still_readable(closed, directory=true) {
+      println(
+        "skipped \"import-openapi: --overwrite on below a directory it may not search\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still searches the directory",
+      )
+      return
+    }
+    @fs.chmod(closed, 0o755)
+    let report = import_openapi(
+      ["doc.json", "--mock", "m", "--output", "doc.json", "--overwrite", "on"],
+      under=below_closed(closed, "\{closed}/work"),
+    )
+    inspect(
+      report,
+      content=(
+        #|status 1
+        #|doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    @fs.chmod(closed, 0o755)
+    inspect(listing("\{closed}/work"), content="doc.json")
+    assert_eq(@fs.read_file("\{closed}/work/doc.json").text(), one_operation)
+  })
+}

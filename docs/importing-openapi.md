@@ -618,9 +618,12 @@ smock import-openapi api/petstore.yaml --mock petstore --output defs/petstore.ya
   document itself or a file its references name, which would be replaced
   by its own conversion. A file that references name is known only once it
   is read, so that refusal comes after the conversion, just before the
-  file would be written. The directory of `--output` must exist: the
-  command makes no directory. Each refusal is an error about `--output`,
-  with exit status 1.
+  file would be written. An output that exists is refused there too when
+  its real path or the document's cannot be resolved, such as one longer
+  than 4,095 bytes: the error then says that smock `cannot tell whether it
+  is one of the documents being imported`. The directory of `--output` must
+  exist: the command makes no directory. Each refusal is an error about
+  `--output`, with exit status 1.
 
 ### Overrides
 

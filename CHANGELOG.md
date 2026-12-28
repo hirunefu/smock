@@ -41,6 +41,12 @@ of each GitHub release include its section
   ([References to other
   files](docs/openapi/references-and-yaml.md#references-to-other-files),
   [smock#556](https://github.com/hirunefu/smock/issues/556)).
+- `smock import-openapi --overwrite on` no longer replaces the document, or a
+  file its references name, with its own conversion when the system cannot
+  give a real path, such as one longer than 4,095 bytes. It then refuses
+  every `--output` that exists, since it cannot tell whether that is one of
+  them ([Regenerating](docs/importing-openapi.md#regenerating),
+  [smock#559](https://github.com/hirunefu/smock/issues/559)).
 
 ## [0.5.1] - 2026-12-28
 
