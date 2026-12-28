@@ -506,6 +506,61 @@ async test "h2c: a request that comes right behind a grant of window to a large 
 }
 
 ///|
+async test "h2c: when a SETTINGS frame narrows the window of a stream that has just been granted part of the connection window, the stream sends what its window still allows, and the rest of the grant goes to the stream waiting after it" {
+  // RFC 9113, section 6.9.2: "When the value of
+  // SETTINGS_INITIAL_WINDOW_SIZE changes, a receiver MUST adjust the size of
+  // all stream flow-control windows that it maintains by the difference
+  // between the new value and the old value." docs/http2.md, Streams that
+  // wait: "When several streams wait for the connection window, they get it
+  // in the order they began to wait, and a stream that has sent what it was
+  // given waits behind the others."
+  with_definitions(flow_definitions(), dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      // Stream 1 takes the connection window of 65,535 octets, and has
+      // 4,465 of its own window left. Stream 3 waits behind it.
+      raw.send([
+        Settings(
+          params=[(@http2.settings_initial_window_size, 70_000)],
+          ack=false,
+        ),
+        raw.get(1, "/big"),
+        raw.get(3, "/big"),
+      ])
+      let out = [raw.runs_until(frame => frame is Headers(stream_id=3, ..))]
+      // The connection window has 4,000 octets for stream 1. The new
+      // initial window, 2,465 octets smaller, leaves it 2,000 of its own.
+      out.push(
+        "--- the connection window widened by 4000, and the streams' windows narrowed by 2465",
+      )
+      raw.send([
+        WindowUpdate(stream_id=0, increment=4000),
+        Settings(
+          params=[(@http2.settings_initial_window_size, 67_535)],
+          ack=false,
+        ),
+      ])
+      out.push(raw.runs_until(data_seen(3, 2000)))
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+          #|DATA 1: 4 frames, 65535 octets
+          #|HEADERS 3 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+          #|--- the connection window widened by 4000, and the streams' windows narrowed by 2465
+          #|SETTINGS ACK
+          #|DATA 1: 1 frames, 2000 octets
+          #|DATA 3: 1 frames, 2000 octets
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "h2c: a stream reset while its body waits for window ends its slow write at once: its entry is committed, no more of its body is sent, and the window it was woken for goes to the stream waiting after it" {
   with_definitions(flow_definitions(), dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
