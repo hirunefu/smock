@@ -59,8 +59,9 @@ async test "/metrics needs no token, also with authentication on, and names the 
 async test "Smock-Replica is the host name also where smock cannot read /proc, and unknown where the system gives smock no host name" {
   // docs/admin-api.md, Responses and errors: "Every response, errors
   // included, names the replica that handled it in `Smock-Replica`: the
-  // host name"; "It is `unknown` when the system gives smock no host name".
-  // Without /proc, only `uname -n` gives it.
+  // host name"; "It is `unknown` when the system gives smock no host name";
+  // "Without `/proc`, smock asks `uname -n`, and one that fails gives no
+  // name, whatever it writes."
   let hidden = in_namespaces("mount -t tmpfs tmpfs /proc")
   if unavailable_under(hidden) is Some(reason) {
     println(
@@ -71,13 +72,23 @@ async test "Smock-Replica is the host name also where smock cannot read /proc, a
   let (_, uname) = @process.collect_stdout("uname", ["-n"])
   let host = uname.text().trim().to_owned()
   let out = []
-  with_definitions([("silent/uname", "#!/bin/sh\nexit 0\n")], dir => {
-    @fs.chmod("\{dir}/silent/uname", 0o755)
+  let commands = [
+    ("silent/uname", "#!/bin/sh\nexit 0\n"),
+    ("failing/uname", "#!/bin/sh\necho pod-7\nexit 1\n"),
+  ]
+  with_definitions(commands, dir => {
+    for command in commands {
+      @fs.chmod("\{dir}/\{command.0}", 0o755)
+    }
     let cases = [
       ("the system's uname", []),
       // `dir` itself holds no command.
       ("no uname on the PATH", ["env", "PATH=\{dir}"]),
       ("a uname that prints nothing", ["env", "PATH=\{dir}/silent"]),
+      (
+        "a uname that prints a name and exits with 1",
+        ["env", "PATH=\{dir}/failing"],
+      ),
     ]
     for case in cases {
       let (name, path) = case
@@ -98,6 +109,7 @@ async test "Smock-Replica is the host name also where smock cannot read /proc, a
       #|the system's uname: 200, Smock-Replica: <the host name>
       #|no uname on the PATH: 200, Smock-Replica: unknown
       #|a uname that prints nothing: 200, Smock-Replica: unknown
+      #|a uname that prints a name and exits with 1: 200, Smock-Replica: unknown
     ),
   )
 }
