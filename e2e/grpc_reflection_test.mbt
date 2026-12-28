@@ -163,6 +163,23 @@ async test "reflection: each request kind, v1 and v1alpha alike, gets one reply 
             )
           }
         }
+        // docs/http2.md, What a Stub sees: "Without `:authority`, the `host`
+        // field gives the Host." A reply gives it in `valid_host`
+        // (docs/grpc/services-and-connections.md, Reflection).
+        let stream = client.send(
+          "POST",
+          reflection_path("v1"),
+          headers=[
+            ("host", "reflected.svc"),
+            ("content-type", "application/grpc"),
+            ("te", "trailers"),
+          ],
+          body=framed(reflection_fixture("list")),
+        )
+        let by_host = client.reply(stream)
+        out.push(
+          "v1 list, its Host in the host field: \{by_host.data == [framed(reflection_fixture("list-reply"))]}, \{by_host.outline()}",
+        )
         out.push(calls_journaled(smock))
         out.push(smock.metric("smock_requests_total"))
         out.push(smock.metric("smock_unmatched_requests_total"))
@@ -193,8 +210,9 @@ async test "reflection: each request kind, v1 and v1alpha alike, gets one reply 
             #|v1alpha missing-extension: true, :status: 200, grpc-status: 0, 1 DATA (end)
             #|v1alpha missing-type: true, :status: 200, grpc-status: 0, 1 DATA (end)
             #|v1alpha nothing: true, :status: 200, grpc-status: 0, 1 DATA (end)
+            #|v1 list, its Host in the host field: true, :status: 200, grpc-status: 0, 1 DATA (end)
             #|
-            #|smock_requests_total{mock="accounts",stub=""} 24
+            #|smock_requests_total{mock="accounts",stub=""} 25
             #|
           ),
         )
@@ -410,6 +428,39 @@ async test "reflection: the health service is described from the descriptor smoc
 }
 
 ///|
+/// docs/grpc/services-and-connections.md, Reflection: `list_services` gives
+/// "The services of every file of the set, in the order of the set, then
+/// `grpc.health.v1.Health` when health is on and the set does not define
+/// it."
+async test "reflection: a Mock that does not turn health on lists the services of its set alone" {
+  let yaml =
+    #|mocks:
+    #|  - name: accounts
+    #|    hosts: [reflected.svc]
+    #|    grpc: { descriptorSet: annotated.binpb, reflection: true }
+  with_sets(
+    [("mocks.yaml", yaml)],
+    [("annotated.binpb", "annotated/annotated.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let client = smock.h2c()
+        defer client.close()
+        let reply = client.call(
+          reflection_path("v1"),
+          authority="reflected.svc",
+          body=framed(reflection_fixture("list")),
+        )
+        let expected = framed(reflection_fixture("list-without-health-reply"))
+        inspect(
+          "\{reply.data == [expected]}, \{reply.outline()}",
+          content="true, :status: 200, grpc-status: 0, 1 DATA (end)",
+        )
+      })
+    },
+  )
+}
+
+///|
 async test "reflection: a Mock that does not turn reflection on has no reflection service, and gRPC's protocol checks come first, so a request with no message, cut short, or that does not decode is refused as any call is" {
   with_sets(
     [("mocks.yaml", reflection_mocks)],
@@ -425,6 +476,16 @@ async test "reflection: a Mock that does not turn reflection on has no reflectio
           body=framed(reflection_fixture("list")),
         )
         out.push("reflection off: \{off.outline()}")
+        // With reflection on, a call to another path that names no method of
+        // the set stays a call to an unknown method
+        // (docs/grpc/unmatched-and-refused-calls.md, Calls answered from
+        // their HEADERS).
+        let elsewhere = client.call(
+          "/annotated.Accounts/Missing",
+          authority="reflected.svc",
+          body=framed(reflection_fixture("list")),
+        )
+        out.push("a method the set lacks: \{elsewhere.outline()}")
         let list = framed(reflection_fixture("list"))
         for
           call in [
@@ -455,15 +516,19 @@ async test "reflection: a Mock that does not turn reflection on has no reflectio
           out.join("\n"),
           content=(
             #|reflection off: :status: 200, grpc-status: 12, grpc-message: unknown method, 0 DATA (end)
+            #|a method the set lacks: :status: 200, grpc-status: 12, grpc-message: unknown method, 0 DATA (end)
             #|no message: :status: 200, grpc-status: 12, grpc-message: the request has no message, 0 DATA (end)
             #|a message cut short: :status: 200, grpc-status: 13, grpc-message: the request ends inside a message, 0 DATA (end)
             #|a prefix cut short: :status: 200, grpc-status: 13, grpc-message: the request ends inside a message prefix, 0 DATA (end)
             #|a string that is not UTF-8: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
             #|wire type 7: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
             #|"quiet" /grpc.reflection.v1.ServerReflection/ServerReflectionInfo ""/0 200 "UNIMPLEMENTED" near miss null
+            #|"accounts" /annotated.Accounts/Missing ""/0 200 "UNIMPLEMENTED" near miss null
             #|smock_requests_total{mock="quiet",stub=""} 1
+            #|smock_requests_total{mock="accounts",stub=""} 1
             #|smock_requests_total{mock="",stub=""} 5
             #|smock_unmatched_requests_total{mock="quiet"} 1
+            #|smock_unmatched_requests_total{mock="accounts"} 1
           ),
         )
       })

@@ -104,7 +104,8 @@ answers from the Mock's set:
   `all_extension_numbers_of_type`. A request that asks for nothing gets
   INVALID_ARGUMENT (3), with the message `the request asks for nothing`.
 - Each response echoes the request in `original_request`, and gives the
-  call's Host, its `:authority`, in `valid_host`.
+  call's Host in `valid_host`: its `:authority`, or its `host` field when
+  it has none.
 - With `health` on, the health service is listed, and described from the
   descriptor of `health.proto` that smock embeds. When the Mock's set
   defines the package `grpc.health.v1` itself, it answers from the set
