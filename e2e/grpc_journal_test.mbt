@@ -120,6 +120,57 @@ async test "smock's INTERNAL answers to calls that reached the Stubs are journal
 }
 
 ///|
+async test "with --journal off, a call whose rendered reply does not fit the output type, and one whose reply's metadata is too large for the client, get smock's INTERNAL as with the Journal on, and no entry is kept" {
+  // Sources: docs/grpc/messages.md, "The reply": a rendered reply "that is
+  // not a message of the output type gets Trailers-Only INTERNAL with the
+  // message `template failed`"; docs/grpc/metadata-and-status.md, "Metadata
+  // size": a block over the SETTINGS_MAX_HEADER_LIST_SIZE that the client
+  // advertised gets "Trailers-Only INTERNAL `reply metadata too large`
+  // instead"; docs/admin-api.md, "The Journal": "`--journal off` records
+  // nothing", and a query meanwhile "gets 409 `journal_off`". An answer
+  // says nothing of the entry's templateError, so it does not depend on
+  // the Journal.
+  let yaml =
+    $|mocks:
+    $|  - name: greeter
+    $|    grpc: { descriptorSet: greeter.binpb }
+    $|stubs:
+    $|  - id: misfit
+    $|    mock: greeter
+    $|    request: { path: /helloworld.Greeter/SayHello, headers: { x-tenant: misfit } }
+    $|    response: { template: true, json: { mesage: "${body.name}" } }
+    $|  - id: large
+    $|    mock: greeter
+    $|    request: { path: /helloworld.Greeter/SayHello, headers: { x-tenant: large } }
+    $|    response: { grpc: { status: NOT_FOUND, trailers: { x-trace: \{"a".repeat(2000)} } } }
+  with_greeter_set([("greeter.yaml", yaml)], dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0", "--journal", "off"], smock => {
+      let client = smock.h2c(
+        settings=@http2.Settings::new(max_header_list_size=Some(1024)),
+      )
+      defer client.close()
+      let out = []
+      for tenant in ["misfit", "large"] {
+        let reply = client.call("/helloworld.Greeter/SayHello", headers=[
+          ("x-tenant", tenant),
+        ])
+        out.push("\{tenant}: \{reply.outline()}")
+      }
+      let (status, body) = smock.journal()
+      out.push("query: \{status} \{body.stringify()}")
+      inspect(
+        out.join("\n"),
+        content=(
+          #|misfit: :status: 200, grpc-status: 13, grpc-message: template failed, 0 DATA (end)
+          #|large: :status: 200, grpc-status: 13, grpc-message: reply metadata too large, 0 DATA (end)
+          #|query: 409 {"error":"journal_off","message":"the Journal is off (--journal off): smock records no request","warnings":[]}
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "a rendered reply that a Variable set through the Admin API takes past 1024 levels gets INTERNAL, and its entry's templateError says that it nests deeper than smock reads" {
   // Source: docs/grpc/messages.md, "The reply": "A rendered reply that nests
   // deeper than 1024 levels of objects and arrays gets the same INTERNAL"

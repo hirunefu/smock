@@ -407,6 +407,103 @@ async test "reflection: a reload that turns reflection off between a call's HEAD
 }
 
 ///|
+async test "reflection: a reply larger than the stream's window, to a request on a stream the client keeps open, is sent as the client widens it, then its trailers, then RST_STREAM NO_ERROR, and is counted, not journaled" {
+  // Sources: docs/grpc/services-and-connections.md, "One request per call":
+  // smock "sends one response message and the OK trailers, then RST_STREAM
+  // `NO_ERROR` if the client is still sending"; docs/http2.md, "Streams that
+  // wait": it "sends what the windows allow", "and sends more each time the
+  // client widens a window"; the first, "In the Journal and the metrics":
+  // reflection answers "are not recorded in the Journal", and the metrics
+  // count each "under its Mock with `stub=""`".
+  with_sets(
+    [("mocks.yaml", reflection_mocks)],
+    [("annotated.binpb", "annotated/annotated.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let raw = smock.raw_h2(settings=false)
+        defer raw.close()
+        let start = @async.now()
+        // A window of 50 octets for each stream, less than the 74 of the
+        // framed reply.
+        raw.send([
+          Settings(
+            params=[(@http2.settings_initial_window_size, 50)],
+            ack=false,
+          ),
+          headers_frame(
+            1,
+            raw.block(call_fields(reflection_path("v1"), "reflected.svc")),
+            end_stream=false,
+          ),
+          Data(
+            stream_id=1,
+            data=framed(reflection_fixture("list")),
+            end_stream=false,
+            padding=0,
+          ),
+        ])
+        let data = @buffer.Buffer()
+        let collect = (frame : @http2.Frame) => {
+          if frame is Data(stream_id=1, data=octets, ..) {
+            data.write_bytes(octets)
+          }
+        }
+        let out = raw.frames_until(start, frame => {
+            collect(frame)
+            data.length() >= 50
+          }).shown
+        out.push("the stream's window widened by 1000:")
+        raw.send([WindowUpdate(stream_id=1, increment=1000)])
+        out.append(
+          raw.frames_until(start, frame => {
+            collect(frame)
+            frame is RstStream(stream_id=1, ..)
+          }).shown,
+        )
+        out.push(
+          "the list: \{data.to_bytes() == framed(reflection_fixture("list-reply"))}",
+        )
+        // The answer counts once it has gone out, so the client may have it
+        // before the metrics do.
+        let counted = wait_for(patience_ms, () => {
+          let lines = smock.metric("smock_requests_total")
+          if lines == "" {
+            None
+          } else {
+            Some(lines)
+          }
+        })
+        out.push(counted.unwrap_or("not counted"))
+        let journaled = calls_journaled(smock)
+        out.push(
+          if journaled == "" {
+            "(nothing journaled)"
+          } else {
+            journaled
+          },
+        )
+        inspect(
+          out.join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|HEADERS 1 END_HEADERS [:status: 200, content-type: application/grpc, date: <now>]
+            #|DATA 1 50 octets
+            #|the stream's window widened by 1000:
+            #|DATA 1 24 octets
+            #|HEADERS 1 END_STREAM END_HEADERS [grpc-status: 0]
+            #|RST_STREAM 1 NO_ERROR
+            #|the list: true
+            #|smock_requests_total{mock="accounts",stub=""} 1
+            #|(nothing journaled)
+          ),
+        )
+      })
+    },
+  )
+}
+
+///|
 async test "reflection: the health service is described from the descriptor smock embeds, or from the Mock's set when it defines grpc.health.v1, and a Mock without a set lists health alone" {
   let yaml =
     #|mocks:

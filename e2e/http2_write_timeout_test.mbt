@@ -129,6 +129,74 @@ async test "h2c: a stream whose own window stays at zero for the write timeout w
 }
 
 ///|
+async test "h2c: a stream whose own window has stayed at zero for the write timeout is not reset while the connection window is at zero too: the connection closes at its own write timeout, with no RST_STREAM and no GOAWAY" {
+  with_definitions(flow_definitions(), dir => {
+    let stopped = with_smock(
+      ["--dir", dir, "--port", "0", "--write-timeout-ms", "1000"],
+      smock => {
+        // docs/http2.md, Timeouts: "While a body waits for its stream's own
+        // window, and the connection window is open, the write timeout runs
+        // for that stream alone"; and "While a body waits for the
+        // connection window, the write timeout runs for the connection.
+        // [...] Past it, the connection closes, without GOAWAY". The test
+        // allows that up to 4 times the write timeout.
+        let write = 1000L
+        let raw = smock.raw_h2(settings=false)
+        defer raw.close()
+        // Stream windows of 10 octets, with the connection window open:
+        // stream 1's body waits for its own window.
+        raw.send([
+          Settings(
+            params=[(@http2.settings_initial_window_size, 10)],
+            ack=false,
+          ),
+          raw.get(1, "/big"),
+        ])
+        // Well within the write timeout, stream 3, with a wide window of its
+        // own, takes the rest of the connection window, and waits for it.
+        @async.sleep(250)
+        let widened = @async.now()
+        raw.send([
+          raw.get(3, "/big"),
+          WindowUpdate(stream_id=3, increment=100_000),
+        ])
+        // The octets of DATA on each stream.
+        let taken : Map[Int32, Int32] = Map([])
+        let frames = raw.frames_until(widened, frame => {
+          if frame is Data(stream_id~, data~, ..) {
+            taken[stream_id] = taken.get_or_default(stream_id, 0) +
+              data.length()
+          }
+          false
+        })
+        inspect(
+          [
+            ..frames.shown.filter(shown => !shown.has_prefix("DATA ")),
+            "DATA on 1: \{taken.get_or_default(1, 0)} octets, on 3: \{taken.get_or_default(3, 0)} octets",
+            "ended by \{frames.how}, at least 1000 ms after stream 3 took the connection window: \{frames.end_ms >= write}, within 4 times the write timeout: \{frames.end_ms < 4 * write}",
+            "Journal:",
+            ..smock.journal_once(2, within=patience_ms),
+          ].join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+            #|HEADERS 3 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+            #|DATA on 1: 10 octets, on 3: 65525 octets
+            #|ended by a FIN, at least 1000 ms after stream 3 took the connection window: true, within 4 times the write timeout: true
+            #|Journal:
+            #|/big: stub "big", status 200
+            #|/big: stub "big", status 200
+          ),
+        )
+      },
+    )
+    // Timeouts are not logged.
+    inspect(log_entries(stopped.logs), content=startup_only_h2c)
+  })
+}
+
+///|
 /// Reads frames until DATA or RST_STREAM ends `stream`, or smock ends the
 /// connection, and after each DATA frame on it that does not, waits
 /// `pause_ms`, then sends `grant(n)`, a frame that widens a window, for the

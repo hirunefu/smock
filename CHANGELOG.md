@@ -47,6 +47,23 @@ of each GitHub release include its section
   every `--output` that exists, since it cannot tell whether that is one of
   them ([Regenerating](docs/importing-openapi.md#regenerating),
   [smock#559](https://github.com/hirunefu/smock/issues/559)).
+- Once a connection error or a defence ends an HTTP/2 connection with
+  GOAWAY, the drain sends it no GOAWAY and no PING. It could still send
+  them after that GOAWAY when the client did not read for a while, and the
+  drain's first GOAWAY names a higher stream ID, which RFC 9113, section
+  6.8, forbids ([The drain](docs/http2.md#the-drain),
+  [smock#558](https://github.com/hirunefu/smock/issues/558)).
+- Nothing follows the GOAWAY with which smock ends an HTTP/2 connection for
+  a defence, for a frame larger than it allows, for HEADERS on a stream ID
+  already used, or for a header block still open at the read timeout. When
+  a write of smock's was waiting for the client at that moment, however
+  briefly, a large body that smock was writing went on after that GOAWAY,
+  for all of the window that the client had granted, and so did a response
+  whose delay was over; the connection closed only then. The requests whose
+  responses waited, on a connection that any error ends, are now in the
+  Journal at once: before, they came into it only once what smock was
+  writing had gone out ([Defences](docs/http2.md#defences),
+  [smock#561](https://github.com/hirunefu/smock/issues/561)).
 
 ## [0.5.1] - 2026-12-28
 

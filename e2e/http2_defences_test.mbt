@@ -609,6 +609,98 @@ async test "h2c: when a defence closes the connection, its streams in progress e
 }
 
 ///|
+async test "h2c: nothing follows the GOAWAY of a defence, of a frame that is too large or of a connection error, though smock is writing a body to a client that does not read, and a delayed response and an event wait for that write: the requests of these two are in the Journal before the client reads again, and that of the body once the connection has closed (#561)" {
+  // docs/http2.md, Defences: "The connection then closes at once. Its
+  // streams in progress end with it. A response still waiting, for its delay
+  // or for the client's windows, goes no further, and its request's Journal
+  // entry is committed then." The same document, Streams that wait: a stream
+  // that is reset "stops waiting at once, and gets no more of its response",
+  // and so does "every stream of a connection that closes. Each such request
+  // is in the Journal, as a request whose client goes away is."
+  //
+  // The codes are from the same document, Connection errors: "smock then
+  // sends GOAWAY with the error code RFC 9113 gives, and closes the
+  // connection", which for a WINDOW_UPDATE of 0 on the connection is
+  // PROTOCOL_ERROR (RFC 9113, section 6.9); "A frame larger than 16,384
+  // octets [...] gets `FRAME_SIZE_ERROR`"; and "A connection that a defence
+  // closes with GOAWAY gets `ENHANCE_YOUR_CALM`", as for more than 100
+  // frames that do no work in one second, PRIORITY frames among them.
+  //
+  // The DATA frame that smock is writing goes out whole, before the GOAWAY.
+  // That needs the socket's buffers to take less than each client grants.
+  // Where they take it all, or smock is slow, the other two responses go on
+  // before the GOAWAY too, and every assertion here holds all the same
+  // (`RawH2::from_goaway`). The frame that is too large is its header alone,
+  // so smock leaves no input unread, for which the kernel would send a reset
+  // that can lose the GOAWAY.
+  with_definitions(huge_definitions(waiting_stubs), dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let flooding = smock.raw_h2(settings=false)
+      defer flooding.close()
+      let oversized = smock.raw_h2(settings=false)
+      defer oversized.close()
+      let broken = smock.raw_h2(settings=false)
+      defer broken.close()
+      let flooding_before = flooding.block_waiting()
+      let oversized_before = oversized.block_waiting()
+      let broken_before = broken.block_waiting()
+      // Until the delays of 300 ms are over.
+      @async.sleep(500)
+      let priority : @http2.Frame = Priority(stream_id=1, priority={
+        exclusive: false,
+        stream_dependency: 0,
+        weight: 16,
+      })
+      flooding.send(times(priority, 101))
+      let head : @http2.FrameHeader = {
+        length: 16385,
+        ftype: @http2.frame_data,
+        flags: 0,
+        stream_id: 1,
+      }
+      oversized.send_bytes(head.encode())
+      broken.send([WindowUpdate(stream_id=0, increment=0)])
+      let waiting = smock.waiting_journaled(6)
+      let out = [
+        "the Journal's entries of the two that wait, before the clients read again:",
+        runs(waiting),
+        "a flood of PRIORITY frames:",
+        ..flooding.from_goaway(flooding_before),
+        "a frame that is too large:",
+        ..oversized.from_goaway(oversized_before),
+        "a WINDOW_UPDATE of 0:",
+        ..broken.from_goaway(broken_before),
+        "the Journal:",
+      ]
+      let entries = smock.journal_once(9, within=patience_ms)
+      entries.sort()
+      out.push(runs(entries))
+      inspect(
+        out.join("\n"),
+        content=(
+          #|the Journal's entries of the two that wait, before the clients read again:
+          #|/late: stub "late", status 200 x3
+          #|/ticks: stub "ticks", status 200 x3
+          #|a flood of PRIORITY frames:
+          #|GOAWAY last=5 ENHANCE_YOUR_CALM
+          #|closed
+          #|a frame that is too large:
+          #|GOAWAY last=5 FRAME_SIZE_ERROR
+          #|closed
+          #|a WINDOW_UPDATE of 0:
+          #|GOAWAY last=5 PROTOCOL_ERROR
+          #|closed
+          #|the Journal:
+          #|/huge: stub "huge", status 200 x3
+          #|/late: stub "late", status 200 x3
+          #|/ticks: stub "ticks", status 200 x3
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "h2 over TLS: a PING flood gets GOAWAY ENHANCE_YOUR_CALM and one log line, and a fresh connection is served" {
   with_definitions([("faults.json", faults)], dir => {
     with_certificates(certs => {

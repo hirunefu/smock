@@ -31,9 +31,9 @@
 /// Every other stream of the connection ends with it, as a request on an
 /// HTTP/1.1 connection that a close Fault ends gets no response: no frame
 /// goes out after the GOAWAY. A stream whose response waits in a task stops
-/// waiting at once, and its entry is committed, as for a client that goes
-/// away; one whose request is still arriving never reaches the engine,
-/// since the reader hands the `Conn` no frame after the GOAWAY.
+/// waiting at once (`stop_streams`), and its entry is committed, as for a
+/// client that goes away; one whose request is still arriving never reaches
+/// the engine, since the reader hands the `Conn` no frame after the GOAWAY.
 ///
 /// It runs while the event is handled, or in the stream's own task after a
 /// delay, which goes on once it returns.
@@ -44,14 +44,6 @@ fn[S : @io.Writer + ReadOutput] H2Connection::close_by_fault(
   out : WatchedStream[S],
 ) -> Unit {
   self.ports.commit(entry)
-  let others = []
-  for waiting, _ in self.waiting {
-    if waiting != stream {
-      others.push(waiting)
-    }
-  }
-  for other in others {
-    self.stop_waiting(other)
-  }
+  self.stop_streams(but=stream)
   self.go_away(out)
 }

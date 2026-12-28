@@ -194,6 +194,10 @@ async test "a templated reply is rendered from the request, then read as ProtoJS
     #|    mock: accounts
     #|    request: { path: /replies.Accounts/GetUser }
     #|    response: { template: true, json: { userId: "7", display_name: "${body.name}" } }
+    #|  - id: empty
+    #|    mock: accounts
+    #|    request: { path: /replies.Accounts/GetEverything }
+    #|    response: { template: true, headers: { x-id: "${header.x-id}" } }
   with_accounts(stubs, dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let client = smock.h2c()
@@ -214,11 +218,33 @@ async test "a templated reply is rendered from the request, then read as ProtoJS
           #|(end)
         ),
       )
+      // "A Stub without `json` answers an empty message, with every field at
+      // its default" (docs/grpc/messages.md, The reply), a templated one
+      // too: a DATA frame with the prefix alone.
+      let empty = client.call("/replies.Accounts/GetEverything", headers=[
+        ("x-id", "7"),
+      ])
+      inspect(
+        empty.render(),
+        content=(
+          #|HEADERS
+          #|  :status: 200
+          #|  content-type: application/grpc
+          #|  x-id: 7
+          #|  smock-mock: accounts; via=default
+          #|  date: <now>
+          #|DATA 0000000000
+          #|TRAILERS
+          #|  grpc-status: 0
+          #|(end)
+        ),
+      )
       let (_, page) = smock.journal()
       inspect(
         answers(page),
         content=(
           #|"user" 200 "OK"
+          #|"empty" 200 "OK"
         ),
       )
     })

@@ -465,6 +465,102 @@ async test "h2c: a fast stream is answered at once while a large body on the sam
 }
 
 ///|
+async test "h2c: a request that comes right behind a grant of window to a large body is answered at once from the rest of the connection window, and the body then goes on with what it was granted" {
+  // docs/http2.md, Streams that wait: "So a client with small windows still
+  // gets the whole body, and the other streams of the connection go on
+  // meanwhile." Of the order, the same section: "a response queued while
+  // another stream is about to send what it was given waits ahead of that
+  // stream". This one has no need to wait, and so it goes out ahead of it.
+  with_definitions(flow_definitions(), dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      // The connection window is wide, and stream 1 waits for its own.
+      raw.send([
+        Settings(
+          params=[(@http2.settings_initial_window_size, 1000)],
+          ack=false,
+        ),
+        WindowUpdate(stream_id=0, increment=1_000_000),
+        raw.get(1, "/big"),
+      ])
+      let out = [raw.runs_until(data_seen(1, 1000))]
+      out.push("--- stream 1's window widened by 1000, and stream 3 sent")
+      raw.send([WindowUpdate(stream_id=1, increment=1000), raw.get(3, "/item")])
+      out.push(raw.runs_until(data_seen(1, 1000)))
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+          #|DATA 1: 1 frames, 1000 octets
+          #|--- stream 1's window widened by 1000, and stream 3 sent
+          #|HEADERS 3 END_HEADERS [:status: 200, date: <now>, content-length: 5]
+          #|DATA 3 END_STREAM: 1 frames, 5 octets
+          #|DATA 1: 1 frames, 1000 octets
+        ),
+      )
+    })
+  })
+}
+
+///|
+async test "h2c: when a SETTINGS frame narrows the window of a stream that has just been granted part of the connection window, the stream sends what its window still allows, and the rest of the grant goes to the stream waiting after it" {
+  // RFC 9113, section 6.9.2: "When the value of
+  // SETTINGS_INITIAL_WINDOW_SIZE changes, a receiver MUST adjust the size of
+  // all stream flow-control windows that it maintains by the difference
+  // between the new value and the old value." docs/http2.md, Streams that
+  // wait: "When several streams wait for the connection window, they get it
+  // in the order they began to wait, and a stream that has sent what it was
+  // given waits behind the others."
+  with_definitions(flow_definitions(), dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      // Stream 1 takes the connection window of 65,535 octets, and has
+      // 4,465 of its own window left. Stream 3 waits behind it.
+      raw.send([
+        Settings(
+          params=[(@http2.settings_initial_window_size, 70_000)],
+          ack=false,
+        ),
+        raw.get(1, "/big"),
+        raw.get(3, "/big"),
+      ])
+      let out = [raw.runs_until(frame => frame is Headers(stream_id=3, ..))]
+      // The connection window has 4,000 octets for stream 1. The new
+      // initial window, 2,465 octets smaller, leaves it 2,000 of its own.
+      out.push(
+        "--- the connection window widened by 4000, and the streams' windows narrowed by 2465",
+      )
+      raw.send([
+        WindowUpdate(stream_id=0, increment=4000),
+        Settings(
+          params=[(@http2.settings_initial_window_size, 67_535)],
+          ack=false,
+        ),
+      ])
+      out.push(raw.runs_until(data_seen(3, 2000)))
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+          #|DATA 1: 4 frames, 65535 octets
+          #|HEADERS 3 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+          #|--- the connection window widened by 4000, and the streams' windows narrowed by 2465
+          #|SETTINGS ACK
+          #|DATA 1: 1 frames, 2000 octets
+          #|DATA 3: 1 frames, 2000 octets
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "h2c: a stream reset while its body waits for window ends its slow write at once: its entry is committed, no more of its body is sent, and the window it was woken for goes to the stream waiting after it" {
   with_definitions(flow_definitions(), dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
@@ -590,6 +686,164 @@ async test "h2c: a stream reset while its task writes part of its body to a clie
           #|---
           #|/item: stub "item", status 200
           #|/huge: stub "huge", status 200
+        ),
+      )
+    })
+  })
+}
+
+///|
+/// The Mock `greeter`, for the Host `greeter.svc`, with gRPC's helloworld
+/// set, and two gRPC Stubs on SayHello, told apart by `x-case`, that answer
+/// after a delay of 1000 ms: `late-reply` with a message, and `late-error`
+/// with an error that has initial metadata, so both send HEADERS, then
+/// more.
+let delayed_greeter : String =
+  #|mocks:
+  #|  - name: greeter
+  #|    hosts: [greeter.svc]
+  #|    grpc: { descriptorSet: greeter.binpb }
+  #|stubs:
+  #|  - id: late-reply
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: reply } }
+  #|    response: { json: { message: Hello Tom } }
+  #|    fault: { delay: { fixed: 1000 } }
+  #|  - id: late-error
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: error } }
+  #|    response:
+  #|      headers: { x-served-by: smock }
+  #|      grpc: { status: NOT_FOUND }
+  #|    fault: { delay: { fixed: 1000 } }
+
+///|
+/// Stubs for `huge_definitions` that answer after a delay: `/late-body`, a
+/// 200 with a body, `/late-events`, an event stream, `/late-empty`, a 204,
+/// and `/late-cut`, a 204 with a partial Fault, after 1000 ms; and
+/// `/late-close`, a close Fault, after 1100 ms, once the others' delays are
+/// over, since it ends their waits.
+let late_stubs : Array[String] = [
+  (
+    #|{ "id": "late-body", "mock": "m", "request": { "path": "/late-body" },
+    #|  "response": { "status": 200, "body": "late" },
+    #|  "fault": { "delay": { "fixed": 1000 } } }
+  ),
+  (
+    #|{ "id": "late-events", "mock": "m", "request": { "path": "/late-events" },
+    #|  "response": { "status": 200, "events": [{ "data": "late" }] },
+    #|  "fault": { "delay": { "fixed": 1000 } } }
+  ),
+  (
+    #|{ "id": "late-empty", "mock": "m", "request": { "path": "/late-empty" },
+    #|  "response": { "status": 204 },
+    #|  "fault": { "delay": { "fixed": 1000 } } }
+  ),
+  (
+    #|{ "id": "late-cut", "mock": "m", "request": { "path": "/late-cut" },
+    #|  "response": { "status": 204 },
+    #|  "fault": { "delay": { "fixed": 1000 },
+    #|    "connection": { "kind": "partial" } } }
+  ),
+  (
+    #|{ "id": "late-close", "mock": "m", "request": { "path": "/late-close" },
+    #|  "response": { "status": 200, "body": "never sent" },
+    #|  "fault": { "delay": { "fixed": 1100 },
+    #|    "connection": { "kind": "close" } } }
+  ),
+]
+
+///|
+async test "h2c: a connection error while a stream's task writes to a client that does not read, and two gRPC calls and five HTTP requests, one of them for an event stream and two with connection Faults, wait for their delays, ends the connection with GOAWAY PROTOCOL_ERROR: they get no frame, each request is in the Journal, and a fresh connection is served" {
+  // Sources: RFC 9113, section 6.9, of a WINDOW_UPDATE with an increment of
+  // 0: "errors on the connection flow-control window MUST be treated as a
+  // connection error", of type PROTOCOL_ERROR; docs/http2.md, Connection
+  // errors: "smock then sends GOAWAY with the error code RFC 9113 gives,
+  // and closes the connection", and "the client opens a new connection for
+  // the rest"; the same document, Streams that wait: "every stream of a
+  // connection that closes" stops waiting at once, and "gets no more of its
+  // response. [...] Each such request is in the Journal, as a request whose
+  // client goes away is." The same document, Faults: the Journal entry of a
+  // `partial` Fault has "Its status", and that of `close` "No status".
+  //
+  // The error comes while stream 1's task is blocked in its write, and the
+  // delays would end before the client reads again. So the responses, and
+  // the GOAWAY of `/late-close`, would come only once the connection has
+  // failed, and the client gets none of them. That needs the socket's
+  // buffers to take less than the client grants; where they take it all,
+  // every assertion here holds all the same (`RawH2::fail_while_blocked`).
+  let definitions = [
+    ..huge_definitions(late_stubs),
+    ("greeter.yaml", delayed_greeter),
+  ]
+  with_definitions(definitions, dir => {
+    write_bytes(
+      dir,
+      "files/greeter.binpb",
+      @fs.read_file(greeter_set_path).binary(),
+    )
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      let hello = framed(@fs.read_file(hello_request_path).binary())
+      let call = (stream : Int32, case : String) => {
+        [
+          headers_frame(
+            stream,
+            raw.block(
+              call_fields("/helloworld.Greeter/SayHello", "greeter.svc", more=[
+                ("x-case", case),
+              ]),
+            ),
+            end_stream=false,
+          ),
+          @http2.Frame::Data(
+            stream_id=stream,
+            data=hello,
+            end_stream=true,
+            padding=0,
+          ),
+        ]
+      }
+      let out = raw.fail_while_blocked(
+        [
+          raw.get(1, "/huge"),
+          ..call(3, "reply"),
+          ..call(5, "error"),
+          raw.get(7, "/late-body"),
+          raw.get(9, "/late-empty"),
+          raw.get(11, "/late-cut"),
+          raw.get(13, "/late-close"),
+          raw.get(15, "/late-events"),
+        ],
+      )
+      out.push("---")
+      // They end together, in any order: sorted, a shorter line comes first.
+      let entries = smock.journal_once(8, within=patience_ms)
+      entries.sort()
+      out.append(entries)
+      out.push(smock.fresh())
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 9000000]
+          #|DATA 1: 4 frames, 65535 octets
+          #|--- the connection window widened by 8000000, then by 0 while the client does not read
+          #|DATA 1: whole frames, some of the 8000000 octets granted
+          #|GOAWAY last=15 PROTOCOL_ERROR
+          #|closed
+          #|---
+          #|/huge: stub "huge", status 200
+          #|/late-cut: stub "late-cut", status 204
+          #|/late-body: stub "late-body", status 200
+          #|/late-empty: stub "late-empty", status 204
+          #|/late-close: stub "late-close", status null
+          #|/late-events: stub "late-events", status 200
+          #|/helloworld.Greeter/SayHello: stub "late-error", status 200
+          #|/helloworld.Greeter/SayHello: stub "late-reply", status 200
+          #|then a fresh connection: 200 fast
         ),
       )
     })

@@ -165,6 +165,130 @@ async test "h2c: a field block still open at the read timeout, after HEADERS and
 }
 
 ///|
+async test "h2c: trailers whose field block is still open at the read timeout of their stream's request, which counts from its first HEADERS, get GOAWAY NO_ERROR: the stream gets no RST_STREAM and no response, its request is not in the Journal, and the connection closes with a FIN a second later" {
+  with_definitions([("m.json", slow_uploads)], dir => {
+    let stopped = with_smock(
+      [
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "1600", "--idle-timeout-ms",
+        "10000",
+      ],
+      smock => {
+        // docs/http2.md, Timeouts: the read timeout runs "from the first
+        // frame of its request to its end", and with a header block "still
+        // open by then", "the connection gets GOAWAY NO_ERROR and closes
+        // instead". The trailers begin halfway through it, so a GOAWAY less
+        // than a read timeout after them counts from the HEADERS.
+        let read = 1600L
+        let raw = smock.raw_h2()
+        defer raw.close()
+        let start = @async.now()
+        raw.send([
+          headers_frame(
+            1,
+            raw.block(request_fields("POST", "/upload", "localhost")),
+            end_stream=false,
+          ),
+        ])
+        @async.sleep(800)
+        let trailers = @async.now() - start
+        raw.send([
+          Headers(
+            stream_id=1,
+            fragment=raw.block([("x-note", "1")]),
+            end_stream=true,
+            end_headers=false,
+            priority=None,
+            padding=0,
+          ),
+        ])
+        let goaway = raw.frames_until(start, is_goaway)
+        let after = raw.frames_until(start, _ => false)
+        inspect(
+          [
+            ..goaway.shown,
+            "GOAWAY after at least 1600 ms: \{goaway.end_ms >= read}, less than a read timeout after the trailers began: \{goaway.end_ms - trailers < read}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "Journal: \{smock.journal_once(1, within=0).length()} entries",
+          ].join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|GOAWAY last=1 NO_ERROR
+            #|GOAWAY after at least 1600 ms: true, less than a read timeout after the trailers began: true
+            #|then: 0 frames, a FIN, about a second after the GOAWAY: true
+            #|Journal: 0 entries
+          ),
+        )
+      },
+    )
+    inspect(log_entries(stopped.logs), content=startup_only_h2c)
+  })
+}
+
+///|
+async test "h2c: nothing follows the GOAWAY NO_ERROR of a header block still open at the read timeout, though smock is writing a body to a client that does not read, and a delayed response and an event wait for that write: the requests of these two are in the Journal before the client reads again, that of the body once the connection has closed, and that of the open block never (#561)" {
+  // docs/http2.md, Timeouts: with a header block "still open by then", "the
+  // connection gets GOAWAY `NO_ERROR` and closes instead". The same
+  // document, Streams that wait: a stream that is reset "stops waiting at
+  // once, and gets no more of its response", and so does "every stream of a
+  // connection that closes. Each such request is in the Journal, as a
+  // request whose client goes away is." The request of the open block "never
+  // reaches the Mocks, so it has no Journal entry" (Timeouts).
+  //
+  // The delays of 300 ms are over well before the read timeout. The DATA
+  // frame that smock is writing goes out whole, before the GOAWAY. That
+  // needs the socket's buffers to take less than the client grants; where
+  // they take it all, every assertion here holds all the same
+  // (`RawH2::from_goaway`).
+  with_definitions(huge_definitions(waiting_stubs), dir => {
+    let _ = with_smock(
+      ["--dir", dir, "--port", "0", "--read-timeout-ms", "800"],
+      smock => {
+        let raw = smock.raw_h2(settings=false)
+        defer raw.close()
+        let before = raw.block_waiting()
+        raw.send([
+          Headers(
+            stream_id=7,
+            fragment=raw.block(request_fields("GET", "/fast", "localhost")),
+            end_stream=true,
+            end_headers=false,
+            priority=None,
+            padding=0,
+          ),
+        ])
+        let waiting = smock.waiting_journaled(2)
+        let out = [
+          "the Journal's entries of the two that wait, before the client reads again:",
+          ..waiting,
+          "the connection:",
+          ..raw.from_goaway(before),
+          "the Journal:",
+        ]
+        let entries = smock.journal_once(3, within=patience_ms)
+        entries.sort()
+        out.append(entries)
+        inspect(
+          out.join("\n"),
+          content=(
+            #|the Journal's entries of the two that wait, before the client reads again:
+            #|/late: stub "late", status 200
+            #|/ticks: stub "ticks", status 200
+            #|the connection:
+            #|GOAWAY last=5 NO_ERROR
+            #|closed
+            #|the Journal:
+            #|/huge: stub "huge", status 200
+            #|/late: stub "late", status 200
+            #|/ticks: stub "ticks", status 200
+          ),
+        )
+      },
+    )
+  })
+}
+
+///|
 async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle timeout, although its client sends PING, SETTINGS and WINDOW_UPDATE all along; a PING after it is read and not answered, and the connection ends with a FIN a second later" {
   with_definitions([("m.json", slow_uploads)], dir => {
     let stopped = with_smock(

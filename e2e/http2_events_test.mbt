@@ -242,6 +242,100 @@ async test "h2c: an event stream that the client resets, or that moonhttp resets
 }
 
 ///|
+/// A Stub for `huge_definitions` that streams 500 events from `/flood`, with
+/// no delays: 8,187,500 octets, more than the stream window that
+/// `RawH2::begin_huge` gives, so the event stream never ends. Each event is
+/// 16,375 octets, whose DATA frame, with its header of 9, is as large as the
+/// output bound.
+fn flood_stub() -> String {
+  let data = "x".repeat(16_367)
+  let events = Array::make(500, "{ \"data\": \"\{data}\" }").join(", ")
+  (
+    $|{ "id": "flood", "mock": "m", "request": { "path": "/flood" },
+    $|  "response": { "status": 200, "events": [\{events}] } }
+  )
+}
+
+///|
+/// A Stub for `huge_definitions` that streams two events from `/feed`, both
+/// at once.
+let feed_stub : String =
+  #|{ "id": "feed", "mock": "m", "request": { "path": "/feed" },
+  #|  "response": { "status": 200, "events": [{ "data": "a" }, { "data": "b" }] } }
+
+///|
+async test "h2c: an event stream that the client opens and resets in one write, while the task of another writes to a client that does not read, ends before its first event: its HEADERS, which smock queued before it read the reset, are all that comes of it; the other, reset too, sends no more events, and both requests are in the Journal" {
+  // docs/http2.md, Server-Sent Events: "The HEADERS go out at once", and "A
+  // client that resets the HTTP/2 stream ends the event stream at once [...]
+  // No more events go out on it, and its request is in the Journal, as a
+  // request whose client goes away is."
+  //
+  // smock reads the reset of stream 1 while that stream's task writes an
+  // event whose DATA frame fills the output bound, so the task ends once
+  // that write is done. The HEADERS of stream 3 come on top and pass the
+  // bound, so smock reads the reset of stream 3 only after the write too,
+  // when the task of stream 3 is about to send its first event. The PING has
+  // a write of its own, sent later: read along with that reset, its
+  // acknowledgement would still have to go out when the task goes on, and
+  // the task would end as it waits for that.
+  //
+  // This needs stream 1's task to be writing still when the resets come,
+  // which it is unless the socket's buffers take all that the client grants,
+  // and smock to read the resets before the PING comes. Where either fails,
+  // the client gets the same, and only the coverage is lost.
+  with_definitions(huge_definitions([flood_stub(), feed_stub]), dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      let out = [raw.begin_huge([raw.get(1, "/flood")])]
+      out.push(
+        "--- the connection window widened by \{huge_grant}, then stream 1 reset, and stream 3 opened and reset, while the client does not read",
+      )
+      let granted = raw.block_huge()
+      @async.sleep(300)
+      raw.send([
+        RstStream(stream_id=1, error_code=@http2.error_cancel),
+        raw.get(3, "/feed"),
+        RstStream(stream_id=3, error_code=@http2.error_cancel),
+      ])
+      @async.sleep(200)
+      raw.send([fence])
+      out.append(
+        raw.unblock_huge(granted, frame => frame is Ping(ack=true, ..)),
+      )
+      // Both tasks have ended once both entries are there. They end
+      // together, in any order, so the entries are sorted.
+      let entries = smock.journal_once(2, within=patience_ms)
+      entries.sort()
+      out.push("--- nothing more on either stream")
+      raw.send([fence])
+      let more = raw.frames_until_ping_ack()
+      out.push(if more == "" { "(no frame)" } else { more })
+      out.push("---")
+      out.append(entries)
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, content-type: text/event-stream, date: <now>]
+          #|DATA 1: 5 frames, 65535 octets
+          #|--- the connection window widened by 8000000, then stream 1 reset, and stream 3 opened and reset, while the client does not read
+          #|DATA 1: whole frames, some of the 8000000 octets granted
+          #|HEADERS 3 END_HEADERS [:status: 200, content-type: text/event-stream, date: <now>]
+          #|PING ACK
+          #|--- nothing more on either stream
+          #|(no frame)
+          #|---
+          #|/feed: stub "feed", status 200
+          #|/flood: stub "flood", status 200
+        ),
+      )
+    })
+  })
+}
+
+///|
 /// Mock `m`, for `localhost`, whose Stub streams from `/big` an event of
 /// 20,008 octets, more than a DATA frame carries, then one of 13.
 fn h2_big_event() -> String {
@@ -284,6 +378,28 @@ async test "h2c: an event larger than the client's frame size goes out in severa
       out.push("--- the stream's window widened")
       raw.send([WindowUpdate(stream_id=3, increment=20_000)])
       out.push(raw.frames_until_end_of(3))
+      // "A stream that the client resets [...] while its body waits for
+      // window, stops waiting at once, and gets no more of its response"
+      // (docs/http2.md, Streams that wait), and an event waits "as a large
+      // body does" (Server-Sent Events). So it is too when the reset comes
+      // right behind the window that the event waits for, in one write: no
+      // more of the event goes out, and the request is in the Journal. The
+      // connection window has 15,493 octets left, more than the 10,008 of
+      // the event that wait.
+      out.push("--- another stream's window widened, and the stream reset")
+      raw.send([raw.get(5, "/big")])
+      out.push(raw.runs_until(data_seen(5, 10_000)))
+      raw.send([
+        WindowUpdate(stream_id=5, increment=20_000),
+        RstStream(stream_id=5, error_code=@http2.error_cancel),
+      ])
+      let entries = smock.journal_once(3, within=patience_ms)
+      raw.send([fence])
+      let after = raw.frames_until_ping_ack()
+      out.push(
+        "before the PING's acknowledgement: \{if after == "" { "nothing" } else { after }}",
+      )
+      out.append(entries)
       inspect(
         out.join("\n"),
         content=(
@@ -301,6 +417,13 @@ async test "h2c: an event larger than the client's frame size goes out in severa
           #|--- the stream's window widened
           #|DATA 3 10008 octets
           #|DATA 3 END_STREAM 13 octets
+          #|--- another stream's window widened, and the stream reset
+          #|HEADERS 5 END_HEADERS [:status: 200, content-type: text/event-stream, date: <now>]
+          #|DATA 5: 1 frames, 10000 octets
+          #|before the PING's acknowledgement: nothing
+          #|/big: stub "big", status 200
+          #|/big: stub "big", status 200
+          #|/big: stub "big", status 200
         ),
       )
     })
