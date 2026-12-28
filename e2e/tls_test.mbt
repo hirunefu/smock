@@ -565,3 +565,76 @@ async test "when a client closes its connection before a request or during the T
     })
   })
 }
+
+///|
+async test "over TLS, a close Fault whose client goes away during its delay is in the Journal once the delay is over; smock keeps serving and logs nothing" {
+  // docs/definition-files/faults.md: "A Stub with both a delay and a
+  // connection Fault waits first, then fails." docs/admin-api.md, The
+  // Journal: a request ended by a connection Fault is in the Journal "when
+  // the connection closes". docs/running.md, Logs: "It logs nothing per
+  // request." When it closes the connection, smock attempts to send
+  // close_notify, as RFC 9112, section 9.8, has a server do, and by then no
+  // client is there to take it.
+  let defs =
+    #|{ "mocks": [{ "name": "m" }],
+    #|  "stubs": [
+    #|    { "id": "hello", "mock": "m", "request": { "path": "/hello" },
+    #|      "response": { "status": 200, "body": "hello" } },
+    #|    { "id": "late", "mock": "m", "request": { "path": "/late" },
+    #|      "response": { "status": 200, "body": "never sent" },
+    #|      "fault": { "delay": { "fixed": 1000 },
+    #|        "connection": { "kind": "close" } } } ] }
+  with_definitions([("m.json", defs)], dir => {
+    with_certificates(certs => {
+      let stopped = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {
+        // When the Journal had the request for `path`, at the latest.
+        let recorded = (path : String) => {
+          wait_for(patience_ms, () => {
+            if smock.journal_endings().contains("GET \{path}: ") {
+              Some(@async.now())
+            } else {
+              None
+            }
+          })
+        }
+        let tls = smock.tls(alpn=["http/1.1"])
+        let since = @async.now()
+        {
+          defer tls.close()
+          tls.write(
+            @utf8.encode(
+              raw_request("GET", "/hello", host="localhost") +
+              raw_request("GET", "/late", host="localhost"),
+            ),
+          )
+          // Both requests came in one TLS record, so once the first is
+          // recorded smock has both, and has written the first answer. The
+          // client closes with that answer unread, which sends smock an
+          // RST. Should all this take longer than the delay, close_notify
+          // goes out before the client leaves, and all that follows holds.
+          guard recorded("/hello") is Some(_) else {
+            fail("/hello is not recorded")
+          }
+        }
+        guard recorded("/late") is Some(at) else {
+          fail("/late is not recorded")
+        }
+        inspect(
+          (
+            $|\{smock.journal_endings()}
+            $|/late recorded once the delay was over: \{at - since >= 1000}
+            $|a request after it: \{status_line(smock.exchange(Tls(certs), "GET /hello HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))}
+          ),
+          content=(
+            #|GET /hello: 200
+            #|GET /late: fault close
+            #|/late recorded once the delay was over: true
+            #|a request after it: HTTP/1.1 200 OK
+          ),
+        )
+      })
+      inspect("exit status \{stopped.status}", content="exit status 0")
+      inspect(log_entries(stopped.logs), content=startup_only)
+    })
+  })
+}
