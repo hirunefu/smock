@@ -104,7 +104,12 @@ async fn main {
       }
       exit(import_openapi(settings))
     }
-    _ => ()
+    // `smock --`, the only command line that names no subcommand and gets
+    // here: it prints what `smock` alone does, which `parse` prints.
+    _ => {
+      println(cli.render_help().trim_end())
+      exit(0)
+    }
   }
 }
 

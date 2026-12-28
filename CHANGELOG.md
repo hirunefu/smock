@@ -8,6 +8,12 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Changed
+
+- `smock --` prints the usage and exits with status 0, as `smock` alone
+  does. It printed nothing ([Commands](docs/commands.md#commands),
+  [smock#451](https://github.com/hirunefu/smock/issues/451)).
+
 ### Fixed
 
 - `smock serve` starts on a system whose host name is not UTF-8. When a

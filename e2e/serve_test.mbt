@@ -247,3 +247,20 @@ async test "smock, smock help and smock --help print one usage, which lists the 
   )
   assert_eq("smock is a\{description[1:]}", opening)
 }
+
+///|
+async test "smock -- prints the usage that smock alone prints, writes nothing to stderr and exits 0" {
+  // docs/commands.md: "`smock --` does what `smock` alone does", which
+  // prints "a usage that lists them" and exits "with status 0", with
+  // nothing on stderr (#451).
+  let (alone_status, alone, _) = smock_output([])
+  let (status, stdout, stderr) = smock_output(["--"])
+  assert_eq(stdout, alone)
+  assert_eq(status, alone_status)
+  inspect(status, content="0")
+  inspect(stderr, content="")
+  inspect(
+    listed_commands(stdout).join(", "),
+    content="serve, check, render, import-openapi, help",
+  )
+}
