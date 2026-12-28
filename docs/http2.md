@@ -978,6 +978,9 @@ opens a new connection for the rest.
 - The other connection errors of RFC 9113, such as a frame that does not
   decode, get the code it gives them.
 
+A GOAWAY from the client is no such error: smock still answers the streams
+that the client has opened.
+
 ## Where HTTP/2 comes from
 
 smock's HTTP/2 framing, header compression and connection state come from

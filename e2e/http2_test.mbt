@@ -307,6 +307,70 @@ async test "h2c: a frame larger than the 16,384 octets smock advertises ends the
 }
 
 ///|
+async test "h2c: a GOAWAY from the client leaves the stream it has opened to be answered, and a PUSH_PROMISE from the client ends the connection with GOAWAY PROTOCOL_ERROR, after which a fresh connection is served" {
+  with_definitions([("m.json", faults)], dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      // RFC 9113, section 6.8: "GOAWAY allows an endpoint to gracefully stop
+      // accepting new streams while still finishing processing of previously
+      // established streams"; docs/http2.md, Connection errors: "smock still
+      // answers the streams that the client has opened." The response is due
+      // 1500 ms after the GOAWAY. The connection is still open after it, so
+      // a PING is answered (RFC 9113, section 6.7).
+      let leaving = smock.raw_h2()
+      defer leaving.close()
+      leaving.send([
+        leaving.get(1, "/slow"),
+        GoAway(last_stream_id=0, error_code=@http2.error_no_error, debug=b""),
+      ])
+      let out = ["a GOAWAY while a response waits for its delay:"]
+      out.push(leaving.frames_until_stream_ends(1))
+      leaving.send([fence])
+      out.push(leaving.runs_until(frame => frame is Ping(ack=true, ..)))
+      // RFC 9113, section 8.4: "A client cannot push. Thus, servers MUST
+      // treat the receipt of a PUSH_PROMISE frame as a connection error
+      // (Section 5.4.1) of type PROTOCOL_ERROR." docs/http2.md, Connection
+      // errors: the "other connection errors of RFC 9113 [...] get the code
+      // it gives them", and "The streams answered before it stay answered".
+      let pushing = smock.raw_h2()
+      defer pushing.close()
+      pushing.send([pushing.get(1, "/fast")])
+      out.push("a PUSH_PROMISE after a response:")
+      out.push(pushing.frames_until_stream_ends(1))
+      pushing.send([
+        PushPromise(
+          stream_id=1,
+          promised_id=2,
+          fragment=pushing.block(request_fields("GET", "/fast", "localhost")),
+          end_headers=true,
+          padding=0,
+        ),
+      ])
+      out.push(pushing.runs_until_closed())
+      out.push(smock.fresh())
+      inspect(
+        out.join("\n"),
+        content=(
+          #|a GOAWAY while a response waits for its delay:
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, smock-mock: m; via=default, date: <now>, content-length: 4]
+          #|DATA 1 END_STREAM 4 octets
+          #|PING ACK
+          #|a PUSH_PROMISE after a response:
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, smock-mock: m; via=default, date: <now>, content-length: 4]
+          #|DATA 1 END_STREAM 4 octets
+          #|GOAWAY last=1 PROTOCOL_ERROR
+          #|then a FIN
+          #|then a fresh connection: 200 fast
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "h2c: requests are counted in the request metrics with the same mock and stub labels as over HTTP/1.1" {
   with_definitions(two_mocks(default=false), dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
