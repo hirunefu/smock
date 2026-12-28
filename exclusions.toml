@@ -1560,47 +1560,17 @@ reason = "The arm `else { return }` of the guard in PendingLine::write that the 
 argument = "PendingLine is private to server, and only the function that serves a connection makes one, for the mockoon log format. `write` has one call: the `defer` around `respond` in the function that it gives serve_connection. `respond` sets the outcome in a `defer` of its own, which runs however `respond` ends, also when its task is cancelled, and before the outer one. It enters that `defer` once it has decided the outcome. The steps before it, DecodedHeaders::of, to_engine_request and MockPorts::decide, do not wait and raise nothing, and a cancellation takes effect only at a wait, so no request leaves `respond` without an outcome. `write` empties the pending line only after it has read it, and a connection's requests are answered one after another, so no other call takes the outcome first. The arm stays because the outcome is an Option, which is empty between requests. If it ever ran, to write no line would be right: the engine decided nothing for the request."
 reviewer = ""
 
-# server's uncovered points in reset.mbt, server.mbt and stdout_lines.mbt
-# (#450, step 5 of the test review, #343).
-#
-# reset.mbt's three are the log entry for a reset Fault whose socket does
-# not take SO_LINGER: FAULT, since only a failed setsockopt on an open TCP
-# socket gets there, and no C seam is added to inject one (ADR 0001).
+# server's uncovered points in server.mbt and stdout_lines.mbt (#450, step
+# 5 of the test review, #343).
 #
 # server.mbt's one is the arm for a response without an empty line, which
 # smock never encodes: UNREACHABLE, with its written argument.
 #
-# stdout_lines.mbt's four are reached by the e2e tests, in the smock that
-# they start, but no coverage run counts them: the tests close smock's
-# stdout, where the counters go as it exits. UNREACHABLE, with an argument
-# that names the tests. The arguments are the maintainer's to approve.
-
-[[exclusion]]
-file = "server/reset.mbt"
-definition = "reset_on_close"
-position = "6:10"
-text = "b1a6aee0ac18c4ab"
-category = "FAULT"
-reason = "The call `logger.error(\"cannot reset the connection\", ...)` in reset_on_close, for a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
-reviewer = ""
-
-[[exclusion]]
-file = "server/reset.mbt"
-definition = "reset_on_close"
-position = "7:14"
-text = "b1a6aee0ac18c4ab"
-category = "FAULT"
-reason = "The call `Json::string(...)` in reset_on_close, which makes the `error` field of the log entry for a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
-reviewer = ""
-
-[[exclusion]]
-file = "server/reset.mbt"
-definition = "reset_on_close"
-position = "8:65"
-text = "b1a6aee0ac18c4ab"
-category = "FAULT"
-reason = "The call `to_string()` in reset_on_close, which gives the text of the system's error for the log entry about a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
-reviewer = ""
+# stdout_lines.mbt's one is the arm that drops a line that cannot be
+# written. The e2e tests reach it, in the smock that they start, but no
+# coverage run counts it: the tests close smock's stdout, where the
+# counters go as it exits. UNREACHABLE, with an argument that names the
+# tests. The arguments are the maintainer's to approve.
 
 [[exclusion]]
 file = "server/server.mbt"
@@ -1620,36 +1590,6 @@ text = "ee27772bbcb548ca"
 category = "UNREACHABLE"
 reason = "The arm `_ => ()` of the `catch` around the write to stdout in StdoutLines::new, which drops a line that cannot be written. The e2e tests reach it, but their coverage does not count it: the tests that reach it close smock's stdout, where the coverage counters go as smock exits."
 argument = "The arm is the sink of the one StdoutLines that writes to the process's stdout. The package's own tests make theirs with writing_to, over a sink of the test's, since a test that broke its own stdout would lose the test runner's output too. Two tests of e2e/mockoon_log_test.mbt reach the arm in the smock that they start, and would fail if a failed write ended smock or held it up. \"with the reading end of stdout closed, smock drops its lines, answers every request and exits 0 on SIGTERM\" expects 400 of 400 requests answered 200 OK and exit status 0. \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" closes stdout at its end, and expects the held connection's next request answered 200 OK and exit status 0. In both, stdout is closed when smock exits, so what SMOCK_COVERAGE_DUMP writes there is lost, and the coverage of the e2e tests does not count the arm."
-reviewer = ""
-
-[[exclusion]]
-file = "server/stdout_lines.mbt"
-definition = "LogMetrics::update"
-position = "5:3"
-text = "8ae2d144bd6eeb6e"
-category = "UNREACHABLE"
-reason = "The statement `self.dropped.inc(...)` in LogMetrics::update, which brings smock_log_lines_dropped_total up to the lines dropped so far. An e2e test reaches it, but the coverage of the e2e tests does not count it: that test closes smock's stdout, where the coverage counters go as smock exits."
-argument = "LogMetrics::update runs this line only when smock has dropped lines of its own since the last scrape, which takes a stdout whose reader has stopped reading and more lines than the pipe and the queue hold. One test of e2e/mockoon_log_test.mbt does that in the smock that it starts: \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" scrapes /metrics while stdout stalls, and expects smock_log_lines_dropped_total above 0. It would fail if the line did not run or added nothing. It does not check the amount, only that it is above 0. The test then closes stdout, so that the writes fail, and the coverage counters, which go to stdout as smock exits, are lost: the coverage of the e2e tests does not count the line. The number of lines dropped, which the line reads, the package's own test \"stdout lines: while stdout stalls, smock's own lines beyond 1,024 are dropped and counted, memory stays flat, and a request's line still waits for its own write\" (server/stdout_lines_wbtest.mbt) checks exactly. A test of the package could also call LogMetrics::update itself, over such a writer, and the line would then be counted; there is none."
-reviewer = ""
-
-[[exclusion]]
-file = "server/stdout_lines.mbt"
-definition = "LogMetrics::update"
-position = "5:16"
-text = "8ae2d144bd6eeb6e"
-category = "UNREACHABLE"
-reason = "The call `inc(by=...)` in LogMetrics::update, which adds the lines dropped since the last scrape to smock_log_lines_dropped_total. An e2e test reaches it, but the coverage of the e2e tests does not count it: that test closes smock's stdout, where the coverage counters go as smock exits."
-argument = "LogMetrics::update runs this line only when smock has dropped lines of its own since the last scrape, which takes a stdout whose reader has stopped reading and more lines than the pipe and the queue hold. One test of e2e/mockoon_log_test.mbt does that in the smock that it starts: \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" scrapes /metrics while stdout stalls, and expects smock_log_lines_dropped_total above 0. It would fail if the line did not run or added nothing. It does not check the amount, only that it is above 0. The test then closes stdout, so that the writes fail, and the coverage counters, which go to stdout as smock exits, are lost: the coverage of the e2e tests does not count the line. The number of lines dropped, which the line reads, the package's own test \"stdout lines: while stdout stalls, smock's own lines beyond 1,024 are dropped and counted, memory stays flat, and a request's line still waits for its own write\" (server/stdout_lines_wbtest.mbt) checks exactly. A test of the package could also call LogMetrics::update itself, over such a writer, and the line would then be counted; there is none."
-reviewer = ""
-
-[[exclusion]]
-file = "server/stdout_lines.mbt"
-definition = "LogMetrics::update"
-position = "5:55"
-text = "8ae2d144bd6eeb6e"
-category = "UNREACHABLE"
-reason = "The call `to_double()` in LogMetrics::update, on the number of lines dropped since the last scrape. An e2e test reaches it, but the coverage of the e2e tests does not count it: that test closes smock's stdout, where the coverage counters go as smock exits."
-argument = "LogMetrics::update runs this line only when smock has dropped lines of its own since the last scrape, which takes a stdout whose reader has stopped reading and more lines than the pipe and the queue hold. One test of e2e/mockoon_log_test.mbt does that in the smock that it starts: \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" scrapes /metrics while stdout stalls, and expects smock_log_lines_dropped_total above 0. It would fail if the line did not run or added nothing. It does not check the amount, only that it is above 0. The test then closes stdout, so that the writes fail, and the coverage counters, which go to stdout as smock exits, are lost: the coverage of the e2e tests does not count the line. The number of lines dropped, which the line reads, the package's own test \"stdout lines: while stdout stalls, smock's own lines beyond 1,024 are dropped and counted, memory stays flat, and a request's line still waits for its own write\" (server/stdout_lines_wbtest.mbt) checks exactly. A test of the package could also call LogMetrics::update itself, over such a writer, and the line would then be counted; there is none."
 reviewer = ""
 
 # cmd/smock's uncovered point in main.mbt (#451, step 5 of the test

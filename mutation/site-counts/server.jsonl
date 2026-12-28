@@ -5,7 +5,7 @@
 {"file":"server/admin.mbt","definition":"Admin::encode","text":"c96d71ed820ab0ea","pinned":{"BODY":1,"BOOL":1,"STR":1},"full":{"BODY":1,"BOOL":1,"STR":2}}
 {"file":"server/admin.mbt","definition":"Admin::reject","text":"1e84b7f580a13a9e","pinned":{"BODY":1,"IFC":1,"BOOL":3,"STR":13},"full":{"BODY":1,"IFC":2,"BOOL":3,"STR":24}}
 {"file":"server/admin.mbt","definition":"Admin::error","text":"3e9b85e2b6b4869b","pinned":{"STR":2},"full":{"STR":4}}
-{"file":"server/admin.mbt","definition":"Admin::handle","text":"64310b190006c7be","pinned":{"ROR":2,"IFC":9,"LCR":3,"NOT":3,"DEL":5,"INT":7,"STR":15},"full":{"ROR":2,"IFC":16,"LCR":3,"NOT":3,"DEL":5,"INT":13,"STR":30}}
+{"file":"server/admin.mbt","definition":"Admin::handle","text":"c5eaae53c0bf9c54","pinned":{"ROR":2,"IFC":9,"LCR":3,"NOT":3,"DEL":5,"INT":7,"STR":15},"full":{"ROR":2,"IFC":16,"LCR":3,"NOT":3,"DEL":5,"INT":13,"STR":30}}
 {"file":"server/admin.mbt","definition":"Admin::unauthorized","text":"a311719850af3843","pinned":{"DEL":1,"INT":1,"STR":3},"full":{"DEL":1,"INT":3,"STR":6}}
 {"file":"server/admin.mbt","definition":"Admin::json","text":"cacc9c40f9ffd824","pinned":{"DEL":1,"STR":3},"full":{"DEL":1,"STR":6}}
 {"file":"server/admin.mbt","definition":"Admin::result","text":"9f78c8706f7b2f1c","pinned":{"INT":1,"STR":1},"full":{"IFC":1,"INT":3,"STR":2}}

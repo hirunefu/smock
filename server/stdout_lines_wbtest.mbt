@@ -64,3 +64,47 @@ async test "stdout lines: while stdout stalls, smock's own lines beyond 1,024 ar
     )
   })
 }
+
+///|
+test "smock_log_lines_dropped_total: each update adds exactly the lines dropped since the one before, and nothing when there are none; it stays 0 in the json format" {
+  // docs/running.md, Logs: "smock's own lines then wait in a queue of up to
+  // 1,024 lines: one beyond it is dropped and counted in
+  // `smock_log_lines_dropped_total`." docs/admin-api.md, Metrics: it "stays
+  // 0 in the `json` format", which writes no line through `StdoutLines`.
+  // Nothing writes the lines here, as while the reader of stdout has stopped
+  // reading.
+  let registry = @metrics.Registry()
+  let stdout = StdoutLines::writing_to(_ => ())
+  let lines = LogMetrics::register(registry, Some(stdout))
+  let out = ["At startup: \{samples(registry)}"]
+  let push = count => {
+    for _ in 0..<count {
+      stdout.push("a line")
+    }
+  }
+  let scrape = (label : String) => {
+    lines.update()
+    out.push("\{label}: \{samples(registry)}")
+  }
+  push(1024)
+  scrape("1,024 lines wait")
+  push(3)
+  scrape("3 more")
+  scrape("No more")
+  push(2)
+  scrape("2 more")
+  let json_registry = @metrics.Registry()
+  LogMetrics::register(json_registry, None).update()
+  out.push("In the json format: \{samples(json_registry)}")
+  inspect(
+    out.join("\n"),
+    content=(
+      #|At startup: smock_log_lines_dropped_total 0
+      #|1,024 lines wait: smock_log_lines_dropped_total 0
+      #|3 more: smock_log_lines_dropped_total 3
+      #|No more: smock_log_lines_dropped_total 3
+      #|2 more: smock_log_lines_dropped_total 5
+      #|In the json format: smock_log_lines_dropped_total 0
+    ),
+  )
+}
