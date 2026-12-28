@@ -505,7 +505,7 @@ fn without_before(
 }
 
 ///|
-async test "h2c: while a GOAWAY of the drain waits for a client that does not read, a close Fault or a connection error ends the connection with its own GOAWAY: once the client reads again, no GOAWAY names a higher stream after it, no PING follows, and the connection closes" {
+async test "h2c: a close Fault while the first GOAWAY of the drain waits for a client that does not read, or a connection error after that GOAWAY and before the final one is due, ends the connection with its own GOAWAY: once the client reads again, no other GOAWAY and no PING follow it, and the connection closes" {
   // docs/http2.md, The drain, step 1: "A connection that is already closing
   // after a GOAWAY gets no other GOAWAY and no PING, since no GOAWAY may
   // name a higher stream ID than one before it". The same document, Faults,
