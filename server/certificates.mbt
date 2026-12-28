@@ -266,10 +266,9 @@ async fn Certificates::run(self : Certificates, watch : @watch.Watch) -> Unit {
 
 ///|
 /// Reads every pair again, on a check of `watch`, and loads each one whose
-/// files changed. A read that fails in an unforeseen way is logged. Tells
-/// whether it read the files of every pair: when it did not, the next poll
-/// reads again, though the files may not have changed, since the problem
-/// may have passed.
+/// files changed. Tells whether it read the files of every pair: when it
+/// did not, the next poll reads again, though the files may not have
+/// changed, since the problem may have passed.
 ///
 /// An `Unsure` check loads nothing. Its read comes at the poll, with no
 /// quiet period, so it may find a file half written, as a certificate
@@ -289,15 +288,7 @@ async fn Certificates::check(
   }
   let mut read_all = true
   for pair in pairs {
-    let read = read_pair(pair.files) catch {
-      err => {
-        let fields = pair_fields(pair.mock, pair.files)
-        fields["error"] = Json::string(err.to_string())
-        self.logger.error("TLS certificate reload failed", fields~)
-        read_all = false
-        continue
-      }
-    }
+    let read = read_pair(pair.files)
     if read != pair.last_read {
       if check is Unsure {
         watch.found_change()

@@ -18,7 +18,7 @@ pub fn read_failure(err : Error) -> String {
 ///|
 /// The contents of a file, or why it cannot be read, such as
 /// `no such file`.
-async fn read_file(path : String) -> Result[Bytes, String] {
+async fn read_file(path : String) -> Result[Bytes, String] noraise {
   // Such as a Secret volume's directory given instead of a file in it.
   let is_dir = try @fs.kind(path) catch {
     _ => false
