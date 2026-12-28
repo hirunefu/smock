@@ -1652,6 +1652,23 @@ reason = "The call `to_double()` in LogMetrics::update, on the number of lines d
 argument = "LogMetrics::update runs this line only when smock has dropped lines of its own since the last scrape, which takes a stdout whose reader has stopped reading and more lines than the pipe and the queue hold. One test of e2e/mockoon_log_test.mbt does that in the smock that it starts: \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" scrapes /metrics while stdout stalls, and expects smock_log_lines_dropped_total above 0. It would fail if the line did not run or added nothing. It does not check the amount, only that it is above 0. The test then closes stdout, so that the writes fail, and the coverage counters, which go to stdout as smock exits, are lost: the coverage of the e2e tests cannot count the line. The number of lines dropped, which the line reads, the package's own test \"stdout lines: while stdout stalls, smock's own lines beyond 1,024 are dropped and counted, memory stays flat, and a request's line still waits for its own write\" (server/stdout_lines_wbtest.mbt) checks exactly. A test of the package could also call LogMetrics::update itself, over such a writer, and the line would then be counted; there is none."
 reviewer = ""
 
+# cmd/smock's uncovered point in main.mbt (#451, step 5 of the test
+# review, #343): the call that ends the process. Every run of a subcommand
+# that ends by itself reaches it, but the coverage counters are written
+# just before it, so no coverage run can count it: UNREACHABLE, with a
+# written argument, which is the maintainer's to approve, that names a
+# test that would fail without the call.
+
+[[exclusion]]
+file = "cmd/smock/main.mbt"
+definition = "exit"
+position = "5:3"
+text = "0ded7ef3aa753b60"
+category = "UNREACHABLE"
+reason = "The call `@sys.exit(code)` in exit, which ends smock's process with `code`. Every run of a subcommand that ends by itself reaches it, but no count can show it: `exit` writes the coverage counters just before."
+argument = "cmd/smock is the program's own package: no package imports it, it has no tests of its own, and a test that called `exit` in-process would end its own test executable. So only the e2e tests run it, in the smock that they start, and their coverage reads the counters that `exit` writes to stdout with @coverage.end when SMOCK_COVERAGE_DUMP is set. This call comes after that, so its own count is never written. The tests that read smock's exit status would fail if it did not end the process with `code`. One is \"with SMOCK_COVERAGE_DUMP set, smock check writes its coverage counters to stdout as it exits, after the same output, with the same exit status and stderr\" (e2e/coverage_dump_test.mbt), which expects exit status 1 with the variable and without it. Without this call `main` would return, and the status would be 0."
+reviewer = ""
+
 # #328's batch (cookies and metrics; the survivors of the first weekly
 # run, 44423781036, that no test can kill): mutants that no input can tell
 # from the code, and the fill value of an empty array. The compiler's
