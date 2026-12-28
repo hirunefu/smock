@@ -519,10 +519,11 @@ async fn handshake_without_last_flight(tcp : @socket.Tcp) -> Unit {
 async test "when a client closes its connection before a request or during the TLS handshake, smock closes its end too, long before the idle timeout, keeps serving and logs nothing" {
   // docs/running.md, Limits and timeouts: "When a client closes its
   // connection while smock waits for the TLS handshake, for a request or
-  // for the rest of one, smock closes its end too, without a response, and
-  // logs nothing." RFC 9112, section 9.5, asks a server to respond to a
-  // closure, "since prompt closure of both sides of a connection enables
-  // allocated system resources to be reclaimed".
+  // for the rest of one, and no response is in progress, smock closes its
+  // end too, without a response, and logs nothing." RFC 9112, section 9.5,
+  // asks a server to respond to a closure, "since prompt closure of both
+  // sides of a connection enables allocated system resources to be
+  // reclaimed".
   with_definitions([("users.json", users)], dir => {
     with_certificates(certs => {
       let stopped = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {

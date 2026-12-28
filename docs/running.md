@@ -171,8 +171,8 @@ that has begun holds off the idle timeout, even a shorter one: from its
 first byte it has the whole read timeout to arrive.
 
 When a client closes its connection while smock waits for the TLS
-handshake, for a request or for the rest of one, smock closes its end too,
-without a response, and logs nothing.
+handshake, for a request or for the rest of one, and no response is in
+progress, smock closes its end too, without a response, and logs nothing.
 
 Known limitation: after answering a request with 400, 413, 431, 501 or 505,
 smock closes the connection without reading the rest of the request. A
