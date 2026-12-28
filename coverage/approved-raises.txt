@@ -29,3 +29,4 @@ server 10 the wait for window begun as a body is held back (#381), in queue, que
 # Step 5 of the test review (#343).
 cmd/smock 8 the cut of a temporary file's name at 248 bytes, in temporary_stem and its call (#555): no in-process test runs cmd/smock, and the e2e tests of long output names reach every one of them; e2e's coverage counts it (#342)
 cmd/smock 4 the usage that smock -- prints (#451): no in-process test runs cmd/smock, and the e2e test of smock -- reaches every one of them; e2e's coverage counts it (#342)
+cmd/smock 12 the refusal of a document whose place under --ref-dir is unknown (#556) and that of an output that may be the imported document (#559), 13 points, less the one that ends the process, which has an entry in exclusions.toml since (#451): no in-process test runs cmd/smock, and the e2e tests of both refusals reach every one of the 13; e2e's coverage counts it (#342)
