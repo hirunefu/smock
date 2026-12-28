@@ -680,7 +680,7 @@ async test "h2c: a request that reaches its read timeout between the drain's PIN
   with_definitions([("m.json", drain_defs)], dir => {
     let stopped = with_smock(
       [
-        "--dir", dir, "--port", "0", "--read-timeout-ms", "900", "--drain-timeout-ms",
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "600", "--drain-timeout-ms",
         "10000",
       ],
       smock => {
@@ -708,10 +708,10 @@ async test "h2c: a request that reaches its read timeout between the drain's PIN
         // drain, step 2: "When no answer comes, it sends it a second after
         // the first."
         //
-        // The read timeout is shorter than that second and began earlier, so
-        // the reset always comes before the final GOAWAY. Were SIGTERM later
-        // than the read timeout, it would come before the first GOAWAY too,
-        // which is as right, so it is shown apart.
+        // The read timeout began before that second, and ends at least 400 ms
+        // before it does, so the reset comes before the final GOAWAY. Were
+        // SIGTERM later than the read timeout, the reset would come before
+        // the first GOAWAY too, which is as right, so it is shown apart.
         let frames = [..warned.shown, ..told.shown]
         let reset = "RST_STREAM 1 CANCEL"
         inspect(
