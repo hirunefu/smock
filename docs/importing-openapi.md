@@ -601,8 +601,9 @@ smock import-openapi api/petstore.yaml --mock petstore --output defs/petstore.ya
   `.petstore.yaml.tmp`, then renamed to `--output`. smock skips names
   that start with `.`, so a smock that watches the directory loads the old
   file or the new one, never half a file. The temporary file is removed
-  when anything fails. The command reads, creates and changes no other
-  file in the directory.
+  when anything fails. It stays behind if smock may no longer write in the
+  directory by then. The command reads, creates and changes no other file
+  in the directory.
 - A temporary file that exists already, such as one another run is
   writing, is never touched: the command tries the next name instead,
   `.petstore.yaml.tmp1`, then `.petstore.yaml.tmp2`, and so on up to
