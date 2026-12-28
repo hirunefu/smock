@@ -125,10 +125,12 @@ async test "an Ephemeral gRPC Stub whose static reply's metadata is over --heade
 /// The Stubs of the per-call tests on SayHello, told apart by `x-case`, for
 /// the Mock `greeter`, on the Host `localhost` and the Default Mock: a
 /// templated OK reply whose `x-trace` trailers repeat the call's `x-pad`
-/// `copies` times, one whose `x-trace` header does, and a static error
-/// with an `x-trace` trailer of `n` octets, a Trailers-Only block of
-/// 250 + n octets, or 312 + n when the Default Mock answers, with
-/// `smock-mock: greeter; via=default` (10 + 20 + 32).
+/// `copies` times, one whose `x-trace` header does, a static error with an
+/// `x-trace` trailer of `n` octets, a Trailers-Only block of 250 + n
+/// octets, or 312 + n when the Default Mock answers, with `smock-mock:
+/// greeter; via=default` (10 + 20 + 32), and the same error with initial
+/// metadata, whose trailers take 83 + n octets (`grpc-status`, 44;
+/// `x-trace`, 39 + n).
 fn pad_stubs(copies~ : Int32 = 1, n~ : Int32 = 2000) -> String {
   let pads = Array::make(copies, "\"${header.x-pad}\"").join(", ")
   (
@@ -156,6 +158,12 @@ fn pad_stubs(copies~ : Int32 = 1, n~ : Int32 = 2000) -> String {
     $|    mock: greeter
     $|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: static } }
     $|    response: { grpc: { status: NOT_FOUND, trailers: { x-trace: \{"a".repeat(n)} } } }
+    $|  - id: error-headers
+    $|    mock: greeter
+    $|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: error-headers } }
+    $|    response:
+    $|      headers: { x-served-by: smock }
+    $|      grpc: { status: NOT_FOUND, trailers: { x-trace: \{"a".repeat(n)} } }
     $|
   )
 }
@@ -196,6 +204,10 @@ async test "the ticket's example: a templated reply that renders 4 KiB of traile
         .padded_case("trailers", pad=941)
         .replace_all(old="p".repeat(941), new="p...p"),
         client.padded_case("trailers", pad=942),
+        // An error with initial metadata would go out as HEADERS, then the
+        // trailers. smock counts both blocks "before it sends any of them"
+        // (the same section), so its HEADERS do not go out either.
+        client.padded_case("error-headers"),
       ]
       inspect(
         replies.join("\n"),
@@ -244,11 +256,20 @@ async test "the ticket's example: a templated reply that renders 4 KiB of traile
           #|  grpc-message: reply metadata too large
           #|  date: <now>
           #|(end)
+          #|error-headers, x-pad of 0:
+          #|HEADERS
+          #|  :status: 200
+          #|  content-type: application/grpc
+          #|  grpc-status: 13
+          #|  grpc-message: reply metadata too large
+          #|  date: <now>
+          #|(end)
         ),
       )
       // grpc-status: 0, 11 + 1 + 32; x-trace, 7 + 4096 + 32. The static
       // reply's Trailers-Only block takes 250 + 2000. An x-trace of 942
-      // takes the trailers to 1025.
+      // takes the trailers to 1025. The trailers of the error with initial
+      // metadata take 83 + 2000.
       let (_, page) = smock.journal()
       inspect(
         answers(page),
@@ -258,6 +279,7 @@ async test "the ticket's example: a templated reply that renders 4 KiB of traile
           #|"static" 200 "INTERNAL" templateError={"at":"/response","message":"the reply's Trailers-Only block would take 2250 bytes, over the 1024 that the client allows in its SETTINGS_MAX_HEADER_LIST_SIZE"}
           #|"trailers" 200 "OK"
           #|"trailers" 200 "INTERNAL" templateError={"at":"/response","message":"the reply's trailers would take 1025 bytes, over the 1024 that the client allows in its SETTINGS_MAX_HEADER_LIST_SIZE"}
+          #|"error-headers" 200 "INTERNAL" templateError={"at":"/response","message":"the reply's trailers would take 2083 bytes, over the 1024 that the client allows in its SETTINGS_MAX_HEADER_LIST_SIZE"}
         ),
       )
     })
