@@ -1383,10 +1383,17 @@ async fn RawH2::begin_huge(
 /// After `begin_huge`: widens the connection window by `huge_grant`, and
 /// reads no more than the first DATA frame of what stream 1's task then
 /// sends, so that the task is blocked in a write until the client reads
-/// again. Returns what it read, with the DATA as `granted_part` shows it.
+/// again. Returns what it read, as `runs_until` shows it, with the DATA as
+/// `granted_part` shows it. That DATA is the last line, and the only one
+/// unless smock sent something else first.
 async fn RawH2::block_huge(self : RawH2) -> String {
   self.send([WindowUpdate(stream_id=0, increment=huge_grant)])
-  granted_part(self.runs_until(data_seen(1, 1)), huge_grant)
+  self
+  .runs_until(data_seen(1, 1))
+  .split("\n")
+  .map(line => granted_part(line.to_owned(), huge_grant))
+  .collect()
+  .join("\n")
 }
 
 ///|
@@ -1400,7 +1407,7 @@ async fn RawH2::unblock_huge(
   before : String,
   stop : (@http2.Frame) -> Bool,
 ) -> Array[String] {
-  let out = [before]
+  let out = before.split("\n").map(line => line.to_owned()).collect()
   for line in self.runs_until(stop).split("\n") {
     let line = granted_part(line.to_owned(), huge_grant)
     // The rest of the run of DATA whose first frame is shown already.
