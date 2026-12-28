@@ -623,13 +623,19 @@ let delayed_greeter : String =
 
 ///|
 /// Stubs for `huge_definitions` that answer after a delay: `/late-body`, a
-/// 200 with a body, `/late-empty`, a 204, and `/late-cut`, a 204 with a
-/// partial Fault, after 1000 ms; and `/late-close`, a close Fault, after
-/// 1100 ms, once the others' delays are over, since it ends their waits.
+/// 200 with a body, `/late-events`, an event stream, `/late-empty`, a 204,
+/// and `/late-cut`, a 204 with a partial Fault, after 1000 ms; and
+/// `/late-close`, a close Fault, after 1100 ms, once the others' delays are
+/// over, since it ends their waits.
 let late_stubs : Array[String] = [
   (
     #|{ "id": "late-body", "mock": "m", "request": { "path": "/late-body" },
     #|  "response": { "status": 200, "body": "late" },
+    #|  "fault": { "delay": { "fixed": 1000 } } }
+  ),
+  (
+    #|{ "id": "late-events", "mock": "m", "request": { "path": "/late-events" },
+    #|  "response": { "status": 200, "events": [{ "data": "late" }] },
     #|  "fault": { "delay": { "fixed": 1000 } } }
   ),
   (
@@ -652,7 +658,7 @@ let late_stubs : Array[String] = [
 ]
 
 ///|
-async test "h2c: a connection error while a stream's task writes to a client that does not read, and two gRPC calls and four HTTP requests, two of them with connection Faults, wait for their delays, ends the connection with GOAWAY PROTOCOL_ERROR: they get no frame, each request is in the Journal, and a fresh connection is served" {
+async test "h2c: a connection error while a stream's task writes to a client that does not read, and two gRPC calls and five HTTP requests, one of them for an event stream and two with connection Faults, wait for their delays, ends the connection with GOAWAY PROTOCOL_ERROR: they get no frame, each request is in the Journal, and a fresh connection is served" {
   // Sources: RFC 9113, section 6.9, of a WINDOW_UPDATE with an increment of
   // 0: "errors on the connection flow-control window MUST be treated as a
   // connection error", of type PROTOCOL_ERROR; docs/http2.md, Connection
@@ -712,11 +718,12 @@ async test "h2c: a connection error while a stream's task writes to a client tha
           raw.get(9, "/late-empty"),
           raw.get(11, "/late-cut"),
           raw.get(13, "/late-close"),
+          raw.get(15, "/late-events"),
         ],
       )
       out.push("---")
       // They end together, in any order: sorted, a shorter line comes first.
-      let entries = smock.journal_once(7, within=patience_ms)
+      let entries = smock.journal_once(8, within=patience_ms)
       entries.sort()
       out.append(entries)
       out.push(smock.fresh())
@@ -729,7 +736,7 @@ async test "h2c: a connection error while a stream's task writes to a client tha
           #|DATA 1: 4 frames, 65535 octets
           #|--- the connection window widened by 8000000, then by 0 while the client does not read
           #|DATA 1: whole frames, some of the 8000000 octets granted
-          #|GOAWAY last=13 PROTOCOL_ERROR
+          #|GOAWAY last=15 PROTOCOL_ERROR
           #|closed
           #|---
           #|/huge: stub "huge", status 200
@@ -737,6 +744,7 @@ async test "h2c: a connection error while a stream's task writes to a client tha
           #|/late-body: stub "late-body", status 200
           #|/late-empty: stub "late-empty", status 204
           #|/late-close: stub "late-close", status null
+          #|/late-events: stub "late-events", status 200
           #|/helloworld.Greeter/SayHello: stub "late-error", status 200
           #|/helloworld.Greeter/SayHello: stub "late-reply", status 200
           #|then a fresh connection: 200 fast
