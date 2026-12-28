@@ -171,10 +171,10 @@ async test "an OK reply sends its initial metadata in its HEADERS and its traili
           #|(end)
         ),
       )
-      // "A `date` in `headers` takes its place", the place of smock's own,
-      // and one in `grpc.trailers` "goes out in the trailers, and smock's
-      // own stays in the HEADERS" (docs/grpc/metadata-and-status.md, Reply
-      // metadata).
+      // smock's own `date` goes out "in a reply's HEADERS, unless `headers`
+      // gives one", and one in `grpc.trailers` "goes out in the trailers,
+      // beside the one in the HEADERS" (docs/grpc/metadata-and-status.md,
+      // Reply metadata).
       let dated = [
         client.metadata_case("own-date"),
         client.metadata_case("own-date-trailers"),

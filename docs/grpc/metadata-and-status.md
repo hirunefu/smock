@@ -176,12 +176,6 @@ greeter.yaml: /stubs/0/response/grpc/trailers/x-note: must hold only characters 
 As with every field smock sends over HTTP/2, the spaces at either end of
 a value are trimmed when it is sent.
 
-smock sends its own `date`, the current time, in a reply's HEADERS. A
-`date` in `headers` takes its place. A `date` in `grpc.trailers` goes out
-in the trailers, and smock's own stays in the HEADERS. In a
-[Trailers-Only](#trailers-only) answer, which is one block, it takes the
-place of smock's own.
-
 With `template: true`, the values of both are text templates, rendered as
 header values are: the control characters they render become spaces, and
 tabs stay. Trailer values render after the message. smock checks a
@@ -198,6 +192,11 @@ Journal entry's `templateError` says why:
 ```
 
 A rendered `-bin` value loses its padding too.
+
+smock sends its own `date`, the current time, in a reply's HEADERS, unless
+`headers` gives one. A `date` in `grpc.trailers` goes out in the trailers,
+beside the one in the HEADERS. In a [Trailers-Only](#trailers-only) answer,
+which is one block, it takes the place of smock's own.
 
 An error whose reply has initial metadata is sent as HEADERS with it,
 then trailers with the status, the message and the trailing metadata, as
