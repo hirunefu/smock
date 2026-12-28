@@ -776,12 +776,18 @@ async test "smock serves an imported file like any other: its main status answer
 }
 
 ///|
-async test "smock import-openapi refuses a symlink, a directory, a missing directory and the document itself as --output, even with --overwrite on, before it reads the document, and leaves both directories as they were" {
+async test "smock import-openapi refuses a symlink, a directory, a FIFO, a missing directory and the document itself as --output, even with --overwrite on, before it reads the document, and leaves both directories as they were" {
   with_petstore(petstore_document, dir => {
     @fs.write_file("\{dir}/defs/real.json", "hand-written")
     @fs.symlink(target="real.json", "\{dir}/defs/link.json")
     @fs.symlink(target="missing.json", "\{dir}/defs/dangling.json")
     @fs.mkdir("\{dir}/defs/dir.json")
+    // The import guide (docs/importing-openapi.md, Regenerating) refuses
+    // "any other output that exists and is not a regular file, such as a
+    // FIFO, a socket or a device", as #101 asks.
+    let fifo = "\{dir}/defs/fifo.json"
+    let (status, _) = @process.collect_output_merged("mkfifo", [fifo])
+    inspect(status, content="0")
     @fs.symlink(target="../api", "\{dir}/defs/api-link")
     let before = "\{listing("\{dir}/defs")}\n--\n\{listing("\{dir}/api")}"
     // The first outputs are refused before the missing document is read.
@@ -789,6 +795,7 @@ async test "smock import-openapi refuses a symlink, a directory, a missing direc
       ("defs/link.json", "api/missing.json"),
       ("defs/dangling.json", "api/missing.json"),
       ("defs/dir.json", "api/missing.json"),
+      ("defs/fifo.json", "api/missing.json"),
       ("defs/nowhere/petstore.json", "api/missing.json"),
       ("defs/real.json/petstore.json", "api/missing.json"),
       ("api/petstore.json", "api/petstore.json"),
@@ -827,6 +834,10 @@ async test "smock import-openapi refuses a symlink, a directory, a missing direc
         #|status 1
         #|<dir>/defs/dir.json: is a directory, and smock import-openapi replaces only a regular file
         #|nothing written: 1 errors
+        #|defs/fifo.json, from api/missing.json:
+        #|status 1
+        #|<dir>/defs/fifo.json: is not a regular file, and smock import-openapi replaces only a regular file
+        #|nothing written: 1 errors
         #|defs/nowhere/petstore.json, from api/missing.json:
         #|status 1
         #|<dir>/defs/nowhere/petstore.json: cannot be written: its directory does not exist
@@ -861,6 +872,7 @@ async test "smock import-openapi refuses a symlink, a directory, a missing direc
     assert_true(
       @fs.kind("\{dir}/defs/link.json", follow_symlink=false) is SymLink,
     )
+    assert_true(@fs.kind(fifo) is Pipe)
     inspect(
       @fs.read_file("\{dir}/api/petstore.json").text() == petstore_document,
       content="true",

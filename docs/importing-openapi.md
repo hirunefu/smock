@@ -613,13 +613,14 @@ smock import-openapi api/petstore.yaml --mock petstore --output defs/petstore.ya
   and cut between two characters, so that none is longer than 255 bytes,
   the most that Linux's usual file systems take.
 - Some outputs are refused even with `--overwrite on`: a directory, a
-  symlink (even to a regular file), and the document itself or a file
-  its references name, which would be replaced by its own conversion. A
-  file that references name is known only once it is read, so that
-  refusal comes after the conversion, just before the file would be
-  written. The directory of `--output` must exist: the command makes no
-  directory. Each refusal is an error about `--output`, with exit status
-  1.
+  symlink (even to a regular file), any other output that exists and is
+  not a regular file, such as a FIFO, a socket or a device, and the
+  document itself or a file its references name, which would be replaced
+  by its own conversion. A file that references name is known only once it
+  is read, so that refusal comes after the conversion, just before the
+  file would be written. The directory of `--output` must exist: the
+  command makes no directory. Each refusal is an error about `--output`,
+  with exit status 1.
 
 ### Overrides
 
