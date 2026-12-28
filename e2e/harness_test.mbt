@@ -1725,9 +1725,10 @@ fn in_namespaces(
 
 ///|
 /// Why smock cannot run under the command `under` here (see `with_smock`),
-/// or `None` when it can: whether `true` can. A machine may lack a command
-/// or a systemd user manager, or refuse a user namespace to an unprivileged
-/// process, as Ubuntu 24.04 does.
+/// or `None` when it can: whether `true` can, with only `env` as its
+/// environment. A machine may lack a command or a systemd user manager, or
+/// refuse a user namespace to an unprivileged process, as Ubuntu 24.04 does
+/// by default.
 async fn unavailable_under(
   under : Array[String],
   env~ : Map[String, String] = Map([]),
@@ -1737,6 +1738,7 @@ async fn unavailable_under(
     command,
     [..under[1:], "true"],
     extra_env=env,
+    inherit_env=false,
   ) catch {
     err => return Some("\{command} cannot be run: \{err}")
   }

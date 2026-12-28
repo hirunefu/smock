@@ -815,7 +815,8 @@ user manager with the `memory` controller delegated to it (see
 [Run it on your machine](bench/README.md#run-it-on-your-machine)). Where a
 scope cannot get the limit, it prints why it skipped and passes.
 A few e2e tests run smock in a user namespace of its own, made with
-`unshare` from util-linux, to hide `/proc` or `/sys/fs/cgroup` from it.
+`unshare` from util-linux, to hide `/proc` or `/sys/fs/cgroup` from it, or
+to give it another host name, which `python3` sets.
 Where an unprivileged process may not make one, as Ubuntu 24.04 has it by
 default, such a test prints why it skipped and passes.
 

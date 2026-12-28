@@ -101,3 +101,51 @@ async test "Smock-Replica is the host name also where smock cannot read /proc, a
     ),
   )
 }
+
+///|
+async test "smock starts under a host name that is not UTF-8, and Smock-Replica is unknown, with or without /proc; a host name in UTF-8 is percent-encoded" {
+  // docs/admin-api.md, Responses and errors, on `Smock-Replica`: "It is
+  // `unknown` when the system gives smock no host name, or one that is not
+  // UTF-8." openapi/admin.json, on the same: "Bytes outside HTTP token
+  // characters are percent-encoded." smock 0.5.1 did not start under the
+  // second name (#554).
+  let set_name =
+    #|python3 -c "import socket, sys; socket.sethostname(bytes.fromhex(sys.argv[1]))" "$1"
+  // The host name `octets`, in hexadecimal, in a UTS namespace of its own.
+  let named = (octets : String, hide : String) => {
+    in_namespaces("\{set_name}\{hide}", args=[octets], more=["--uts"])
+  }
+  let without_proc = " && mount -t tmpfs tmpfs /proc"
+  let cases = [
+    ("caf\u{e9}", named("636166c3a9", "")),
+    ("FF FE, then host", named("fffe686f7374", "")),
+    ("FF FE, then host, without /proc", named("fffe686f7374", without_proc)),
+  ]
+  if unavailable_under(cases[2].1) is Some(reason) {
+    println(
+      "skipped \"smock starts under a host name that is not UTF-8\" (e2e/metrics_test.mbt): it runs smock under another host name in a user namespace, but \{reason}",
+    )
+    return
+  }
+  let out = []
+  for case in cases {
+    let (name, under) = case
+    let stopped = with_smock(["--port", "0"], under~, smock => {
+      let response = smock.admin("GET", "/metrics", token=None)
+      let replica = response.header("Smock-Replica").unwrap_or("none")
+      out.push("\{name}: \{response.status}, Smock-Replica: \{replica}")
+    })
+    out.push("exit status \{stopped.status}")
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|café: 200, Smock-Replica: caf%C3%A9
+      #|exit status 0
+      #|FF FE, then host: 200, Smock-Replica: unknown
+      #|exit status 0
+      #|FF FE, then host, without /proc: 200, Smock-Replica: unknown
+      #|exit status 0
+    ),
+  )
+}
