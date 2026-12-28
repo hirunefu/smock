@@ -1704,6 +1704,51 @@ async fn scope_unavailable() -> String? {
 }
 
 ///|
+/// The command that runs the command after it as root of a user namespace
+/// of its own, in a mount namespace of its own too, and in those that
+/// `more` asks `unshare` for. The shell script `script`, a list of commands
+/// joined by `&&` with `args` as its arguments, runs there first and
+/// changes what that command finds, such as its /proc; nothing outside sees
+/// the change. It becomes that command by exec, so the command keeps its
+/// process ID.
+fn in_namespaces(
+  script : String,
+  args~ : Array[String] = [],
+  more~ : Array[String] = [],
+) -> Array[String] {
+  let script = "\{script} && shift \{args.length()} && exec \"$@\""
+  [
+    "unshare", "--user", "--map-root-user", "--mount", ..more, "sh", "-c", script,
+    "sh", ..args,
+  ]
+}
+
+///|
+/// Why smock cannot run under the command `under` here (see `with_smock`),
+/// or `None` when it can: whether `true` can. A machine may lack a command
+/// or a systemd user manager, or refuse a user namespace to an unprivileged
+/// process, as Ubuntu 24.04 does.
+async fn unavailable_under(
+  under : Array[String],
+  env~ : Map[String, String] = Map([]),
+) -> String? {
+  let command = under[0]
+  let (status, output) = @process.collect_output_merged(
+    command,
+    [..under[1:], "true"],
+    extra_env=env,
+  ) catch {
+    err => return Some("\{command} cannot be run: \{err}")
+  }
+  if status == 0 {
+    None
+  } else {
+    let text = @utf8.decode_lossy(output.binary()).trim(chars="\n").to_owned()
+    Some("\{command} failed with exit status \{status}: \{text}")
+  }
+}
+
+///|
 /// The value of the sample `name` without labels in the Prometheus `text`.
 fn metric_value(text : String, name : String) -> Double raise {
   for line in metric_lines(text, name + " ") {

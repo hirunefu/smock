@@ -54,3 +54,50 @@ async test "/metrics needs no token, also with authentication on, and names the 
     )
   })
 }
+
+///|
+async test "Smock-Replica is the host name also where smock cannot read /proc, and unknown where the system gives smock no host name" {
+  // docs/admin-api.md, Responses and errors: "Every response, errors
+  // included, names the replica that handled it in `Smock-Replica`: the
+  // host name"; "It is `unknown` when the system gives smock no host name".
+  // Without /proc, only `uname -n` gives it.
+  let hidden = in_namespaces("mount -t tmpfs tmpfs /proc")
+  if unavailable_under(hidden) is Some(reason) {
+    println(
+      "skipped \"Smock-Replica is the host name also where smock cannot read /proc\" (e2e/metrics_test.mbt): it hides /proc from smock in a user namespace, but \{reason}",
+    )
+    return
+  }
+  let (_, uname) = @process.collect_stdout("uname", ["-n"])
+  let host = uname.text().trim().to_owned()
+  let out = []
+  with_definitions([("silent/uname", "#!/bin/sh\nexit 0\n")], dir => {
+    @fs.chmod("\{dir}/silent/uname", 0o755)
+    let cases = [
+      ("the system's uname", []),
+      // `dir` itself holds no command.
+      ("no uname on the PATH", ["env", "PATH=\{dir}"]),
+      ("a uname that prints nothing", ["env", "PATH=\{dir}/silent"]),
+    ]
+    for case in cases {
+      let (name, path) = case
+      let _ = with_smock(["--port", "0"], under=[..hidden, ..path], smock => {
+        let response = smock.admin("GET", "/metrics", token=None)
+        let replica = match response.header("Smock-Replica") {
+          Some(name) if name == host => "<the host name>"
+          Some(name) => name
+          None => "none"
+        }
+        out.push("\{name}: \{response.status}, Smock-Replica: \{replica}")
+      })
+    }
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|the system's uname: 200, Smock-Replica: <the host name>
+      #|no uname on the PATH: 200, Smock-Replica: unknown
+      #|a uname that prints nothing: 200, Smock-Replica: unknown
+    ),
+  )
+}
