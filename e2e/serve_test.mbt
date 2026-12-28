@@ -131,6 +131,29 @@ async test "when the port is taken, smock logs that it cannot listen and exits w
         #|{"level":"error","msg":"cannot listen","listener":"plain","address":"0.0.0.0:*","error":"OSError(\"@socket.TcpServer::new(): Address already in use\")"}
       ),
     )
+    // The admin port too: "Each smock needs its own plain, TLS and Admin
+    // API ports; a second one on a port in use exits with `cannot listen`
+    // and `Address already in use`" (docs/mockoon/worked-example.md). "The
+    // admin port opens before the definitions load" (docs/admin-api.md,
+    // Probes), so smock listens on no port. The rest of the error's words
+    // are in no document.
+    let third = run_smock(["serve", "--port", "0"], env={
+      "SMOCK_ADMIN_PORT": first.admin_port.to_string(),
+    })
+    let log = log_entries(third.logs)
+    let at = log.rev_find("\"error\":").unwrap_or(log.length())
+    inspect(
+      "status \{third.status}\n\{log[:at]}\nAddress already in use: \{log[at:].contains("Address already in use")}",
+      content=(
+        #|status 1
+        #|{"level":"info","msg":"smock starting","version":"*","commit":"*","toolchain":"*","adminAuth":"on"}
+        #|{"level":"info","msg":"random seed","seed":"*"}
+        #|{"level":"info","msg":"journal byte bound","maxBytes":"*","source":"*","memoryLimit":"*"}
+        #|{"level":"info","msg":"state byte bound","maxBytes":"*","source":"*","memoryLimit":"*"}
+        #|{"level":"error","msg":"cannot listen","listener":"admin","address":"0.0.0.0:*",
+        #|Address already in use: true
+      ),
+    )
   })
 }
 
