@@ -595,3 +595,106 @@ async test "h2c: a stream reset while its task writes part of its body to a clie
     })
   })
 }
+
+///|
+/// The Mock `greeter`, for the Host `greeter.svc`, with gRPC's helloworld
+/// set, and two gRPC Stubs on SayHello, told apart by `x-case`, that answer
+/// after a delay of 1000 ms: `late-reply` with a message, and `late-error`
+/// with an error that has initial metadata, so both send HEADERS, then
+/// more.
+let delayed_greeter : String =
+  #|mocks:
+  #|  - name: greeter
+  #|    hosts: [greeter.svc]
+  #|    grpc: { descriptorSet: greeter.binpb }
+  #|stubs:
+  #|  - id: late-reply
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: reply } }
+  #|    response: { json: { message: Hello Tom } }
+  #|    fault: { delay: { fixed: 1000 } }
+  #|  - id: late-error
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: error } }
+  #|    response:
+  #|      headers: { x-served-by: smock }
+  #|      grpc: { status: NOT_FOUND }
+  #|    fault: { delay: { fixed: 1000 } }
+
+///|
+async test "h2c: a connection error while a stream's task writes to a client that does not read, and two gRPC calls wait for their delays, ends the connection with GOAWAY PROTOCOL_ERROR: the calls get no frame, each request is in the Journal, and a fresh connection is served" {
+  // Sources: RFC 9113, section 6.9, of a WINDOW_UPDATE with an increment of
+  // 0: "errors on the connection flow-control window MUST be treated as a
+  // connection error", of type PROTOCOL_ERROR; docs/http2.md, Connection
+  // errors: "smock then sends GOAWAY with the error code RFC 9113 gives,
+  // and closes the connection", and "the client opens a new connection for
+  // the rest"; the same document, Streams that wait: "every stream of a
+  // connection that closes" stops waiting at once, and "gets no more of its
+  // response. [...] Each such request is in the Journal, as a request whose
+  // client goes away is."
+  //
+  // The calls' delays end while stream 1's task is blocked in its write, so
+  // their HEADERS come only once the connection has failed. That needs the
+  // socket's buffers to take less than the client grants; where they take
+  // it all, every assertion here holds all the same
+  // (`RawH2::fail_while_blocked`).
+  let definitions = [..huge_definitions([]), ("greeter.yaml", delayed_greeter)]
+  with_definitions(definitions, dir => {
+    write_bytes(
+      dir,
+      "files/greeter.binpb",
+      @fs.read_file(greeter_set_path).binary(),
+    )
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      let hello = framed(@fs.read_file(hello_request_path).binary())
+      let call = (stream : Int32, case : String) => {
+        [
+          headers_frame(
+            stream,
+            raw.block(
+              call_fields("/helloworld.Greeter/SayHello", "greeter.svc", more=[
+                ("x-case", case),
+              ]),
+            ),
+            end_stream=false,
+          ),
+          @http2.Frame::Data(
+            stream_id=stream,
+            data=hello,
+            end_stream=true,
+            padding=0,
+          ),
+        ]
+      }
+      let out = raw.fail_while_blocked(
+        [raw.get(1, "/huge"), ..call(3, "reply"), ..call(5, "error")],
+      )
+      out.push("---")
+      // The three end together, in any order.
+      let entries = smock.journal_once(3, within=patience_ms)
+      entries.sort()
+      out.append(entries)
+      out.push(smock.fresh())
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 9000000]
+          #|DATA 1: 4 frames, 65535 octets
+          #|--- the connection window widened by 8000000, then by 0 while the client does not read
+          #|DATA 1: whole frames, some of the 8000000 octets granted
+          #|GOAWAY last=5 PROTOCOL_ERROR
+          #|closed
+          #|---
+          #|/huge: stub "huge", status 200
+          #|/helloworld.Greeter/SayHello: stub "late-error", status 200
+          #|/helloworld.Greeter/SayHello: stub "late-reply", status 200
+          #|then a fresh connection: 200 fast
+        ),
+      )
+    })
+  })
+}

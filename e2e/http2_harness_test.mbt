@@ -1291,6 +1291,90 @@ fn granted_part(line : String, granted : Int32) -> String {
 }
 
 ///|
+/// The Definition files for `RawH2::fail_while_blocked`: Mock `m`, for
+/// `localhost`, with Stubs that answer `GET /huge` with a body of 9,000,000
+/// octets and `GET /fast` with a short one, then `stubs`, further Stubs,
+/// each as JSON.
+fn huge_definitions(stubs : Array[String]) -> Array[(String, String)] {
+  let all = [
+    (
+      #|{ "id": "huge", "mock": "m", "request": { "path": "/huge" },
+      #|  "response": { "status": 200, "bodyFile": "huge.txt" } }
+    ),
+    (
+      #|{ "id": "fast", "mock": "m", "request": { "path": "/fast" },
+      #|  "response": { "status": 200, "body": "fast" } }
+    ),
+    ..stubs,
+  ]
+  [
+    (
+      "m.json",
+      "{ \"mocks\": [{ \"name\": \"m\", \"hosts\": [\"localhost\"] }], \"stubs\": [\n\{all.join(",\n")} ] }",
+    ),
+    ("files/huge.txt", String::make(9_000_000, 'x')),
+  ]
+}
+
+///|
+/// Ends a connection with an error while a stream's task is writing to a
+/// client that does not read, and other responses wait for their delays.
+/// The connection is one opened with `settings` false, to a smock that
+/// serves `huge_definitions`. `requests`, sent in one write, are `GET
+/// /huge` on stream 1, then requests that smock answers after a delay of
+/// 1000 ms. Once the first 65,535 octets of the body are read, the client:
+///
+/// - widens the connection window by 8,000,000, more than the socket's
+///   buffers take while it does not read, and reads no more than the
+///   first DATA frame of it, so stream 1's task is blocked in a write;
+/// - 300 ms later, sends a WINDOW_UPDATE of 0 for the connection, a
+///   connection error, whose GOAWAY waits for that write;
+/// - 1000 ms later, once the delays are over and the responses wait for
+///   that write too, reads until the connection ends.
+///
+/// Returns what it read, as `runs_until` shows it, one item per line, but
+/// how much of the grant came, which depends on the socket's buffers, as
+/// `granted_part` shows it.
+///
+/// Where the buffers take all of the grant, nothing blocks: the connection
+/// has ended before the delays are over. The client then reads the same,
+/// but the responses do not meet the failed connection.
+async fn RawH2::fail_while_blocked(
+  self : RawH2,
+  requests : Array[@http2.Frame],
+) -> Array[String] {
+  // The task sends at most 8,000,000 less 65,535 octets of the grant, all
+  // that is left of its stream's window, so never the whole.
+  let granted = 8_000_000
+  self.send(
+    [
+      Settings(
+        params=[(@http2.settings_initial_window_size, granted)],
+        ack=false,
+      ),
+      ..requests,
+    ],
+  )
+  let out = [self.runs_until(data_seen(1, 65_535))]
+  self.send([WindowUpdate(stream_id=0, increment=granted)])
+  out.push(
+    "--- the connection window widened by \{granted}, then by 0 while the client does not read",
+  )
+  out.push(granted_part(self.runs_until(data_seen(1, 1)), granted))
+  @async.sleep(300)
+  self.send([WindowUpdate(stream_id=0, increment=0)])
+  @async.sleep(1000)
+  for line in self.runs_until(_ => false).split("\n") {
+    let line = granted_part(line.to_owned(), granted)
+    // The rest of the run of DATA whose first frame is shown already.
+    if out.last() != Some(line) {
+      out.push(line)
+    }
+  }
+  out
+}
+
+///|
 /// Whether `frame` ends `stream`: DATA or HEADERS with END_STREAM, or
 /// RST_STREAM.
 fn ends_stream(frame : @http2.Frame, stream : Int32) -> Bool {
