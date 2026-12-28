@@ -170,6 +170,10 @@ takes: the idle timeout runs from the end of the last response. A request
 that has begun holds off the idle timeout, even a shorter one: from its
 first byte it has the whole read timeout to arrive.
 
+When a client closes its connection while smock waits for the TLS
+handshake, for a request or for the rest of one, smock closes its end too,
+without a response, and logs nothing.
+
 Known limitation: after answering a request with 400, 413, 431, 501 or 505,
 smock closes the connection without reading the rest of the request. A
 client that is still sending it, such as a body over `--body-limit`, may

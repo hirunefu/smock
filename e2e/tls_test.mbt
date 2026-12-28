@@ -434,3 +434,134 @@ async test "a stalled or failed handshake affects only its own connection, and t
     })
   })
 }
+
+///|
+/// How many sockets the process `pid` has open: those it listens on, its
+/// connections and any of its own, but no file that it reads now and then.
+async fn open_sockets(pid : Int32) -> Int32 {
+  let fds = "/proc/\{pid}/fd"
+  let mut sockets = 0
+  for fd in @fs.readdir(fds) {
+    // A file closed since the directory was read is no open socket.
+    let kind = @fs.kind("\{fds}/\{fd}") catch { _ => continue }
+    if kind is Socket {
+      sockets += 1
+    }
+  }
+  sockets
+}
+
+///|
+/// Has a client connect to `port`, do `begin` once smock has taken the
+/// connection, and close it; then waits until smock has closed its end,
+/// which is when it has no more than `idle` sockets open again, as before
+/// the first connection. The wait ends well before the idle timeout, 60 s
+/// by default, could close the connection.
+async fn client_leaves(
+  smock : Smock,
+  port : Int32,
+  idle : Int32,
+  begin : async (@socket.Tcp) -> Unit,
+) -> String {
+  let until = (reached : (Int32) -> Bool) => {
+    let done = wait_for(patience_ms, () => {
+      if reached(open_sockets(smock.pid)) {
+        Some(())
+      } else {
+        None
+      }
+    })
+    done is Some(_)
+  }
+  let ready = until(sockets => sockets <= idle)
+  let tcp = @socket.Tcp::connect(@socket.Addr::parse("127.0.0.1:\{port}"))
+  let taken = {
+    defer tcp.close()
+    let taken = until(sockets => sockets > idle)
+    begin(tcp)
+    taken
+  }
+  let closed = until(sockets => sockets <= idle)
+  if ready && taken && closed {
+    "smock closed its end"
+  } else {
+    "no other connection: \{ready}, taken: \{taken}, smock closed its end: \{closed}"
+  }
+}
+
+///|
+/// Drives the client's side of a TLS handshake over `tcp` until the client
+/// is done, and does not send what it then owes: its last flight, which
+/// smock waits for (TLS 1.3; RFC 8446, section 2). The client has read all
+/// that smock sent, so closing `tcp` sends a FIN, not an RST.
+async fn handshake_without_last_flight(tcp : @socket.Tcp) -> Unit {
+  let tls = @openssl.ClientConfig(trusted=@utf8.encode(@testcerts.root_ca), alpn=[]).connect(
+    server_name="localhost",
+  )
+  let input = FixedArray::make(16 * 1024, b'\x00')
+  let handshake = @async.with_timeout_opt(patience_ms, () => {
+    while !tls.handshake() {
+      let output = tls.take_output()
+      if output.length() > 0 {
+        tcp.write(output)
+      }
+      let n = tcp.read(input)
+      if n == 0 {
+        fail("smock closed the connection during the handshake")
+      }
+      tls.receive(input.unsafe_reinterpret_as_bytes()[:n])
+    }
+  })
+  guard handshake is Some(_) else { fail("no TLS handshake in time") }
+}
+
+///|
+async test "when a client closes its connection before a request or during the TLS handshake, smock closes its end too, long before the idle timeout, keeps serving and logs nothing" {
+  // docs/running.md, Limits and timeouts: "When a client closes its
+  // connection while smock waits for the TLS handshake, for a request or
+  // for the rest of one, smock closes its end too, without a response, and
+  // logs nothing." RFC 9112, section 9.5, asks a server to respond to a
+  // closure, "since prompt closure of both sides of a connection enables
+  // allocated system resources to be reclaimed".
+  with_definitions([("users.json", users)], dir => {
+    with_certificates(certs => {
+      let stopped = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {
+        let idle = open_sockets(smock.pid)
+        let out = [
+          "nothing sent: \{client_leaves(smock, smock.port, idle, _ => ())}",
+          "half a request head: " +
+          client_leaves(smock, smock.port, idle, tcp => {
+            tcp.write("GET /users/1 HTTP/1.1\r\nHost: local")
+          }),
+          // The first octets of a TLS record, as in the test above.
+          "part of a ClientHello: " +
+          client_leaves(smock, smock.tls_port, idle, tcp => {
+            tcp.write(b"\x16\x03\x01\x02\x00\x01")
+          }),
+          "all of the handshake but the client's last flight: " +
+          client_leaves(
+            smock,
+            smock.tls_port,
+            idle,
+            handshake_without_last_flight,
+          ),
+          "HTTPS after them: " +
+          status_line(smock.exchange(Tls(certs), get_user)),
+          "HTTP after them: " + status_line(smock.exchange(Plain, get_user)),
+        ]
+        inspect(
+          out.join("\n"),
+          content=(
+            #|nothing sent: smock closed its end
+            #|half a request head: smock closed its end
+            #|part of a ClientHello: smock closed its end
+            #|all of the handshake but the client's last flight: smock closed its end
+            #|HTTPS after them: HTTP/1.1 200 OK
+            #|HTTP after them: HTTP/1.1 200 OK
+          ),
+        )
+      })
+      inspect(log_entries(stopped.logs), content=startup_only)
+    })
+  })
+}
