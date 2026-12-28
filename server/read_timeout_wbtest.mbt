@@ -60,6 +60,10 @@ async test "a connection whose octets keep coming ends once the read timeout has
   // port". docs/running.md, Limits and timeouts, over HTTP/1.1: "from its
   // first byte it has the whole read timeout to arrive."
   //
+  // The same section of docs/running.md, of how both end: "a timeout, read,
+  // idle or write, closes the connection without a response." docs/http2.md,
+  // Timeouts, gives a late preface GOAWAY on the TLS port alone.
+  //
   // The octets of each case take over 100 ms, five times the read timeout,
   // but each comes well within it.
   let settings = @settings.ServeSettings::from_matches(
