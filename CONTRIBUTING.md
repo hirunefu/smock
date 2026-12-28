@@ -1074,7 +1074,10 @@ gh workflow run coverage-e2e.yml --ref main
 gh run download <run id> --name coverage-e2e --dir coverage-e2e
 ```
 
-It runs `scripts/coverage-e2e.sh` on an amd64 runner, which does what
+The job first allows unprivileged user namespaces, with `sysctl`, so that
+the e2e tests that run smock in one do not skip
+([Build and test](#build-and-test)). It then runs
+`scripts/coverage-e2e.sh` on an amd64 runner, which does what
 [Build and test](#build-and-test) shows by hand:
 
 - `scripts/coverage.sh` runs the in-process tests with coverage, and
