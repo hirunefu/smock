@@ -333,7 +333,7 @@ async test "h2c: on one connection, several uploads past --body-limit and one st
 }
 
 ///|
-async test "h2c: a request whose HEADERS ask for 100-continue and do not end the stream gets 100, or 413 when its content-length is over --body-limit, and one that has no body to send gets its response alone" {
+async test "h2c: a request whose HEADERS ask for 100-continue and do not end the stream gets 100, or 413 when its content-length is over --body-limit, and one that has no body to send, or that smock refuses with 400, gets its response alone" {
   with_definitions([("files.json", uploads)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0", "--body-limit", "10"], smock => {
       let raw = smock.raw_h2()
@@ -397,6 +397,18 @@ async test "h2c: a request whose HEADERS ask for 100-continue and do not end the
       raw.send([Data(stream_id=9, data=b"", end_stream=true, padding=0)])
       out.push("Then the end of the stream:")
       out.push(raw.frames_until_stream_ends(9))
+      // docs/http2.md, Request bodies: 100 Continue is for HEADERS that "do
+      // not end the stream". RFC 9110, section 10.1.1: "A server MAY omit
+      // sending a 100 (Continue) response if [...] the framing indicates
+      // that there is no content."
+      raw.send([headers_frame(11, raw.block(unknown))])
+      out.push("HEADERS that end the stream, with no declared length:")
+      out.push(raw.frames_until_stream_ends(11))
+      let malformed = request_fields("POST", "/upload x", "localhost")
+      malformed.append(expect)
+      raw.send([headers_frame(13, raw.block(malformed), end_stream=false), ping])
+      out.push("A request refused with 400:")
+      out.push(raw.frames_until_ping_ack())
       out.push("Journal:")
       out.push(uploads_journaled(smock))
       inspect(
@@ -425,8 +437,15 @@ async test "h2c: a request whose HEADERS ask for 100-continue and do not end the
           #|Then the end of the stream:
           #|HEADERS 9 END_HEADERS [:status: 201, smock-mock: files; via=default, date: <now>, content-length: 6]
           #|DATA 9 END_STREAM 6 octets
+          #|HEADERS that end the stream, with no declared length:
+          #|HEADERS 11 END_HEADERS [:status: 201, smock-mock: files; via=default, date: <now>, content-length: 6]
+          #|DATA 11 END_STREAM 6 octets
+          #|A request refused with 400:
+          #|HEADERS 13 END_STREAM END_HEADERS [:status: 400, date: <now>, content-length: 0]
+          #|RST_STREAM 13 PROTOCOL_ERROR
           #|Journal:
           #|POST /upload abcdef 201
+          #|POST /upload  201
           #|POST /upload  201
           #|POST /upload  201
         ),
