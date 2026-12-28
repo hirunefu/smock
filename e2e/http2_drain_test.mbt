@@ -616,6 +616,129 @@ async test "h2c: a close Fault while the first GOAWAY of the drain waits for a c
 }
 
 ///|
+async test "h2c: the drain sends no GOAWAY and no PING after the GOAWAY of an error or a defence, though its client does not read for a while: not its first GOAWAY, which waits when a WINDOW_UPDATE of 0 or a flood of PRIORITY frames comes, nor the final one, which comes due after a frame that is too large (#558)" {
+  // RFC 9113, section 6.8: "Endpoints MUST NOT increase the value they send
+  // in the last stream identifier". docs/http2.md, The drain, step 1: "A
+  // connection that is already closing after a GOAWAY gets no other GOAWAY
+  // and no PING, since no GOAWAY may name a higher stream ID than one before
+  // it".
+  //
+  // The GOAWAY each connection gets is from the same document, Connection
+  // errors: "smock then sends GOAWAY with the error code RFC 9113 gives, and
+  // closes the connection", which for a WINDOW_UPDATE of 0 on the connection
+  // is PROTOCOL_ERROR (RFC 9113, section 6.9); "A frame larger than 16,384
+  // octets [...] gets `FRAME_SIZE_ERROR`"; and "A connection that a defence
+  // closes with GOAWAY gets `ENHANCE_YOUR_CALM`", as for more than 100
+  // frames that do no work in one second, PRIORITY frames among them
+  // (Defences).
+  //
+  // Three clients do not read, each while stream 1's task writes to it:
+  //
+  // - `broken` and `flooding` stop before SIGTERM, so the first GOAWAY of the
+  //   drain waits for that write, and then so does that of the WINDOW_UPDATE
+  //   of 0 or of the 101 PRIORITY frames;
+  // - `oversized` has the first GOAWAY and the PING, stops after them, and
+  //   sends the header of a frame of 16,385 octets, whose GOAWAY waits for
+  //   that write. The final GOAWAY is due a second after the PING, which it
+  //   does not answer.
+  //
+  // That needs the socket's buffers to take less than each client grants.
+  // Where they take it all, or smock is slow, GOAWAYs of the drain go out
+  // before that of the error or the defence. That is as right, so they are
+  // left out of what the test shows when they come before it. What comes of
+  // the body is not this test's matter, so its DATA is left out too.
+  with_definitions(huge_definitions([]), dir => {
+    let stopped = with_smock(
+      ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],
+      smock => {
+        let broken = smock.raw_h2(settings=false)
+        defer broken.close()
+        let flooding = smock.raw_h2(settings=false)
+        defer flooding.close()
+        let oversized = smock.raw_h2(settings=false)
+        defer oversized.close()
+        for raw in [broken, flooding, oversized] {
+          let _ = raw.begin_huge([raw.get(1, "/huge")])
+        }
+        let broken_granted = broken.block_huge()
+        let flooding_granted = flooding.block_huge()
+        @async.sleep(300)
+        smock.terminate()
+        // smock starts the drain of all its connections at once, so it has
+        // started those of the other two once `oversized` has its PING.
+        let warned = oversized.runs_until(is_ping)
+        let oversized_granted = oversized.block_huge()
+        broken.send([WindowUpdate(stream_id=0, increment=0)])
+        let priority : @http2.Frame = Priority(stream_id=1, priority={
+          exclusive: false,
+          stream_dependency: 0,
+          weight: 16,
+        })
+        flooding.send(times(priority, 101))
+        @async.sleep(300)
+        let head : @http2.FrameHeader = {
+          length: 16385,
+          ftype: @http2.frame_data,
+          flags: 0,
+          stream_id: 1,
+        }
+        oversized.send_bytes(head.encode())
+        // Until more than a second after the PING.
+        @async.sleep(1000)
+        // What `raw` gets once its client reads again, whose own GOAWAY is
+        // the line `own`.
+        let rest = async fn(raw : RawH2, granted : String, own : String) {
+          without_before(
+            raw.unblock_huge(granted, _ => false),
+            [
+              "GOAWAY last=2147483647 NO_ERROR", "PING", "GOAWAY last=1 NO_ERROR",
+            ],
+            own,
+          ).filter(shown => !shown.has_prefix("DATA "))
+        }
+        inspect(
+          [
+            "a WINDOW_UPDATE of 0 while the first GOAWAY waits:",
+            ..rest(broken, broken_granted, "GOAWAY last=1 PROTOCOL_ERROR"),
+            "a flood of PRIORITY frames while the first GOAWAY waits:",
+            ..rest(
+              flooding, flooding_granted, "GOAWAY last=1 ENHANCE_YOUR_CALM",
+            ),
+            "the first GOAWAY, then a frame that is too large, then the final GOAWAY due:",
+            warned,
+            ..rest(
+              oversized, oversized_granted, "GOAWAY last=1 FRAME_SIZE_ERROR",
+            ),
+            "exit status \{smock.exited()}",
+          ].join("\n"),
+          content=(
+            #|a WINDOW_UPDATE of 0 while the first GOAWAY waits:
+            #|GOAWAY last=1 PROTOCOL_ERROR
+            #|closed
+            #|a flood of PRIORITY frames while the first GOAWAY waits:
+            #|GOAWAY last=1 ENHANCE_YOUR_CALM
+            #|closed
+            #|the first GOAWAY, then a frame that is too large, then the final GOAWAY due:
+            #|GOAWAY last=2147483647 NO_ERROR
+            #|PING
+            #|GOAWAY last=1 FRAME_SIZE_ERROR
+            #|closed
+            #|exit status 0
+          ),
+        )
+      },
+    )
+    inspect(
+      drain_entries(stopped.logs),
+      content=(
+        #|{"level":"info","msg":"drain started","timeoutMs":10000}
+        #|{"level":"info","msg":"drain ended","connectionsCut":0}
+      ),
+    )
+  })
+}
+
+///|
 async test "h2c: a close Fault on a request that ends after the final GOAWAY of the drain sends its own GOAWAY NO_ERROR, which names the same stream, and the connection closes with a FIN a second later" {
   with_definitions(fault_definitions(), dir => {
     let stopped = with_smock(

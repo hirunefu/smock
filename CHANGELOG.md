@@ -8,6 +8,15 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Fixed
+
+- Once a connection error or a defence ends an HTTP/2 connection with
+  GOAWAY, the drain sends it no GOAWAY and no PING. It could still send
+  them after that GOAWAY when the client did not read for a while, and the
+  drain's first GOAWAY names a higher stream ID, which RFC 9113, section
+  6.8, forbids ([The drain](docs/http2.md#the-drain),
+  [smock#558](https://github.com/hirunefu/smock/issues/558)).
+
 ## [0.5.1] - 2026-12-28
 
 **Upgrading from 0.5.0.** This release corrects bugs, most of them in

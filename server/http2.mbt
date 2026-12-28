@@ -189,6 +189,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
       reading: false,
       closing: false,
       close_at: forever,
+      failed: false,
       drain: Off,
       final_at: forever,
       last_read: Stopwatch::start(),
@@ -372,6 +373,13 @@ priv struct H2Connection {
   /// Once that GOAWAY is written, when the connection closes if the client
   /// has not closed it first; `forever` before.
   mut close_at : Int64
+  /// Whether an error or a defence ends the connection, its GOAWAY queued:
+  /// `judge` or `hand` refused a frame, or one was too large. `serve` sets
+  /// it, then waits until that GOAWAY is written, which another task's write
+  /// can hold up. The drain sends nothing after that GOAWAY (`start_drain`,
+  /// `final_goaway`). It is not `closing`, since the connection's deadlines
+  /// run on meanwhile (`expire`).
+  mut failed : Bool
   /// Where the connection's drain stands (`start_drain`).
   mut drain : H2Drain
   /// Once the first GOAWAY of the drain is written, when smock sends the
@@ -424,6 +432,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
       Frame(head, frame) => {
         if !self.judge(head, frame) {
           // The GOAWAY the judge queued goes out first.
+          self.failed = true
           self.writer.write_last(out)
           return
         }
@@ -433,6 +442,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
         self.conn.goaway(code=@http2.error_frame_size_error) catch {
           _ => ()
         }
+        self.failed = true
         self.writer.write_last(out)
         return
       }
@@ -451,6 +461,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
     }
     if !self.hand(octets, out) {
       // The GOAWAY of the `Conn`'s connection error goes out first.
+      self.failed = true
       self.writer.write_last(out)
       return
     }
@@ -1134,8 +1145,11 @@ let final_goaway_ms : Int64 = 1000
 /// A task writes the first GOAWAY and its PING (`drain_frames`) as soon as
 /// no other task writes: after the `Conn`'s SETTINGS, which must come first
 /// (RFC 9113, section 3.4), and which the reader takes for its first write
-/// before any other task of the connection runs. When the client
-/// acknowledges the PING, or a second after they are written
+/// before any other task of the connection runs. It writes neither when
+/// another GOAWAY ends the connection by then, one with NO_ERROR (`closing`)
+/// or that of an error or a defence (`failed`).
+///
+/// When the client acknowledges the PING, or a second after they are written
 /// (`final_goaway_ms`), the final GOAWAY follows (`final_goaway`). Streams
 /// up to the stream it names finish, and once none is in progress, the
 /// connection closes, as after any GOAWAY with NO_ERROR
@@ -1150,10 +1164,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::start_drain(
   self.drain = Warned
   self.group.spawn_bg(no_wait=true, () => {
     self.writer.wait()
-    // The connection began to close meanwhile, after a GOAWAY that names a
-    // lower stream ID, which no later GOAWAY may raise (RFC 9113, section
-    // 6.8).
-    if self.closing {
+    // The connection began to close meanwhile, or failed, after a GOAWAY
+    // that names a lower stream ID, which no later GOAWAY may raise (RFC
+    // 9113, section 6.8).
+    if self.closing || self.failed {
       return
     }
     // Its acknowledgement is one smock is owed, not a frame that does no
@@ -1176,9 +1190,14 @@ fn[S : @io.Writer + ReadOutput] H2Connection::start_drain(
 /// streams up to it finish, and the `Conn` ignores those above it, which
 /// the client sends again on a new connection. The connection then closes
 /// as soon as no stream is in progress (`read_more`, `answered`, `expire`).
+/// When an error or a defence ends the connection first (`failed`), it
+/// queues nothing: the drain sends no GOAWAY after theirs.
 fn H2Connection::final_goaway(self : H2Connection) -> Unit {
   self.drain = Told
   self.final_at = forever
+  if self.failed {
+    return
+  }
   self.conn.goaway() catch {
     _ => ()
   }
