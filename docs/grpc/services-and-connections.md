@@ -130,6 +130,10 @@ whole, sends one response message and the OK trailers, then RST_STREAM
 not read. Clients open a new call for their next request, as grpcurl,
 grpc-go and grpc-python do, so every command works.
 
+When the first message has arrived, smock looks the call up again, so a
+call that a reload has left without the service gets the answer its
+HEADERS would get at that time ([Reloads](../grpc.md#reloads)).
+
 The [protocol
 checks](unmatched-and-refused-calls.md#protocol-checks-and-limits) come
 first, as for any call, and a first message that does not decode as a

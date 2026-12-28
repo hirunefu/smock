@@ -335,6 +335,78 @@ async test "reflection: a request on a stream the client keeps open is answered 
 }
 
 ///|
+/// docs/grpc/services-and-connections.md, One request per call: "When the
+/// first message has arrived, smock looks the call up again, so a call that
+/// a reload has left without the service gets the answer its HEADERS would
+/// get at that time". That is the answer to a method the set lacks, `unknown method`, then RST_STREAM
+/// NO_ERROR while the client still sends, and the Journal records it with
+/// an empty body whose size counts the octets that had arrived
+/// (docs/grpc/unmatched-and-refused-calls.md, Calls answered from their
+/// HEADERS).
+async test "reflection: a reload that turns reflection off between a call's HEADERS and its first message gives the call the answer its HEADERS would get then" {
+  with_sets(
+    [("mocks.yaml", reflection_mocks)],
+    [("annotated.binpb", "annotated/annotated.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let raw = smock.raw_h2()
+        defer raw.close()
+        let out = [raw.acknowledge_settings()]
+        // The answer to the PING says that smock has read the HEADERS.
+        raw.send([
+          headers_frame(
+            1,
+            raw.block(call_fields(reflection_path("v1"), "reflected.svc")),
+            end_stream=false,
+          ),
+          Ping(payload=b"\x00\x00\x00\x00\x00\x00\x00\x01", ack=false),
+        ])
+        out.push("its HEADERS, with reflection on:")
+        out.push(raw.frames_until_ping_ack())
+        let before = smock.status()
+        write(
+          dir,
+          "mocks.yaml",
+          reflection_mocks.replace(old="reflection: true, ", new=""),
+        )
+        let _ = smock.swapped(before)
+        raw.send([
+          Data(
+            stream_id=1,
+            data=framed(reflection_fixture("list")),
+            end_stream=false,
+            padding=0,
+          ),
+        ])
+        out.push("its message, with reflection off:")
+        out.append(
+          raw.frames_until(@async.now(), frame => {
+            frame is RstStream(stream_id=1, ..)
+          }).shown,
+        )
+        out.push(calls_journaled(smock))
+        out.push(smock.metric("smock_requests_total"))
+        out.push(smock.metric("smock_unmatched_requests_total"))
+        inspect(
+          out.join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|its HEADERS, with reflection on:
+            #|SETTINGS ACK
+            #|its message, with reflection off:
+            #|HEADERS 1 END_STREAM END_HEADERS [:status: 200, content-type: application/grpc, grpc-status: 12, grpc-message: unknown method, date: <now>]
+            #|RST_STREAM 1 NO_ERROR
+            #|"accounts" /grpc.reflection.v1.ServerReflection/ServerReflectionInfo ""/8 200 "UNIMPLEMENTED" near miss null
+            #|smock_requests_total{mock="accounts",stub=""} 1
+            #|smock_unmatched_requests_total{mock="accounts"} 1
+          ),
+        )
+      })
+    },
+  )
+}
+
+///|
 async test "reflection: the health service is described from the descriptor smock embeds, or from the Mock's set when it defines grpc.health.v1, and a Mock without a set lists health alone" {
   let yaml =
     #|mocks:
