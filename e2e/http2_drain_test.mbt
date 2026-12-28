@@ -486,3 +486,92 @@ async test "h2c: SIGTERM while a connection closes after the GOAWAY of a close F
     )
   })
 }
+
+///|
+/// `lines`, without each line of `early` that comes before the line `last`.
+fn without_before(
+  lines : Array[String],
+  early : Array[String],
+  last : String,
+) -> Array[String] {
+  let end = lines.search(last).unwrap_or(0)
+  let out = []
+  for i, line in lines {
+    if i >= end || !early.contains(line) {
+      out.push(line)
+    }
+  }
+  out
+}
+
+///|
+async test "h2c: a close Fault while the first GOAWAY of the drain waits for a client that does not read ends the connection with its own GOAWAY: once the client reads again, no GOAWAY names a higher stream after it, no PING follows, and the connection closes with a FIN" {
+  // docs/http2.md, The drain, step 1: "A connection that is already closing
+  // after a GOAWAY gets no other GOAWAY and no PING, since no GOAWAY may
+  // name a higher stream ID than one before it". The same document, Faults,
+  // `close`: "GOAWAY with NO_ERROR, naming the highest stream the client has
+  // opened, then nothing more."
+  //
+  // While stream 1's task is blocked in a write, both GOAWAYs wait for it.
+  // That needs the socket's buffers to take less than the client grants;
+  // where they take it all, the first GOAWAY of the drain and its PING go
+  // out at once, before the Fault. That is as right, so they are left out
+  // of what the test shows when they come before its GOAWAY.
+  let close =
+    #|{ "id": "close", "mock": "m", "request": { "path": "/close" },
+    #|  "response": { "status": 200, "body": "never sent" },
+    #|  "fault": { "connection": { "kind": "close" } } }
+  with_definitions(huge_definitions([close]), dir => {
+    let stopped = with_smock(
+      ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],
+      smock => {
+        let raw = smock.raw_h2(settings=false)
+        defer raw.close()
+        let other = smock.raw_h2()
+        defer other.close()
+        let out = [raw.begin_huge([raw.get(1, "/huge")])]
+        let granted = raw.block_huge()
+        @async.sleep(300)
+        smock.terminate()
+        // smock starts the drain of all its connections at once, so it has
+        // started that of the blocked one once this one has its PING.
+        let _ = other.frames_until(@async.now(), is_ping)
+        raw.send([raw.get(3, "/close")])
+        @async.sleep(300)
+        let read = raw.unblock_huge(granted, frame => {
+          frame is GoAway(last_stream_id=3, ..)
+        })
+        let after = raw.frames_until(@async.now(), _ => false)
+        out.append(
+          without_before(
+            read,
+            ["GOAWAY last=2147483647 NO_ERROR", "PING"],
+            "GOAWAY last=3 NO_ERROR",
+          ),
+        )
+        out.push("then: \{after.shown.length()} frames, \{after.how}")
+        out.push("exit status \{smock.exited()}")
+        inspect(
+          out.join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 9000000]
+            #|DATA 1: 4 frames, 65535 octets
+            #|DATA 1: whole frames, some of the 8000000 octets granted
+            #|GOAWAY last=3 NO_ERROR
+            #|then: 0 frames, a FIN
+            #|exit status 0
+          ),
+        )
+      },
+    )
+    inspect(
+      drain_entries(stopped.logs),
+      content=(
+        #|{"level":"info","msg":"drain started","timeoutMs":10000}
+        #|{"level":"info","msg":"drain ended","connectionsCut":0}
+      ),
+    )
+  })
+}
