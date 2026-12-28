@@ -787,6 +787,58 @@ async test "smock import-openapi writes nothing and exits 1 when it may no longe
 }
 
 ///|
+async test "smock import-openapi writes an --output whose directory is named by another user's symlink that the system follows on the way to a file, but not to look at the directory alone" {
+  // The import guide (docs/importing-openapi.md, the arguments), on
+  // `--output`: "Its directory must exist", which it does here. Problems
+  // and exit codes: exit status 0 is "The file was written".
+  //
+  // Linux refuses to follow a symlink that ends a path when it is in a
+  // sticky directory that all may write in, as /tmp is, and belongs neither
+  // to the user nor to the directory's owner (`protected_symlinks`,
+  // proc_sys_fs(5)). It follows the same symlink on the way to a file. So
+  // smock may write the file, but not look at the directory by its name.
+  // Where that setting is off, smock may do both, and the report is the
+  // same: only the coverage is lost.
+  with_petstore(petstore_document, dir => {
+    let shared = "\{dir}/shared"
+    let link = "\{shared}/defs"
+    @fs.mkdir(shared)
+    @fs.symlink(target="../defs", link)
+    @fs.chmod(shared, 0o1777)
+    // The namespace's root is this user, and its user 1 is one of the
+    // subordinate IDs that /etc/subuid gives this user.
+    let under = in_namespaces("chown -h 1 \"$1\"", args=[link], more=[
+      "--map-auto",
+    ])
+    if unavailable_under(under) is Some(reason) {
+      println(
+        "skipped \"import-openapi: an output behind another user's symlink\" (e2e/import_openapi_test.mbt): it gives a symlink to another user in a user namespace, but \{reason}",
+      )
+      return
+    }
+    inspect(
+      import_openapi(
+        [
+          "\{dir}/api/petstore.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{link}/petstore.json",
+        ],
+        dir~,
+        under~,
+      ),
+      content=(
+        #|status 0
+        #|wrote <dir>/shared/defs/petstore.json: 1 Stubs from 1 operations, 0 warnings
+        #|
+      ),
+    )
+    inspect(listing("\{dir}/defs"), content="petstore.json")
+  })
+}
+
+///|
 async test "smock import-openapi rejects bad arguments as usage errors, on stderr with exit status 2" {
   let cases = [
     ["api.txt", "--mock", "m", "--output", "m.json"],
