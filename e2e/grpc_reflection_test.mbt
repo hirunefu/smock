@@ -338,11 +338,11 @@ async test "reflection: a request on a stream the client keeps open is answered 
 /// docs/grpc/services-and-connections.md, One request per call: "When the
 /// first message has arrived, smock looks the call up again, so a call that
 /// a reload has left without the service gets the answer its HEADERS would
-/// get at that time". That is the answer to a method the set lacks, `unknown method`, then RST_STREAM
-/// NO_ERROR while the client still sends, and the Journal records it with
-/// an empty body whose size counts the octets that had arrived
-/// (docs/grpc/unmatched-and-refused-calls.md, Calls answered from their
-/// HEADERS).
+/// get at that time". That is the answer to a method the set lacks,
+/// `unknown method`, then RST_STREAM NO_ERROR while the client still sends,
+/// and the Journal records it with an empty body whose size counts the
+/// octets that had arrived (docs/grpc/unmatched-and-refused-calls.md, Calls
+/// answered from their HEADERS).
 async test "reflection: a reload that turns reflection off between a call's HEADERS and its first message gives the call the answer its HEADERS would get then" {
   with_sets(
     [("mocks.yaml", reflection_mocks)],
