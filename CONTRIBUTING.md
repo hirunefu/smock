@@ -708,7 +708,9 @@ side:
   of the mutation runner. None of them runs native code: the checks read
   text or run only the compiler's front end, and the tests run on
   wasm-gc. So they give the same answer on either machine.
-- `test`, on linux/amd64 and linux/arm64: `moon test --target native`.
+- `test`, on linux/amd64 and linux/arm64: `moon test --target native`,
+  after a step that allows unprivileged user namespaces, which a few e2e
+  tests need (see below).
 - `release-test`, on both: the engine's tests in a release build, and
   `scripts/test-openssl-asan.sh`.
 - `release`, on both: the commands from `scripts/build-release.sh` to
@@ -819,7 +821,9 @@ A few e2e tests run smock in a user namespace of its own, made with
 `unshare` from util-linux, to hide `/proc` or `/sys/fs/cgroup` from it, or
 to give it another host name, which `python3` sets.
 Where an unprivileged process may not make one, as Ubuntu 24.04 has it by
-default, such a test prints why it skipped and passes.
+default, such a test prints why it skipped and passes. The job `test`, the
+job `coverage-e2e` and the e2e repeat workflow first allow it, with
+`sysctl`, so these tests run there.
 
 `moon` runs the async tests of a package in one process, on one event
 loop, ten at a time. A test that computes without an await holds up the
