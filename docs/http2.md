@@ -837,12 +837,14 @@ No timeout is logged, and none has a metric.
 
 ### The close after a GOAWAY
 
-After a GOAWAY that ends a connection, whether for a timeout, a `close`
-Fault, a drain, a defence or a connection error, smock sends nothing more
-on it. It reads what the client still sends and discards it, until the
-client closes the connection, or for one second at most, and then closes.
-The second runs from when the GOAWAY is written. What smock discards gets
-no answer, and is neither counted nor logged.
+A GOAWAY for a timeout, a `close` Fault, a defence or a connection error
+ends the connection: smock sends nothing after it. In
+[the drain](#the-drain), the connection ends once no stream is in progress
+after the second GOAWAY. smock then reads what the client still sends and
+discards it, until the client closes the connection, or for one second at
+most, and then closes. The second runs from when the last of what smock
+sends, such as that GOAWAY, is written. What smock discards gets no answer,
+and is neither counted nor logged.
 
 Closing a connection with unread input would make the kernel send a reset,
 which can discard the GOAWAY before the client reads it. So a client that

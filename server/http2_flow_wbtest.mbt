@@ -695,9 +695,10 @@ async test "after the GOAWAY of a connection error, smock reads and discards wha
   // docs/http2.md, The close after a GOAWAY: smock "reads what the client
   // still sends and discards it, until the client closes the connection, or
   // for one second at most, and then closes. The second runs from when the
-  // GOAWAY is written. What smock discards gets no answer, and is neither
-  // counted nor logged." About a second is what e2e's tests take it for: at
-  // least 800 ms, and less than 3 seconds.
+  // last of what smock sends, such as that GOAWAY, is written. What smock
+  // discards gets no answer, and is neither counted nor logged." About a
+  // second is what e2e's tests take it for: at least 800 ms, and less than 3
+  // seconds.
   let ports = flow_ports([])
   with_pipe_client(ports, client => {
     client.block_waiting()
