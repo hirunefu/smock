@@ -481,12 +481,52 @@ async test "the Admin API answers HEAD where it answers GET, with the same heade
 }
 
 ///|
-/// docs/admin-api.md, Responses and errors: "An error in answer to HEAD has
-/// no body either, also for a request that is not valid HTTP/1.1 or is over a
-/// limit, once smock has read its method." The header fields of these
-/// refusals are GET's, Content-Length among them (RFC 9110, sections 8.6 and
-/// 9.3.2). The codes are those that openapi/admin.json, ErrorCode, gives
-/// (#560).
+/// docs/admin-api.md, Responses and errors: "HEAD is answered wherever GET
+/// is, with the header fields that GET gets, but no body. That holds for an
+/// error too". The Content-Length is one of them: that of the body that GET
+/// gets (RFC 9110, sections 8.6 and 9.3.2). The paths are all those of
+/// openapi/admin.json without a GET, and each Allow has the methods that it
+/// gives for the path (#562).
+async test "the Admin API's 405 to a HEAD, on each path that takes no GET, has the header fields that a GET gets, Content-Length and Allow included, and no body" {
+  let _ = with_smock(["--port", "0"], smock => {
+    let paths = [
+      "/v1/mocks/m/stubs/s", "/v1/mocks/m/scenarios/s", "/v1/mocks/m/variables/v",
+      "/v1/reset", "/v1/journal/query", "/v1/journal/verify", "/v1/stubs/s/render",
+    ]
+    let out = []
+    for path in paths {
+      let (get, body) = smock.admin_exchange("GET", path)
+      let (head, after) = smock.admin_exchange("HEAD", path)
+      assert_eq(head, get)
+      let lines = head.split("\n").map(line => line.to_owned()).collect()
+      let length = "Content-Length: \{@utf8.encode(body).length()}"
+      let allow = lines.filter(line => line.has_prefix("Allow: "))
+      out.push(
+        "\{path}: \{lines[0]}, \{allow.join(", ")}, the length of GET's body: \{lines.contains(length)}, after the head: \{after.escape()}",
+      )
+    }
+    inspect(
+      out.join("\n"),
+      content=(
+        #|/v1/mocks/m/stubs/s: HTTP/1.1 405 Method Not Allowed, Allow: DELETE, the length of GET's body: true, after the head: ""
+        #|/v1/mocks/m/scenarios/s: HTTP/1.1 405 Method Not Allowed, Allow: PUT, the length of GET's body: true, after the head: ""
+        #|/v1/mocks/m/variables/v: HTTP/1.1 405 Method Not Allowed, Allow: PUT, DELETE, the length of GET's body: true, after the head: ""
+        #|/v1/reset: HTTP/1.1 405 Method Not Allowed, Allow: POST, the length of GET's body: true, after the head: ""
+        #|/v1/journal/query: HTTP/1.1 405 Method Not Allowed, Allow: POST, the length of GET's body: true, after the head: ""
+        #|/v1/journal/verify: HTTP/1.1 405 Method Not Allowed, Allow: POST, the length of GET's body: true, after the head: ""
+        #|/v1/stubs/s/render: HTTP/1.1 405 Method Not Allowed, Allow: POST, the length of GET's body: true, after the head: ""
+      ),
+    )
+  })
+}
+
+///|
+/// docs/admin-api.md, Responses and errors, of an answer to HEAD, "with the
+/// header fields that GET gets, but no body": "That holds for an error too,
+/// also for a request that is not valid HTTP/1.1 or is over a limit, once
+/// smock has read its method." Content-Length is among those fields (RFC
+/// 9110, sections 8.6 and 9.3.2). The codes are those that
+/// openapi/admin.json, ErrorCode, gives (#560).
 async test "the Admin API's refusal of a HEAD that is not valid HTTP/1.1, or is over a limit, has the header fields that a GET gets, Content-Length included, and no body, but for a HEAD whose method smock has not read" {
   let _ = with_smock(["--port", "0", "--header-size-limit", "1024"], smock => {
     // What comes after the method. Each request is short, so that smock has

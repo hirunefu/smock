@@ -33,6 +33,10 @@ of each GitHub release include its section
   HEAD has no body. A request refused before its method was read still gets
   it ([Responses and errors](docs/admin-api.md#responses-and-errors),
   [smock#560](https://github.com/hirunefu/smock/issues/560)).
+- The Admin API's 405 to a HEAD has the `Content-Length` that a GET gets. It
+  was one more, since the message that it counts named HEAD instead of GET
+  ([Responses and errors](docs/admin-api.md#responses-and-errors),
+  [smock#562](https://github.com/hirunefu/smock/issues/562)).
 - `smock import-openapi` refuses a document outside `--ref-dir` also when
   the system cannot give the real path of the document's directory, such as
   one that is too long. It converted the document as if it lay right in

@@ -66,9 +66,8 @@ no name, whatever it writes. Every JSON response has a `warnings` array,
 which carries a `per_replica_state` warning when `--replicas` is above 1.
 
 HEAD is answered wherever GET is, with the header fields that GET gets, but
-no body. An error in answer to HEAD has no body either, also for a request
-that is not valid HTTP/1.1 or is over a limit, once smock has read its
-method.
+no body. That holds for an error too, also for a request that is not valid
+HTTP/1.1 or is over a limit, once smock has read its method.
 
 Errors take the form `{"error": <code>, "message": ..., "warnings": [...]}`,
 unknown operations (404), unsupported methods (405) and malformed JSON

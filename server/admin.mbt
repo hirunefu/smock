@@ -287,7 +287,8 @@ async fn Admin::handle(self : Admin, request : @http1.Request) -> Reply {
   if at_path.is_empty() {
     return self.error(404, "not_found", "no Admin API operation at \{path}")
   }
-  // HEAD is GET without the body, which the codec leaves out.
+  // HEAD is GET without the body, which the codec leaves out. So the 405's
+  // message names GET for it too: the length of its body is GET's.
   let meth = if request.meth == "HEAD" { "GET" } else { request.meth }
   guard at_path.search_by(at => at.0.meth == meth) is Some(i) else {
     let allowed = []
@@ -302,7 +303,7 @@ async fn Admin::handle(self : Admin, request : @http1.Request) -> Reply {
     let reply = self.error(
       405,
       "method_not_allowed",
-      "\{path} takes \{allow}, not \{request.meth}",
+      "\{path} takes \{allow}, not \{meth}",
     )
     reply.headers.push(("Allow", allow))
     return reply
