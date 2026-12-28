@@ -29,8 +29,8 @@ of each GitHub release include its section
   ([Regenerating](docs/importing-openapi.md#regenerating),
   [smock#555](https://github.com/hirunefu/smock/issues/555)).
 - The Admin API's refusal of a HEAD that is not valid HTTP/1.1, or is over a
-  limit, has no body. It carried the JSON of the error, which an answer to
-  HEAD never does. A request refused before its method was read still gets
+  limit, has no body. It carried the JSON of the error, though an answer to
+  HEAD has no body. A request refused before its method was read still gets
   it ([Responses and errors](docs/admin-api.md#responses-and-errors),
   [smock#560](https://github.com/hirunefu/smock/issues/560)).
 - `smock import-openapi` refuses a document outside `--ref-dir` also when
