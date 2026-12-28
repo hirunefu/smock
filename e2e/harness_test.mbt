@@ -187,6 +187,23 @@ async fn write(dir : String, path : String, text : String) -> Unit {
 }
 
 ///|
+/// Whether `path` can still be read after a test removed its permissions.
+/// Root ignores file permissions (as in a container that runs as root), so
+/// such a test cannot make a path unreadable there and skips its checks.
+async fn still_readable(path : String, directory~ : Bool = false) -> Bool {
+  try {
+    if directory {
+      ignore(@fs.readdir(path))
+    } else {
+      ignore(@fs.read_file(path).binary())
+    }
+    true
+  } catch {
+    _ => false
+  }
+}
+
+///|
 /// How long a test waits for a reload after changing a file: a ceiling on
 /// the wait, not how soon a reload must come, which is the 1 s poll
 /// interval, the 250 ms quiet period and the time to read, validate and
