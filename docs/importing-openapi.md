@@ -263,7 +263,8 @@ The comments are there for the reader:
 The arguments:
 
 - `<document>`: the OpenAPI document, a file whose name ends in `.json`,
-  `.yaml` or `.yml`. A YAML document is read as YAML 1.2 (see [How YAML is
+  `.yaml` or `.yml`. A directory cannot be read, even one with such a name.
+  A YAML document is read as YAML 1.2 (see [How YAML is
   read](openapi/references-and-yaml.md#how-yaml-is-read)). It is not stdin,
   and not a URL: download the document first. A URL that cannot be read as a
   file gets that advice too.

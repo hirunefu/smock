@@ -221,6 +221,28 @@ async test "smock import-openapi writes nothing and exits 1 when the document ha
           #|
         ),
       )
+      // The import guide (docs/importing-openapi.md, Quick start), of the
+      // document: "A directory cannot be read, even one with such a name."
+      @fs.mkdir("\{dir}/api/dir.json")
+      let of_directory = import_openapi(
+        [
+          "\{dir}/api/dir.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{dir}/defs/petstore.json",
+        ],
+        dir~,
+      )
+      inspect(
+        without_reasons(of_directory),
+        content=(
+          #|status 1
+          #|<dir>/api/dir.json: cannot be read: <reason>
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
       inspect(@fs.exists("\{dir}/defs/petstore.json"), content="false")
     },
   )
