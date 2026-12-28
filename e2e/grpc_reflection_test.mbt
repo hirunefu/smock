@@ -407,6 +407,59 @@ async test "reflection: a reload that turns reflection off between a call's HEAD
 }
 
 ///|
+/// On `raw`, opened with `settings` false to a smock that serves
+/// `reflection_mocks`: calls reflection on stream 1 for the list of
+/// services, with a window of 50 octets for each stream, less than the 74
+/// of the framed reply, and leaves the request open. Once those 50 have
+/// come, sends `frames`, which widen the window, and reads until `stop`
+/// holds for a frame. Returns the frames that came, one per line, with
+/// `label` where `frames` were sent, then whether their DATA is the list.
+async fn list_past_window(
+  raw : RawH2,
+  label : String,
+  frames : Array[@http2.Frame],
+  stop : (@http2.Frame) -> Bool,
+) -> Array[String] {
+  let start = @async.now()
+  raw.send([
+    Settings(params=[(@http2.settings_initial_window_size, 50)], ack=false),
+    headers_frame(
+      1,
+      raw.block(call_fields(reflection_path("v1"), "reflected.svc")),
+      end_stream=false,
+    ),
+    Data(
+      stream_id=1,
+      data=framed(reflection_fixture("list")),
+      end_stream=false,
+      padding=0,
+    ),
+  ])
+  let data = @buffer.Buffer()
+  let collect = (frame : @http2.Frame) => {
+    if frame is Data(stream_id=1, data=octets, ..) {
+      data.write_bytes(octets)
+    }
+  }
+  let out = raw.frames_until(start, frame => {
+      collect(frame)
+      data.length() >= 50
+    }).shown
+  out.push(label)
+  raw.send(frames)
+  out.append(
+    raw.frames_until(start, frame => {
+      collect(frame)
+      stop(frame)
+    }).shown,
+  )
+  out.push(
+    "the list: \{data.to_bytes() == framed(reflection_fixture("list-reply"))}",
+  )
+  out
+}
+
+///|
 async test "reflection: a reply larger than the stream's window, to a request on a stream the client keeps open, is sent as the client widens it, then its trailers, then RST_STREAM NO_ERROR, and is counted, not journaled" {
   // Sources: docs/grpc/services-and-connections.md, "One request per call":
   // smock "sends one response message and the OK trailers, then RST_STREAM
@@ -422,46 +475,11 @@ async test "reflection: a reply larger than the stream's window, to a request on
       let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
         let raw = smock.raw_h2(settings=false)
         defer raw.close()
-        let start = @async.now()
-        // A window of 50 octets for each stream, less than the 74 of the
-        // framed reply.
-        raw.send([
-          Settings(
-            params=[(@http2.settings_initial_window_size, 50)],
-            ack=false,
-          ),
-          headers_frame(
-            1,
-            raw.block(call_fields(reflection_path("v1"), "reflected.svc")),
-            end_stream=false,
-          ),
-          Data(
-            stream_id=1,
-            data=framed(reflection_fixture("list")),
-            end_stream=false,
-            padding=0,
-          ),
-        ])
-        let data = @buffer.Buffer()
-        let collect = (frame : @http2.Frame) => {
-          if frame is Data(stream_id=1, data=octets, ..) {
-            data.write_bytes(octets)
-          }
-        }
-        let out = raw.frames_until(start, frame => {
-            collect(frame)
-            data.length() >= 50
-          }).shown
-        out.push("the stream's window widened by 1000:")
-        raw.send([WindowUpdate(stream_id=1, increment=1000)])
-        out.append(
-          raw.frames_until(start, frame => {
-            collect(frame)
-            frame is RstStream(stream_id=1, ..)
-          }).shown,
-        )
-        out.push(
-          "the list: \{data.to_bytes() == framed(reflection_fixture("list-reply"))}",
+        let out = list_past_window(
+          raw,
+          "the stream's window widened by 1000:",
+          [WindowUpdate(stream_id=1, increment=1000)],
+          frame => frame is RstStream(stream_id=1, ..),
         )
         // The answer counts once it has gone out, so the client may have it
         // before the metrics do.
@@ -496,6 +514,58 @@ async test "reflection: a reply larger than the stream's window, to a request on
             #|the list: true
             #|smock_requests_total{mock="accounts",stub=""} 1
             #|(nothing journaled)
+          ),
+        )
+      })
+    },
+  )
+}
+
+///|
+async test "reflection: a reply larger than the stream's window, to a request that the client ends while the reply waits, is sent as the client widens it, then its trailers, and no RST_STREAM" {
+  // Sources: docs/grpc/services-and-connections.md, "One request per call":
+  // smock "sends one response message and the OK trailers, then RST_STREAM
+  // `NO_ERROR` if the client is still sending", which this one no longer is
+  // when the trailers go out. RFC 9113, section 8.1: with that RST_STREAM, a
+  // server may "request that the client abort transmission of a request",
+  // and nothing of this one is left to send.
+  with_sets(
+    [("mocks.yaml", reflection_mocks)],
+    [("annotated.binpb", "annotated/annotated.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let raw = smock.raw_h2(settings=false)
+        defer raw.close()
+        // smock takes the frames of one write in order, so it has read the
+        // end of the request when it sends the rest of the reply.
+        let out = list_past_window(
+          raw,
+          "the request ended, then the stream's window widened by 1000:",
+          [
+            Data(stream_id=1, data=b"", end_stream=true, padding=0),
+            WindowUpdate(stream_id=1, increment=1000),
+          ],
+          frame => frame is Headers(stream_id=1, end_stream=true, ..),
+        )
+        // An RST_STREAM would follow the trailers at once, so it would come
+        // before the answer to a PING sent once they are here.
+        raw.send([Ping(payload=b"\x00\x00\x00\x00\x00\x00\x00\x01", ack=false)])
+        let after = raw.frames_until_ping_ack()
+        out.push(
+          "after the trailers: \{if after == "" { "nothing" } else { after }}",
+        )
+        inspect(
+          out.join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|HEADERS 1 END_HEADERS [:status: 200, content-type: application/grpc, date: <now>]
+            #|DATA 1 50 octets
+            #|the request ended, then the stream's window widened by 1000:
+            #|DATA 1 24 octets
+            #|HEADERS 1 END_STREAM END_HEADERS [grpc-status: 0]
+            #|the list: true
+            #|after the trailers: nothing
           ),
         )
       })
