@@ -1291,6 +1291,39 @@ fn granted_part(line : String, granted : Int32) -> String {
 }
 
 ///|
+/// Whether `frame` ends `stream`: DATA or HEADERS with END_STREAM, or
+/// RST_STREAM.
+fn ends_stream(frame : @http2.Frame, stream : Int32) -> Bool {
+  match frame {
+    Data(stream_id~, end_stream=true, ..)
+    | Headers(stream_id~, end_stream=true, ..)
+    | RstStream(stream_id~, ..) => stream_id == stream
+    _ => false
+  }
+}
+
+///|
+/// A PING from the client, whose acknowledgement shows where smock's
+/// answers to the frames before it end.
+let fence : @http2.Frame = Ping(
+  payload=b"\x00\x00\x00\x00\x00\x00\x00\x01",
+  ack=false,
+)
+
+///|
+/// A predicate on frames that holds once `octets` of DATA on `stream` have
+/// come, counting from when it is made.
+fn data_seen(stream : Int32, octets : Int32) -> (@http2.Frame) -> Bool {
+  let mut seen = 0
+  frame => {
+    if frame is Data(stream_id~, data~, ..) && stream_id == stream {
+      seen += data.length()
+    }
+    seen >= octets
+  }
+}
+
+///|
 /// The Definition files for `RawH2::fail_while_blocked`: Mock `m`, for
 /// `localhost`, with Stubs that answer `GET /huge` with a body of 9,000,000
 /// octets and `GET /fast` with a short one, then `stubs`, further Stubs,
@@ -1372,39 +1405,6 @@ async fn RawH2::fail_while_blocked(
     }
   }
   out
-}
-
-///|
-/// Whether `frame` ends `stream`: DATA or HEADERS with END_STREAM, or
-/// RST_STREAM.
-fn ends_stream(frame : @http2.Frame, stream : Int32) -> Bool {
-  match frame {
-    Data(stream_id~, end_stream=true, ..)
-    | Headers(stream_id~, end_stream=true, ..)
-    | RstStream(stream_id~, ..) => stream_id == stream
-    _ => false
-  }
-}
-
-///|
-/// A PING from the client, whose acknowledgement shows where smock's
-/// answers to the frames before it end.
-let fence : @http2.Frame = Ping(
-  payload=b"\x00\x00\x00\x00\x00\x00\x00\x01",
-  ack=false,
-)
-
-///|
-/// A predicate on frames that holds once `octets` of DATA on `stream` have
-/// come, counting from when it is made.
-fn data_seen(stream : Int32, octets : Int32) -> (@http2.Frame) -> Bool {
-  let mut seen = 0
-  frame => {
-    if frame is Data(stream_id~, data~, ..) && stream_id == stream {
-      seen += data.length()
-    }
-    seen >= octets
-  }
 }
 
 ///|
