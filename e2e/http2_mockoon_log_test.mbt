@@ -412,11 +412,15 @@ async test "h2c: a stream whose client closes the connection during its delay lo
 
 ///|
 async test "h2c: a stream whose response waits when a defence, or a header block still open at the read timeout, ends its connection logs its planned status once, when the connection ends, as the Journal records it" {
-  // docs/http2.md, Logs: "The streams of a connection that ends while they
-  // wait [...] log when it ends". A flood of frames that do no work ends it
+  // docs/http2.md, Logs: "A stream whose response waits when the client
+  // resets it, or when a GOAWAY ends the connection, as for a `close` Fault
+  // on another stream, a connection error or a defence, logs its planned
+  // status at once". A flood of frames that do no work ends it so
   // (Defences), and so does a header block still open at the read timeout
   // (Timeouts). The delay of 60 s is longer than the test waits for the
-  // lines, so they come before it is over.
+  // lines, so they come before it is over. That of the flood comes before
+  // the connection has ended too: the client stays open, so smock keeps the
+  // connection for a second after the GOAWAY (The close after a GOAWAY).
   with_definitions([("m.json", drain_defs)], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let stopped = with_smock(
@@ -425,8 +429,10 @@ async test "h2c: a stream whose response waits when a defence, or a header block
       smock => {
         let flooding = smock.raw_h2()
         defer flooding.close()
+        let flooded_at = @async.now()
         flooding.send([flooding.get(1, "/stalled"), ..times(ping, 101)])
         let first = smock.transaction_lines(1)
+        let first_ms = written_at(first[0]) - flooded_at
         let stalling = smock.raw_h2()
         defer stalling.close()
         stalling.send([
@@ -445,6 +451,7 @@ async test "h2c: a stream whose response waits when a defence, or a header block
           [
             "after the flood:",
             masked_lines(first),
+            "written before the second after the GOAWAY is over: \{first_ms < 1000}",
             "after the read timeout too:",
             masked_lines(both),
             "the Journal:",
@@ -453,6 +460,7 @@ async test "h2c: a stream whose response waits when a defence, or a header block
           content=(
             #|after the flood:
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|written before the second after the GOAWAY is over: true
             #|after the read timeout too:
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}

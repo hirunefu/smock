@@ -610,13 +610,14 @@ async test "h2c: when a defence closes the connection, its streams in progress e
 
 ///|
 async test "h2c: nothing follows the GOAWAY of a defence, of a frame that is too large or of a connection error, though smock is writing a body to a client that does not read, and a delayed response and an event wait for that write: the requests of these two are in the Journal before the client reads again, and that of the body once the connection has closed (#561)" {
-  // docs/http2.md, Defences: "The connection then closes at once. Its
-  // streams in progress end with it. A response still waiting, for its delay
-  // or for the client's windows, goes no further, and its request's Journal
-  // entry is committed then." The same document, Streams that wait: a stream
-  // that is reset "stops waiting at once, and gets no more of its response",
-  // and so does "every stream of a connection that closes. Each such request
-  // is in the Journal, as a request whose client goes away is."
+  // docs/http2.md, Defences: "The connection's streams in progress end with
+  // that GOAWAY, and the connection then closes [...]. A response still
+  // waiting, for its delay or for the client's windows, goes no further, and
+  // its request's Journal entry is committed then." The same document,
+  // Streams that wait: a stream that is reset "stops waiting at once, and
+  // gets no more of its response", and so does "every stream of a connection
+  // that closes. Each such request is in the Journal, as a request whose
+  // client goes away is."
   //
   // The codes are from the same document, Connection errors: "smock then
   // sends GOAWAY with the error code RFC 9113 gives, and closes the
@@ -630,9 +631,14 @@ async test "h2c: nothing follows the GOAWAY of a defence, of a frame that is too
   // That needs the socket's buffers to take less than each client grants.
   // Where they take it all, or smock is slow, the other two responses go on
   // before the GOAWAY too, and every assertion here holds all the same
-  // (`RawH2::from_goaway`). The frame that is too large is its header alone,
-  // so smock leaves no input unread, for which the kernel would send a reset
-  // that can lose the GOAWAY.
+  // (`RawH2::from_goaway`).
+  //
+  // Each client sends more than smock reads before the GOAWAY: 2,000 frames
+  // behind those that end the connection, and all of the frame that is too
+  // large. smock "reads what the client still sends and discards it" (The
+  // close after a GOAWAY), so each connection ends with a FIN. Had smock
+  // closed it with that input unread, the kernel would have sent a reset,
+  // "which can discard the GOAWAY before the client reads it" (#563).
   with_definitions(huge_definitions(waiting_stubs), dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let flooding = smock.raw_h2(settings=false)
@@ -651,25 +657,34 @@ async test "h2c: nothing follows the GOAWAY of a defence, of a frame that is too
         stream_dependency: 0,
         weight: 16,
       })
-      flooding.send(times(priority, 101))
-      let head : @http2.FrameHeader = {
-        length: 16385,
-        ftype: @http2.frame_data,
-        flags: 0,
-        stream_id: 1,
-      }
-      oversized.send_bytes(head.encode())
-      broken.send([WindowUpdate(stream_id=0, increment=0)])
+      flooding.send(times(priority, 101 + 2_000))
+      oversized.send(
+        [
+          Data(
+            stream_id=1,
+            data=Bytes::make(16_385, b'x'),
+            end_stream=false,
+            padding=0,
+          ),
+          ..times(ping, 2_000),
+        ],
+      )
+      broken.send(
+        [WindowUpdate(stream_id=0, increment=0), ..times(ping, 2_000)],
+      )
       let waiting = smock.waiting_journaled(6)
       let out = [
         "the Journal's entries of the two that wait, before the clients read again:",
         runs(waiting),
         "a flood of PRIORITY frames:",
         ..flooding.from_goaway(flooding_before),
+        "by \{flooding.ended}",
         "a frame that is too large:",
         ..oversized.from_goaway(oversized_before),
+        "by \{oversized.ended}",
         "a WINDOW_UPDATE of 0:",
         ..broken.from_goaway(broken_before),
+        "by \{broken.ended}",
         "the Journal:",
       ]
       let entries = smock.journal_once(9, within=patience_ms)
@@ -684,16 +699,160 @@ async test "h2c: nothing follows the GOAWAY of a defence, of a frame that is too
           #|a flood of PRIORITY frames:
           #|GOAWAY last=5 ENHANCE_YOUR_CALM
           #|closed
+          #|by a FIN
           #|a frame that is too large:
           #|GOAWAY last=5 FRAME_SIZE_ERROR
           #|closed
+          #|by a FIN
           #|a WINDOW_UPDATE of 0:
           #|GOAWAY last=5 PROTOCOL_ERROR
           #|closed
+          #|by a FIN
           #|the Journal:
           #|/huge: stub "huge", status 200 x3
           #|/late: stub "late", status 200 x3
           #|/ticks: stub "ticks", status 200 x3
+        ),
+      )
+    })
+  })
+}
+
+///|
+/// On a connection of its own, to the TLS port with `tls`: sends the frames
+/// `sent` makes, in one write, reads until smock's GOAWAY, then sends 100
+/// PINGs more and leaves the connection open. Shows, after `label`, what
+/// came until the GOAWAY, how many frames came after it, how smock ended the
+/// TCP connection, and whether it did about a second after the GOAWAY.
+async fn Smock::sent_past_goaway(
+  self : Smock,
+  label : String,
+  sent : (RawH2) -> Array[@http2.Frame],
+  tls~ : Bool = false,
+) -> String {
+  let raw = self.raw_h2(tls~)
+  defer raw.close()
+  raw.send(sent(raw))
+  let start = @async.now()
+  let goaway = raw.frames_until(start, is_goaway)
+  raw.send(times(ping, 100))
+  let rest = raw.frames_until(start, _ => false)
+  let ended = match raw.wire {
+    Cleartext(_) => rest.how
+    Encrypted(tls) => tls.tcp_end()
+  }
+  [
+    "\{label}:",
+    ..goaway.shown,
+    "then \{rest.shown.length()} frames, and \{ended}, about a second after the GOAWAY: \{about_a_second(rest.end_ms - goaway.end_ms)}",
+  ].join("\n")
+}
+
+///|
+async test "h2c and h2 over TLS: smock reads and discards what a client still sends after the GOAWAY of a connection error or a defence, and closes the connection with a FIN, not a reset, a second later: after the whole of a frame that is too large, a flood far past its bound, and a request and more frames behind a WINDOW_UPDATE of 0 (#563)" {
+  // docs/http2.md, The close after a GOAWAY: "After a GOAWAY that ends a
+  // connection, whether for a timeout, a `close` Fault, a drain, a defence
+  // or a connection error, smock sends nothing more on it. It reads what the
+  // client still sends and discards it, until the client closes the
+  // connection, or for one second at most, and then closes. The second runs
+  // from when the GOAWAY is written. What smock discards gets no answer, and
+  // is neither counted nor logged." A connection closed with unread input
+  // would end with a reset instead.
+  //
+  // The codes are from the same document, Connection errors: "A frame larger
+  // than 16,384 octets [...] gets `FRAME_SIZE_ERROR`"; "A connection that a
+  // defence closes with GOAWAY gets `ENHANCE_YOUR_CALM`, and is logged", one
+  // line per connection (Defences), as for more than 100 frames that do no
+  // work in one second; and "the code RFC 9113 gives", which for a
+  // WINDOW_UPDATE of 0 on the connection is PROTOCOL_ERROR (section 6.9).
+  //
+  // What each client sends in one write is more than smock reads before the
+  // GOAWAY, at most 16 KiB or so at a time, so none of it is left to luck.
+  with_definitions([("faults.json", faults)], dir => {
+    with_certificates(certs => {
+      let stopped = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {
+        let flood = times(
+          Priority(stream_id=1, priority={
+            exclusive: false,
+            stream_dependency: 0,
+            weight: 16,
+          }),
+          4_000,
+        )
+        let shown = Array::make(4, "")
+        // At once, since each connection takes a second to close.
+        @async.with_task_group(group => {
+          group.spawn_bg(() => {
+            shown[0] = smock.sent_past_goaway("a frame of 32,768 octets", _ => {
+              [
+                Data(
+                  stream_id=1,
+                  data=Bytes::make(32_768, b'x'),
+                  end_stream=false,
+                  padding=0,
+                ),
+              ]
+            })
+          })
+          group.spawn_bg(() => {
+            shown[1] = smock.sent_past_goaway(
+              "4,000 PRIORITY frames",
+              tls=false,
+              _ => flood,
+            )
+          })
+          group.spawn_bg(() => {
+            shown[2] = smock.sent_past_goaway(
+              "4,000 PRIORITY frames over TLS",
+              tls=true,
+              _ => flood,
+            )
+          })
+          group.spawn_bg(() => {
+            shown[3] = smock.sent_past_goaway(
+              "a WINDOW_UPDATE of 0, GET /fast and 2,000 PINGs",
+              raw => {
+                [
+                  WindowUpdate(stream_id=0, increment=0),
+                  raw.get(1, "/fast"),
+                  ..times(ping, 2_000),
+                ]
+              },
+            )
+          })
+        })
+        inspect(
+          [..shown, "the Journal: [\{journaled(smock)}]"].join("\n"),
+          content=(
+            #|a frame of 32,768 octets:
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|GOAWAY last=0 FRAME_SIZE_ERROR
+            #|then 0 frames, and a FIN, about a second after the GOAWAY: true
+            #|4,000 PRIORITY frames:
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|GOAWAY last=0 ENHANCE_YOUR_CALM
+            #|then 0 frames, and a FIN, about a second after the GOAWAY: true
+            #|4,000 PRIORITY frames over TLS:
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|GOAWAY last=0 ENHANCE_YOUR_CALM
+            #|then 0 frames, and a FIN, about a second after the GOAWAY: true
+            #|a WINDOW_UPDATE of 0, GET /fast and 2,000 PINGs:
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|GOAWAY last=0 PROTOCOL_ERROR
+            #|then 0 frames, and a FIN, about a second after the GOAWAY: true
+            #|the Journal: []
+          ),
+        )
+      })
+      inspect(
+        defence_entries(stopped.logs),
+        content=(
+          #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"frames that do no work","frame":"PRIORITY"}
+          #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"frames that do no work","frame":"PRIORITY"}
         ),
       )
     })
