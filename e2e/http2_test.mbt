@@ -324,6 +324,39 @@ async test "h2c: a preface that comes one octet at a time is cut at the read tim
 }
 
 ///|
+async test "h2c: a client that closes its connection after part of the preface leaves nothing in flight: a drain that begins then ends at once, with no connection cut" {
+  // docs/running.md, The drain: "smock exits with status 0 as soon as
+  // nothing is in flight, and at the latest when the drain timeout
+  // (`--drain-timeout-ms`) expires: what is still running then is cut", and
+  // `connectionsCut` is "the number of connections still open when the
+  // timeout expired". Neither the read timeout nor the idle timeout ends
+  // the connection in the time of this test.
+  with_definitions([("users.json", any_method)], dir => {
+    let stopped = with_smock(
+      [
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "60000", "--idle-timeout-ms",
+        "60000", "--drain-timeout-ms", "10000",
+      ],
+      smock => {
+        let conn = smock.connect()
+        conn.write("PRI * HTTP/2.0\r\n")
+        @async.sleep(settle_ms)
+        conn.close()
+        @async.sleep(settle_ms)
+      },
+    )
+    inspect(
+      "exit status \{stopped.status}\n\{drain_entries(stopped.logs)}",
+      content=(
+        #|exit status 0
+        #|{"level":"info","msg":"drain started","timeoutMs":10000}
+        #|{"level":"info","msg":"drain ended","connectionsCut":0}
+      ),
+    )
+  })
+}
+
+///|
 async test "h2c: a stream the client resets after HEADERS and part of its body never reaches the engine: no Journal entry, and its Scenario does not move" {
   with_definitions([("payments.json", checkout)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
