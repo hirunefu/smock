@@ -593,6 +593,59 @@ async test "smock import-openapi writes nothing and exits 1 when --output's name
 }
 
 ///|
+async test "smock import-openapi writes nothing and exits 1 when it has no permission to write in --output's directory, or none to look into it, and leaves nothing there" {
+  // The import guide (docs/importing-openapi.md, Problems and exit codes):
+  // exit status 1 is "Nothing was written: the document or the output had
+  // an error", and "Problems with `--output` come first, named by `--output`
+  // as given, with no pointer." Regenerating: "The temporary file is removed
+  // when anything fails." What stands after `cannot be written: ` is the
+  // system's.
+  with_petstore(petstore_document, dir => {
+    let defs = "\{dir}/defs"
+    @fs.chmod(defs, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(defs, 0o755))
+    if still_readable(defs, directory=true) {
+      println(
+        "skipped \"import-openapi: an output it may not write\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still reads the directory",
+      )
+      return
+    }
+    let reports = []
+    // A directory that can be read but not written in, then one that cannot
+    // even be looked into.
+    for mode in [0o555, 0o000] {
+      @fs.chmod(defs, mode)
+      let report = import_openapi(
+        [
+          "\{dir}/api/petstore.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{defs}/petstore.json",
+        ],
+        dir~,
+      )
+      reports.push(without_reasons(report))
+    }
+    inspect(
+      reports.join(""),
+      content=(
+        #|status 1
+        #|<dir>/defs/petstore.json: cannot be written: <reason>
+        #|nothing written: 1 errors
+        #|status 1
+        #|<dir>/defs/petstore.json: cannot be written: <reason>
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    @fs.chmod(defs, 0o755)
+    inspect(listing(defs), content="")
+  })
+}
+
+///|
 async test "smock import-openapi rejects bad arguments as usage errors, on stderr with exit status 2" {
   let cases = [
     ["api.txt", "--mock", "m", "--output", "m.json"],
