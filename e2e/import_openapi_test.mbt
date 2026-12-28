@@ -2125,6 +2125,36 @@ async test "smock import-openapi follows references to other files under --ref-d
       ),
     )
     assert_eq(@fs.read_file("\{dir}/defs/again.yaml").text(), written)
+    // The same document, named without a directory in the directory that
+    // holds it. docs/openapi/references-and-yaml.md, References to other
+    // files: by default, `--ref-dir` "is the document's own directory", and
+    // in the names of other files "the directory part of the document's
+    // path, as given, takes its place", which here is nothing (#74: "a root
+    // given without a directory adds nothing"). And "the same documents
+    // give the same bytes whatever `--ref-dir` and the paths given."
+    let bare = [
+      "openapi.yaml", "--mock", "petstore", "--output", "../defs/bare.yaml",
+    ]
+    inspect(
+      import_openapi(bare, cwd="\{dir}/api"),
+      content=(
+        #|status 1
+        #|paths/pets.yaml: /get/callbacks: warning: callbacks are not imported
+        #|paths/pets.yaml: /get/responses/404/$ref: the file is outside --ref-dir: smock follows references only to files under it, by default the root document's directory
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    inspect(
+      import_openapi([..bare, "--ref-dir", ".."], cwd="\{dir}/api"),
+      content=(
+        #|status 0
+        #|../api/paths/pets.yaml: /get/callbacks: warning: callbacks are not imported
+        #|wrote ../defs/bare.yaml: 2 Stubs from 1 operations, 1 warnings
+        #|
+      ),
+    )
+    assert_eq(@fs.read_file("\{dir}/defs/bare.yaml").text(), written)
   })
 }
 
