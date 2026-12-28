@@ -16,6 +16,12 @@ of each GitHub release include its section
   there, as it is when the system gives no host name
   ([Responses and errors](docs/admin-api.md#responses-and-errors),
   [smock#554](https://github.com/hirunefu/smock/issues/554)).
+- `smock import-openapi` writes an `--output` whose name has 251 to 255
+  bytes. It refused one with `File name too long`, since the name of its
+  temporary file was longer still. That name now takes at most the first
+  248 bytes of the output's
+  ([Regenerating](docs/importing-openapi.md#regenerating),
+  [smock#555](https://github.com/hirunefu/smock/issues/555)).
 
 ## [0.5.1] - 2026-12-28
 

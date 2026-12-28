@@ -361,14 +361,39 @@ async fn same_file(a : String, b : String) -> Bool {
 let max_temporary_files : Int32 = 100
 
 ///|
+/// The most bytes of UTF-8 that the name of a temporary file takes from the
+/// output's name: with the `.` before them and the longest ending,
+/// `.tmp99`, that is 255 bytes, the longest name that Linux's usual file
+/// systems take.
+let max_stem_bytes : Int32 = 248
+
+///|
+/// What the names of the temporary files for the output named `name` have
+/// between their `.` and their ending: `name`, or, when it is longer than
+/// `max_stem_bytes`, the first of its characters that fit in them whole.
+fn temporary_stem(name : String) -> String {
+  let bytes = @utf8.encode(name)
+  if bytes.length() <= max_stem_bytes {
+    return name
+  }
+  let mut end = max_stem_bytes
+  // Back to the first byte of a character that the cut would split.
+  while (bytes[end].to_int() & 0xC0) == 0x80 {
+    end -= 1
+  }
+  @utf8.decode_lossy(bytes[:end])
+}
+
+///|
 /// Writes `bytes` to `path`, or says why it cannot. The bytes go to a
-/// temporary file in the same directory, whose name starts with `.` so that
-/// a smock watching the directory skips it, which is then renamed to
-/// `path`. So a reader of `path` sees the old file or the new one, never
-/// half a file. An existing file at `path` is replaced only when `replace`
-/// is true: otherwise the rename does not replace, so a file created there
-/// since `refused_output` looked is kept. The temporary file is removed
-/// when anything fails, and no other file is touched.
+/// temporary file in the same directory, which is then renamed to `path`.
+/// Its name starts with `.`, so that a smock watching the directory skips
+/// it, and takes no more of a long name than fits (`temporary_stem`). So a
+/// reader of `path` sees the old file or the new one, never half a file. An
+/// existing file at `path` is replaced only when `replace` is true:
+/// otherwise the rename does not replace, so a file created there since
+/// `refused_output` looked is kept. The temporary file is removed when
+/// anything fails, and no other file is touched.
 async fn write_atomically(
   path : String,
   bytes : Bytes,
@@ -378,11 +403,12 @@ async fn write_atomically(
     Some(i) => (path[:i + 1].to_owned(), path[i + 1:].to_owned())
     None => ("", path)
   }
+  let stem = temporary_stem(name)
   for n in 0..<max_temporary_files {
     let temporary = if n == 0 {
-      "\{directory}.\{name}.tmp"
+      "\{directory}.\{stem}.tmp"
     } else {
-      "\{directory}.\{name}.tmp\{n}"
+      "\{directory}.\{stem}.tmp\{n}"
     }
     let file = @fs.open(
       temporary,
@@ -410,7 +436,7 @@ async fn write_atomically(
     }
   }
   Err(
-    "the temporary files .\{name}.tmp to .\{name}.tmp\{max_temporary_files - 1} all exist",
+    "the temporary files .\{stem}.tmp to .\{stem}.tmp\{max_temporary_files - 1} all exist",
   )
 }
 

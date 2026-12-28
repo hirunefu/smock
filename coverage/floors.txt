@@ -17,7 +17,7 @@
 # approval.
 
 buildinfo 0
-cmd/smock 288
+cmd/smock 296
 cookies 0
 defdir 4
 definitions 0

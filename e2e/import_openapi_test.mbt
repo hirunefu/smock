@@ -374,20 +374,24 @@ async test "smock import-openapi --overwrite on replaces an existing --output, a
 }
 
 ///|
-/// What the directory `dir` holds beside the output `petstore.json`:
-/// whether it is there, and how many other files there are, and how many
-/// of them still hold `content`.
-async fn beside_output(dir : String, content~ : String) -> String {
+/// What the directory `dir` holds beside the file `output`: whether it is
+/// there, and how many other files there are, and how many of them still
+/// hold `content`.
+async fn beside_output(
+  dir : String,
+  content~ : String,
+  output~ : String = "petstore.json",
+) -> String {
   let names = @fs.readdir(dir, sort=true)
-  let others = names.filter(name => name != "petstore.json")
+  let others = names.filter(name => name != output)
   let mut kept = 0
   for name in others {
     if @fs.read_file("\{dir}/\{name}").text() == content {
       kept += 1
     }
   }
-  let output = if names.contains("petstore.json") { "there" } else { "absent" }
-  "petstore.json: \{output}; \{others.length()} other files, \{kept} as they were"
+  let state = if names.contains(output) { "there" } else { "absent" }
+  "\{output}: \{state}; \{others.length()} other files, \{kept} as they were"
 }
 
 ///|
@@ -442,6 +446,127 @@ async test "smock import-openapi tries the temporary names .petstore.json.tmp an
         #|.petstore.json.tmp99: false
       ),
     )
+  })
+}
+
+///|
+async test "smock import-openapi writes an --output whose name has up to 255 bytes, through temporary files whose names take at most its first 248 bytes, cut between two characters" {
+  // The import guide (docs/importing-openapi.md, Regenerating), of the 100
+  // temporary names: "The names take at most the first 248 bytes of the
+  // output's name, counted in UTF-8 and cut between two characters, so
+  // that none is longer than 255 bytes, the most that Linux's usual file
+  // systems take." #555 decides the cut, and that the error gives the
+  // names that were tried. The guide gives that error's form, and what
+  // stands after the `.`, `.tmp` to `.tmp99`.
+  //
+  // Each case is an output's name and the part of it that the temporary
+  // names take. That part is seen in the error when all 100 exist; then,
+  // with the last and longest one free, the output is written.
+  let a = "a".repeat(250)
+  let hiragana = "\u{3042}".repeat(83) // 3 bytes each
+  let cases = [
+    // 248 bytes: the whole name.
+    ("\{a[:243]}.json", "\{a[:243]}.json"),
+    // 249 bytes: the last one goes.
+    ("\{a[:244]}.json", "\{a[:244]}.jso"),
+    // 255 bytes: `.tmp99` makes a name of 255 bytes too.
+    ("\{a}.json", a[:248].to_owned()),
+    // 255 bytes: byte 248 is the first of the three of the last hiragana,
+    // which goes whole, so 247 bytes are left.
+    ("a\{hiragana}.json", "a\{hiragana[:82]}"),
+  ]
+  let out = []
+  for names in cases {
+    let (name, stem) = names
+    with_petstore(petstore_document, dir => {
+      let defs = "\{dir}/defs"
+      let taken = [".\{stem}.tmp"]
+      for n in 1..<100 {
+        taken.push(".\{stem}.tmp\{n}")
+      }
+      for temporary in taken {
+        @fs.write_file("\{defs}/\{temporary}", "another run's")
+      }
+      let args = [
+        "\{dir}/api/petstore.json",
+        "--mock",
+        "petstore",
+        "--output",
+        "\{defs}/\{name}",
+      ]
+      let all_taken = import_openapi(args, dir~)
+      @fs.remove("\{defs}/.\{stem}.tmp99")
+      let one_free = import_openapi(args, dir~)
+      let after = beside_output(defs, content="another run's", output=name)
+      let report =
+        $|\{@utf8.encode(name).length()} bytes, of which \{@utf8.encode(stem).length()}:
+        $|\{all_taken}\{one_free}\{after}
+      out.push(
+        report
+        .replace_all(old=name, new="<name>")
+        .replace_all(old=stem, new="<stem>"),
+      )
+    })
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|248 bytes, of which 248:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<name>.tmp to .<name>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+      #|249 bytes, of which 248:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<stem>.tmp to .<stem>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+      #|255 bytes, of which 248:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<stem>.tmp to .<stem>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+      #|255 bytes, of which 247:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<stem>.tmp to .<stem>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+    ),
+  )
+}
+
+///|
+async test "smock import-openapi writes nothing and exits 1 when --output's name is longer than the 255 bytes a file system takes, and leaves no temporary file" {
+  // #555: "An output's name of more than 255 bytes is still an error, and
+  // leaves no temporary file." The import guide (docs/importing-openapi.md,
+  // Regenerating): "The temporary file is removed when anything fails."
+  // What stands after `cannot be written: ` is the system's.
+  with_petstore(petstore_document, dir => {
+    let name = "\{"a".repeat(251)}.json"
+    let report = import_openapi(
+      [
+        "\{dir}/api/petstore.json",
+        "--mock",
+        "petstore",
+        "--output",
+        "\{dir}/defs/\{name}",
+      ],
+      dir~,
+    )
+    let lines = report.split("\n").map(line => line.to_owned()).collect()
+    guard lines is ["status 1", reason, "nothing written: 1 errors", ..] else {
+      fail(report)
+    }
+    assert_true(reason.has_prefix("<dir>/defs/\{name}: cannot be written: "))
+    inspect(listing("\{dir}/defs"), content="")
   })
 }
 
