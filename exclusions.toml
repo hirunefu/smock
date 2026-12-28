@@ -1560,12 +1560,8 @@ reason = "The arm `else { return }` of the guard in PendingLine::write that the 
 argument = "PendingLine is private to server, and only the function that serves a connection makes one, for the mockoon log format. `write` has one call: the `defer` around `respond` in the function that it gives serve_connection. `respond` sets the outcome in a `defer` of its own, which runs however `respond` ends, also when its task is cancelled, and before the outer one. It enters that `defer` once it has decided the outcome. The steps before it, DecodedHeaders::of, to_engine_request and MockPorts::decide, do not wait and raise nothing, and a cancellation takes effect only at a wait, so no request leaves `respond` without an outcome. `write` empties the pending line only after it has read it, and a connection's requests are answered one after another, so no other call takes the outcome first. The arm stays because the outcome is an Option, which is empty between requests. If it ever ran, to write no line would be right: the engine decided nothing for the request."
 reviewer = ""
 
-# server's uncovered points in reset.mbt, server.mbt and stdout_lines.mbt
-# (#450, step 5 of the test review, #343).
-#
-# reset.mbt's three are the log entry for a reset Fault whose socket does
-# not take SO_LINGER: FAULT, since only a failed setsockopt on an open TCP
-# socket gets there, and no C seam is added to inject one (ADR 0001).
+# server's uncovered points in server.mbt and stdout_lines.mbt (#450, step
+# 5 of the test review, #343).
 #
 # server.mbt's one is the arm for a response without an empty line, which
 # smock never encodes: UNREACHABLE, with its written argument.
@@ -1575,33 +1571,6 @@ reviewer = ""
 # coverage run counts it: the tests close smock's stdout, where the
 # counters go as it exits. UNREACHABLE, with an argument that names the
 # tests. The arguments are the maintainer's to approve.
-
-[[exclusion]]
-file = "server/reset.mbt"
-definition = "reset_on_close"
-position = "6:10"
-text = "b1a6aee0ac18c4ab"
-category = "FAULT"
-reason = "The call `logger.error(\"cannot reset the connection\", ...)` in reset_on_close, for a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
-reviewer = ""
-
-[[exclusion]]
-file = "server/reset.mbt"
-definition = "reset_on_close"
-position = "7:14"
-text = "b1a6aee0ac18c4ab"
-category = "FAULT"
-reason = "The call `Json::string(...)` in reset_on_close, which makes the `error` field of the log entry for a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
-reviewer = ""
-
-[[exclusion]]
-file = "server/reset.mbt"
-definition = "reset_on_close"
-position = "8:65"
-text = "b1a6aee0ac18c4ab"
-category = "FAULT"
-reason = "The call `to_string()` in reset_on_close, which gives the text of the system's error for the log entry about a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
-reviewer = ""
 
 [[exclusion]]
 file = "server/server.mbt"
