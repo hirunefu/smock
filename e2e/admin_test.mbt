@@ -418,25 +418,34 @@ async test "errors take the form {error, message, warnings}: a missing token, an
 
 ///|
 /// Sends `meth path` to the Admin API with the token and
-/// `Connection: close`, and gives all that smock sends until it closes the
-/// connection: the head, with its Date masked, and what follows the empty
-/// line that ends the head. It does not check the response against the
-/// OpenAPI document, which describes no HEAD operation.
+/// `Connection: close`, and gives the answer as `Smock::admin_answer` does.
 async fn Smock::admin_exchange(
   self : Smock,
   meth : String,
   path : String,
 ) -> (String, String) {
-  let conn = PlainConn(
-    @socket.Tcp::connect(@socket.Addr::parse("127.0.0.1:\{self.admin_port}")),
-  )
-  defer conn.close()
-  conn.write(
+  self.admin_answer(
     raw_request(meth, path, host="localhost", headers=[
       ("Authorization", "Bearer \{test_token}"),
       ("Connection", "close"),
     ]),
   )
+}
+
+///|
+/// Sends `request` to the Admin API, and gives all that smock sends until it
+/// closes the connection: the head, with its Date masked, and what follows
+/// the empty line that ends the head. It does not check the response against
+/// the OpenAPI document, which describes no HEAD operation.
+async fn Smock::admin_answer(
+  self : Smock,
+  request : String,
+) -> (String, String) {
+  let conn = PlainConn(
+    @socket.Tcp::connect(@socket.Addr::parse("127.0.0.1:\{self.admin_port}")),
+  )
+  defer conn.close()
+  conn.write(request)
   let response = read_to_end(conn)
   guard response.find("\n\n") is Some(end) else {
     fail("no head in \{response}")
@@ -466,6 +475,84 @@ async test "the Admin API answers HEAD where it answers GET, with the same heade
       content=(
         #|/v1/status: HTTP/1.1 200 OK, the length of GET's body: true, after the head: ""
         #|/livez: HTTP/1.1 200 OK, the length of GET's body: true, after the head: ""
+      ),
+    )
+  })
+}
+
+///|
+/// docs/admin-api.md, Responses and errors: HEAD gets no body, and "That
+/// holds for an error too, also for a request that is not valid HTTP/1.1 or
+/// is over a limit, once smock has read its method." The header fields are
+/// GET's, Content-Length among them (RFC 9110, sections 8.6 and 9.3.2). The
+/// codes are those that openapi/admin.json, ErrorCode, gives (#560).
+async test "the Admin API's refusal of a HEAD that is not valid HTTP/1.1, or is over a limit, has the header fields that a GET gets, Content-Length included, and no body, but for a HEAD whose method smock has not read" {
+  let _ = with_smock(["--port", "0", "--header-size-limit", "1024"], smock => {
+    // What comes after the method. Each request is short, so that smock has
+    // read all of it when it closes the connection.
+    let host = "Host: localhost\r\n"
+    let cases = [
+      (
+        "a header field too long",
+        " /v1/status HTTP/1.1\r\n\{host}X: \{"x".repeat(1024)}\r\n\r\n",
+      ),
+      (
+        "a request target too long",
+        " /\{"x".repeat(1024)} HTTP/1.1\r\n\{host}\r\n",
+      ),
+      (
+        "a space in a field name",
+        " /v1/status HTTP/1.1\r\n\{host}Bad Name: x\r\n\r\n",
+      ),
+      (
+        "another transfer coding",
+        " /v1/status HTTP/1.1\r\n\{host}Transfer-Encoding: gzip, chunked\r\n\r\n",
+      ),
+      (
+        "a bad chunk size after a whole head",
+        " /v1/status HTTP/1.1\r\n\{host}Transfer-Encoding: chunked\r\n\r\nx\r\n",
+      ),
+      (
+        "a body too long",
+        " /v1/status HTTP/1.1\r\n\{host}Content-Length: 99999999999\r\n\r\n",
+      ),
+      ("another HTTP version", " /v1/status HTTP/2.0\r\n\{host}\r\n"),
+      ("no space after the method", "\r\n\{host}\r\n"),
+    ]
+    let out = []
+    for case in cases {
+      let (name, rest) = case
+      let (get, body) = smock.admin_answer("GET\{rest}")
+      let (head, after) = smock.admin_answer("HEAD\{rest}")
+      assert_eq(head, get)
+      let lines = head.split("\n").map(line => line.to_owned()).collect()
+      assert_true(lines.contains("Connection: close"))
+      assert_true(
+        lines.contains("Content-Length: \{@utf8.encode(body).length()}"),
+      )
+      guard @json.parse(body) is Object({ "error": String(code), .. }) else {
+        fail("not an error: \{body}")
+      }
+      let after = if after == "" {
+        "no body"
+      } else if after == body {
+        "GET's body"
+      } else {
+        after
+      }
+      out.push("\{name}: \{lines[0]}, \{code}; HEAD gets \{after}")
+    }
+    inspect(
+      out.join("\n"),
+      content=(
+        #|a header field too long: HTTP/1.1 431 Request Header Fields Too Large, header_fields_too_large; HEAD gets no body
+        #|a request target too long: HTTP/1.1 431 Request Header Fields Too Large, header_fields_too_large; HEAD gets no body
+        #|a space in a field name: HTTP/1.1 400 Bad Request, bad_request; HEAD gets no body
+        #|another transfer coding: HTTP/1.1 501 Not Implemented, not_implemented; HEAD gets no body
+        #|a bad chunk size after a whole head: HTTP/1.1 400 Bad Request, bad_request; HEAD gets no body
+        #|a body too long: HTTP/1.1 413 Content Too Large, content_too_large; HEAD gets no body
+        #|another HTTP version: HTTP/1.1 505 HTTP Version Not Supported, http_version_not_supported; HEAD gets no body
+        #|no space after the method: HTTP/1.1 400 Bad Request, bad_request; HEAD gets GET's body
       ),
     )
   })

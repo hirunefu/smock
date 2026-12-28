@@ -3,7 +3,7 @@
 {"file":"server/admin.mbt","definition":"route","text":"0592deeb469342fe","pinned":{"BOOL":2},"full":{"BOOL":2}}
 {"file":"server/admin.mbt","definition":"Admin::respond","text":"1a2810723785198c","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"server/admin.mbt","definition":"Admin::encode","text":"c96d71ed820ab0ea","pinned":{"BODY":1,"BOOL":1,"STR":1},"full":{"BODY":1,"BOOL":1,"STR":2}}
-{"file":"server/admin.mbt","definition":"Admin::reject","text":"761f097bf5439bb9","pinned":{"BODY":1,"BOOL":1,"STR":10},"full":{"BODY":1,"BOOL":1,"STR":20}}
+{"file":"server/admin.mbt","definition":"Admin::reject","text":"1e84b7f580a13a9e","pinned":{"BODY":1,"IFC":1,"BOOL":3,"STR":13},"full":{"BODY":1,"IFC":2,"BOOL":3,"STR":24}}
 {"file":"server/admin.mbt","definition":"Admin::error","text":"3e9b85e2b6b4869b","pinned":{"STR":2},"full":{"STR":4}}
 {"file":"server/admin.mbt","definition":"Admin::handle","text":"64310b190006c7be","pinned":{"ROR":2,"IFC":9,"LCR":3,"NOT":3,"DEL":5,"INT":7,"STR":15},"full":{"ROR":2,"IFC":16,"LCR":3,"NOT":3,"DEL":5,"INT":13,"STR":30}}
 {"file":"server/admin.mbt","definition":"Admin::unauthorized","text":"a311719850af3843","pinned":{"DEL":1,"INT":1,"STR":3},"full":{"DEL":1,"INT":3,"STR":6}}
@@ -295,11 +295,11 @@
 {"file":"server/scenarios.mbt","definition":"scenario_state","text":"342923c614b9a0e4","pinned":{"BODY":1,"INT":2,"STR":2},"full":{"BODY":1,"IFC":1,"INT":2,"STR":3}}
 {"file":"server/server.mbt","definition":"serve","text":"d1166d3706175069","pinned":{"BODY":1,"IFC":3,"DEL":8,"BOOL":1,"INT":3,"STR":12},"full":{"BODY":1,"IFC":6,"DEL":8,"BOOL":1,"INT":6,"STR":24}}
 {"file":"server/server.mbt","definition":"sleep_forever","text":"96a00d7cf04f129a","pinned":{"BODY":1,"INT":1},"full":{"BODY":1,"INT":3}}
-{"file":"server/server.mbt","definition":"run","text":"98b0d08663891870","pinned":{"BODY":1,"ROR":1,"IFC":11,"DEL":24,"BOOL":8,"INT":8,"STR":25},"full":{"BODY":1,"ROR":1,"IFC":19,"DEL":24,"BOOL":8,"INT":14,"STR":49}}
+{"file":"server/server.mbt","definition":"run","text":"2d495dccabbef1fd","pinned":{"BODY":1,"ROR":1,"IFC":11,"DEL":24,"BOOL":8,"INT":8,"STR":25},"full":{"BODY":1,"ROR":1,"IFC":19,"DEL":24,"BOOL":8,"INT":14,"STR":49}}
 {"file":"server/server.mbt","definition":"listen","text":"3ef31dfdcf5f5f52","pinned":{"BODY":1,"DEL":1,"BOOL":1,"STR":5},"full":{"BODY":1,"DEL":1,"BOOL":1,"STR":10}}
 {"file":"server/server.mbt","definition":"accept_loop","text":"b620445ebc219f8e","pinned":{"BODY":1},"full":{"BODY":1}}
-{"file":"server/server.mbt","definition":"MockPorts::serve","text":"9832d3d6a3bcffeb","pinned":{"BODY":1,"ROR":1,"IFC":4,"LCR":3,"NOT":3,"DEL":9,"BOOL":5,"AOR":2,"INT":5,"STR":1},"full":{"BODY":1,"ROR":1,"IFC":6,"LCR":3,"NOT":3,"DEL":9,"BOOL":5,"AOR":2,"INT":6,"STR":1}}
-{"file":"server/server.mbt","definition":"serve_connection","text":"a6881d9eb152928f","pinned":{"ROR":2,"IFC":8,"NOT":3,"DEL":17,"BOOL":4,"AOR":5,"INT":7,"STR":1},"full":{"ROR":2,"IFC":13,"NOT":3,"DEL":17,"BOOL":4,"AOR":5,"INT":13,"STR":1}}
+{"file":"server/server.mbt","definition":"MockPorts::serve","text":"54946ed3cbdaf532","pinned":{"BODY":1,"ROR":1,"IFC":4,"LCR":3,"NOT":3,"DEL":9,"BOOL":5,"AOR":2,"INT":5,"STR":1},"full":{"BODY":1,"ROR":1,"IFC":6,"LCR":3,"NOT":3,"DEL":9,"BOOL":5,"AOR":2,"INT":6,"STR":1}}
+{"file":"server/server.mbt","definition":"serve_connection","text":"26a82c78a8d6ba7f","pinned":{"ROR":2,"IFC":8,"NOT":3,"DEL":17,"BOOL":4,"AOR":5,"INT":7,"STR":1},"full":{"ROR":2,"IFC":13,"NOT":3,"DEL":17,"BOOL":4,"AOR":5,"INT":13,"STR":1}}
 {"file":"server/server.mbt","definition":"to_engine_request","text":"a547dbdc5128f776","pinned":{"STR":2},"full":{"STR":4}}
 {"file":"server/server.mbt","definition":"DecodedHeaders::of","text":"b3b19e7ec402b9e9","pinned":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"DEL":5,"INT":1},"full":{"BODY":1,"ROR":2,"IFC":4,"LCR":1,"DEL":5,"INT":2}}
 {"file":"server/server.mbt","definition":"DecodedHeaders::keep","text":"d282ff9112d61526","pinned":{"BODY":1,"DEL":2},"full":{"BODY":1,"DEL":2}}
