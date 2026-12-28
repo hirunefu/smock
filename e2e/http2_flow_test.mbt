@@ -465,6 +465,47 @@ async test "h2c: a fast stream is answered at once while a large body on the sam
 }
 
 ///|
+async test "h2c: a request that comes right behind a grant of window to a large body is answered at once from the rest of the connection window, and the body then goes on with what it was granted" {
+  // docs/http2.md, Streams that wait: "So a client with small windows still
+  // gets the whole body, and the other streams of the connection go on
+  // meanwhile." Of the order, the same section: "a response queued while
+  // another stream is about to send what it was given waits ahead of that
+  // stream". This one has no need to wait, and so it goes out ahead of it.
+  with_definitions(flow_definitions(), dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      // The connection window is wide, and stream 1 waits for its own.
+      raw.send([
+        Settings(
+          params=[(@http2.settings_initial_window_size, 1000)],
+          ack=false,
+        ),
+        WindowUpdate(stream_id=0, increment=1_000_000),
+        raw.get(1, "/big"),
+      ])
+      let out = [raw.runs_until(data_seen(1, 1000))]
+      out.push("--- stream 1's window widened by 1000, and stream 3 sent")
+      raw.send([WindowUpdate(stream_id=1, increment=1000), raw.get(3, "/item")])
+      out.push(raw.runs_until(data_seen(1, 1000)))
+      inspect(
+        out.join("\n"),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
+          #|DATA 1: 1 frames, 1000 octets
+          #|--- stream 1's window widened by 1000, and stream 3 sent
+          #|HEADERS 3 END_HEADERS [:status: 200, date: <now>, content-length: 5]
+          #|DATA 3 END_STREAM: 1 frames, 5 octets
+          #|DATA 1: 1 frames, 1000 octets
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "h2c: a stream reset while its body waits for window ends its slow write at once: its entry is committed, no more of its body is sent, and the window it was woken for goes to the stream waiting after it" {
   with_definitions(flow_definitions(), dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
