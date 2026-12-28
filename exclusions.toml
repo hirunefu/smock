@@ -755,8 +755,8 @@ reviewer = "the maintainer, 2026-12-17, who approved this argument on the readin
 #
 # Since #450 note_file is declared noraise, which changed its text and
 # nothing it does. Both reasons were read against the new text and stand.
-# The second entry named the maintainer as its reviewer (2026-12-17, in the
-# sample drawn with seed 48876836073); written again, it names none.
+# The maintainer read the second entry on 2026-12-17, in the sample drawn
+# with seed 48876836073, and again on 2026-12-28, after that change.
 
 [[exclusion]]
 file = "watch/stamp.mbt"
@@ -952,13 +952,13 @@ reviewer = ""
 # input reaches them, and each gives the right result or the right error
 # for its case, so #275's sixty-eighth round (2026-12-24, point 1) kept
 # the code as it is and gave each point an UNREACHABLE entry with its
-# written argument, which the maintainer reads; the code of the four
-# arms is unchanged. The arms that gave a wrong value without a sign, or
-# skipped data that breaks a rule, became the aborts above. A separate
-# agent context then tried to reach each point (2026-12-24, on b5eb1b07)
-# and reached none: with an abort at each of the seven, engine's 690
-# tests, settings' 63 and random walks of writes, renderings, Ephemeral
-# Stubs and reloads, HTTP's and gRPC's, all passed.
+# written argument, which the maintainer approved on 2026-12-26; the code
+# of the four arms is unchanged. The arms that gave a wrong value without
+# a sign, or skipped data that breaks a rule, became the aborts above. A
+# separate agent context tried to reach each point (2026-12-24, on
+# b5eb1b07) and reached none: with an abort at each of the seven,
+# engine's 690 tests, settings' 63 and random walks of writes,
+# renderings, Ephemeral Stubs and reloads, HTTP's and gRPC's, all passed.
 
 [[exclusion]]
 file = "engine/ephemeral.mbt"
@@ -5176,8 +5176,9 @@ reviewer = "the maintainer, 2026-12-05, in the sample drawn with seed 4688086742
 # delta, so its mutants are renumbered: the AOR entries 0 to 3 are those of
 # the fixed part's `- middle`, `- finish_reason`, `- 1` and `- tail`, those
 # of the chunk's old `- choice` and of the old ids 4 and 5 went, and the
-# `- 1` drawn as 4 is now 2, with its reviewer empty, as is the drawn
-# messages_stream `5` to `6`. response_object's map and pieces' hint, no
+# `- 1` drawn as 4 is now 2, with its reviewer empty. The drawn
+# messages_stream `5` to `6` was drawn again, with the seed 46880867427,
+# and accepted on 2026-12-05. response_object's map and pieces' hint, no
 # sums, are unchanged, and their entries stand.
 #
 # The thirteen ARID entries proposed again on ticket/336-round-50 (no
@@ -11320,9 +11321,9 @@ reviewer = "the maintainer, 2026-12-26, in the sample drawn with seed 5181690640
 
 # The five points whose code stays, since it gives the right value or the
 # right error for its case, each with its written argument, which the
-# maintainer reads: Kind::accepts' arm for Numeric, Parser::number's
-# catch of `@json.parse`, and the three `_ => None` arms of
-# Context::reference for a query parameter, a header and a cookie. The
+# maintainer approved on 2026-12-26: Kind::accepts' arm for Numeric,
+# Parser::number's catch of `@json.parse`, and the three `_ => None` arms
+# of Context::reference for a query parameter, a header and a cookie. The
 # fifty-ninth round (point 23) kept another `None` of Context::reference,
 # after the loop frames, which is no uncovered point.
 
