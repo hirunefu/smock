@@ -2272,6 +2272,73 @@ async test "smock import-openapi reports a referenced file that it has no permis
 }
 
 ///|
+async test "smock import-openapi reports a referenced file whose real path is longer than the system gives, at the $ref that names it, and writes nothing, since it cannot tell that the file lies under --ref-dir" {
+  // docs/openapi/references-and-yaml.md, References to other files: "Files
+  // are read only under one directory, `--ref-dir`", wherever symlinks
+  // lead; "A file that cannot be read is an error at each `$ref` that names
+  // it"; and its reason may be "the system's own". Linux's realpath(3)
+  // gives no path longer than PATH_MAX, 4,096 bytes with the zero that ends
+  // it. What stands after `cannot be read: ` is the system's.
+  let path_item = "get: { responses: { 200: { description: OK } } }"
+  with_definitions(
+    [
+      (
+        "api/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: hop5/a.yaml } }",
+      ),
+    ],
+    dir => {
+      @fs.mkdir("\{dir}/defs")
+      // Each symlink hop0 to hop5 leads four directories further down than
+      // the one before, by 804 bytes. So each path given to the system is
+      // short, and the real path of what hop5 holds takes over 4,800 bytes.
+      let names = Array::make(4, "d".repeat(200)).join("/")
+      let mut target = names
+      for n in 0..<6 {
+        @fs.mkdir("\{dir}/api/\{target}", recursive=true)
+        @fs.symlink(target~, "\{dir}/api/hop\{n}")
+        target = "hop\{n}/\{names}"
+      }
+      write(dir, "api/hop5/a.yaml", path_item)
+      write(
+        dir, "api/hop5/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: a.yaml } }",
+      )
+      // The file can be opened and read; only its real path cannot be had.
+      assert_eq(@fs.read_file("\{dir}/api/hop5/a.yaml").text(), path_item)
+      // The three reasons that the page above gives in smock's own words.
+      let other_reasons = [
+        "no such file", "not a regular file", "a symlink leads it outside --ref-dir",
+      ]
+      let reports = []
+      // The real path that is too long is the file's, then also that of the
+      // document's own directory, which is `--ref-dir` by default.
+      for document in ["api/openapi.yaml", "api/hop5/openapi.yaml"] {
+        let report = import_openapi(
+          [document, "--mock", "m", "--output", "defs/m.yaml"],
+          cwd=dir,
+        )
+        for reason in other_reasons {
+          assert_false(report.contains(reason))
+        }
+        reports.push(without_reasons(report))
+      }
+      inspect(
+        reports.join(""),
+        content=(
+          #|status 1
+          #|api/openapi.yaml: /paths/~1a/$ref: api/hop5/a.yaml cannot be read: <reason>
+          #|nothing written: 1 errors
+          #|status 1
+          #|api/hop5/openapi.yaml: /paths/~1a/$ref: api/hop5/a.yaml cannot be read: <reason>
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
+      inspect(listing("\{dir}/defs"), content="")
+    },
+  )
+}
+
+///|
 async test "smock import-openapi refuses a document outside --ref-dir, by its path or through a symlink, and a --ref-dir that is not a directory, as usage errors, with exit status 2; . and .. in either are resolved" {
   with_definitions(split_documents, dir => {
     @fs.mkdir("\{dir}/defs")

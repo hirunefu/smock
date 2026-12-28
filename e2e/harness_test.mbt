@@ -937,6 +937,26 @@ fn exit_report(output : (Int32, String, String)) -> String {
 }
 
 ///|
+/// `report`, how a run of smock ended, with each reason that follows
+/// `cannot be read: ` or `cannot be written: `, up to the end of its line,
+/// written `<reason>`. It is for a reason in the operating system's words,
+/// which no document of smock gives: the test then checks that there is
+/// one, and all of the report but its words.
+fn without_reasons(report : String) -> String {
+  let lines = []
+  for line in report.split("\n") {
+    let mut line = line.to_owned()
+    for words in ["cannot be read: ", "cannot be written: "] {
+      if line.find(words) is Some(at) && at + words.length() < line.length() {
+        line = "\{line[:at + words.length()]}<reason>"
+      }
+    }
+    lines.push(line)
+  }
+  lines.join("\n")
+}
+
+///|
 /// Sends `GET path` with a real HTTP client and renders the response: the
 /// status, the headers and the body.
 async fn Smock::get(self : Smock, path : String) -> String {
