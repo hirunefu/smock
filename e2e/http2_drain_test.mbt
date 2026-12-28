@@ -505,18 +505,30 @@ fn without_before(
 }
 
 ///|
-async test "h2c: a close Fault while the first GOAWAY of the drain waits for a client that does not read ends the connection with its own GOAWAY: once the client reads again, no GOAWAY names a higher stream after it, no PING follows, and the connection closes with a FIN" {
+async test "h2c: while a GOAWAY of the drain waits for a client that does not read, a close Fault or a connection error ends the connection with its own GOAWAY: once the client reads again, no GOAWAY names a higher stream after it, no PING follows, and the connection closes" {
   // docs/http2.md, The drain, step 1: "A connection that is already closing
   // after a GOAWAY gets no other GOAWAY and no PING, since no GOAWAY may
   // name a higher stream ID than one before it". The same document, Faults,
   // `close`: "GOAWAY with NO_ERROR, naming the highest stream the client has
-  // opened, then nothing more."
+  // opened, then nothing more"; and Connection errors: "smock then sends
+  // GOAWAY with the error code RFC 9113 gives, and closes the connection".
+  // RFC 9113, section 6.9, of a WINDOW_UPDATE with an increment of 0:
+  // "errors on the connection flow-control window MUST be treated as a
+  // connection error", of type PROTOCOL_ERROR.
   //
-  // While stream 1's task is blocked in a write, both GOAWAYs wait for it.
-  // That needs the socket's buffers to take less than the client grants;
-  // where they take it all, the first GOAWAY of the drain and its PING go
-  // out at once, before the Fault. That is as right, so they are left out
-  // of what the test shows when they come before its GOAWAY.
+  // Two clients do not read, each while stream 1's task writes to it:
+  //
+  // - `faulted` stops before SIGTERM, so the first GOAWAY of the drain
+  //   waits for that write, and so does that of the Fault it asks for then;
+  // - `failed` has the first GOAWAY and the PING, stops after them, and
+  //   sends a WINDOW_UPDATE of 0, whose GOAWAY waits for that write. A
+  //   second after the PING, which it does not answer, the final GOAWAY is
+  //   due on a connection that has failed.
+  //
+  // That needs the socket's buffers to take less than each client grants.
+  // Where they take it all, or smock is slow, GOAWAYs of the drain go out
+  // before that of the Fault or of the error. That is as right, so they are
+  // left out of what the test shows when they come before it.
   let close =
     #|{ "id": "close", "mock": "m", "request": { "path": "/close" },
     #|  "response": { "status": 200, "body": "never sent" },
@@ -525,35 +537,52 @@ async test "h2c: a close Fault while the first GOAWAY of the drain waits for a c
     let stopped = with_smock(
       ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],
       smock => {
-        let raw = smock.raw_h2(settings=false)
-        defer raw.close()
-        let other = smock.raw_h2()
-        defer other.close()
-        let out = [raw.begin_huge([raw.get(1, "/huge")])]
-        let granted = raw.block_huge()
+        let faulted = smock.raw_h2(settings=false)
+        defer faulted.close()
+        let failed = smock.raw_h2(settings=false)
+        defer failed.close()
+        let on_faulted = [faulted.begin_huge([faulted.get(1, "/huge")])]
+        let on_failed = [failed.begin_huge([failed.get(1, "/huge")])]
+        let faulted_granted = faulted.block_huge()
         @async.sleep(300)
         smock.terminate()
         // smock starts the drain of all its connections at once, so it has
-        // started that of the blocked one once this one has its PING.
-        let _ = other.frames_until(@async.now(), is_ping)
-        raw.send([raw.get(3, "/close")])
+        // started that of `faulted` once `failed` has its PING.
+        on_failed.push(failed.runs_until(is_ping))
+        faulted.send([faulted.get(3, "/close")])
+        let failed_granted = failed.block_huge()
         @async.sleep(300)
-        let read = raw.unblock_huge(granted, frame => {
-          frame is GoAway(last_stream_id=3, ..)
-        })
-        let after = raw.frames_until(@async.now(), _ => false)
-        out.append(
+        failed.send([WindowUpdate(stream_id=0, increment=0)])
+        // Until more than a second after the PING.
+        @async.sleep(1000)
+        on_faulted.append(
           without_before(
-            read,
+            faulted.unblock_huge(faulted_granted, frame => {
+              frame is GoAway(last_stream_id=3, ..)
+            }),
             ["GOAWAY last=2147483647 NO_ERROR", "PING"],
             "GOAWAY last=3 NO_ERROR",
           ),
         )
-        out.push("then: \{after.shown.length()} frames, \{after.how}")
-        out.push("exit status \{smock.exited()}")
+        let after = faulted.frames_until(@async.now(), _ => false)
+        on_faulted.push("then: \{after.shown.length()} frames, \{after.how}")
+        on_failed.append(
+          without_before(
+            failed.unblock_huge(failed_granted, _ => false),
+            ["GOAWAY last=1 NO_ERROR"],
+            "GOAWAY last=1 PROTOCOL_ERROR",
+          ),
+        )
         inspect(
-          out.join("\n"),
+          [
+            "a close Fault while the first GOAWAY waits:",
+            ..on_faulted,
+            "a connection error, then the final GOAWAY due:",
+            ..on_failed,
+            "exit status \{smock.exited()}",
+          ].join("\n"),
           content=(
+            #|a close Fault while the first GOAWAY waits:
             #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
             #|SETTINGS ACK
             #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 9000000]
@@ -561,6 +590,16 @@ async test "h2c: a close Fault while the first GOAWAY of the drain waits for a c
             #|DATA 1: whole frames, some of the 8000000 octets granted
             #|GOAWAY last=3 NO_ERROR
             #|then: 0 frames, a FIN
+            #|a connection error, then the final GOAWAY due:
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 9000000]
+            #|DATA 1: 4 frames, 65535 octets
+            #|GOAWAY last=2147483647 NO_ERROR
+            #|PING
+            #|DATA 1: whole frames, some of the 8000000 octets granted
+            #|GOAWAY last=1 PROTOCOL_ERROR
+            #|closed
             #|exit status 0
           ),
         )
