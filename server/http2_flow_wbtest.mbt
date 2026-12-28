@@ -568,14 +568,14 @@ async fn PipeClient::block_waiting(self : PipeClient) -> Unit {
 
 ///|
 async test "nothing follows the GOAWAY that ends a connection for an error, a defence or a header block still open at the read timeout, while a DATA frame is being written: that frame goes out whole before it, and no more of the body, no delayed response, no event and no RST_STREAM comes after it; the requests that wait are in the Journal before the client reads again (#561)" {
-  // docs/http2.md, Defences: "The connection then closes at once. Its
-  // streams in progress end with it. A response still waiting, for its delay
-  // or for the client's windows, goes no further, and its request's Journal
-  // entry is committed then. A request still arriving never reaches the
-  // Mocks." The same document, Streams that wait: "every stream of a
-  // connection that closes" stops waiting at once, and "gets no more of its
-  // response". What ends a connection so is under Connection errors and
-  // Timeouts.
+  // docs/http2.md, Defences: "The connection's streams in progress end with
+  // that GOAWAY, and the connection then closes [...]. A response still
+  // waiting, for its delay or for the client's windows, goes no further, and
+  // its request's Journal entry is committed then. A request still arriving
+  // never reaches the Mocks." The same document, Streams that wait: "every
+  // stream of a connection that closes" stops waiting at once, and "gets no
+  // more of its response". What ends a connection so is under Connection
+  // errors and Timeouts.
   //
   // The codes, as RFC 9113, section 7, numbers them: FRAME_SIZE_ERROR is 6,
   // ENHANCE_YOUR_CALM 11, PROTOCOL_ERROR 1 and NO_ERROR 0. The DATA frame
@@ -677,4 +677,108 @@ async test "a connection that an error ends while a DATA frame is being written,
     ports.journaled(3)
     inspect(client.runs_until(_ => false), content="closed")
   })
+}
+
+///|
+/// The octets of `n` PING frames, 17 each, as a client may go on sending
+/// after the frames that end its connection.
+fn pings(n : Int32) -> Bytes {
+  let ping : @http2.Frame = Ping(
+    payload=b"\x00\x00\x00\x00\x00\x00\x00\x07",
+    ack=false,
+  )
+  ping.encode().repeat(n)
+}
+
+///|
+async test "after the GOAWAY of a connection error, smock reads and discards what the client still sends, a request among it, and closes the connection a second after that GOAWAY is written, though another write held it up for longer than that (#563)" {
+  // docs/http2.md, The close after a GOAWAY: smock "reads what the client
+  // still sends and discards it, until the client closes the connection, or
+  // for one second at most, and then closes. The second runs from when the
+  // GOAWAY is written. What smock discards gets no answer, and is neither
+  // counted nor logged." About a second is what e2e's tests take it for: at
+  // least 800 ms, and less than 3 seconds.
+  let ports = flow_ports([])
+  with_pipe_client(ports, client => {
+    client.block_waiting()
+    client.send(
+      [WindowUpdate(stream_id=0, increment=0), get_request(9, "/item")],
+      octets=pings(2_000),
+    )
+    ports.journaled(2)
+    // The GOAWAY waits for the write of a DATA frame, for more than a second.
+    @async.sleep(1200)
+    let held = client.runs_until(frame => frame is GoAway(..))
+    let written = @async.now()
+    // smock has read all of the first of these, and what came before it,
+    // once the second goes out.
+    client.send([], octets=pings(2_000))
+    client.send([], octets=pings(1))
+    let rest = client.runs_until(_ => false)
+    let ms = @async.now() - written
+    inspect(
+      (
+        $|\{held}
+        $|\{rest}
+        $|about a second after the GOAWAY: \{ms >= 800 && ms < 3000}
+        $|writes of the client's still to go out: \{client.unsent.length()}
+      ),
+      content=(
+        #|DATA 1: 1 frames, 16375 octets
+        #|GOAWAY 1
+        #|closed
+        #|about a second after the GOAWAY: true
+        #|writes of the client's still to go out: 0
+      ),
+    )
+  })
+  // `/big`, `/ticks` and `/late`, but not `/item`.
+  inspect(ports.engine.journal_stats().entries, content="3")
+}
+
+///|
+async test "a client that closes its side ends a connection that an error ends at once: after the GOAWAY, or before it while another write holds it up, and then the client still gets the GOAWAY (#563)" {
+  // docs/http2.md, The close after a GOAWAY: smock reads what the client
+  // sends "until the client closes the connection, or for one second at
+  // most". The connection ends well before that second is over.
+  let out = []
+  let ended = async fn(client : PipeClient) {
+    let written = @async.now()
+    out.push(client.runs_until(_ => false))
+    out.push("before a second is over: \{@async.now() - written < 800}")
+  }
+  with_pipe_client(flow_ports([]), client => {
+    client.send([
+      Settings(params=[], ack=false),
+      WindowUpdate(stream_id=0, increment=0),
+    ])
+    out.push(client.runs_until(frame => frame is GoAway(..)))
+    client.to_smock.close()
+    ended(client)
+  })
+  let ports = flow_ports([])
+  with_pipe_client(ports, client => {
+    client.block_waiting()
+    client.send([WindowUpdate(stream_id=0, increment=0)])
+    // smock has handled that frame: the requests that wait have ended.
+    ports.journaled(2)
+    client.to_smock.close()
+    @async.sleep(200)
+    out.push(client.runs_until(frame => frame is GoAway(..)))
+    ended(client)
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|SETTINGS
+      #|SETTINGS ACK
+      #|GOAWAY 1
+      #|closed
+      #|before a second is over: true
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 1
+      #|closed
+      #|before a second is over: true
+    ),
+  )
 }
