@@ -808,12 +808,13 @@ other file uses, so that removing it breaks no other.
 the harness files with each test file alone.
 The tests of the generated certificate (`e2e/self_signed_test.mbt`) read it
 from the handshake with `openssl s_client` and then trust only it.
-The test of the Journal's byte bound under a memory limit
-(`e2e/journal_bound_test.mbt`) starts smock in a systemd user scope with
-`MemoryMax`, as the benchmark does, so it needs `systemd-run` and a systemd
-user manager with the `memory` controller delegated to it (see
+The tests of the byte bounds under a memory limit
+(`e2e/journal_bound_test.mbt` and `e2e/state_bound_test.mbt`) start smock in
+a systemd user scope with `MemoryMax`, as the benchmark does, so they need
+`systemd-run` and a systemd user manager with the `memory` controller
+delegated to it (see
 [Run it on your machine](bench/README.md#run-it-on-your-machine)). Where a
-scope cannot get the limit, it prints why it skipped and passes.
+scope cannot get the limit, each prints why it skipped and passes.
 A few e2e tests run smock in a user namespace of its own, made with
 `unshare` from util-linux, to hide `/proc` or `/sys/fs/cgroup` from it, or
 to give it another host name, which `python3` sets.

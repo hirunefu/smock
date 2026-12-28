@@ -149,10 +149,18 @@ async test "byte bounds: both are 64 MiB, and the log says why, when smock's own
   // one". docs/definition-files/variables.md, The state bound, says the
   // same of its own. docs/adr/0004: "the rule reads only smock's own
   // cgroup", so the limit of the scope above it is not seen.
+  //
+  // Without a limit on that scope the test would not tell whether smock
+  // reads it, so it needs a scope that gets the limit, as well as a cgroup
+  // below it.
   let env = user_manager_env(Map([]))
-  if unavailable_under(in_child_cgroup("leaf"), env~) is Some(reason) {
+  let unavailable = match scope_unavailable() {
+    None => unavailable_under(in_child_cgroup("leaf"), env~)
+    reason => reason
+  }
+  if unavailable is Some(reason) {
     println(
-      "skipped \"byte bounds: both are 64 MiB, when smock's own cgroup has no memory.max\" (e2e/journal_bound_test.mbt): it runs smock in a cgroup below a systemd user scope, but \{reason}",
+      "skipped \"byte bounds: both are 64 MiB, when smock's own cgroup has no memory.max\" (e2e/journal_bound_test.mbt): it runs smock in a cgroup below a systemd user scope with a memory limit, but \{reason}",
     )
     return
   }
