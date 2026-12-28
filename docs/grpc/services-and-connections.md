@@ -142,9 +142,10 @@ reflection request gets INTERNAL `the request message cannot be decoded`.
 #### A Stub wins
 
 As for [health](#health), a call goes to the Stubs, not to the service,
-when the Mock has a gRPC Stub on its path. Reflection's method streams,
-and a gRPC Stub on a streaming method is a problem, so no Stub can be on
-it today.
+when the Mock has a gRPC Stub on its path. Reflection's method streams in
+gRPC's own `reflection.proto`, and a gRPC Stub on a streaming method is a
+problem, so no Stub can be on it with that file. A Mock whose own set
+declares the method as unary can have one.
 
 #### In the Journal and the metrics
 

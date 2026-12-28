@@ -609,6 +609,66 @@ async test "reflection: a Mock that does not turn reflection on has no reflectio
 }
 
 ///|
+/// docs/grpc/services-and-connections.md, A Stub wins: "a call goes to the
+/// Stubs, not to the service, when the Mock has a gRPC Stub on its path",
+/// and "A Mock whose own set declares the method as unary can have one."
+/// Its call is journaled and counted as any call to a Stub is, and a call
+/// to the service is not journaled, and counts with `stub=""` (In the
+/// Journal and the metrics).
+async test "reflection: a gRPC Stub on reflection's method, which the Mock's own set declares as unary, answers in the service's place, while v1alpha, which no Stub is on, is still the service's" {
+  let yaml =
+    #|mocks:
+    #|  - name: own
+    #|    hosts: [reflected.svc]
+    #|    grpc: { descriptorSet: unary-reflection.binpb, reflection: true }
+    #|stubs:
+    #|  - id: answer
+    #|    mock: own
+    #|    request: { path: /grpc.reflection.v1.ServerReflection/ServerReflectionInfo }
+    #|    response: { json: { text: A Stub } }
+  with_sets(
+    [("mocks.yaml", yaml)],
+    [("unary-reflection.binpb", "unary-reflection/reflection.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let client = smock.h2c()
+        defer client.close()
+        let out = []
+        let by_stub = client.call(
+          reflection_path("v1"),
+          authority="reflected.svc",
+          body=framed(protobuf_fixture("unary-reflection/question.binpb")),
+        )
+        let answer = framed(protobuf_fixture("unary-reflection/answer.binpb"))
+        out.push(
+          "v1, the Stub's answer: \{by_stub.data == [answer]}, \{by_stub.outline()}",
+        )
+        let by_service = client.call(
+          reflection_path("v1alpha"),
+          authority="reflected.svc",
+          body=framed(reflection_fixture("list")),
+        )
+        out.push("v1alpha: \{by_service.outline()}")
+        out.push(calls_journaled(smock))
+        out.push(smock.metric("smock_requests_total"))
+        out.push(smock.metric("smock_unmatched_requests_total"))
+        inspect(
+          out.join("\n"),
+          content=(
+            #|v1, the Stub's answer: true, :status: 200, grpc-status: 0, 1 DATA (end)
+            #|v1alpha: :status: 200, grpc-status: 0, 1 DATA (end)
+            #|"own" /grpc.reflection.v1.ServerReflection/ServerReflectionInfo "{\"text\":\"Who answers?\"}"/19 200 "OK" near miss null
+            #|smock_requests_total{mock="own",stub="answer"} 1
+            #|smock_requests_total{mock="own",stub=""} 1
+            #|
+          ),
+        )
+      })
+    },
+  )
+}
+
+///|
 async test "reflection: the service answers over h2 on the TLS port as over h2c on the plain port" {
   with_sets(
     [("mocks.yaml", reflection_mocks)],
