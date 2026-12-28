@@ -128,6 +128,64 @@ async test "byte bounds: both are 64 MiB, and the log says why, when smock canno
 }
 
 ///|
+/// The command that runs the command after it in a cgroup of its own below
+/// a scope with the memory limit `scope_memory_max`: `name`, where `\377`
+/// stands for the octet FF, as the shell's `printf` writes it. The cgroup
+/// has no controller, and so no memory.max. The shell moves itself there,
+/// by writing 0 to cgroup.procs, and becomes that command by exec.
+/// systemd-run would write `$$`, the shell's process ID, as `$`.
+fn in_child_cgroup(name : String) -> Array[String] {
+  let script =
+    #|child="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/$(printf "$0")" && mkdir "$child" && echo 0 >"$child/cgroup.procs" && exec "$@"
+  let scope = in_scope[:in_scope.length() - 1]
+  [..scope, "-p", "Delegate=yes", "--", "sh", "-c", script, name]
+}
+
+///|
+async test "byte bounds: both are 64 MiB, and the log says why, when smock's own cgroup has no memory.max, even below one with a limit, or when its name is not UTF-8" {
+  // docs/admin-api.md, The Journal: "Without a limit (`max`), or when it
+  // cannot be read, as on a cgroup v1 host, the bound is 64 MiB", whose
+  // `source` is `default`, with "`memoryLimitError`, why it could not read
+  // one". docs/definition-files/variables.md, The state bound, says the
+  // same of its own. docs/adr/0004: "the rule reads only smock's own
+  // cgroup", so the limit of the scope above it is not seen.
+  let env = user_manager_env(Map([]))
+  if unavailable_under(in_child_cgroup("leaf"), env~) is Some(reason) {
+    println(
+      "skipped \"byte bounds: both are 64 MiB, when smock's own cgroup has no memory.max\" (e2e/journal_bound_test.mbt): it runs smock in a cgroup below a systemd user scope, but \{reason}",
+    )
+    return
+  }
+  let out = []
+  let cases = [
+    ("no memory.max", "leaf", "/leaf/memory.max"),
+    ("a name that is not UTF-8", "leaf\\377", "/proc/self/cgroup"),
+  ]
+  for case in cases {
+    let (name, cgroup, file) = case
+    let stopped = with_smock(
+      ["--port", "0"],
+      env~,
+      under=in_child_cgroup(cgroup),
+      _ => (),
+    )
+    out.push("\{name}: exit status \{stopped.status}")
+    out.push(bounds_without_limit(stopped.logs, file))
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|no memory.max: exit status 0
+      #|{"level":"info","msg":"journal byte bound","maxBytes":67108864,"source":"default","memoryLimitError":"<why, naming /leaf/memory.max>"}
+      #|{"level":"info","msg":"state byte bound","maxBytes":67108864,"source":"default","memoryLimitError":"<why, naming /leaf/memory.max>"}
+      #|a name that is not UTF-8: exit status 0
+      #|{"level":"info","msg":"journal byte bound","maxBytes":67108864,"source":"default","memoryLimitError":"<why, naming /proc/self/cgroup>"}
+      #|{"level":"info","msg":"state byte bound","maxBytes":67108864,"source":"default","memoryLimitError":"<why, naming /proc/self/cgroup>"}
+    ),
+  )
+}
+
+///|
 async test "journal byte bound: the Journal holds no more than the bound smock logs, and evicts beyond it" {
   with_definitions([("users.json", journal_defs)], dir => {
     let stopped = with_smock(
