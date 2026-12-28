@@ -324,6 +324,56 @@ async test "smock import-openapi without --overwrite on keeps a file that appear
 }
 
 ///|
+async test "smock import-openapi makes no directory when --output's is removed while it reads the document: nothing is written, that problem comes first, and the exit status is 1" {
+  // The import guide (docs/importing-openapi.md, Regenerating): "The
+  // directory of `--output` must exist: the command makes no directory. Each
+  // refusal is an error about `--output`, with exit status 1." Problems and
+  // exit codes: "Problems with `--output` come first". The words are those
+  // for a directory that was never there, in the test of the refused
+  // outputs.
+  with_petstore(petstore_document, dir => {
+    // As in the test before, a FIFO as the document holds smock in its read
+    // until the test has removed the directory, after smock checked that it
+    // existed.
+    let document = "\{dir}/api/fifo.json"
+    let (status, _) = @process.collect_output_merged("mkfifo", [document])
+    inspect(status, content="0")
+    let defs = "\{dir}/defs"
+    @async.with_task_group(group => {
+      let run = group.spawn(() => {
+        import_openapi(
+          [document, "--mock", "petstore", "--output", "\{defs}/petstore.json"],
+          dir~,
+        )
+      })
+      // Opening the FIFO waits until smock opens it for reading.
+      let fifo = @async.with_timeout_opt(patience_ms, () => {
+        @fs.open(document, mode=WriteOnly)
+      })
+      guard fifo is Some(fifo) else { fail("smock did not read the document") }
+      @fs.rmdir(defs)
+      fifo.write(
+        (
+          #|{ "openapi": "3.1.0", "paths": {} }
+        ),
+      )
+      fifo.close()
+      inspect(
+        run.wait(),
+        content=(
+          #|status 1
+          #|<dir>/defs/petstore.json: cannot be written: its directory does not exist
+          #|<dir>/api/fifo.json: /paths: warning: there is no operation to import: the file has no Stubs
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
+    })
+    inspect(@fs.exists(defs), content="false")
+  })
+}
+
+///|
 /// The names in `dir`, hidden ones included, in byte-wise order, one per
 /// line, so that a test sees every file a run leaves behind.
 async fn listing(dir : String) -> String {
