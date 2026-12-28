@@ -52,7 +52,7 @@ let digest_step_bytes : Int32 = 65536
 /// one event loop. So the connections are served between steps, and a
 /// large body file delays a request by one step at most, not by the whole
 /// digest.
-pub async fn digest(set : @definitions.DefinitionSet) -> String {
+pub async fn digest(set : @definitions.DefinitionSet) -> String noraise {
   let digester = set.digester()
   for ;; {
     if digester.step(budget=digest_step_bytes) is Some(digest) {
@@ -88,7 +88,7 @@ pub async fn digest(set : @definitions.DefinitionSet) -> String {
 pub async fn read(
   dir : String,
   body_file_dir~ : String,
-) -> (@definitions.DefinitionSet, Array[@definitions.Diagnostic]) {
+) -> (@definitions.DefinitionSet, Array[@definitions.Diagnostic]) noraise {
   let reader : DirReader = { root: dir, diagnostics: [], stamp: None, }
   let set = reader.read(body_file_dir~)
   (set, reader.diagnostics)
@@ -138,7 +138,7 @@ priv struct DirReader {
 async fn DirReader::read(
   self : DirReader,
   body_file_dir~ : String,
-) -> @definitions.DefinitionSet {
+) -> @definitions.DefinitionSet noraise {
   let set : @definitions.DefinitionSet = { files: [], body_files: [], }
   let exists = @fs.exists(self.root) catch {
     err => {
@@ -242,7 +242,7 @@ async fn DirReader::read_body_files(
   base~ : String,
   inside~ : String?,
   ancestors~ : Array[String],
-) -> Unit {
+) -> Unit noraise {
   let real = self.realpath(relative)
   guard real is Some(real) else { return }
   let inside = inside.unwrap_or(real)
@@ -299,7 +299,7 @@ fn DirReader::stays_inside(
 async fn DirReader::visible_entries(
   self : DirReader,
   relative : String,
-) -> Array[String] {
+) -> Array[String] noraise {
   let names = @fs.readdir(self.path(relative)) catch {
     err => {
       self.problem(relative, "cannot be read: \{err}")
@@ -316,7 +316,10 @@ async fn DirReader::visible_entries(
 ///|
 /// The real path of `relative`, once symlinks are resolved, or `None` when
 /// it cannot be resolved.
-async fn DirReader::realpath(self : DirReader, relative : String) -> String? {
+async fn DirReader::realpath(
+  self : DirReader,
+  relative : String,
+) -> String? noraise {
   try @fs.realpath(self.path(relative)) catch {
     _ => {
       self.note("\{self.path(relative)}: no real path")
@@ -335,7 +338,10 @@ async fn DirReader::realpath(self : DirReader, relative : String) -> String? {
 /// it cannot be found, such as a symlink to a missing file. While taking a
 /// stamp, notes it, and has a glance at the stamp look at `relative` when
 /// it cannot be found.
-async fn DirReader::kind(self : DirReader, relative : String) -> @fs.FileKind? {
+async fn DirReader::kind(
+  self : DirReader,
+  relative : String,
+) -> @fs.FileKind? noraise {
   let kind = try @fs.kind(self.path(relative)) catch {
     _ => None
   } noraise {
@@ -364,7 +370,7 @@ async fn DirReader::read_file(
   self : DirReader,
   relative : String,
   real? : String,
-) -> Bytes? {
+) -> Bytes? noraise {
   if self.stamp is Some(stamp) {
     stamp.note_file(self.path(relative), real?)
     return None

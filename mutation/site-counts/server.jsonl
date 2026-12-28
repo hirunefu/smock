@@ -280,8 +280,8 @@
 {"file":"server/process_metrics.mbt","definition":"advance","text":"1fb116f1bb070368","pinned":{"BODY":1,"IFC":1,"DEL":1,"AOR":1},"full":{"BODY":1,"IFC":1,"DEL":1,"AOR":1}}
 {"file":"server/process_metrics.mbt","definition":"read_text","text":"126c9ebc4f5b6e20","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"server/reload.mbt","definition":"register_reload_metric","text":"6925c4cfcf82b95b","pinned":{"DEL":1,"INT":1,"STR":3},"full":{"DEL":1,"INT":2,"STR":6}}
-{"file":"server/reload.mbt","definition":"Reloader::run","text":"fa2986dba61be2f5","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":3,"BOOL":1,"STR":5},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":3,"BOOL":1,"STR":10}}
-{"file":"server/reload.mbt","definition":"Reloader::check","text":"6022d56fea9410b8","pinned":{"BODY":1,"IFC":3,"DEL":5,"BOOL":1,"STR":10},"full":{"BODY":1,"IFC":6,"DEL":5,"BOOL":1,"STR":20}}
+{"file":"server/reload.mbt","definition":"Reloader::run","text":"ca5a3b65f7bcd1fe","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":2,"STR":3},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":2,"STR":6}}
+{"file":"server/reload.mbt","definition":"Reloader::check","text":"3d0dd28b4a4ab9f8","pinned":{"BODY":1,"IFC":3,"DEL":5,"BOOL":1,"STR":10},"full":{"BODY":1,"IFC":6,"DEL":5,"BOOL":1,"STR":20}}
 {"file":"server/reload.mbt","definition":"diagnostics_json","text":"bfa28142c195846c","pinned":{"BODY":1,"STR":3},"full":{"BODY":1,"STR":6}}
 {"file":"server/replica.mbt","definition":"replica_name","text":"7e1fe01c6dda04cd","pinned":{"BODY":1,"INT":1,"STR":7},"full":{"BODY":1,"INT":2,"STR":12}}
 {"file":"server/requests.mbt","definition":"header_text","text":"7e8d0e5afd3ccedd","pinned":{"BODY":1},"full":{"BODY":1}}

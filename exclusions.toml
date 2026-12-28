@@ -752,12 +752,17 @@ reviewer = "the maintainer, 2026-12-17, who approved this argument on the readin
 # (CONTRIBUTING.md, "Exclusions"): no C seam is added to inject such a
 # failure (ADR 0001). The tests reach the arm before it, for a file that
 # cannot be opened, with a file removed after its real path was resolved.
+#
+# Since #450 note_file is declared noraise, which changed its text and
+# nothing it does. Both reasons were read against the new text and stand.
+# The second entry named the maintainer as its reviewer (2026-12-17, in the
+# sample drawn with seed 48876836073); written again, it names none.
 
 [[exclusion]]
 file = "watch/stamp.mbt"
 definition = "Stamp::note_file"
 position = "25:12"
-text = "a19050555f8a06a7"
+text = "459a31e12401258d"
 category = "FAULT"
 reason = "The arm of `try (file.mtime(), file.ctime()) catch`, for a file that note_file has opened at its real path but whose times cannot be had. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. The program then notes the path, the real path and the error, as for a file that cannot be opened, so the stamp differs from one with the times. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
 reviewer = ""
@@ -766,10 +771,10 @@ reviewer = ""
 file = "watch/stamp.mbt"
 definition = "Stamp::note_file"
 position = "25:23"
-text = "a19050555f8a06a7"
+text = "459a31e12401258d"
 category = "FAULT"
 reason = "The call `self.notes.push(...)` in the arm of `try (file.mtime(), file.ctime()) catch`, which notes the path, the real path and the error when note_file has opened the file at its real path but its times cannot be had; it runs only when that arm does. On Linux, moonbitlang/async 0.22.9 takes each time with statx on the open descriptor, an empty path with AT_EMPTY_PATH (moonbit_generic_stat, internal/event_loop/fs.c), and raises ENOTSUP when the answer leaves that time out of its mask (fstatx_single, internal/event_loop/fs.mbt). So the program gets here only when statx fails on a descriptor that is open, which only the kernel or the file system decides (out of memory, or the server of a network file system failing), or when the file system keeps no such time. No test can bring this about from a temporary directory: statx on an open descriptor answers for a file removed since it was opened too, and a file system without the times cannot be made there without mounting one. Failing the call on demand would need a C seam, which ADR 0001 rules out. A cancellation of the task does not end here either: the library no longer raises it as an error, so `catch` does not take it."
-reviewer = "the maintainer, 2026-12-17, in the sample drawn with seed 48876836073"
+reviewer = ""
 
 # openssl's five uncovered points that only a failure inside OpenSSL
 # reaches (#347, L1), each where the bindings raise Failed after a call

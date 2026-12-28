@@ -37,21 +37,13 @@ fn register_reload_metric(metrics : @metrics.Registry) -> @metrics.Counter {
 
 ///|
 /// Reloads on each check of `watch`, the watch of the definitions
-/// directory, until the task is cancelled. A check that fails in an
-/// unforeseen way is logged, and it never stops smock. After such a check,
-/// or one that found problems reading the directory, the next poll reads
-/// again, though the files may not have changed: the problem may have
-/// passed.
+/// directory, until the task is cancelled. No check raises, so none stops
+/// smock. After one that found problems reading the directory, the next
+/// poll reads again, though the files may not have changed: the problem
+/// may have passed.
 async fn Reloader::run(self : Reloader, watch : @watch.Watch) -> Unit {
   let check = async fn(check : @watch.Check) {
-    let read_whole = self.check(check, watch) catch {
-      err => {
-        self.logger.error("definitions reload failed", fields={
-          "error": Json::string(err.to_string()),
-        })
-        false
-      }
-    }
+    let read_whole = self.check(check, watch)
     if !read_whole {
       watch.forget()
     }
@@ -87,7 +79,7 @@ async fn Reloader::check(
   self : Reloader,
   check : @watch.Check,
   watch : @watch.Watch,
-) -> Bool {
+) -> Bool noraise {
   let (set, problems) = @defdir.read(self.dir, body_file_dir=self.body_file_dir)
   // Requests go on being served from the set served now while the new one
   // is hashed, and the swap below happens in one step.
