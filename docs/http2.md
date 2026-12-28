@@ -603,10 +603,11 @@ stream's response has ended, with the time then:
 - A `reset` Fault logs `"fault":"reset"` and a `close` Fault
   `"fault":"close"`, with no `responseStatus`, once the RST_STREAM or the
   GOAWAY is written. A `partial` Fault logs its status.
-- A stream whose response waits when the client resets it, or when a
+- A stream whose response waits when the client resets it logs its planned
+  status at once, as the Journal records it. One whose response waits when a
   GOAWAY ends the connection, as for a `close` Fault on another stream, a
-  connection error or a defence, logs its planned status at once, as the
-  Journal records it.
+  connection error or a defence, logs its planned status once that GOAWAY
+  is written.
 - The write timeout: a stream it resets logs when the RST_STREAM is
   written, and the streams of a connection it closes log when the
   connection ends, each with its planned status.
