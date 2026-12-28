@@ -9,7 +9,7 @@
 {"file":"watch/stamp.mbt","definition":"Stamp::Stamp","text":"36d0415b2e80382c","pinned":{"INT":1},"full":{"INT":2}}
 {"file":"watch/stamp.mbt","definition":"Stamp::note","text":"fd57c3d983e414b6","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"watch/stamp.mbt","definition":"Stamp::glance_at","text":"b42881494514a302","pinned":{"BODY":1},"full":{"BODY":1}}
-{"file":"watch/stamp.mbt","definition":"Stamp::note_file","text":"a19050555f8a06a7","pinned":{"BODY":1,"ROR":5,"IFC":4,"LCR":2,"DEL":7,"AOR":1},"full":{"BODY":1,"ROR":5,"IFC":8,"LCR":2,"DEL":7,"AOR":1}}
+{"file":"watch/stamp.mbt","definition":"Stamp::note_file","text":"459a31e12401258d","pinned":{"BODY":1,"ROR":5,"IFC":4,"LCR":2,"DEL":7,"AOR":1},"full":{"BODY":1,"ROR":5,"IFC":8,"LCR":2,"DEL":7,"AOR":1}}
 {"file":"watch/stamp.mbt","definition":"Stamp::glance","text":"c952cba0c4dfd8c6","pinned":{"ROR":1,"IFC":1,"DEL":2},"full":{"ROR":1,"IFC":2,"DEL":2}}
 {"file":"watch/stamp.mbt","definition":"ms_up","text":"801730abdbff82ee","pinned":{"BODY":1,"AOR":4,"INT":3},"full":{"BODY":1,"AOR":4,"INT":9}}
 {"file":"watch/stamp.mbt","definition":"Stamp::ahead","text":"31eaa2bed2e2cba6","pinned":{"BODY":1},"full":{"BODY":1}}

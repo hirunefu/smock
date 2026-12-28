@@ -51,17 +51,11 @@ priv enum Split {
 
 ///|
 /// A reader that starts with the octets `read`, read from the connection
-/// before it: the preface first.
+/// before it: the preface first. Its buffer has room for them, since they
+/// are at most the 16,384 octets that the buffer of the plain port's loop
+/// holds (`ConnectionLoop::read_preface`).
 fn FrameReader::new(read : Bytes) -> FrameReader {
-  let size = 9 + max_frame_size
-  let buf = FixedArray::make(
-    if read.length() > size {
-      read.length()
-    } else {
-      size
-    },
-    b'\x00',
-  )
+  let buf = FixedArray::make(9 + max_frame_size, b'\x00')
   buf.blit_from_bytes(0, read, 0, read.length())
   { buf, start: 0, end: read.length(), preface: true, }
 }

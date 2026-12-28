@@ -163,6 +163,23 @@ async test "reflection: each request kind, v1 and v1alpha alike, gets one reply 
             )
           }
         }
+        // docs/http2.md, What a Stub sees: "Without `:authority`, the `host`
+        // field gives the Host." A reply gives it in `valid_host`
+        // (docs/grpc/services-and-connections.md, Reflection).
+        let stream = client.send(
+          "POST",
+          reflection_path("v1"),
+          headers=[
+            ("host", "reflected.svc"),
+            ("content-type", "application/grpc"),
+            ("te", "trailers"),
+          ],
+          body=framed(reflection_fixture("list")),
+        )
+        let by_host = client.reply(stream)
+        out.push(
+          "v1 list, its Host in the host field: \{by_host.data == [framed(reflection_fixture("list-reply"))]}, \{by_host.outline()}",
+        )
         out.push(calls_journaled(smock))
         out.push(smock.metric("smock_requests_total"))
         out.push(smock.metric("smock_unmatched_requests_total"))
@@ -193,8 +210,9 @@ async test "reflection: each request kind, v1 and v1alpha alike, gets one reply 
             #|v1alpha missing-extension: true, :status: 200, grpc-status: 0, 1 DATA (end)
             #|v1alpha missing-type: true, :status: 200, grpc-status: 0, 1 DATA (end)
             #|v1alpha nothing: true, :status: 200, grpc-status: 0, 1 DATA (end)
+            #|v1 list, its Host in the host field: true, :status: 200, grpc-status: 0, 1 DATA (end)
             #|
-            #|smock_requests_total{mock="accounts",stub=""} 24
+            #|smock_requests_total{mock="accounts",stub=""} 25
             #|
           ),
         )
@@ -317,6 +335,78 @@ async test "reflection: a request on a stream the client keeps open is answered 
 }
 
 ///|
+/// docs/grpc/services-and-connections.md, One request per call: "When the
+/// first message has arrived, smock looks the call up again, so a call that
+/// a reload has left without the service gets the answer its HEADERS would
+/// get at that time". That is the answer to a method the set lacks,
+/// `unknown method`, then RST_STREAM NO_ERROR while the client still sends,
+/// and the Journal records it with an empty body whose size counts the
+/// octets that had arrived (docs/grpc/unmatched-and-refused-calls.md, Calls
+/// answered from their HEADERS).
+async test "reflection: a reload that turns reflection off between a call's HEADERS and its first message gives the call the answer its HEADERS would get then" {
+  with_sets(
+    [("mocks.yaml", reflection_mocks)],
+    [("annotated.binpb", "annotated/annotated.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let raw = smock.raw_h2()
+        defer raw.close()
+        let out = [raw.acknowledge_settings()]
+        // The answer to the PING says that smock has read the HEADERS.
+        raw.send([
+          headers_frame(
+            1,
+            raw.block(call_fields(reflection_path("v1"), "reflected.svc")),
+            end_stream=false,
+          ),
+          Ping(payload=b"\x00\x00\x00\x00\x00\x00\x00\x01", ack=false),
+        ])
+        out.push("its HEADERS, with reflection on:")
+        out.push(raw.frames_until_ping_ack())
+        let before = smock.status()
+        write(
+          dir,
+          "mocks.yaml",
+          reflection_mocks.replace(old="reflection: true, ", new=""),
+        )
+        let _ = smock.swapped(before)
+        raw.send([
+          Data(
+            stream_id=1,
+            data=framed(reflection_fixture("list")),
+            end_stream=false,
+            padding=0,
+          ),
+        ])
+        out.push("its message, with reflection off:")
+        out.append(
+          raw.frames_until(@async.now(), frame => {
+            frame is RstStream(stream_id=1, ..)
+          }).shown,
+        )
+        out.push(calls_journaled(smock))
+        out.push(smock.metric("smock_requests_total"))
+        out.push(smock.metric("smock_unmatched_requests_total"))
+        inspect(
+          out.join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|its HEADERS, with reflection on:
+            #|SETTINGS ACK
+            #|its message, with reflection off:
+            #|HEADERS 1 END_STREAM END_HEADERS [:status: 200, content-type: application/grpc, grpc-status: 12, grpc-message: unknown method, date: <now>]
+            #|RST_STREAM 1 NO_ERROR
+            #|"accounts" /grpc.reflection.v1.ServerReflection/ServerReflectionInfo ""/8 200 "UNIMPLEMENTED" near miss null
+            #|smock_requests_total{mock="accounts",stub=""} 1
+            #|smock_unmatched_requests_total{mock="accounts"} 1
+          ),
+        )
+      })
+    },
+  )
+}
+
+///|
 async test "reflection: the health service is described from the descriptor smock embeds, or from the Mock's set when it defines grpc.health.v1, and a Mock without a set lists health alone" {
   let yaml =
     #|mocks:
@@ -410,6 +500,39 @@ async test "reflection: the health service is described from the descriptor smoc
 }
 
 ///|
+/// docs/grpc/services-and-connections.md, Reflection: `list_services` gives
+/// "The services of every file of the set, in the order of the set, then
+/// `grpc.health.v1.Health` when health is on and the set does not define
+/// it."
+async test "reflection: a Mock that does not turn health on lists the services of its set alone" {
+  let yaml =
+    #|mocks:
+    #|  - name: accounts
+    #|    hosts: [reflected.svc]
+    #|    grpc: { descriptorSet: annotated.binpb, reflection: true }
+  with_sets(
+    [("mocks.yaml", yaml)],
+    [("annotated.binpb", "annotated/annotated.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let client = smock.h2c()
+        defer client.close()
+        let reply = client.call(
+          reflection_path("v1"),
+          authority="reflected.svc",
+          body=framed(reflection_fixture("list")),
+        )
+        let expected = framed(reflection_fixture("list-without-health-reply"))
+        inspect(
+          "\{reply.data == [expected]}, \{reply.outline()}",
+          content="true, :status: 200, grpc-status: 0, 1 DATA (end)",
+        )
+      })
+    },
+  )
+}
+
+///|
 async test "reflection: a Mock that does not turn reflection on has no reflection service, and gRPC's protocol checks come first, so a request with no message, cut short, or that does not decode is refused as any call is" {
   with_sets(
     [("mocks.yaml", reflection_mocks)],
@@ -425,6 +548,16 @@ async test "reflection: a Mock that does not turn reflection on has no reflectio
           body=framed(reflection_fixture("list")),
         )
         out.push("reflection off: \{off.outline()}")
+        // With reflection on, a call to another path that names no method of
+        // the set stays a call to an unknown method
+        // (docs/grpc/unmatched-and-refused-calls.md, Calls answered from
+        // their HEADERS).
+        let elsewhere = client.call(
+          "/annotated.Accounts/Missing",
+          authority="reflected.svc",
+          body=framed(reflection_fixture("list")),
+        )
+        out.push("a method the set lacks: \{elsewhere.outline()}")
         let list = framed(reflection_fixture("list"))
         for
           call in [
@@ -455,15 +588,79 @@ async test "reflection: a Mock that does not turn reflection on has no reflectio
           out.join("\n"),
           content=(
             #|reflection off: :status: 200, grpc-status: 12, grpc-message: unknown method, 0 DATA (end)
+            #|a method the set lacks: :status: 200, grpc-status: 12, grpc-message: unknown method, 0 DATA (end)
             #|no message: :status: 200, grpc-status: 12, grpc-message: the request has no message, 0 DATA (end)
             #|a message cut short: :status: 200, grpc-status: 13, grpc-message: the request ends inside a message, 0 DATA (end)
             #|a prefix cut short: :status: 200, grpc-status: 13, grpc-message: the request ends inside a message prefix, 0 DATA (end)
             #|a string that is not UTF-8: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
             #|wire type 7: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
             #|"quiet" /grpc.reflection.v1.ServerReflection/ServerReflectionInfo ""/0 200 "UNIMPLEMENTED" near miss null
+            #|"accounts" /annotated.Accounts/Missing ""/0 200 "UNIMPLEMENTED" near miss null
             #|smock_requests_total{mock="quiet",stub=""} 1
+            #|smock_requests_total{mock="accounts",stub=""} 1
             #|smock_requests_total{mock="",stub=""} 5
             #|smock_unmatched_requests_total{mock="quiet"} 1
+            #|smock_unmatched_requests_total{mock="accounts"} 1
+          ),
+        )
+      })
+    },
+  )
+}
+
+///|
+/// docs/grpc/services-and-connections.md, A Stub wins: "a call goes to the
+/// Stubs, not to the service, when the Mock has a gRPC Stub on its path",
+/// and "A Mock whose own set declares the method as unary can have one."
+/// Its call is journaled and counted as any call to a Stub is, and a call
+/// to the service is not journaled, and counts with `stub=""` (In the
+/// Journal and the metrics).
+async test "reflection: a gRPC Stub on reflection's method, which the Mock's own set declares as unary, answers in the service's place, while v1alpha, which no Stub is on, is still the service's" {
+  let yaml =
+    #|mocks:
+    #|  - name: own
+    #|    hosts: [reflected.svc]
+    #|    grpc: { descriptorSet: unary-reflection.binpb, reflection: true }
+    #|stubs:
+    #|  - id: answer
+    #|    mock: own
+    #|    request: { path: /grpc.reflection.v1.ServerReflection/ServerReflectionInfo }
+    #|    response: { json: { text: A Stub } }
+  with_sets(
+    [("mocks.yaml", yaml)],
+    [("unary-reflection.binpb", "unary-reflection/reflection.binpb")],
+    dir => {
+      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+        let client = smock.h2c()
+        defer client.close()
+        let out = []
+        let by_stub = client.call(
+          reflection_path("v1"),
+          authority="reflected.svc",
+          body=framed(protobuf_fixture("unary-reflection/question.binpb")),
+        )
+        let answer = framed(protobuf_fixture("unary-reflection/answer.binpb"))
+        out.push(
+          "v1, the Stub's answer: \{by_stub.data == [answer]}, \{by_stub.outline()}",
+        )
+        let by_service = client.call(
+          reflection_path("v1alpha"),
+          authority="reflected.svc",
+          body=framed(reflection_fixture("list")),
+        )
+        out.push("v1alpha: \{by_service.outline()}")
+        out.push(calls_journaled(smock))
+        out.push(smock.metric("smock_requests_total"))
+        out.push(smock.metric("smock_unmatched_requests_total"))
+        inspect(
+          out.join("\n"),
+          content=(
+            #|v1, the Stub's answer: true, :status: 200, grpc-status: 0, 1 DATA (end)
+            #|v1alpha: :status: 200, grpc-status: 0, 1 DATA (end)
+            #|"own" /grpc.reflection.v1.ServerReflection/ServerReflectionInfo "{\"text\":\"Who answers?\"}"/19 200 "OK" near miss null
+            #|smock_requests_total{mock="own",stub="answer"} 1
+            #|smock_requests_total{mock="own",stub=""} 1
+            #|
           ),
         )
       })

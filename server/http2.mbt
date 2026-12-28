@@ -549,10 +549,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::hand(
         if self.first_message != 0 {
           let stream = self.first_message
           self.first_message = 0
-          if self.requests.get(stream) is Some(request) &&
-            self.answer_first_message(stream, request, out) &&
-            self.continuing == stream {
-            self.continuing = 0
+          if self.requests.get(stream) is Some(request) {
+            self.answer_first_message(stream, request, out)
           }
         }
         if self.continuing != 0 {
@@ -584,18 +582,6 @@ fn[S : @io.Writer + ReadOutput] H2Connection::hand(
       }
       Request(stream~, fields~) => {
         self.streams.opened(stream)
-        // moonhttp refuses a stream past the limit before it reports one,
-        // since smock advertised the limit; this holds the bound whatever
-        // a version of moonhttp enforces.
-        if self.streams.open_count() > self.max_concurrent_streams {
-          self.reset(stream, @http2.error_refused_stream)
-          // Once the client knows the limit, the refusal counts toward the
-          // bound on Rapid Reset, as moonhttp's does (`refused_at_open`).
-          if self.settings_acked && self.reset_early(octets) {
-            return false
-          }
-          continue
-        }
         // Counted as received, before the fields are mapped.
         if is_list_over(fields, self.header_size_limit) {
           self.will_refuse(stream, 431)

@@ -187,6 +187,23 @@ async fn write(dir : String, path : String, text : String) -> Unit {
 }
 
 ///|
+/// Whether `path` can still be read after a test removed its permissions.
+/// Root ignores file permissions (as in a container that runs as root), so
+/// such a test cannot make a path unreadable there and skips its checks.
+async fn still_readable(path : String, directory~ : Bool = false) -> Bool {
+  try {
+    if directory {
+      ignore(@fs.readdir(path))
+    } else {
+      ignore(@fs.read_file(path).binary())
+    }
+    true
+  } catch {
+    _ => false
+  }
+}
+
+///|
 /// How long a test waits for a reload after changing a file: a ceiling on
 /// the wait, not how soon a reload must come, which is the 1 s poll
 /// interval, the 250 ms quiet period and the time to read, validate and
@@ -878,20 +895,28 @@ async fn smock_stdout(args : Array[String]) -> (Int32, String) {
 /// Runs `smock <args>` with only `env` as its environment, in the working
 /// directory `cwd` (by default the test's own), until it exits by itself,
 /// and returns its exit status and what it wrote to stdout and to stderr.
-/// When the tests collect coverage, its coverage counters are kept
-/// (`keep_counters`) and left out of its stdout. With `dump`, smock is
-/// asked for them in any case, and they stay in its stdout.
+/// `under`, when given, is a command that runs smock as its last arguments,
+/// as for `with_smock`. When the tests collect coverage, its coverage
+/// counters are kept (`keep_counters`) and left out of its stdout. With
+/// `dump`, smock is asked for them in any case, and they stay in its stdout.
 async fn smock_output(
   args : Array[String],
   env~ : Map[String, String] = Map([]),
   cwd~ : String = ".",
+  under~ : Array[String] = [],
   dump~ : Bool = false,
 ) -> (Int32, String, String) {
   build.wait()
-  let smock = @fs.realpath(binary)
+  let command = [..under, @fs.realpath(binary), ..args]
   let env = coverage_env(env, dump~)
   let result = @async.with_timeout_opt(patience_ms, () => {
-    @process.collect_output(smock, args, extra_env=env, inherit_env=false, cwd~)
+    @process.collect_output(
+      command[0],
+      command[1:],
+      extra_env=env,
+      inherit_env=false,
+      cwd~,
+    )
   })
   guard result is Some((status, stdout, stderr)) else {
     fail("smock \{args.join(" ")} did not exit in time")
@@ -917,6 +942,26 @@ fn exit_report(output : (Int32, String, String)) -> String {
     "" => out
     err => "\{out}stderr:\n\{err}"
   }
+}
+
+///|
+/// `report`, how a run of smock ended, with each reason that follows
+/// `cannot be read: ` or `cannot be written: `, up to the end of its line,
+/// written `<reason>`. It is for a reason whose words no document of smock
+/// gives, such as the operating system's: the test then checks that there
+/// is one, and all of the report but its words.
+fn without_reasons(report : String) -> String {
+  let lines = []
+  for line in report.split("\n") {
+    let mut line = line.to_owned()
+    for words in ["cannot be read: ", "cannot be written: "] {
+      if line.find(words) is Some(at) && at + words.length() < line.length() {
+        line = "\{line[:at + words.length()]}<reason>"
+      }
+    }
+    lines.push(line)
+  }
+  lines.join("\n")
 }
 
 ///|
@@ -1555,15 +1600,19 @@ async fn exchange_each(
 }
 
 ///|
-/// Runs `smock import-openapi <args>` in the working directory `cwd` until
-/// it exits, and renders its exit status, then what it wrote to stdout and,
-/// if anything, to stderr, with `dir` written `<dir>`.
+/// Runs `smock import-openapi <args>` in the working directory `cwd`, under
+/// the command `under` when given (see `smock_output`), until it exits, and
+/// renders its exit status, then what it wrote to stdout and, if anything,
+/// to stderr, with `dir` written `<dir>`.
 async fn import_openapi(
   args : Array[String],
   dir~ : String = "",
   cwd~ : String = ".",
+  under~ : Array[String] = [],
 ) -> String {
-  let report = exit_report(smock_output(["import-openapi", ..args], cwd~))
+  let report = exit_report(
+    smock_output(["import-openapi", ..args], cwd~, under~),
+  )
   if dir == "" {
     report
   } else {
@@ -1663,6 +1712,53 @@ async fn scope_unavailable() -> String? {
     )
   } else {
     None
+  }
+}
+
+///|
+/// The command that runs the command after it as root of a user namespace
+/// of its own, in a mount namespace of its own too, and in those that
+/// `more` asks `unshare` for. The shell script `script`, a list of commands
+/// joined by `&&` with `args` as its arguments, runs there first and
+/// changes what that command finds, such as its /proc; nothing outside sees
+/// the change. It becomes that command by exec, so the command keeps its
+/// process ID.
+fn in_namespaces(
+  script : String,
+  args~ : Array[String] = [],
+  more~ : Array[String] = [],
+) -> Array[String] {
+  let script = "\{script} && shift \{args.length()} && exec \"$@\""
+  [
+    "unshare", "--user", "--map-root-user", "--mount", ..more, "sh", "-c", script,
+    "sh", ..args,
+  ]
+}
+
+///|
+/// Why smock cannot run under the command `under` here (see `with_smock`),
+/// or `None` when it can: whether `true` can, with only `env` as its
+/// environment. A machine may lack a command or a systemd user manager, or
+/// refuse a user namespace to an unprivileged process, as Ubuntu 24.04 does
+/// by default.
+async fn unavailable_under(
+  under : Array[String],
+  env~ : Map[String, String] = Map([]),
+) -> String? {
+  let command = under[0]
+  let (status, output) = @process.collect_output_merged(
+    command,
+    [..under[1:], "true"],
+    extra_env=env,
+    inherit_env=false,
+  ) catch {
+    err => return Some("\{command} cannot be run: \{err}")
+  }
+  if status == 0 {
+    None
+  } else {
+    let text = @utf8.decode_lossy(output.binary()).trim(chars="\n").to_owned()
+    Some("\{command} failed with exit status \{status}: \{text}")
   }
 }
 

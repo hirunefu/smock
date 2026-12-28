@@ -10,7 +10,7 @@
 {"file":"settings/settings.mbt","definition":"serve_settings","text":"9d083c35e4797860","pinned":{"IFC":1},"full":{"IFC":2}}
 {"file":"settings/settings.mbt","definition":"env_name","text":"6cfd1571736bea0b","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"settings/settings.mbt","definition":"render_command","text":"943d3dc49ba53486","pinned":{"BOOL":2},"full":{"BOOL":2}}
-{"file":"settings/settings.mbt","definition":"import_openapi_command","text":"f41d34e72a2edaf4","pinned":{"BOOL":2},"full":{"BOOL":2}}
+{"file":"settings/settings.mbt","definition":"import_openapi_command","text":"3f1a4c321a6a6e38","pinned":{"BOOL":2},"full":{"BOOL":2}}
 {"file":"settings/settings.mbt","definition":"ServeSettings::from_matches","text":"937338497aeefa1d","pinned":{"IFC":4,"LCR":3,"INT":22},"full":{"IFC":8,"LCR":3,"INT":41}}
 {"file":"settings/settings.mbt","definition":"byte_bound_value","text":"3a2e5ff0018bf703","pinned":{"BODY":1,"IFC":1,"INT":1},"full":{"BODY":1,"IFC":2,"INT":2}}
 {"file":"settings/settings.mbt","definition":"mock_certs_value","text":"15e6c513411ccfa0","pinned":{"BODY":1,"IFC":1,"LCR":1,"DEL":1,"INT":2},"full":{"BODY":1,"IFC":5,"LCR":1,"DEL":1,"INT":3}}
@@ -31,7 +31,7 @@
 {"file":"settings/settings.mbt","definition":"ImportOpenapiSettings::from_matches","text":"501c7d8d14173e2c","pinned":{"IFC":4,"NOT":2},"full":{"IFC":8,"NOT":2}}
 {"file":"settings/settings.mbt","definition":"hosts_value","text":"c0879c317a95d30c","pinned":{"BODY":1,"IFC":4,"NOT":1,"DEL":2},"full":{"BODY":1,"IFC":7,"NOT":1,"DEL":2}}
 {"file":"settings/settings.mbt","definition":"base_path_value","text":"4182e9146754ff30","pinned":{"BODY":1,"IFC":2,"LCR":1,"NOT":1},"full":{"BODY":1,"IFC":5,"LCR":1,"NOT":1}}
-{"file":"settings/settings.mbt","definition":"ImportOpenapiSettings::document_name_under","text":"374588d8ab17494d","pinned":{"BODY":1,"IFC":2},"full":{"BODY":1,"IFC":7}}
+{"file":"settings/settings.mbt","definition":"ImportOpenapiSettings::document_name_under","text":"2ad7a6ad7dc967e1","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":5}}
 {"file":"settings/settings.mbt","definition":"is_under","text":"9f253d013662e2de","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"settings/settings.mbt","definition":"under","text":"7f48138320630e4f","pinned":{"BODY":1,"IFC":1},"full":{"BODY":1,"IFC":2}}
 {"file":"settings/settings.mbt","definition":"ImportOpenapiSettings::ref_dir_path","text":"b1c580e04ff7ea3d","pinned":{"BODY":1},"full":{"BODY":1}}

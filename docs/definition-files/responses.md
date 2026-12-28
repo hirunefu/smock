@@ -191,10 +191,10 @@ data: line 2
 - `data` is required. Each of its lines becomes its own `data:` line.
 - `event` (the event type) and `id` are written only when given. Each is
   one line, and `id` has no NUL characters.
-- The stream ends after the last event. To an HTTP/1.1 client it is sent
-  with chunked framing, so the connection carries the next request. An
-  HTTP/1.0 client gets it unframed, and smock closes the connection to end
-  it.
+- The stream ends after the last event, or right after the headers when the
+  list is empty. To an HTTP/1.1 client it is sent with chunked framing, so
+  the connection carries the next request. An HTTP/1.0 client gets it
+  unframed, and smock closes the connection to end it.
 - A response with no body, to a `HEAD` request or with status 204 or 304,
   is the status and the headers alone. smock sends them at once and waits
   for no event.

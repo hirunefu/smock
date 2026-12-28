@@ -52,19 +52,18 @@ fn H2Connection::reflection_call(
 
 ///|
 /// Answers `stream`, a call to reflection whose first message has arrived
-/// whole while the client still sends, and returns whether it answered it.
-/// The call is looked up again, from the definition set served now. One
-/// that still goes to the reflection service of its Mock is answered
-/// (`answer_reflection`), and RST_STREAM NO_ERROR follows. One that a
-/// reload has sent elsewhere is handled as from its HEADERS
-/// (`answer_from_headers`): answered at once, or left to wait for the end
-/// of its request when it can now reach a gRPC Stub.
+/// whole while the client still sends. The call is looked up again, from
+/// the definition set served now. One that still goes to the reflection
+/// service of its Mock is answered (`answer_reflection`), and RST_STREAM
+/// NO_ERROR follows. One that a reload has sent elsewhere is handled as
+/// from its HEADERS (`answer_from_headers`): answered at once, or left to
+/// wait for the end of its request when it can now reach a gRPC Stub.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
   out : WatchedStream[S],
-) -> Bool {
+) -> Unit {
   let mock = self.ports.engine.mock_for_call(
     request.without_body(),
     authority?=request.authority,
@@ -73,10 +72,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
     self.requests.remove(stream)
     self.answer_reflection(stream, request, found, files, out, ended=false)
     self.end_stream()
-    return true
+    return
   }
   request.reflection = false
-  self.answer_from_headers(stream, request)
+  let _ = self.answer_from_headers(stream, request)
 }
 
 ///|

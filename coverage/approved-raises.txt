@@ -25,3 +25,7 @@
 # settings' from 168 to 0 and log's from 13 to 12 (#320).
 cmd/smock 3 exit's coverage dump (#341): it writes the counters only when the e2e tests' smock exits, and no in-process test runs cmd/smock; e2e's coverage counts it (#342)
 server 10 the wait for window begun as a body is held back (#381), in queue, queue_reply, begin_wait and trickle: only the e2e tests reach an HTTP/2 connection's flow control; e2e's coverage counts it (#342)
+
+# Step 5 of the test review (#343).
+cmd/smock 8 the cut of a temporary file's name at 248 bytes, in temporary_stem and its call (#555): no in-process test runs cmd/smock, and the e2e tests of long output names reach every one of them; e2e's coverage counts it (#342)
+cmd/smock 4 the usage that smock -- prints (#451): no in-process test runs cmd/smock, and the e2e test of smock -- reaches every one of them; e2e's coverage counts it (#342)

@@ -263,7 +263,8 @@ The comments are there for the reader:
 The arguments:
 
 - `<document>`: the OpenAPI document, a file whose name ends in `.json`,
-  `.yaml` or `.yml`. A YAML document is read as YAML 1.2 (see [How YAML is
+  `.yaml` or `.yml`. A directory cannot be read, even one with such a name.
+  A YAML document is read as YAML 1.2 (see [How YAML is
   read](openapi/references-and-yaml.md#how-yaml-is-read)). It is not stdin,
   and not a URL: download the document first. A URL that cannot be read as a
   file gets that advice too.
@@ -607,15 +608,22 @@ smock import-openapi api/petstore.yaml --mock petstore --output defs/petstore.ya
   `.petstore.yaml.tmp1`, then `.petstore.yaml.tmp2`, and so on up to
   `.petstore.yaml.tmp99`. When all 100 names exist, nothing is written:
   the error about `--output` says `the temporary files .petstore.yaml.tmp
-  to .petstore.yaml.tmp99 all exist`, and the exit status is 1.
+  to .petstore.yaml.tmp99 all exist`, and the exit status is 1. The names
+  take at most the first 248 bytes of the output's name, counted in UTF-8
+  and cut between two characters, so that none is longer than 255 bytes,
+  the most that Linux's usual file systems take.
 - Some outputs are refused even with `--overwrite on`: a directory, a
-  symlink (even to a regular file), and the document itself or a file
-  its references name, which would be replaced by its own conversion. A
-  file that references name is known only once it is read, so that
-  refusal comes after the conversion, just before the file would be
-  written. The directory of `--output` must exist: the command makes no
-  directory. Each refusal is an error about `--output`, with exit status
-  1.
+  symlink (even to a regular file), any other output that exists and is
+  not a regular file, such as a FIFO, a socket or a device, and the
+  document itself or a file its references name, which would be replaced
+  by its own conversion. A file that references name is known only once it
+  is read, so that refusal comes after the conversion, just before the
+  file would be written. An output that exists is refused there too when
+  its real path or the document's cannot be resolved, such as one longer
+  than 4,095 bytes: the error then says that smock `cannot tell whether it
+  is one of the documents being imported`. The directory of `--output` must
+  exist: the command makes no directory. Each refusal is an error about
+  `--output`, with exit status 1.
 
 ### Overrides
 

@@ -119,6 +119,77 @@ async test "an events Stub streams to an HTTP/1.0 client over a raw connection w
 }
 
 ///|
+async test "an events Stub with an empty list sends its head and ends the stream right after it: chunked to HTTP/1.1, whose connection carries the next request, and by closing the connection to HTTP/1.0" {
+  // docs/definition-files/responses.md, Server-Sent Events: "The stream ends
+  // after the last event, or right after the headers when the list is
+  // empty. To an HTTP/1.1 client it is sent with chunked framing, so the
+  // connection carries the next request. An HTTP/1.0 client gets it
+  // unframed, and smock closes the connection to end it." A chunked body
+  // of no events is the last chunk, of size 0, and an empty line (RFC 9112,
+  // section 7.1).
+  let defs =
+    #|{ "mocks": [{ "name": "news" }],
+    #|  "stubs": [
+    #|    { "id": "empty", "mock": "news", "request": { "path": "/empty" },
+    #|      "response": { "status": 200, "events": [] } },
+    #|    { "id": "hello", "mock": "news", "request": { "path": "/hello" },
+    #|      "response": { "status": 200, "body": "hello" } } ] }
+  let _ = on_both_ports(files=[("news.json", defs)], (smock, over) => {
+    let session = match over {
+      Plain => "plain"
+      Tls(_) => "tls"
+    }
+    let conn = smock.connect(over~)
+    defer conn.close()
+    conn.write(
+      raw_request("GET", "/empty", host="localhost", headers=[baggage(session)]),
+    )
+    let head = read_head(conn)
+    let end = @async.with_timeout_opt(patience_ms, () => conn.read_exactly(5))
+    guard end is Some(end) else { fail("the stream did not end in time") }
+    // "A request is in the Journal as soon as its client has the whole
+    // response" (docs/admin-api.md, The Journal).
+    let recorded = smock.journal_count(session, "{}")
+    conn.write(raw_request("GET", "/hello", host="localhost"))
+    let next = status_line(read_response(conn))
+    let old = smock.connect(over~)
+    defer old.close()
+    old.write("GET /empty HTTP/1.0\r\n\r\n")
+    let old_head = read_head(old)
+    inspect(
+      [
+        head,
+        "then \{@utf8.decode_lossy(end).escape()}",
+        "in the Journal right after: \{recorded}",
+        "the next request: \{next}",
+        "to HTTP/1.0:",
+        old_head,
+        "then closed: \{closed(old)}",
+      ].join("\n"),
+      content=(
+        #|HTTP/1.1 200 OK
+        #|Content-Type: text/event-stream
+        #|Smock-Mock: news; via=default
+        #|Date: <now>
+        #|Transfer-Encoding: chunked
+        #|
+        #|then "0\r\n\r\n"
+        #|in the Journal right after: 1
+        #|the next request: HTTP/1.1 200 OK
+        #|to HTTP/1.0:
+        #|HTTP/1.1 200 OK
+        #|Content-Type: text/event-stream
+        #|Smock-Mock: news; via=default
+        #|Date: <now>
+        #|Connection: close
+        #|
+        #|then closed: true
+      ),
+    )
+  })
+}
+
+///|
 async test "while a stream waits for an event's delay, smock answers requests on other connections" {
   with_definitions([("news.json", news)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {

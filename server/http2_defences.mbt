@@ -257,17 +257,15 @@ fn H2Connection::refused_at_open(
 
 ///|
 /// The type of `frame`, a whole frame with its header, as RFC 9113 names
-/// it, for the log line of a defence.
+/// it, for the log line of a defence: one of the types whose frames can
+/// have a stream reset, or complete the field block of one refused at
+/// open.
 fn frame_name(frame : BytesView) -> String {
   match frame[3].to_int() {
     0x0 => "DATA"
     0x1 => "HEADERS"
     0x2 => "PRIORITY"
     0x3 => "RST_STREAM"
-    0x4 => "SETTINGS"
-    0x5 => "PUSH_PROMISE"
-    0x6 => "PING"
-    0x7 => "GOAWAY"
     0x8 => "WINDOW_UPDATE"
     0x9 => "CONTINUATION"
     ftype => "type \{ftype}"

@@ -207,8 +207,10 @@ fn Admin::encode(
 
 ///|
 /// The encoded response, with `Connection: close`, to bytes that are not a
-/// valid request or are over a limit, with the status the codec chose.
-fn Admin::reject(self : Admin, status : Int32) -> Bytes {
+/// valid request or are over a limit, with the status the codec chose. When
+/// they are a HEAD (`is_head`), it has the header fields that a GET would
+/// get, Content-Length included, but no body.
+fn Admin::reject(self : Admin, status : Int32, is_head~ : Bool) -> Bytes {
   let (code, message) = match status {
     413 =>
       ("content_too_large", "the body is over the body limit (--body-limit)")
@@ -224,7 +226,21 @@ fn Admin::reject(self : Admin, status : Int32) -> Bytes {
       ("http_version_not_supported", "the request is not HTTP/1.0 or HTTP/1.1")
     _ => ("bad_request", "the request is not valid HTTP/1.1")
   }
-  self.encode(self.error(status, code, message), close=true)
+  let reply = self.error(status, code, message)
+  if is_head {
+    // The codec leaves the body out for a request whose method is HEAD.
+    // This one stands for the refused one, of which no more is known.
+    self.encode(reply, close=true, request={
+      meth: "HEAD",
+      target: "",
+      version: Http11,
+      headers: [],
+      body: b"",
+      keep_alive: false,
+    })
+  } else {
+    self.encode(reply, close=true)
+  }
 }
 
 ///|

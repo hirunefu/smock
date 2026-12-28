@@ -1187,7 +1187,7 @@
     },
     "headers": {
       "Smock-Replica": {
-        "description": "The replica that handled the request: the Pod's hostname, or the host name outside Kubernetes. Bytes outside HTTP token characters are percent-encoded.",
+        "description": "The replica that handled the request: the Pod's hostname, or the host name outside Kubernetes. It is `unknown` when the system gives smock no host name, or one that is not UTF-8. Bytes outside HTTP token characters are percent-encoded.",
         "required": true,
         "schema": {
           "type": "string",

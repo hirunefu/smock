@@ -424,6 +424,79 @@ async test "read timeout: a request that has begun but has not all arrived withi
 }
 
 ///|
+async test "read timeout: a body that arrives without a pause, but not whole within the read timeout, ends the connection without a response, and smock serves on" {
+  // docs/running.md, Settings, `--read-timeout-ms`: "a request must arrive
+  // whole within 30 s of its first byte"; Limits and timeouts: "a timeout,
+  // read, idle or write, closes the connection without a response". The
+  // body is as long as `--body-limit` allows, 1 GiB, which cannot arrive in
+  // 5 ms, so the client never sends all of it: about 16 MiB here. smock's
+  // reads find bytes at once, so the deadline passes between two of them.
+  // Should a busy machine have one wait at the deadline, the timeout ends
+  // that read, and the client sees the same. Five connections make it
+  // unlikely that every one goes that way.
+  let body_limit = 1073741824
+  let block = Bytes::make(1024 * 1024, b'x')
+  with_definitions([("users.json", any_method)], dir => {
+    let _ = with_smock(
+      [
+        "--dir",
+        dir,
+        "--port",
+        "0",
+        "--read-timeout-ms",
+        "5",
+        "--idle-timeout-ms",
+        "10000",
+        "--body-limit",
+        body_limit.to_string(),
+      ],
+      smock => {
+        let out = []
+        for _ in 0..<5 {
+          let conn = smock.connect()
+          defer conn.close()
+          let blocks = Ref(0)
+          let since = @async.now()
+          @async.with_task_group(group => {
+            group.spawn_bg(no_wait=true, () => {
+              try {
+                conn.write(
+                  "POST /users/1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: \{body_limit}\r\n\r\n",
+                )
+                while blocks.val < body_limit / block.length() {
+                  conn.write(block)
+                  blocks.val += 1
+                }
+              } catch {
+                _ => ()
+              }
+            })
+            let (elapsed, rest) = ended(conn, since)
+            out.push(
+              "\{rest.escape()}, ended after at least 5 ms: \{elapsed >= 5}, before all of the body was sent: \{blocks.val < body_limit / block.length()}",
+            )
+          })
+        }
+        out.push(
+          "a request after them: \{status_line(smock.exchange(Plain, get_user))}",
+        )
+        inspect(
+          out.join("\n"),
+          content=(
+            #|"", ended after at least 5 ms: true, before all of the body was sent: true
+            #|"", ended after at least 5 ms: true, before all of the body was sent: true
+            #|"", ended after at least 5 ms: true, before all of the body was sent: true
+            #|"", ended after at least 5 ms: true, before all of the body was sent: true
+            #|"", ended after at least 5 ms: true, before all of the body was sent: true
+            #|a request after them: HTTP/1.1 200 OK
+          ),
+        )
+      },
+    )
+  })
+}
+
+///|
 async test "read timeout: a request pipelined behind a slow response has the read timeout from when that response is written, since smock reads nothing while it writes" {
   // docs/running.md, Settings, `--read-timeout-ms`: "a request must arrive
   // whole within 30 s of its first byte, or, when it was pipelined behind a

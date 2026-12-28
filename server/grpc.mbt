@@ -841,9 +841,11 @@ fn H2Connection::refuse_call(
 
 ///|
 /// The HEADERS of a gRPC reply: `:status` 200, `content-type:
-/// application/grpc`, then each of `headers` as `response_fields` sends a
-/// header field, then `date` with the value `date`, unless `headers` give
-/// one. A gRPC reply has no `content-length`.
+/// application/grpc`, then each of `headers` with its name in lower case
+/// and its value trimmed of spaces and tabs, then `date` with the value
+/// `date`, unless `headers` give one. None of `headers` is a field that
+/// HTTP/2 forbids: a gRPC Stub that gives one does not load. A gRPC reply
+/// has no `content-length`.
 fn reply_head(
   headers : ArrayView[(String, String)],
   date~ : String,
@@ -854,9 +856,6 @@ fn reply_head(
   let mut has_date = false
   for header in headers {
     let name = lower_case(header.0)
-    if is_connection_specific(name) {
-      continue
-    }
     if name == b"date" {
       has_date = true
     }
@@ -898,9 +897,9 @@ fn status_trailers(
 ///|
 /// Pushes onto `fields` each of `metadata`, fields of a gRPC reply's
 /// metadata or smock's own, as spec E's rules for HTTP/2 responses send a
-/// header field: its name in lower case, its value trimmed of spaces and
-/// tabs, and the fields HTTP/2 forbids left out. Returns whether one of
-/// them is `date`.
+/// header field: its name in lower case and its value trimmed of spaces
+/// and tabs. None is a field that HTTP/2 forbids: a gRPC Stub that gives
+/// one does not load. Returns whether one of them is `date`.
 fn push_metadata(
   fields : Array[@header.Header],
   metadata : ReadOnlyArray[(String, String)],
@@ -909,9 +908,6 @@ fn push_metadata(
   for i in 0..<metadata.length() {
     let (name, value) = metadata[i]
     let name = lower_case(name)
-    if is_connection_specific(name) {
-      continue
-    }
     if name == b"date" {
       has_date = true
     }

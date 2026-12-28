@@ -229,8 +229,8 @@ async fn run(
               @io.Writer::write(stream, admin.respond(request))
               @http1.keeps_open(request~)
             },
-            reject=(stream, status, _) => {
-              @io.Writer::write(stream, admin.reject(status))
+            reject=(stream, status, is_head, _) => {
+              @io.Writer::write(stream, admin.reject(status, is_head~))
             },
           )
         })
@@ -641,9 +641,11 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve(
     // during it closes its connection too.
     keep_open && !self.lifecycle.is_draining()
   }
+  // The refusals of a Mock's port have no body, whatever the method.
   let reject = async fn(
     stream : WatchedStream[S],
     status : Int32,
+    _is_head : Bool,
     stopwatch : Stopwatch,
   ) -> Unit {
     defer self.rejected(stopwatch)
@@ -722,9 +724,11 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve(
 ///   usual.
 /// - `reject` writes the response, with `Connection: close`, to bytes that
 ///   are not a valid request or are over a limit, with the status the codec
-///   chose, through the `WatchedStream` it gets too. It gets a stopwatch
-///   started at the read that brought them, or that brought the last byte
-///   of the requests before them.
+///   chose, through the `WatchedStream` it gets too. It gets whether they
+///   are a HEAD, whose answer carries no body
+///   (`@http1.Parser::invalid_is_head`), and a stopwatch started at the read
+///   that brought them, or that brought the last byte of the requests
+///   before them.
 /// - `connection`, when given, is kept told whether the connection is idle,
 ///   so that a drain can close it.
 /// - With `h2c`, the first octets are checked for the HTTP/2 connection
@@ -737,7 +741,7 @@ async fn[S : @io.Reader + @io.Writer] serve_connection(
   stream : S,
   settings : @settings.ServeSettings,
   respond~ : async (WatchedStream[S], @http1.Request, Stopwatch, Int64) -> Bool,
-  reject~ : async (WatchedStream[S], Int32, Stopwatch) -> Unit,
+  reject~ : async (WatchedStream[S], Int32, Bool, Stopwatch) -> Unit,
   connection? : Connection,
   h2c~ : Bool = false,
 ) -> Served {
@@ -830,7 +834,7 @@ async fn[S : @io.Reader + @io.Writer] serve_connection(
           state.parser.feed(state.buf.unsafe_reinterpret_as_bytes()[:n])
         }
         Invalid(status~) => {
-          reject(out, status, state.last_read)
+          reject(out, status, state.parser.invalid_is_head(), state.last_read)
           return
         }
       }

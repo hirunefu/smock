@@ -14,6 +14,7 @@
 {"file":"http1/parser.mbt","definition":"Parser::feed","text":"380eaa40bc32117a","pinned":{"BODY":1,"ROR":1,"IFC":2,"DEL":6,"AOR":4,"INT":2},"full":{"BODY":1,"ROR":1,"IFC":4,"DEL":6,"AOR":4,"INT":4}}
 {"file":"http1/parser.mbt","definition":"grown_capacity","text":"f685c05e0c1a7bc1","pinned":{"BODY":1,"ROR":2,"IFC":2,"DEL":1,"AOR":1,"INT":3},"full":{"BODY":1,"ROR":2,"IFC":4,"DEL":1,"AOR":1,"INT":6}}
 {"file":"http1/parser.mbt","definition":"Parser::in_request","text":"ab8c792635b065aa","pinned":{"BODY":1,"ROR":1,"LCR":1},"full":{"BODY":1,"ROR":1,"LCR":1}}
+{"file":"http1/parser.mbt","definition":"Parser::invalid_is_head","text":"4bfd213742c78d45","pinned":{"BODY":1,"IFC":1,"BOOL":1,"AOR":1,"STR":2},"full":{"BODY":1,"IFC":2,"BOOL":1,"AOR":1,"STR":4}}
 {"file":"http1/parser.mbt","definition":"Parser::next","text":"d4e97f5292e28e9c","pinned":{"ROR":1,"IFC":3,"DEL":14,"AOR":3,"INT":3},"full":{"ROR":1,"IFC":5,"DEL":14,"AOR":3,"INT":6}}
 {"file":"http1/parser.mbt","definition":"Parser::scan_head","text":"281073353fe001df","pinned":{"ROR":6,"IFC":26,"LCR":6,"NOT":4,"DEL":21,"AOR":15,"INT":14},"full":{"ROR":6,"IFC":52,"LCR":6,"NOT":4,"DEL":21,"AOR":15,"INT":31}}
 {"file":"http1/parser.mbt","definition":"shortcut_stop","text":"349ddc976ee07641","pinned":{"BODY":1,"ROR":1,"IFC":1,"AOR":2},"full":{"BODY":1,"ROR":1,"IFC":2,"AOR":2}}

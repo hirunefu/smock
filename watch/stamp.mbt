@@ -98,7 +98,7 @@ pub async fn Stamp::note_file(
   self : Stamp,
   path : String,
   real? : String,
-) -> Unit {
+) -> Unit noraise {
   self.looked_at.push(path)
   let real = match real {
     Some(real) => real

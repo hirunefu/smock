@@ -17,7 +17,7 @@
 # approval.
 
 buildinfo 0
-cmd/smock 288
+cmd/smock 300
 cookies 0
 defdir 4
 definitions 0
@@ -33,7 +33,7 @@ prng 0
 protobuf 0
 protobuf-conformance 0
 re2 0
-server 2671
+server 2648
 serverparsers 0
 settings 0
 template 0

@@ -170,6 +170,10 @@ takes: the idle timeout runs from the end of the last response. A request
 that has begun holds off the idle timeout, even a shorter one: from its
 first byte it has the whole read timeout to arrive.
 
+When a client closes its connection while smock waits for the TLS
+handshake, for a request or for the rest of one, and no response is in
+progress, smock closes its end too, without a response, and logs nothing.
+
 Known limitation: after answering a request with 400, 413, 431, 501 or 505,
 smock closes the connection without reading the rest of the request. A
 client that is still sending it, such as a body over `--body-limit`, may
@@ -337,6 +341,12 @@ certificate's expiry:
 {"time":"…","level":"error","msg":"TLS certificate reload failed","mock":"","certFile":"/etc/smock/tls/tls.crt","keyFile":"/etc/smock/tls/tls.key","expiry":null,"error":"certificate file: no PEM certificate found"}
 ```
 
+When a certificate or key file has a time ahead of the clock, smock logs
+one warning, which names the first such file. As for Definition files, a
+modification time ahead changes nothing else, and a change time ahead
+makes each poll read the files until the clock passes it
+([Reloading](definition-files.md#reloading)).
+
 ### Certificates for single Mocks
 
 By default every handshake gets one certificate, the default certificate
@@ -418,6 +428,9 @@ gets this one:
   `openssl s_client -connect 127.0.0.1:8443 </dev/null | openssl x509 >smock.pem`
   and `curl --cacert smock.pem https://localhost:8443/`, and check its
   fingerprint against the log with `openssl x509 -in smock.pem -noout -fingerprint -sha256`.
+- When smock cannot generate the certificate at startup, `smock serve` logs
+  `cannot generate a self-signed certificate`, with OpenSSL's reason, and
+  exits with status 1.
 - With default certificate files configured, nothing is generated.
 
 ## The `Date` header

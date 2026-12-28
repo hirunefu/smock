@@ -290,16 +290,14 @@ async fn[S : @io.Writer + ReadOutput] write_queued(
 /// stream cancels, except while it writes here (`writes_for`): cut off
 /// then, it would leave a frame half written, and the connection broken.
 /// The task ends itself once the write is done instead. With `stream` 0,
-/// for the reader, which no reset cancels, it writes as `write` does.
+/// for the reader, which no reset cancels, it writes as `write` does. The
+/// caller has seen that no other task is writing, and has waited for
+/// nothing since: this one then starts to write at once.
 async fn[S : @io.Writer + ReadOutput] H2Writer::write_for(
   self : H2Writer,
   out : WatchedStream[S],
   stream : Int32,
 ) -> Bool {
-  if self.busy {
-    self.more = true
-    return false
-  }
   self.writing_for = stream
   let wrote = self.write(out)
   self.writing_for = 0

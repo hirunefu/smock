@@ -446,3 +446,54 @@ async test "the expiry metric reports when the self-signed certificate expires, 
     })
   })
 }
+
+///|
+/// An OpenSSL configuration (config(5)) that activates the null provider
+/// alone, which has no algorithms (OSSL_PROVIDER-null(7)): with it, OpenSSL
+/// makes no key and signs nothing.
+let no_algorithms : String =
+  #|openssl_conf = init
+  #|
+  #|[init]
+  #|providers = providers
+  #|
+  #|[providers]
+  #|null = null_provider
+  #|
+  #|[null_provider]
+  #|activate = 1
+
+///|
+/// The running guide (docs/running.md, The self-signed certificate): "When
+/// smock cannot generate the certificate at startup, `smock serve` logs
+/// `cannot generate a self-signed certificate`, with OpenSSL's reason, and
+/// exits with status 1." `OPENSSL_CONF` gives smock's OpenSSL a
+/// configuration without algorithms (openssl-env(7)). The entry's `error`
+/// repeats the message and gives the reason after it. The reason's words
+/// are OpenSSL's, so only that there is one is checked.
+async test "when smock cannot generate the self-signed certificate at startup, smock serve logs why and exits with status 1" {
+  with_scratch(dir => {
+    write(dir, "openssl.cnf", no_algorithms)
+    let stopped = run_smock(["serve", "--port", "0"], env={
+      "OPENSSL_CONF": "\{dir}/openssl.cnf",
+    })
+    let start = "cannot generate a self-signed certificate: "
+    let out = ["status \{stopped.status}"]
+    for line in stopped.logs {
+      let entry = @json.parse(line)
+      if entry is { "level": "error", "msg": String(msg), .. } {
+        let reason = entry is { "error": String(error), .. } &&
+          error.has_prefix(start) &&
+          error.length() > start.length()
+        out.push("\{msg}, with a reason: \{reason}")
+      }
+    }
+    inspect(
+      out.join("\n"),
+      content=(
+        #|status 1
+        #|cannot generate a self-signed certificate, with a reason: true
+      ),
+    )
+  })
+}

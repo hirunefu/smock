@@ -262,6 +262,21 @@ async test "a body file or directory that a symlink leads outside the body-file 
 async test "smock check names the definitions directory as given when the directory itself cannot be read" {
   let files = [("defs/users.json", users_file), ("users.json", users_file)]
   with_definitions(files, dir => {
+    // docs/definition-files.md, Checking a definitions directory: "A path
+    // that cannot be looked at, such as one under a regular file
+    // (`users.json/defs`), is not a directory that does not exist: it is a
+    // problem, which names the path as given, so `smock check` exits with
+    // status 1." So nothing on stderr says that it does not exist. What
+    // stands after `cannot be read: ` is the system's.
+    let under_a_file = check(["\{dir}/users.json/defs"])
+    inspect(
+      without_reasons(under_a_file).replace_all(old=dir, new="<dir>"),
+      content=(
+        #|status 1
+        #|<dir>/users.json/defs: cannot be read: <reason>
+        #|
+      ),
+    )
     @fs.chmod("\{dir}/defs", 0o000)
     // Even when the test is cancelled, so that the directory can be removed.
     defer @async.protect_from_cancel(() => @fs.chmod("\{dir}/defs", 0o755))
@@ -402,21 +417,4 @@ async test "a definitions directory that passes smock check loads in smock serve
       #|check: status 1, serve: exits with status 1
     ),
   )
-}
-
-///|
-/// Whether `path` can still be read after a test removed its permissions.
-/// Root ignores file permissions (as in a container that runs as root), so
-/// such a test cannot make a path unreadable there and skips its checks.
-async fn still_readable(path : String, directory~ : Bool = false) -> Bool {
-  try {
-    if directory {
-      ignore(@fs.readdir(path))
-    } else {
-      ignore(@fs.read_file(path).binary())
-    }
-    true
-  } catch {
-    _ => false
-  }
 }
