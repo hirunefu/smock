@@ -549,10 +549,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::hand(
         if self.first_message != 0 {
           let stream = self.first_message
           self.first_message = 0
-          if self.requests.get(stream) is Some(request) &&
-            self.answer_first_message(stream, request, out) &&
-            self.continuing == stream {
-            self.continuing = 0
+          if self.requests.get(stream) is Some(request) {
+            self.answer_first_message(stream, request, out)
           }
         }
         if self.continuing != 0 {
