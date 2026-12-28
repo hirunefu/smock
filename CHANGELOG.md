@@ -19,13 +19,13 @@ of each GitHub release include its section
 - Nothing follows the GOAWAY with which smock ends an HTTP/2 connection for
   a defence, for a frame larger than it allows, for HEADERS on a stream ID
   already used, or for a header block still open at the read timeout. When
-  the client did not read for a while, a large body that smock was writing
-  went on after that GOAWAY, for all of the window that the client had
-  granted, and so did a response whose delay was over; the connection
-  closed only then. The requests whose responses waited, on a connection
-  that any error ends, are now in the Journal at once: before, they came
-  into it only once the client read again
-  ([Defences](docs/http2.md#defences),
+  a write of smock's was waiting for the client at that moment, however
+  briefly, a large body that smock was writing went on after that GOAWAY,
+  for all of the window that the client had granted, and so did a response
+  whose delay was over; the connection closed only then. The requests whose
+  responses waited, on a connection that any error ends, are now in the
+  Journal at once: before, they came into it only once what smock was
+  writing had gone out ([Defences](docs/http2.md#defences),
   [smock#561](https://github.com/hirunefu/smock/issues/561)).
 
 ## [0.5.1] - 2026-12-28
