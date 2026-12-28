@@ -219,6 +219,111 @@ async test "h2c: a lone P, and a proper prefix of the preface, then a stall, are
 }
 
 ///|
+/// Mock `m`, for `localhost`, with `count` Stubs, each on a path of its
+/// own: `/a/0`, `/a/1` and so on. The Near miss of a request that none
+/// matches looks at them all, so many of them keep smock busy for some
+/// milliseconds with each such request, for a short answer.
+fn many_stubs(count : Int32) -> Array[(String, String)] {
+  let stubs = Array::makei(count, i => {
+    "{\"id\":\"s\{i}\",\"mock\":\"m\",\"request\":{\"path\":\"/a/\{i}\"},\"response\":{\"status\":200}}"
+  })
+  [
+    (
+      "m.json",
+      "{\"mocks\":[{\"name\":\"m\",\"hosts\":[\"localhost\"]}],\"stubs\":[\{stubs.join(",\n")}]}",
+    ),
+  ]
+}
+
+///|
+async test "h2c: a preface that comes one octet at a time is cut at the read timeout, which runs from its first octet, while smock is busy with the requests of another connection" {
+  // docs/http2.md, Timeouts, of the idle timeout: "It also bounds the wait
+  // for a connection's first octet, as over HTTP/1.1. From that octet, the
+  // rest of the preface has the read timeout instead, on either port".
+  //
+  // The read timeout may pass while smock waits for an octet or while it is
+  // busy, and so be over once smock has read an octet that was there. The
+  // 200 requests that no Stub matches make the second likely: each keeps
+  // smock busy for longer than the 2 ms between two octets. Whichever it
+  // is, the client sees the same.
+  let requests = 200
+  with_definitions(many_stubs(20_000), dir => {
+    let _ = with_smock(
+      [
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "10", "--idle-timeout-ms",
+        "10000",
+      ],
+      smock => {
+        let idle = 10000L
+        let preface = @http2.preface
+        let busy = smock.connect()
+        defer busy.close()
+        let opened = @async.now()
+        let trickled : Array[Conn] = []
+        defer (for conn in trickled {
+          conn.close()
+        })
+        for _ in 0..<10 {
+          trickled.push(smock.connect())
+        }
+        let ends : Map[String, Int32] = Map([])
+        let mut unmatched = 0
+        @async.with_task_group(group => {
+          group.spawn_bg(() => {
+            busy.write(
+              raw_request("GET", "/none", host="localhost").repeat(requests),
+            )
+            for _ in 0..<requests {
+              if status_line(read_response(busy)) == "HTTP/1.1 404 Not Found" {
+                unmatched += 1
+              }
+            }
+          })
+          for conn in trickled {
+            group.spawn_bg(() => {
+              let since = @async.now()
+              @async.with_task_group(sending => {
+                // All of the preface but its last octet. A write fails once
+                // smock has closed the connection.
+                sending.spawn_bg(no_wait=true, () => {
+                  for i in 0..<(preface.length() - 1) {
+                    conn.write(preface[i:i + 1]) catch {
+                      _ => return
+                    }
+                    @async.sleep(2)
+                  }
+                })
+                let (elapsed, rest) = ended(conn, since)
+                let end = "\{rest.escape()}, ended after at least 10 ms: \{elapsed >= 10}, before the idle timeout: \{since - opened + elapsed < idle}"
+                ends[end] = ends.get_or_default(end, 0) + 1
+              })
+            })
+          }
+        })
+        let out = []
+        for end, count in ends {
+          out.push("\{count} connections: \{end}")
+        }
+        out.push("404 to \{unmatched} of \{requests} requests")
+        let fresh = smock.exchange(
+          Plain,
+          raw_request("GET", "/a/0", host="localhost"),
+        )
+        out.push("then a fresh connection: \{status_line(fresh)}")
+        inspect(
+          out.join("\n"),
+          content=(
+            #|10 connections: "", ended after at least 10 ms: true, before the idle timeout: true
+            #|404 to 200 of 200 requests
+            #|then a fresh connection: HTTP/1.1 200 OK
+          ),
+        )
+      },
+    )
+  })
+}
+
+///|
 async test "h2c: a stream the client resets after HEADERS and part of its body never reaches the engine: no Journal entry, and its Scenario does not move" {
   with_definitions([("payments.json", checkout)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
