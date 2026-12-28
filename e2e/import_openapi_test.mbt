@@ -2216,6 +2216,62 @@ async test "smock import-openapi reports a referenced file that is missing, is n
 }
 
 ///|
+async test "smock import-openapi reports a referenced file that it has no permission to read, or whose directory it has none to look into, at the $ref that names it, and writes nothing" {
+  // docs/openapi/references-and-yaml.md, References to other files: "A
+  // file that cannot be read is an error at each `$ref` that names it", and
+  // the reasons are three of smock's own "or the system's own, such as
+  // `permission denied`." The import guide (docs/importing-openapi.md,
+  // Problems and exit codes): with exit status 1, "Nothing was written".
+  with_definitions(
+    [
+      (
+        "api/openapi.yaml",
+        (
+          #|openapi: 3.1.0
+          #|paths:
+          #|  /a:
+          #|    $ref: locked/a.yaml
+          #|  /b:
+          #|    $ref: closed.yaml
+        ),
+      ),
+      ("api/locked/a.yaml", "get: { responses: { 200: { description: A } } }"),
+      ("api/closed.yaml", "get: { responses: { 200: { description: B } } }"),
+    ],
+    dir => {
+      @fs.mkdir("\{dir}/defs")
+      let locked = "\{dir}/api/locked"
+      let closed = "\{dir}/api/closed.yaml"
+      @fs.chmod(closed, 0o000)
+      @fs.chmod(locked, 0o000)
+      // Even when the test is cancelled, so that the directory can be
+      // removed.
+      defer @async.protect_from_cancel(() => @fs.chmod(locked, 0o755))
+      if still_readable(closed) {
+        println(
+          "skipped \"import-openapi: a referenced file it may not read\" (e2e/import_openapi_test.mbt): it takes a file's permissions away, but this user, such as root, still reads the file",
+        )
+        return
+      }
+      inspect(
+        import_openapi(
+          ["api/openapi.yaml", "--mock", "m", "--output", "defs/m.yaml"],
+          cwd=dir,
+        ),
+        content=(
+          #|status 1
+          #|api/openapi.yaml: /paths/~1a/$ref: api/locked/a.yaml cannot be read: permission denied
+          #|api/openapi.yaml: /paths/~1b/$ref: api/closed.yaml cannot be read: permission denied
+          #|nothing written: 2 errors
+          #|
+        ),
+      )
+      inspect(listing("\{dir}/defs"), content="")
+    },
+  )
+}
+
+///|
 async test "smock import-openapi refuses a document outside --ref-dir, by its path or through a symlink, and a --ref-dir that is not a directory, as usage errors, with exit status 2; . and .. in either are resolved" {
   with_definitions(split_documents, dir => {
     @fs.mkdir("\{dir}/defs")
