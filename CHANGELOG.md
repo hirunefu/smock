@@ -74,7 +74,7 @@ of each GitHub release include its section
   meanwhile unread, so the system reset the connection, and the client
   could lose the GOAWAY. smock now reads and discards what still comes,
   until the client closes the connection, or for one second at most, as it
-  did already after a GOAWAY with `NO_ERROR`. Such a connection can so stay
+  did already after a GOAWAY with `NO_ERROR`. So such a connection can stay
   open for up to a second longer ([The close after a
   GOAWAY](docs/http2.md#the-close-after-a-goaway),
   [smock#563](https://github.com/hirunefu/smock/issues/563)).
