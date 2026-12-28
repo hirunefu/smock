@@ -1653,9 +1653,10 @@ argument = "LogMetrics::update runs this line only when smock has dropped lines 
 reviewer = ""
 
 # cmd/smock's uncovered point in main.mbt (#451, step 5 of the test
-# review, #343): the call that ends the process. Every run of a subcommand
-# that ends by itself reaches it, but the coverage counters are written
-# just before it, so no coverage run can count it: UNREACHABLE, with a
+# review, #343): the call that ends the process. main ends every run with
+# it, but for one that ends inside the parse of its arguments, once it has
+# printed the help or the version. The coverage counters are written just
+# before the call, so no coverage run can count it: UNREACHABLE, with a
 # written argument, which is the maintainer's to approve, that names a
 # test that would fail without the call.
 
@@ -1665,7 +1666,7 @@ definition = "exit"
 position = "5:3"
 text = "0ded7ef3aa753b60"
 category = "UNREACHABLE"
-reason = "The call `@sys.exit(code)` in exit, which ends smock's process with `code`. Every run of a subcommand that ends by itself reaches it, but no count can show it: `exit` writes the coverage counters just before."
+reason = "The call `@sys.exit(code)` in exit, which ends smock's process with `code`. main ends every run with it, but for one that ends inside the parse of its arguments, once it has printed the help or the version. No count can show it: `exit` writes the coverage counters just before."
 argument = "cmd/smock is the program's own package: no package imports it, it has no tests of its own, and a test that called `exit` in-process would end its own test executable. So only the e2e tests run it, in the smock that they start, and their coverage reads the counters that `exit` writes to stdout with @coverage.end when SMOCK_COVERAGE_DUMP is set. This call comes after that, so its own count is never written. The tests that read smock's exit status would fail if it did not end the process with `code`. One is \"with SMOCK_COVERAGE_DUMP set, smock check writes its coverage counters to stdout as it exits, after the same output, with the same exit status and stderr\" (e2e/coverage_dump_test.mbt), which expects exit status 1 with the variable and without it. Without this call `main` would return, and the status would be 0."
 reviewer = ""
 
