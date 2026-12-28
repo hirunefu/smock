@@ -142,6 +142,8 @@ async fn with_pipe_client(
   let mut over = false
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => {
+      // Once the connection is served, smock closes its end.
+      defer output.close()
       let _ = ports.serve_http2(smock, connection, b"") catch {
         error => if over { false } else { raise error }
       }
@@ -162,52 +164,63 @@ async fn with_pipe_client(
 }
 
 ///|
-/// Sends `frames`, in one write, from the client's task that sends: smock
-/// reads them once it reads again.
-fn PipeClient::send(self : PipeClient, frames : Array[@http2.Frame]) -> Unit {
+/// Sends `frames`, then `octets`, in one write, from the client's task that
+/// sends: smock reads them once it reads again.
+fn PipeClient::send(
+  self : PipeClient,
+  frames : Array[@http2.Frame],
+  octets~ : Bytes = b"",
+) -> Unit {
   let out = @buffer.Buffer()
   for frame in frames {
     out.write_bytes(frame.encode())
   }
+  out.write_bytes(octets)
   self.unsent.push(out.to_bytes())
   self.sent.signal()
 }
 
 ///|
 /// Reads at most `max` octets of what smock writes: what it has begun to
-/// write, once it begins.
-async fn PipeClient::read_some(self : PipeClient, max : Int32) -> Unit {
+/// write, once it begins. Returns false once smock has ended the connection.
+async fn PipeClient::read_some(self : PipeClient, max : Int32) -> Bool {
   let buf = FixedArray::make(max, b'\x00')
   guard @async.with_timeout_opt(patience_ms, () => self.from_smock.read(buf))
     is Some(n) else {
     fail("smock wrote nothing")
   }
-  guard n > 0 else { fail("smock ended the connection") }
   self.received = self.received +
     buf.unsafe_reinterpret_as_bytes()[:n].to_owned()
+  n > 0
 }
 
 ///|
 /// The next frame from smock, read `max` octets at a time, and after each
-/// read but the last, a pause of `pause_ms`.
+/// read but the last, a pause of `pause_ms`, or `None` once smock has ended
+/// the connection.
 async fn PipeClient::next_frame(
   self : PipeClient,
   max~ : Int32 = 16_384,
   pause_ms~ : Int32 = 0,
-) -> @http2.Frame {
+) -> @http2.Frame? {
   for ;; {
     let (frame, used) = @http2.decode(self.received) catch {
       Incomplete => {
         if pause_ms > 0 && self.received.length() > 0 {
           @async.sleep(pause_ms)
         }
-        self.read_some(max)
+        guard self.read_some(max) else {
+          guard self.received.length() == 0 else {
+            fail("smock ended the connection within a frame")
+          }
+          return None
+        }
         continue
       }
       err => fail("smock sent a frame that does not decode: \{err}")
     }
     self.received = self.received[used:].to_owned()
-    return frame
+    return Some(frame)
   }
 }
 
@@ -215,7 +228,8 @@ async fn PipeClient::next_frame(
 /// Reads frames from smock until `stop` holds for one, and shows each, one
 /// a line, except that DATA frames in a row on one stream show as one line:
 /// how many there are, their octets, and whether the last ends the stream.
-/// With `max` and `pause_ms`, it reads as `next_frame` does.
+/// Once smock ends the connection, it shows `closed`, and stops. With `max`
+/// and `pause_ms`, it reads as `next_frame` does.
 async fn PipeClient::runs_until(
   self : PipeClient,
   stop : (@http2.Frame) -> Bool,
@@ -235,7 +249,11 @@ async fn PipeClient::runs_until(
     run = (0, 0, 0, false)
   }
   for ;; {
-    let frame = self.next_frame(max~, pause_ms~)
+    guard self.next_frame(max~, pause_ms~) is Some(frame) else {
+      flush()
+      out.push("closed")
+      return out.join("\n")
+    }
     match frame {
       Data(stream_id~, data~, end_stream~, ..) => {
         if run.0 != stream_id {
@@ -293,10 +311,16 @@ fn data_total(octets : Int32) -> (@http2.Frame) -> Bool {
 }
 
 ///|
-/// HEADERS for a GET of `path` on `stream`, which end the stream. Each field
-/// is an HPACK literal that is not indexed, with a new name and no Huffman
-/// code (RFC 7541, section 6.2.2), so that no encoder is needed.
-fn get_request(stream : Int32, path : String) -> @http2.Frame {
+/// HEADERS for a GET of `path` on `stream`, which end the stream unless
+/// `end_stream` is false, and their field block unless `end_headers` is.
+/// Each field is an HPACK literal that is not indexed, with a new name and
+/// no Huffman code (RFC 7541, section 6.2.2), so that no encoder is needed.
+fn get_request(
+  stream : Int32,
+  path : String,
+  end_stream~ : Bool = true,
+  end_headers~ : Bool = true,
+) -> @http2.Frame {
   let block = @buffer.Buffer()
   for
     field in [
@@ -315,18 +339,20 @@ fn get_request(stream : Int32, path : String) -> @http2.Frame {
   Headers(
     stream_id=stream,
     fragment=block.to_bytes(),
-    end_stream=true,
-    end_headers=true,
+    end_stream~,
+    end_headers~,
     priority=None,
     padding=0,
   )
 }
 
 ///|
-/// The Mock ports of a definition set with two Stubs, with the settings
+/// The Mock ports of a definition set with four Stubs, with the settings
 /// that `args` gives `smock serve`: `GET /big`, whose body is 150,000
 /// octets, and `GET /item`, whose body is the 5 octets "hello", as in
-/// e2e's tests of flow control.
+/// e2e's tests of flow control; `GET /late`, which answers after a delay of
+/// 100 ms; and `GET /ticks`, an event stream whose HEADERS go out at once,
+/// and its first event 60 s later, long after any test here is over.
 fn flow_ports(args : Array[String]) -> MockPorts raise {
   let settings = @settings.ServeSettings::from_matches(
     @settings.serve_command().parse(argv=args, env={}),
@@ -337,7 +363,13 @@ fn flow_ports(args : Array[String]) -> MockPorts raise {
     #|    { "id": "big", "mock": "m", "request": { "path": "/big" },
     #|      "response": { "status": 200, "bodyFile": "big.txt" } },
     #|    { "id": "item", "mock": "m", "request": { "path": "/item" },
-    #|      "response": { "status": 200, "body": "hello" } } ] }
+    #|      "response": { "status": 200, "body": "hello" } },
+    #|    { "id": "late", "mock": "m", "request": { "path": "/late" },
+    #|      "response": { "status": 200, "body": "late" },
+    #|      "fault": { "delay": { "fixed": 100 } } },
+    #|    { "id": "ticks", "mock": "m", "request": { "path": "/ticks" },
+    #|      "response": { "status": 200, "events": [
+    #|        { "delay": 60000, "data": "one" } ] } } ] }
   guard @definitions.load({
       files: [("m.json", @utf8.encode(definitions))],
       body_files: [("big.txt", Bytes::make(150_000, b'x'))],
@@ -485,5 +517,164 @@ async test "a stream's write timeout for its own window runs from once what it s
         #|DATA 1: 1 frames, 16375 octets
       ),
     )
+  })
+}
+
+///|
+/// Waits until the Journal holds `count` entries.
+async fn MockPorts::journaled(self : MockPorts, count : Int32) -> Unit {
+  let waited = @async.with_timeout_opt(patience_ms, () => {
+    while self.engine.journal_stats().entries < count {
+      @async.sleep(5)
+    }
+  })
+  guard waited is Some(_) else {
+    fail(
+      "the Journal holds \{self.engine.journal_stats().entries} of \{count} entries",
+    )
+  }
+}
+
+///|
+/// Has three streams in progress at once, on a connection with wide windows.
+/// `GET /big` is on stream 1, whose task writes one DATA frame, which goes
+/// on until the client reads again. `GET /ticks` is on stream 5: its HEADERS
+/// have been read, and it waits for its first event. `GET /late` is on
+/// stream 7, sent once that write has begun: its delay is over when this
+/// returns, so its response waits for that write. The client skips stream 3.
+///
+/// Nothing is queued behind the DATA frame, which is as large as the output
+/// bound allows: smock would read no more of the client's frames until that
+/// frame had gone out.
+async fn PipeClient::block_waiting(self : PipeClient) -> Unit {
+  self.send([
+    Settings(
+      params=[(@http2.settings_initial_window_size, 1_000_000)],
+      ack=false,
+    ),
+    get_request(1, "/big"),
+  ])
+  let _ = self.runs_until(data_total(65_535))
+  self.send([get_request(5, "/ticks")])
+  let _ = self.runs_until(frame => frame is Headers(stream_id=5, ..))
+  let writes = self.smock.writes
+  self.send([WindowUpdate(stream_id=0, increment=1_000_000)])
+  self.smock.writes_past(writes)
+  let reads = self.smock.reads
+  self.send([get_request(7, "/late")])
+  self.smock.reads_past(reads)
+  @async.sleep(200)
+}
+
+///|
+async test "nothing follows the GOAWAY that ends a connection for an error, a defence or a header block still open at the read timeout, while a DATA frame is being written: that frame goes out whole before it, and no more of the body, no delayed response, no event and no RST_STREAM comes after it; the requests that wait are in the Journal before the client reads again (#561)" {
+  // docs/http2.md, Defences: "The connection then closes at once. Its
+  // streams in progress end with it. A response still waiting, for its delay
+  // or for the client's windows, goes no further, and its request's Journal
+  // entry is committed then. A request still arriving never reaches the
+  // Mocks." The same document, Streams that wait: "every stream of a
+  // connection that closes" stops waiting at once, and "gets no more of its
+  // response". What ends a connection so is under Connection errors and
+  // Timeouts.
+  //
+  // The codes, as RFC 9113, section 7, numbers them: FRAME_SIZE_ERROR is 6,
+  // ENHANCE_YOUR_CALM 11, PROTOCOL_ERROR 1 and NO_ERROR 0. The DATA frame
+  // has 16,384 - 9 octets: "at most 16 KiB at a time, its DATA frame's
+  // header included" (The output bound).
+  let too_large : @http2.FrameHeader = {
+    length: 16_385,
+    ftype: @http2.frame_data,
+    flags: 0,
+    stream_id: 1,
+  }
+  let priority : @http2.Frame = Priority(stream_id=1, priority={
+    exclusive: false,
+    stream_dependency: 0,
+    weight: 16,
+  })
+  // What the client sends to end each connection, once its requests wait.
+  let cases : Array[(String, Array[@http2.Frame], Bytes)] = [
+    // The request on stream 9 never ends: its read timeout passes after the
+    // GOAWAY is queued.
+    (
+      "a frame that is too large, with a request still arriving",
+      [get_request(9, "/item", end_stream=false)],
+      too_large.encode(),
+    ),
+    ("101 PRIORITY frames", Array::make(101, priority), b""),
+    (
+      "HEADERS on a stream ID the client skipped",
+      [get_request(3, "/item")],
+      b"",
+    ),
+    (
+      "a WINDOW_UPDATE of 0 on the connection",
+      [WindowUpdate(stream_id=0, increment=0)],
+      b"",
+    ),
+    (
+      "a header block that never ends",
+      [get_request(9, "/item", end_headers=false)],
+      b"",
+    ),
+  ]
+  let out = []
+  for end in cases {
+    let ports = flow_ports(["--read-timeout-ms", "300"])
+    with_pipe_client(ports, client => {
+      client.block_waiting()
+      client.send(end.1, octets=end.2)
+      ports.journaled(2)
+      // Past the read timeout of 300 ms.
+      @async.sleep(400)
+      out.push("\{end.0}:")
+      out.push(client.runs_until(_ => false))
+    })
+    // `/big` too, but not the request that was still arriving.
+    out.push("\{ports.engine.journal_stats().entries} entries in the Journal")
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|a frame that is too large, with a request still arriving:
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 6
+      #|closed
+      #|3 entries in the Journal
+      #|101 PRIORITY frames:
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 11
+      #|closed
+      #|3 entries in the Journal
+      #|HEADERS on a stream ID the client skipped:
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 1
+      #|closed
+      #|3 entries in the Journal
+      #|a WINDOW_UPDATE of 0 on the connection:
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 1
+      #|closed
+      #|3 entries in the Journal
+      #|a header block that never ends:
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 0
+      #|closed
+      #|3 entries in the Journal
+    ),
+  )
+}
+
+///|
+async test "a connection that an error ends while a DATA frame is being written, to a client that never reads again, closes at the write timeout (#561)" {
+  // docs/http2.md, Timeouts: "`--write-timeout-ms` closes a connection that
+  // takes nothing of what smock writes for that long". The request whose
+  // body was being written is in the Journal once the connection has ended.
+  let ports = flow_ports(["--write-timeout-ms", "500"])
+  with_pipe_client(ports, client => {
+    client.block_waiting()
+    client.send([WindowUpdate(stream_id=0, increment=0)])
+    ports.journaled(3)
+    inspect(client.runs_until(_ => false), content="closed")
   })
 }

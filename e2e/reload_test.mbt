@@ -746,9 +746,13 @@ async test "a Definition file whose modification time is ahead of the clock is w
 ///|
 async test "a symlink outside the definitions directory pointed at a file with the very same times is found by the next poll" {
   with_definitions([("defs/mocks.json", reload_mock)], root => {
-    // Two releases of users.json, written back to back, as a script that
-    // writes both would: within one clock tick they get the very same
-    // times. A new pair is written until they do.
+    // Two releases of users.json with the very same times, as those that a
+    // script writes within one clock tick have. One `touch` sets both
+    // modification times. That sets each change time too, to the clock's,
+    // which no call can choose: they are the same when one tick sees both.
+    // A new pair is written until they are. The time that `touch` sets is
+    // long past, so the change time is the newest one, and a poll trusts its
+    // stamp once that is 2 s old (`trust_ms`, watch/stamp.mbt).
     let times = async fn(path : String) { (@fs.mtime(path), @fs.ctime(path)) }
     let mut same = false
     let mut release = 0
@@ -761,10 +765,16 @@ async test "a symlink outside the definitions directory pointed at a file with t
         @fs.write_file(
           "\{root}/rel/\{release}\{name}/users.json",
           stub_file("get-user", "/users/1", name),
+          sync=NoSync,
         )
       }
-      same = times("\{root}/rel/\{release}a/users.json") ==
-        times("\{root}/rel/\{release}b/users.json")
+      let first = "\{root}/rel/\{release}a/users.json"
+      let second = "\{root}/rel/\{release}b/users.json"
+      let status = @process.run("touch", [
+        "-d", "2026-01-01T00:00:00Z", first, second,
+      ])
+      guard status == 0 else { fail("touch exited with \{status}") }
+      same = times(first) == times(second)
     }
     @fs.symlink(target="\{release}a", "\{root}/rel/current")
     @fs.symlink(

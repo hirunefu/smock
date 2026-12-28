@@ -215,6 +215,11 @@ async test "h2c: a stream refused with 400 counts as rejected traffic, with mock
       pay_malformed.push(("content-length", "5"))
       let pay_upper_case = request_fields("POST", "/orders/42/pay", "localhost")
       pay_upper_case.push(("X-Note", "1"))
+      // docs/http2.md, Request bodies: 100 Continue, a status too, is for
+      // HEADERS that "do not end the stream", so this one gets none.
+      let pay_expect = request_fields("POST", "/orders/42/pay", "localhost")
+      pay_expect.push(("content-length", "5"))
+      pay_expect.push(("expect", "100-continue"))
       raw.send([
         headers_frame(
           1,
@@ -223,12 +228,13 @@ async test "h2c: a stream refused with 400 counts as rejected traffic, with mock
         headers_frame(3, raw.block(pay)),
         headers_frame(5, raw.block(pay_malformed)),
         headers_frame(7, raw.block(pay_upper_case)),
+        headers_frame(9, raw.block(pay_expect)),
         headers_frame(
-          9,
+          11,
           raw.block(request_fields("GET", "/orders/42", "localhost")),
         ),
       ])
-      let out = [raw.frames_until_stream_ends(9)]
+      let out = [raw.frames_until_stream_ends(11)]
       let (_, journal) = smock.journal()
       guard journal is Object({ "entries": Array(entries), .. }) else {
         fail("no entries: \{journal.stringify()}")
@@ -257,8 +263,9 @@ async test "h2c: a stream refused with 400 counts as rejected traffic, with mock
           #|RST_STREAM 3 PROTOCOL_ERROR
           #|RST_STREAM 5 PROTOCOL_ERROR
           #|RST_STREAM 7 PROTOCOL_ERROR
-          #|HEADERS 9 END_HEADERS [:status: 200, content-type: application/json, smock-mock: payments; via=default, date: <now>, content-length: 20]
-          #|DATA 9 END_STREAM 20 octets
+          #|RST_STREAM 9 PROTOCOL_ERROR
+          #|HEADERS 11 END_HEADERS [:status: 200, content-type: application/json, smock-mock: payments; via=default, date: <now>, content-length: 20]
+          #|DATA 11 END_STREAM 20 octets
           #|Journal: "GET" "/orders/42"
           #|# TYPE smock_requests_total counter
           #|# TYPE smock_request_duration_seconds histogram

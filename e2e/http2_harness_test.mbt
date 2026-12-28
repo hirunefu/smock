@@ -1272,6 +1272,25 @@ async fn RawH2::runs_until(
 }
 
 ///|
+/// `line`, a line of `RawH2::runs_until` that shows a run of DATA frames on
+/// stream 1 without its end, shown as part of the `granted` octets when it
+/// carries more than none and fewer than all of them, since how many it
+/// carries depends on the socket's buffers; any other line as it is.
+fn granted_part(line : String, granted : Int32) -> String {
+  guard line.strip_prefix("DATA 1: ") is Some(run) &&
+    run.split(", ").collect() is [_, octets] &&
+    octets.strip_suffix(" octets") is Some(octets) else {
+    return line
+  }
+  let octets = @string.parse_int(octets) catch { _ => return line }
+  if octets > 0 && octets < granted {
+    "DATA 1: whole frames, some of the \{granted} octets granted"
+  } else {
+    line
+  }
+}
+
+///|
 /// Whether `frame` ends `stream`: DATA or HEADERS with END_STREAM, or
 /// RST_STREAM.
 fn ends_stream(frame : @http2.Frame, stream : Int32) -> Bool {
@@ -1302,6 +1321,198 @@ fn data_seen(stream : Int32, octets : Int32) -> (@http2.Frame) -> Bool {
     }
     seen >= octets
   }
+}
+
+///|
+/// The Definition files for `RawH2::begin_huge`: Mock `m`, for `localhost`,
+/// with Stubs that answer `GET /huge` with a body of 9,000,000 octets and
+/// `GET /fast` with a short one, then `stubs`, further Stubs, each as JSON.
+fn huge_definitions(stubs : Array[String]) -> Array[(String, String)] {
+  let all = [
+    (
+      #|{ "id": "huge", "mock": "m", "request": { "path": "/huge" },
+      #|  "response": { "status": 200, "bodyFile": "huge.txt" } }
+    ),
+    (
+      #|{ "id": "fast", "mock": "m", "request": { "path": "/fast" },
+      #|  "response": { "status": 200, "body": "fast" } }
+    ),
+    ..stubs,
+  ]
+  [
+    (
+      "m.json",
+      "{ \"mocks\": [{ \"name\": \"m\", \"hosts\": [\"localhost\"] }], \"stubs\": [\n\{all.join(",\n")} ] }",
+    ),
+    ("files/huge.txt", String::make(9_000_000, 'x')),
+  ]
+}
+
+///|
+/// The octets by which `RawH2::block_huge` widens the connection window:
+/// more than the socket's buffers take while the client does not read. It is
+/// the stream windows of `RawH2::begin_huge` too, of which 65,535 octets
+/// are gone by then, so a stream never sends all of it.
+let huge_grant : Int32 = 8_000_000
+
+///|
+/// On a connection opened with `settings` false, to a smock that serves
+/// `huge_definitions`: sends the client's SETTINGS, with stream windows of
+/// `huge_grant` octets, and `requests`, in one write, then reads until the
+/// response to the first of them has used up the connection window with its
+/// first 65,535 octets. That request is on stream 1, and its response is
+/// larger than the stream's window: `GET /huge`, or one that a Stub of the
+/// test's own answers so. Returns what it read, as `runs_until` shows it.
+async fn RawH2::begin_huge(
+  self : RawH2,
+  requests : Array[@http2.Frame],
+) -> String {
+  self.send(
+    [
+      Settings(
+        params=[(@http2.settings_initial_window_size, huge_grant)],
+        ack=false,
+      ),
+      ..requests,
+    ],
+  )
+  self.runs_until(data_seen(1, 65_535))
+}
+
+///|
+/// After `begin_huge`: widens the connection window by `huge_grant`, and
+/// reads no more than the first DATA frame of what stream 1's task then
+/// sends, so that the task is blocked in a write until the client reads
+/// again. Returns what it read, as `runs_until` shows it, with the DATA as
+/// `granted_part` shows it. That DATA is the last line, and the only one
+/// unless smock sent something else first.
+async fn RawH2::block_huge(self : RawH2) -> String {
+  self.send([WindowUpdate(stream_id=0, increment=huge_grant)])
+  self
+  .runs_until(data_seen(1, 1))
+  .split("\n")
+  .map(line => granted_part(line.to_owned(), huge_grant))
+  .collect()
+  .join("\n")
+}
+
+///|
+/// After `block_huge`, which returned `before`: reads again, until `stop`
+/// holds for a frame or smock ends the connection. Returns `before`, then
+/// what it read, as `runs_until` shows it, one item per line, but how much
+/// of the grant came, which depends on the socket's buffers, as
+/// `granted_part` shows it.
+async fn RawH2::unblock_huge(
+  self : RawH2,
+  before : String,
+  stop : (@http2.Frame) -> Bool,
+) -> Array[String] {
+  let out = before.split("\n").map(line => line.to_owned()).collect()
+  for line in self.runs_until(stop).split("\n") {
+    let line = granted_part(line.to_owned(), huge_grant)
+    // The rest of the run of DATA whose first frame is shown already.
+    if out.last() != Some(line) {
+      out.push(line)
+    }
+  }
+  out
+}
+
+///|
+/// Stubs for `huge_definitions` whose responses wait while a body is being
+/// written (`RawH2::block_waiting`): `/late` answers with a short body after
+/// a delay of 300 ms, and `/ticks` with an event stream, whose HEADERS go out
+/// at once, its first event after 300 ms and its second 2000 ms later.
+let waiting_stubs : Array[String] = [
+  (
+    #|{ "id": "late", "mock": "m", "request": { "path": "/late" },
+    #|  "response": { "status": 200, "body": "late" },
+    #|  "fault": { "delay": { "fixed": 300 } } }
+  ),
+  (
+    #|{ "id": "ticks", "mock": "m", "request": { "path": "/ticks" },
+    #|  "response": { "status": 200, "events": [
+    #|    { "delay": 300, "data": "one" }, { "delay": 2000, "data": "two" } ] } }
+  ),
+]
+
+///|
+/// On a connection opened with `settings` false, to a smock that serves
+/// `huge_definitions` with `waiting_stubs`: has three streams in progress at
+/// once. `GET /huge` is on stream 1, whose task is blocked in a write until
+/// the client reads again (`begin_huge`, `block_huge`). `GET /late` and `GET
+/// /ticks` are on streams 3 and 5. smock has begun to answer all three when
+/// this returns, so 300 ms later a response and an event wait for that
+/// write. Returns what `block_huge` does.
+async fn RawH2::block_waiting(self : RawH2) -> String {
+  let _ = self.begin_huge([
+    self.get(1, "/huge"),
+    self.get(3, "/late"),
+    self.get(5, "/ticks"),
+  ])
+  self.block_huge()
+}
+
+///|
+/// After `block_waiting`, which returned `before`: reads again until smock
+/// ends the connection, and returns what came from smock's first GOAWAY on,
+/// as `unblock_huge` shows it. What came before it is left out, since it
+/// depends on the socket's buffers and on when smock read the client's last
+/// frames: where the buffers take the whole grant, the response and the
+/// event that waited come before the GOAWAY, and rightly so.
+async fn RawH2::from_goaway(self : RawH2, before : String) -> Array[String] {
+  let lines = self.unblock_huge(before, _ => false)
+  let goaway = lines.search_by(line => line.has_prefix("GOAWAY ")).unwrap_or(0)
+  lines[goaway:].to_owned()
+}
+
+///|
+/// The Journal's entries of `/late` and `/ticks` (`waiting_stubs`), as
+/// `journal_once` shows them, once there are `count` of them, sorted, since
+/// streams that end together end in any order.
+async fn Smock::waiting_journaled(self : Smock, count : Int32) -> Array[String] {
+  let entries = self.journal_once(
+    count,
+    within=patience_ms,
+    filter="{\"path\":{\"pattern\":\"/(late|ticks)\"}}",
+  )
+  entries.sort()
+  entries
+}
+
+///|
+/// Ends a connection with an error while a stream's task is writing to a
+/// client that does not read, and other responses wait for their delays.
+/// The connection and `requests` are as for `begin_huge`: `GET /huge` on
+/// stream 1, then requests that smock answers after a delay of 1000 to 1100
+/// ms. Once the first 65,535 octets of the body are read, the client:
+///
+/// - widens the connection window and stops reading, so stream 1's task is
+///   blocked in a write (`block_huge`);
+/// - 300 ms later, sends a WINDOW_UPDATE of 0 for the connection, a
+///   connection error, whose GOAWAY waits for that write;
+/// - 1000 ms later, once the delays would be over, reads until the
+///   connection ends (`unblock_huge`).
+///
+/// Returns what it read, one item per line.
+///
+/// Where the buffers take all of the grant, nothing blocks, and the
+/// connection has ended before the client reads again. The client then
+/// reads the same.
+async fn RawH2::fail_while_blocked(
+  self : RawH2,
+  requests : Array[@http2.Frame],
+) -> Array[String] {
+  let out = [
+    self.begin_huge(requests),
+    "--- the connection window widened by \{huge_grant}, then by 0 while the client does not read",
+  ]
+  let granted = self.block_huge()
+  @async.sleep(300)
+  self.send([WindowUpdate(stream_id=0, increment=0)])
+  @async.sleep(1000)
+  out.append(self.unblock_huge(granted, _ => false))
+  out
 }
 
 ///|
@@ -1537,16 +1748,22 @@ async fn RawH2::frames_until_end_of(self : RawH2, stream : Int32) -> String {
 ///|
 /// The Journal's entries, each shown as its target, its Stub and its
 /// status, once there are `count` of them, or as they are after `within`
-/// milliseconds: the first 100, or the first `limit`.
+/// milliseconds: the first 100, or the first `limit`. With `filter`, a
+/// Journal query's filter as JSON, only the entries that pass it.
 async fn Smock::journal_once(
   self : Smock,
   count : Int32,
   within~ : Int32,
   limit~ : Int32 = 100,
+  filter? : String,
 ) -> Array[String] {
+  let query = match filter {
+    Some(filter) => "{\"filter\":\{filter},\"limit\":\{limit}}"
+    None => "{\"limit\":\{limit}}"
+  }
   let start = @async.now()
   for ;; {
-    let (_, journal) = self.journal(query="{\"limit\":\{limit}}")
+    let (_, journal) = self.journal(query~)
     guard journal is Object({ "entries": Array(entries), .. }) else {
       fail("no entries: \{journal.stringify()}")
     }

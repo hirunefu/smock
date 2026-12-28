@@ -713,7 +713,11 @@ A request whose HEADERS carry `expect: 100-continue` and do not end the
 stream gets `100 Continue` at once, as over HTTP/1.1, so a client that
 waits for it sends its body. One whose `content-length` is over the limit
 gets 413 instead. One with a `content-length` of 0 has no body to send, so
-it gets no `100 Continue`, as over HTTP/1.1.
+it gets no `100 Continue`, as over HTTP/1.1. Nor does one that smock
+refuses with 400 or 431 ([Requests smock refuses](#requests-smock-refuses)).
+A gRPC call that smock refuses or answers from its HEADERS, such as one to
+an unknown method, gets no `100 Continue` either ([The order of the
+checks](grpc/unmatched-and-refused-calls.md#the-order-of-the-checks)).
 
 ### Header lists
 
@@ -923,7 +927,10 @@ suggests (section 6.8), so that no request the client has sent is lost.
 1. The connection, idle or not, gets GOAWAY with `NO_ERROR` and the
    highest stream ID there is, 2^31-1, then a PING. The client opens no
    more streams, and the streams it has already sent, which smock may not
-   have received yet, are still served.
+   have received yet, are still served. A connection that is already
+   closing after a GOAWAY gets no other GOAWAY and no PING, since no
+   GOAWAY may name a higher stream ID than one before it (RFC 9113,
+   section 6.8).
 2. A client that answers the PING has read the GOAWAY. smock then sends a
    second GOAWAY with `NO_ERROR`, which names the last stream it received.
    When no answer comes, it sends it a second after the first.
@@ -970,6 +977,9 @@ opens a new connection for the rest.
   on one it reset before those end the connection.
 - The other connection errors of RFC 9113, such as a frame that does not
   decode, get the code it gives them.
+
+A GOAWAY from the client is no such error: smock still answers the streams
+that the client has opened.
 
 ## Where HTTP/2 comes from
 

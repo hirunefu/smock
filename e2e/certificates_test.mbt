@@ -102,6 +102,58 @@ async test "rewriting the certificate files rotates the certificate without a re
 }
 
 ///|
+/// The running guide (docs/running.md, Rotating certificates): "When a
+/// certificate or key file has a time ahead of the clock, smock logs one
+/// warning, which names the first such file. As for Definition files, a
+/// modification time ahead changes nothing else". The reload's entry is the
+/// one that guide shows.
+async test "a certificate file whose modification time is ahead of the clock is warned about once, and the pair still rotates" {
+  with_pair(@testcerts.rsa_chain, @testcerts.rsa_key, tls_dir => {
+    // A day ahead, as from an archive made on a host whose clock ran
+    // ahead.
+    let ahead = @async.now() / 1000 + 86_400
+    let status = @process.run("touch", [
+      "-m",
+      "-d",
+      "@\{ahead}",
+      "\{tls_dir}/tls.crt",
+    ])
+    guard status == 0 else { fail("touch exited with \{status}") }
+    let (_, date) = @process.collect_stdout("date", [
+      "-u",
+      "-d",
+      "@\{ahead}",
+      "+%Y-%m-%dT%H:%M:%S.000Z",
+    ])
+    let stopped = with_smock(
+      [
+        "--port",
+        "0",
+        "--tls-cert-file",
+        "\{tls_dir}/tls.crt",
+        "--tls-key-file",
+        "\{tls_dir}/tls.key",
+      ],
+      smock => {
+        let _ = smock.certificate_entries(1)
+        // Another check, whose stamp notes the same time of tls.crt.
+        write(tls_dir, "tls.key", @testcerts.rsa_key + "\n\n")
+        let _ = smock.certificate_entries(2)
+      },
+    )
+    inspect(
+      log_entries(stopped.logs.filter(is_certificate_entry))
+      .replace(old=tls_dir, new="<dir>")
+      .replace(old=date.text().trim(), new="<the time set>"),
+      content=(
+        #|{"level":"warn","msg":"a TLS certificate or key file has a time ahead of the clock","file":"<dir>/tls.crt","fileTime":"<the time set>"}
+        #|{"level":"info","msg":"TLS certificate reloaded","mock":"","certFile":"*/tls.crt","keyFile":"*/tls.key","expiry":"2126-01-01T00:00:00.000Z"}
+      ),
+    )
+  })
+}
+
+///|
 async test "a certificate and its key rewritten in place one after the other, 100 ms apart, give one reload and no failed one" {
   with_definitions([("users.json", users)], dir => {
     with_certificates(certs => {

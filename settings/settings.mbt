@@ -567,7 +567,7 @@ pub fn import_openapi_command() -> @argparse.Command {
       @argparse.OptionArg(
         "overwrite",
         long="overwrite",
-        about="Whether an existing --output is replaced: on or off. Off, an existing file is refused before the document is read, and nothing is written. Either way, a directory, a symlink, or the document or a file it refers to is refused.",
+        about="Whether an existing --output is replaced: on or off. Off, an existing file is refused before the document is read, and nothing is written. Either way, anything but a regular file is refused, such as a directory or a symlink, and so is the document, a file it refers to, or a file that smock cannot tell from them.",
         default_values=["off"],
       ),
     ],
@@ -1134,11 +1134,14 @@ fn base_path_value(matches : @argparse.Matches) -> String? raise InvalidSetting 
 /// `--ref-dir`, or `None` when it names no directory, and `document_dir`,
 /// that of the document's directory, or `None` when it cannot be resolved.
 ///
-/// Without `--ref-dir`, which defaults to the document's directory, or
-/// when the document's directory cannot be resolved, so that the document
-/// cannot be read either, it is the document's base name. A usage error
-/// when `--ref-dir` names no directory, or when the document does not lie
-/// under it, as when a symlink leads its directory outside.
+/// Without `--ref-dir`, which defaults to the document's directory, it is
+/// the document's base name. A usage error when `--ref-dir` names no
+/// directory, or when the document does not lie under it, as when a symlink
+/// leads its directory outside. So is a document directory that cannot be
+/// resolved, since nothing shows then that it lies under `--ref-dir`. The
+/// system may open the document all the same, such as one whose real path
+/// is too long for it to give: a caller that wants to say that a document
+/// cannot be read reads it before it reports that error.
 pub fn ImportOpenapiSettings::document_name_under(
   self : ImportOpenapiSettings,
   ref_dir~ : String?,
@@ -1155,11 +1158,10 @@ pub fn ImportOpenapiSettings::document_name_under(
       reason="must name a directory",
     )
   }
-  guard document_dir is Some(document_dir) else { return name }
-  if document_dir == ref_dir {
+  if document_dir == Some(ref_dir) {
     return name
   }
-  guard is_under(document_dir, ref_dir) else {
+  guard document_dir is Some(document_dir) && is_under(document_dir, ref_dir) else {
     raise InvalidArgument(
       name="document",
       value=self.document,

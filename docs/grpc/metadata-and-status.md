@@ -193,6 +193,11 @@ Journal entry's `templateError` says why:
 
 A rendered `-bin` value loses its padding too.
 
+smock sends its own `date`, the current time, in a reply's HEADERS, unless
+`headers` gives one. A `date` in `grpc.trailers` goes out in the trailers,
+beside the one in the HEADERS. In a [Trailers-Only](#trailers-only) answer,
+which is one block, it takes the place of smock's own.
+
 An error whose reply has initial metadata is sent as HEADERS with it,
 then trailers with the status, the message and the trailing metadata, as
 the example above shows. An error without initial metadata is sent as
@@ -499,7 +504,7 @@ no trailers after it. Its fields are, in order:
   `smock-near-miss` for an [unmatched
   call](unmatched-and-refused-calls.md#unmatched-calls).
 - The trailing metadata, the Stub's `grpc.trailers`.
-- `date`.
+- smock's own `date`, unless the trailing metadata gives one.
 
 ```text
 :status: 200

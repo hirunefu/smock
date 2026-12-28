@@ -380,8 +380,23 @@ async test "an unknown Stub ID gets a clear error: smock render exits with statu
         smock.render("users", sample~),
         smock.render("get user/1", sample~),
       ]
+      // An ID whose escapes are not UTF-8 names no Stub: the parameter does
+      // not have the shape the operation takes, which is invalid_request
+      // (openapi/admin.json, ErrorCode and renderStub's 400). No document
+      // gives the message's words, so they are not checked.
+      let not_utf8 = smock.admin(
+        "POST",
+        "/v1/stubs/%FF/render",
+        body=@fs.read_file(sample).text(),
+      )
+      guard not_utf8.json() is { "error": String(code), .. } else {
+        fail("no error code in \{not_utf8.body}")
+      }
       inspect(
-        cli + "---\n" + admin.map(r => "\{r.status} \{r.body}").join("\n"),
+        cli +
+        "---\n" +
+        admin.map(r => "\{r.status} \{r.body}").join("\n") +
+        "\nthe ID %FF: \{not_utf8.status} \{code}",
         content=(
           #|status 1
           #|stderr:
@@ -390,6 +405,7 @@ async test "an unknown Stub ID gets a clear error: smock render exits with statu
           #|404 {"error":"unknown_stub","message":"no Stub from the Definition files has the ID \"no-such-stub\"","warnings":[]}
           #|404 {"error":"unknown_stub","message":"no Stub from the Definition files has the ID \"users\"","warnings":[]}
           #|404 {"error":"unknown_stub","message":"no Stub from the Definition files has the ID \"get user/1\"","warnings":[]}
+          #|the ID %FF: 400 invalid_request
         ),
       )
     })
@@ -583,11 +599,13 @@ async test "the time and the seed can be given to smock render and to the Admin 
     // 9999-12-31T23:59:59.999Z, render and show their time; outside them,
     // a minute before the first and 59.001 seconds after the last (GNU
     // date's -001-12-31T23:59:00Z and 10000-01-01T00:00:59Z), are refused.
+    // So is a `time` without a value: the empty text is no date-time, the
+    // format that openapi/admin.json gives renderStub's `time`.
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       for
         query in [
           "?time=2026-10-12T14:30:05Z&seed=42", "?time=2026-10-12T16%3A30%3A05%2B02%3A00",
-          "?seed=7&other=ignored", "?time=yesterday", "?time=2026-10-12T14:30:05",
+          "?seed=7&other=ignored", "?time=yesterday", "?time", "?time=2026-10-12T14:30:05",
           "?seed=1.5", "?seed=9007199254740992", "?seed=1&seed=2", "?time=%ZZ", "?time=0000-01-01T00:00:00Z",
           "?time=9999-12-31T23:59:59.999Z", "?time=0000-01-01T00:00:00%2B00:01",
           "?time=9999-12-31T23:59:59-00:01",
@@ -641,6 +659,7 @@ async test "the time and the seed can be given to smock render and to the Admin 
         #|?time=2026-10-12T16%3A30%3A05%2B02%3A00: 200 {"stub":"get-user","mock":"users","response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"},{"name":"Accept-Ranges","value":"bytes"}],"body":{"encoding":"utf-8","data":"{\"id\":1,\"name\":\"Alice\"}\n","size":24,"truncated":false},"events":null},"failed":[]}, time 2026-10-12T14:30:05.000Z, seed <seed>
         #|?seed=7&other=ignored: 200 {"stub":"get-user","mock":"users","response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"},{"name":"Accept-Ranges","value":"bytes"}],"body":{"encoding":"utf-8","data":"{\"id\":1,\"name\":\"Alice\"}\n","size":24,"truncated":false},"events":null},"failed":[]}, time <time>, seed 7
         #|?time=yesterday: 400 {"error":"invalid_request","message":"the time query parameter must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z","warnings":[]}
+        #|?time: 400 {"error":"invalid_request","message":"the time query parameter must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z","warnings":[]}
         #|?time=2026-10-12T14:30:05: 400 {"error":"invalid_request","message":"the time query parameter must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z","warnings":[]}
         #|?seed=1.5: 400 {"error":"invalid_request","message":"the seed query parameter must be an integer from 0 to 9007199254740991","warnings":[]}
         #|?seed=9007199254740992: 400 {"error":"invalid_request","message":"the seed query parameter must be an integer from 0 to 9007199254740991","warnings":[]}
@@ -821,6 +840,14 @@ async test "smock render --response and the Admin render operation's response pa
         let response = smock.render(id, sample~, query="?response=\{index}")
         out.push("admin: \{response.status} \{response.body}")
       }
+      // A query can also give the parameter twice, or in escapes that are
+      // not percent-encoding. Neither has the shape the operation takes,
+      // which is invalid_request (openapi/admin.json, ErrorCode and
+      // renderStub's 400), with the words that `seed` and `time` get.
+      for query in ["?response=0&response=1", "?response=%ZZ"] {
+        let response = smock.render("get-prices", sample~, query~)
+        out.push("admin \{query}: \{response.status} \{response.body}")
+      }
       inspect(
         out.join("\n"),
         content=(
@@ -856,6 +883,8 @@ async test "smock render --response and the Admin render operation's response pa
           #|stderr:
           #|smock render: invalid value "x" for --response: must be an integer from 0 to 99
           #|admin: 400 {"error":"invalid_request","message":"the response query parameter must be an integer from 0 to 99","warnings":[]}
+          #|admin ?response=0&response=1: 400 {"error":"invalid_request","message":"the response query parameter is given more than once","warnings":[]}
+          #|admin ?response=%ZZ: 400 {"error":"invalid_request","message":"the response query parameter is not valid percent-encoded UTF-8","warnings":[]}
         ),
       )
     })

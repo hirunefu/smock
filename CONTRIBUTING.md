@@ -808,12 +808,18 @@ other file uses, so that removing it breaks no other.
 the harness files with each test file alone.
 The tests of the generated certificate (`e2e/self_signed_test.mbt`) read it
 from the handshake with `openssl s_client` and then trust only it.
-The test of the Journal's byte bound under a memory limit
-(`e2e/journal_bound_test.mbt`) starts smock in a systemd user scope with
-`MemoryMax`, as the benchmark does, so it needs `systemd-run` and a systemd
-user manager with the `memory` controller delegated to it (see
+The tests of the byte bounds under a memory limit
+(`e2e/journal_bound_test.mbt` and `e2e/state_bound_test.mbt`) start smock in
+a systemd user scope with `MemoryMax`, as the benchmark does, so they need
+`systemd-run` and a systemd user manager with the `memory` controller
+delegated to it (see
 [Run it on your machine](bench/README.md#run-it-on-your-machine)). Where a
-scope cannot get the limit, it prints why it skipped and passes.
+scope cannot get the limit, each prints why it skipped and passes.
+A few e2e tests run smock in a user namespace of its own, made with
+`unshare` from util-linux, to hide `/proc` or `/sys/fs/cgroup` from it, or
+to give it another host name, which `python3` sets.
+Where an unprivileged process may not make one, as Ubuntu 24.04 has it by
+default, such a test prints why it skipped and passes.
 
 `moon` runs the async tests of a package in one process, on one event
 loop, ten at a time. A test that computes without an await holds up the
@@ -1069,7 +1075,10 @@ gh workflow run coverage-e2e.yml --ref main
 gh run download <run id> --name coverage-e2e --dir coverage-e2e
 ```
 
-It runs `scripts/coverage-e2e.sh` on an amd64 runner, which does what
+The job first allows unprivileged user namespaces, with `sysctl`, so that
+the e2e tests that run smock in one do not skip
+([Build and test](#build-and-test)). It then runs
+`scripts/coverage-e2e.sh` on an amd64 runner, which does what
 [Build and test](#build-and-test) shows by hand:
 
 - `scripts/coverage.sh` runs the in-process tests with coverage, and

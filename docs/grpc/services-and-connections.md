@@ -104,7 +104,8 @@ answers from the Mock's set:
   `all_extension_numbers_of_type`. A request that asks for nothing gets
   INVALID_ARGUMENT (3), with the message `the request asks for nothing`.
 - Each response echoes the request in `original_request`, and gives the
-  call's Host, its `:authority`, in `valid_host`.
+  call's Host in `valid_host`: its `:authority`, or its `host` field when
+  it has none.
 - With `health` on, the health service is listed, and described from the
   descriptor of `health.proto` that smock embeds. When the Mock's set
   defines the package `grpc.health.v1` itself, it answers from the set
@@ -129,6 +130,10 @@ whole, sends one response message and the OK trailers, then RST_STREAM
 not read. Clients open a new call for their next request, as grpcurl,
 grpc-go and grpc-python do, so every command works.
 
+When the first message has arrived, smock looks the call up again, so a
+call that a reload has left without the service gets the answer its
+HEADERS would get at that time ([Reloads](../grpc.md#reloads)).
+
 The [protocol
 checks](unmatched-and-refused-calls.md#protocol-checks-and-limits) come
 first, as for any call, and a first message that does not decode as a
@@ -137,9 +142,10 @@ reflection request gets INTERNAL `the request message cannot be decoded`.
 #### A Stub wins
 
 As for [health](#health), a call goes to the Stubs, not to the service,
-when the Mock has a gRPC Stub on its path. Reflection's method streams,
-and a gRPC Stub on a streaming method is a problem, so no Stub can be on
-it today.
+when the Mock has a gRPC Stub on its path. Reflection's method streams in
+gRPC's own `reflection.proto`, and a gRPC Stub on a streaming method is a
+problem, so no Stub can be on it with that file. A Mock whose own set
+declares the method as unary can have one.
 
 #### In the Journal and the metrics
 

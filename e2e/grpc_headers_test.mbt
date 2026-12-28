@@ -99,6 +99,23 @@ async test "calls that cannot reach a gRPC Stub get Trailers-Only UNIMPLEMENTED 
       ])
       out.push("An unknown method whose HEADERS end the request:")
       out.push(raw.frames_until_stream_ends(11))
+      // docs/http2.md, Request bodies: a gRPC call that smock "answers from
+      // its HEADERS, such as one to an unknown method, gets no 100 Continue
+      // either".
+      raw.send([
+        headers_frame(
+          13,
+          raw.block(
+            call_fields("/helloworld.Greeter/SayGoodbye", "greeter.svc", more=[
+              ("expect", "100-continue"),
+            ]),
+          ),
+          end_stream=false,
+        ),
+        fence,
+      ])
+      out.push("An unknown method that asks for 100-continue, not ended:")
+      out.push(raw.frames_until_ping_ack())
       out.push("Journal:")
       out.push(calls_journaled(smock))
       out.push(smock.metric("smock_requests_total"))
@@ -123,6 +140,9 @@ async test "calls that cannot reach a gRPC Stub get Trailers-Only UNIMPLEMENTED 
           #|HEADERS 9 END_STREAM END_HEADERS [grpc-status: 0]
           #|An unknown method whose HEADERS end the request:
           #|HEADERS 11 END_STREAM END_HEADERS [:status: 200, content-type: application/grpc, grpc-status: 12, grpc-message: unknown method, smock-near-miss: hello; failed=path,header:x-tenant, date: <now>]
+          #|An unknown method that asks for 100-continue, not ended:
+          #|HEADERS 13 END_STREAM END_HEADERS [:status: 200, content-type: application/grpc, grpc-status: 12, grpc-message: unknown method, smock-near-miss: hello; failed=path,header:x-tenant, date: <now>]
+          #|RST_STREAM 13 NO_ERROR
           #|Journal:
           #|null /helloworld.Greeter/SayHello ""/0 200 "UNIMPLEMENTED" near miss null
           #|"plain" /helloworld.Greeter/SayHello ""/0 200 "UNIMPLEMENTED" near miss null
@@ -130,13 +150,14 @@ async test "calls that cannot reach a gRPC Stub get Trailers-Only UNIMPLEMENTED 
           #|"greeter" /helloworld.Greeter/SayHelloStreamReply ""/0 200 "UNIMPLEMENTED" near miss "hello"
           #|"greeter" /helloworld.Greeter/SayHello "{\"name\":\"Tom\"}"/10 200 "OK" near miss null
           #|"greeter" /helloworld.Greeter/SayGoodbye ""/0 200 "UNIMPLEMENTED" near miss "hello"
+          #|"greeter" /helloworld.Greeter/SayGoodbye ""/0 200 "UNIMPLEMENTED" near miss "hello"
           #|smock_requests_total{mock="",stub=""} 1
           #|smock_requests_total{mock="plain",stub=""} 1
-          #|smock_requests_total{mock="greeter",stub=""} 3
+          #|smock_requests_total{mock="greeter",stub=""} 4
           #|smock_requests_total{mock="greeter",stub="hello"} 1
           #|smock_unmatched_requests_total{mock=""} 1
           #|smock_unmatched_requests_total{mock="plain"} 1
-          #|smock_unmatched_requests_total{mock="greeter"} 3
+          #|smock_unmatched_requests_total{mock="greeter"} 4
         ),
       )
     })

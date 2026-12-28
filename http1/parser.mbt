@@ -254,6 +254,44 @@ pub fn Parser::in_request(self : Parser) -> Bool {
 }
 
 ///|
+/// Whether the request that `next` refused, with `Invalid`, is a HEAD: the
+/// answer to it then carries no body (RFC 9110, section 9.3.2). The parser
+/// knows that once it has read the method whole, with the space after it,
+/// whatever it refuses after that: the rest of the request line, a header
+/// field, a limit or the body.
+///
+/// It is false for another method, `head` among them, since a method is
+/// case-sensitive (RFC 9110, section 9.1), for a request refused before its
+/// method was read, and while `next` has refused nothing.
+///
+/// ```mbt check
+/// test {
+///   let parser = @http1.Parser()
+///   parser.feed(b"HEAD /a HTTP/1.1\r\nBad Name: x\r\n")
+///   inspect(parser.next() is Invalid(status=400), content="true")
+///   inspect(parser.invalid_is_head(), content="true")
+///   let parser = @http1.Parser()
+///   parser.feed(b"HEAD\r\n")
+///   inspect(parser.next() is Invalid(status=400), content="true")
+///   inspect(parser.invalid_is_head(), content="false")
+/// }
+/// ```
+pub fn Parser::invalid_is_head(self : Parser) -> Bool {
+  guard self.invalid is Some(_) else { return false }
+  match self.head {
+    // The head was taken, and the body after it refused.
+    Some(head) => head.meth == "HEAD"
+    // The head scan has looked at `scanned` bytes of the refused head,
+    // which still starts at `start`. Bytes fed after them say nothing: the
+    // answer would change with how the bytes are split into pieces.
+    None => {
+      let bytes = self.buf.unsafe_reinterpret_as_bytes()
+      bytes[self.start:self.start + self.scanned].has_prefix(b"HEAD ")
+    }
+  }
+}
+
+///|
 /// Takes the next request out of the bytes fed so far.
 pub fn Parser::next(self : Parser) -> Parsed {
   if self.invalid is Some(status) {

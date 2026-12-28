@@ -131,6 +131,29 @@ async test "when the port is taken, smock logs that it cannot listen and exits w
         #|{"level":"error","msg":"cannot listen","listener":"plain","address":"0.0.0.0:*","error":"OSError(\"@socket.TcpServer::new(): Address already in use\")"}
       ),
     )
+    // The admin port too: "Each smock needs its own plain, TLS and Admin
+    // API ports; a second one on a port in use exits with `cannot listen`
+    // and `Address already in use`" (docs/mockoon/worked-example.md). "The
+    // admin port opens before the definitions load" (docs/admin-api.md,
+    // Probes), so smock listens on no port. The rest of the error's words
+    // are in no document.
+    let third = run_smock(["serve", "--port", "0"], env={
+      "SMOCK_ADMIN_PORT": first.admin_port.to_string(),
+    })
+    let log = log_entries(third.logs)
+    let at = log.rev_find("\"error\":").unwrap_or(log.length())
+    inspect(
+      "status \{third.status}\n\{log[:at]}\nAddress already in use: \{log[at:].contains("Address already in use")}",
+      content=(
+        #|status 1
+        #|{"level":"info","msg":"smock starting","version":"*","commit":"*","toolchain":"*","adminAuth":"on"}
+        #|{"level":"info","msg":"random seed","seed":"*"}
+        #|{"level":"info","msg":"journal byte bound","maxBytes":"*","source":"*","memoryLimit":"*"}
+        #|{"level":"info","msg":"state byte bound","maxBytes":"*","source":"*","memoryLimit":"*"}
+        #|{"level":"error","msg":"cannot listen","listener":"admin","address":"0.0.0.0:*",
+        #|Address already in use: true
+      ),
+    )
   })
 }
 
@@ -246,4 +269,21 @@ async test "smock, smock help and smock --help print one usage, which lists the 
     ),
   )
   assert_eq("smock is a\{description[1:]}", opening)
+}
+
+///|
+async test "smock -- prints the usage that smock alone prints, writes nothing to stderr and exits 0" {
+  // docs/commands.md: "`smock --` does what `smock` alone does", which
+  // prints "a usage that lists them" and exits "with status 0", with
+  // nothing on stderr (#451).
+  let (alone_status, alone, _) = smock_output([])
+  let (status, stdout, stderr) = smock_output(["--"])
+  assert_eq(stdout, alone)
+  assert_eq(status, alone_status)
+  inspect(status, content="0")
+  inspect(stderr, content="")
+  inspect(
+    listed_commands(stdout).join(", "),
+    content="serve, check, render, import-openapi, help",
+  )
 }

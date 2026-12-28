@@ -411,6 +411,66 @@ async test "h2c: a stream whose client closes the connection during its delay lo
 }
 
 ///|
+async test "h2c: a stream whose response waits when a defence, or a header block still open at the read timeout, ends its connection logs its planned status once, when the connection ends, as the Journal records it" {
+  // docs/http2.md, Logs: "The streams of a connection that ends while they
+  // wait [...] log when it ends". A flood of frames that do no work ends it
+  // (Defences), and so does a header block still open at the read timeout
+  // (Timeouts). The delay of 60 s is longer than the test waits for the
+  // lines, so they come before it is over.
+  with_definitions([("m.json", drain_defs)], dir => {
+    let env = { "SMOCK_LOG_FORMAT": "mockoon" }
+    let stopped = with_smock(
+      ["--dir", dir, "--port", "0", "--read-timeout-ms", "500"],
+      env~,
+      smock => {
+        let flooding = smock.raw_h2()
+        defer flooding.close()
+        flooding.send([flooding.get(1, "/stalled"), ..times(ping, 101)])
+        let first = smock.transaction_lines(1)
+        let stalling = smock.raw_h2()
+        defer stalling.close()
+        stalling.send([
+          stalling.get(1, "/stalled"),
+          Headers(
+            stream_id=3,
+            fragment=stalling.block(request_fields("GET", "/fast", "localhost")),
+            end_stream=true,
+            end_headers=false,
+            priority=None,
+            padding=0,
+          ),
+        ])
+        let both = smock.transaction_lines(2)
+        inspect(
+          [
+            "after the flood:",
+            masked_lines(first),
+            "after the read timeout too:",
+            masked_lines(both),
+            "the Journal:",
+            smock.journal_endings(),
+          ].join("\n"),
+          content=(
+            #|after the flood:
+            #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|after the read timeout too:
+            #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|the Journal:
+            #|GET /stalled: 200
+            #|GET /stalled: 200
+          ),
+        )
+      },
+    )
+    inspect(
+      "lines in all: \{transactions(stopped.stdout).length()}",
+      content="lines in all: 2",
+    )
+  })
+}
+
+///|
 async test "h2c: a stream and a delayed response that the drain timeout cuts each log the planned status when they are cut, before drain ended and Server stopped" {
   with_definitions([("m.json", drain_defs)], dir => {
     let env = {

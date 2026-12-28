@@ -221,6 +221,28 @@ async test "smock import-openapi writes nothing and exits 1 when the document ha
           #|
         ),
       )
+      // The import guide (docs/importing-openapi.md, Quick start), of the
+      // document: "A directory cannot be read, even one with such a name."
+      @fs.mkdir("\{dir}/api/dir.json")
+      let of_directory = import_openapi(
+        [
+          "\{dir}/api/dir.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{dir}/defs/petstore.json",
+        ],
+        dir~,
+      )
+      inspect(
+        without_reasons(of_directory),
+        content=(
+          #|status 1
+          #|<dir>/api/dir.json: cannot be read: <reason>
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
       inspect(@fs.exists("\{dir}/defs/petstore.json"), content="false")
     },
   )
@@ -302,6 +324,56 @@ async test "smock import-openapi without --overwrite on keeps a file that appear
 }
 
 ///|
+async test "smock import-openapi makes no directory when --output's is removed while it reads the document: nothing is written, that problem comes first, and the exit status is 1" {
+  // The import guide (docs/importing-openapi.md, Regenerating): "The
+  // directory of `--output` must exist: the command makes no directory. Each
+  // refusal is an error about `--output`, with exit status 1." Problems and
+  // exit codes: "Problems with `--output` come first". The words are those
+  // for a directory that was never there, in the test of the refused
+  // outputs.
+  with_petstore(petstore_document, dir => {
+    // As in the test before, a FIFO as the document holds smock in its read
+    // until the test has removed the directory, after smock checked that it
+    // existed.
+    let document = "\{dir}/api/fifo.json"
+    let (status, _) = @process.collect_output_merged("mkfifo", [document])
+    inspect(status, content="0")
+    let defs = "\{dir}/defs"
+    @async.with_task_group(group => {
+      let run = group.spawn(() => {
+        import_openapi(
+          [document, "--mock", "petstore", "--output", "\{defs}/petstore.json"],
+          dir~,
+        )
+      })
+      // Opening the FIFO waits until smock opens it for reading.
+      let fifo = @async.with_timeout_opt(patience_ms, () => {
+        @fs.open(document, mode=WriteOnly)
+      })
+      guard fifo is Some(fifo) else { fail("smock did not read the document") }
+      @fs.rmdir(defs)
+      fifo.write(
+        (
+          #|{ "openapi": "3.1.0", "paths": {} }
+        ),
+      )
+      fifo.close()
+      inspect(
+        run.wait(),
+        content=(
+          #|status 1
+          #|<dir>/defs/petstore.json: cannot be written: its directory does not exist
+          #|<dir>/api/fifo.json: /paths: warning: there is no operation to import: the file has no Stubs
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
+    })
+    inspect(@fs.exists(defs), content="false")
+  })
+}
+
+///|
 /// The names in `dir`, hidden ones included, in byte-wise order, one per
 /// line, so that a test sees every file a run leaves behind.
 async fn listing(dir : String) -> String {
@@ -374,20 +446,24 @@ async test "smock import-openapi --overwrite on replaces an existing --output, a
 }
 
 ///|
-/// What the directory `dir` holds beside the output `petstore.json`:
-/// whether it is there, and how many other files there are, and how many
-/// of them still hold `content`.
-async fn beside_output(dir : String, content~ : String) -> String {
+/// What the directory `dir` holds beside the file `output`: whether it is
+/// there, and how many other files there are, and how many of them still
+/// hold `content`.
+async fn beside_output(
+  dir : String,
+  content~ : String,
+  output~ : String = "petstore.json",
+) -> String {
   let names = @fs.readdir(dir, sort=true)
-  let others = names.filter(name => name != "petstore.json")
+  let others = names.filter(name => name != output)
   let mut kept = 0
   for name in others {
     if @fs.read_file("\{dir}/\{name}").text() == content {
       kept += 1
     }
   }
-  let output = if names.contains("petstore.json") { "there" } else { "absent" }
-  "petstore.json: \{output}; \{others.length()} other files, \{kept} as they were"
+  let state = if names.contains(output) { "there" } else { "absent" }
+  "\{output}: \{state}; \{others.length()} other files, \{kept} as they were"
 }
 
 ///|
@@ -442,6 +518,323 @@ async test "smock import-openapi tries the temporary names .petstore.json.tmp an
         #|.petstore.json.tmp99: false
       ),
     )
+  })
+}
+
+///|
+async test "smock import-openapi writes an --output whose name has up to 255 bytes, through temporary files whose names take at most its first 248 bytes, cut between two characters" {
+  // The import guide (docs/importing-openapi.md, Regenerating), of the 100
+  // temporary names: "The names take at most the first 248 bytes of the
+  // output's name, counted in UTF-8 and cut between two characters, so
+  // that none is longer than 255 bytes, the most that Linux's usual file
+  // systems take." #555 decides the cut, and that the error gives the
+  // names that were tried. The guide gives that error's form, and what
+  // stands after the `.`, `.tmp` to `.tmp99`.
+  //
+  // Each case is an output's name and the part of it that the temporary
+  // names take. That part is seen in the error when all 100 exist; then,
+  // with the last and longest one free, the output is written.
+  let a = "a".repeat(250)
+  let hiragana = "\u{3042}".repeat(83) // 3 bytes each
+  let cases = [
+    // 248 bytes: the whole name.
+    ("\{a[:243]}.json", "\{a[:243]}.json"),
+    // 249 bytes: the last one goes.
+    ("\{a[:244]}.json", "\{a[:244]}.jso"),
+    // 255 bytes: `.tmp99` makes a name of 255 bytes too.
+    ("\{a}.json", a[:248].to_owned()),
+    // 255 bytes: byte 248 is the first of the three of the last hiragana,
+    // which goes whole, so 247 bytes are left.
+    ("a\{hiragana}.json", "a\{hiragana[:82]}"),
+  ]
+  let out = []
+  for names in cases {
+    let (name, stem) = names
+    with_petstore(petstore_document, dir => {
+      let defs = "\{dir}/defs"
+      let taken = [".\{stem}.tmp"]
+      for n in 1..<100 {
+        taken.push(".\{stem}.tmp\{n}")
+      }
+      for temporary in taken {
+        @fs.write_file("\{defs}/\{temporary}", "another run's")
+      }
+      let args = [
+        "\{dir}/api/petstore.json",
+        "--mock",
+        "petstore",
+        "--output",
+        "\{defs}/\{name}",
+      ]
+      let all_taken = import_openapi(args, dir~)
+      @fs.remove("\{defs}/.\{stem}.tmp99")
+      let one_free = import_openapi(args, dir~)
+      let after = beside_output(defs, content="another run's", output=name)
+      let report =
+        $|\{@utf8.encode(name).length()} bytes, of which \{@utf8.encode(stem).length()}:
+        $|\{all_taken}\{one_free}\{after}
+      out.push(
+        report
+        .replace_all(old=name, new="<name>")
+        .replace_all(old=stem, new="<stem>"),
+      )
+    })
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|248 bytes, of which 248:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<name>.tmp to .<name>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+      #|249 bytes, of which 248:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<stem>.tmp to .<stem>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+      #|255 bytes, of which 248:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<stem>.tmp to .<stem>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+      #|255 bytes, of which 247:
+      #|status 1
+      #|<dir>/defs/<name>: cannot be written: the temporary files .<stem>.tmp to .<stem>.tmp99 all exist
+      #|nothing written: 1 errors
+      #|status 0
+      #|wrote <dir>/defs/<name>: 1 Stubs from 1 operations, 0 warnings
+      #|<name>: there; 99 other files, 99 as they were
+    ),
+  )
+}
+
+///|
+async test "smock import-openapi writes nothing and exits 1 when --output's name is longer than the 255 bytes a file system takes, and leaves no temporary file" {
+  // #555: "An output's name of more than 255 bytes is still an error, and
+  // leaves no temporary file." The import guide (docs/importing-openapi.md,
+  // Regenerating): "The temporary file is removed when anything fails."
+  // What stands after `cannot be written: ` is the system's.
+  with_petstore(petstore_document, dir => {
+    let name = "\{"a".repeat(251)}.json"
+    let report = import_openapi(
+      [
+        "\{dir}/api/petstore.json",
+        "--mock",
+        "petstore",
+        "--output",
+        "\{dir}/defs/\{name}",
+      ],
+      dir~,
+    )
+    let lines = report.split("\n").map(line => line.to_owned()).collect()
+    guard lines is ["status 1", reason, "nothing written: 1 errors", ..] else {
+      fail(report)
+    }
+    assert_true(reason.has_prefix("<dir>/defs/\{name}: cannot be written: "))
+    inspect(listing("\{dir}/defs"), content="")
+  })
+}
+
+///|
+async test "smock import-openapi writes nothing and exits 1 when it has no permission to write in --output's directory, or none to look into it, and leaves nothing there" {
+  // The import guide (docs/importing-openapi.md, Problems and exit codes):
+  // exit status 1 is "Nothing was written: the document or the output had
+  // an error", and "Problems with `--output` come first, named by `--output`
+  // as given, with no pointer." Regenerating: "The temporary file is removed
+  // when anything fails." What stands after `cannot be written: ` is the
+  // system's.
+  with_petstore(petstore_document, dir => {
+    let defs = "\{dir}/defs"
+    @fs.chmod(defs, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(defs, 0o755))
+    if still_readable(defs, directory=true) {
+      println(
+        "skipped \"import-openapi: an output it may not write\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still reads the directory",
+      )
+      return
+    }
+    let reports = []
+    // A directory that can be read but not written in, then one that cannot
+    // even be looked into.
+    for mode in [0o555, 0o000] {
+      @fs.chmod(defs, mode)
+      let report = import_openapi(
+        [
+          "\{dir}/api/petstore.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{defs}/petstore.json",
+        ],
+        dir~,
+      )
+      reports.push(without_reasons(report))
+    }
+    inspect(
+      reports.join(""),
+      content=(
+        #|status 1
+        #|<dir>/defs/petstore.json: cannot be written: <reason>
+        #|nothing written: 1 errors
+        #|status 1
+        #|<dir>/defs/petstore.json: cannot be written: <reason>
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    @fs.chmod(defs, 0o755)
+    inspect(listing(defs), content="")
+  })
+}
+
+///|
+/// The command that runs the command after it, and takes the permission to
+/// write in `directory` away as soon as `file` is there; the directory's
+/// owner gives it back with `@fs.chmod`. A shell beside the command looks
+/// for `file` while the command is stopped, and lets it run for a few
+/// microseconds between two looks, so that it cannot do much between
+/// `file`'s appearance and the look that finds it. That shell ends when the
+/// command does, at the latest, and holds its stdout and stderr until then.
+/// The command itself takes the first shell's place by exec, so it keeps
+/// its process ID.
+fn writable_until(directory : String, file : String) -> Array[String] {
+  let script =
+    #|(
+    #|  until kill -s STOP $$ 2>/dev/null; [ -e "$1" ]; do
+    #|    kill -s CONT $$ 2>/dev/null
+    #|    # Nothing is there once the command has ended.
+    #|    [ -e /proc/$$/exe ] || exit
+    #|  done
+    #|  chmod 555 "$2"
+    #|  kill -s CONT $$ 2>/dev/null
+    #|) &
+    #|shift 2
+    #|exec "$@"
+  ["sh", "-c", script, "sh", file, directory]
+}
+
+///|
+async test "smock import-openapi writes nothing and exits 1 when it may no longer write in --output's directory once its temporary file is there, and the temporary file stays behind" {
+  // The import guide (docs/importing-openapi.md, Regenerating): the file is
+  // written to a temporary file "such as `.petstore.yaml.tmp`, then renamed
+  // to `--output`", which "is removed when anything fails. It stays behind
+  // if smock may no longer write in the directory by then, or is killed
+  // before." Problems and exit codes: exit status 1 is "Nothing was written:
+  // the document or the output had an error". What stands after `cannot be
+  // written: ` is the system's.
+  with_petstore(petstore_document, dir => {
+    let defs = "\{dir}/defs"
+    @fs.chmod(defs, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(defs, 0o755))
+    if still_readable(defs, directory=true) {
+      println(
+        "skipped \"import-openapi: an output it may no longer write\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still reads the directory",
+      )
+      return
+    }
+    // On a busy machine, smock may have renamed its temporary file before
+    // the shell looks. It has then written the file, as in any other run,
+    // and the test runs it again, 10 times at most: if none of them comes in
+    // time, the test still passes, and only the coverage is lost.
+    for _ in 0..<10 {
+      @fs.chmod(defs, 0o755)
+      let report = import_openapi(
+        [
+          "\{dir}/api/petstore.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{defs}/petstore.json",
+        ],
+        dir~,
+        under=writable_until(defs, "\{defs}/.petstore.json.tmp"),
+      )
+      if !report.has_prefix("status 0\n") {
+        inspect(
+          without_reasons(report),
+          content=(
+            #|status 1
+            #|<dir>/defs/petstore.json: cannot be written: <reason>
+            #|nothing written: 1 errors
+            #|
+          ),
+        )
+        inspect(listing(defs), content=".petstore.json.tmp")
+        return
+      }
+      inspect(
+        report,
+        content=(
+          #|status 0
+          #|wrote <dir>/defs/petstore.json: 1 Stubs from 1 operations, 0 warnings
+          #|
+        ),
+      )
+      inspect(listing(defs), content="petstore.json")
+      @fs.chmod(defs, 0o755)
+      @fs.remove("\{defs}/petstore.json")
+    }
+  })
+}
+
+///|
+async test "smock import-openapi writes an --output whose directory is named by another user's symlink that the system follows on the way to a file, but not to look at the directory alone" {
+  // The import guide (docs/importing-openapi.md, the arguments), on
+  // `--output`: "Its directory must exist", which it does here. Problems
+  // and exit codes: exit status 0 is "The file was written".
+  //
+  // Linux refuses to follow a symlink that ends a path when it is in a
+  // sticky directory that all may write in, as /tmp is, and belongs neither
+  // to the user nor to the directory's owner (`protected_symlinks`,
+  // proc_sys_fs(5)). It follows the same symlink on the way to a file. So
+  // smock may write the file, but not look at the directory by its name.
+  // Where that setting is off, smock may do both, and the report is the
+  // same: only the coverage is lost.
+  with_petstore(petstore_document, dir => {
+    let shared = "\{dir}/shared"
+    let link = "\{shared}/defs"
+    @fs.mkdir(shared)
+    @fs.symlink(target="../defs", link)
+    @fs.chmod(shared, 0o1777)
+    // The namespace's root is this user, and its user 1 is one of the
+    // subordinate IDs that /etc/subuid gives this user.
+    let under = in_namespaces("chown -h 1 \"$1\"", args=[link], more=[
+      "--map-auto",
+    ])
+    if unavailable_under(under) is Some(reason) {
+      println(
+        "skipped \"import-openapi: an output behind another user's symlink\" (e2e/import_openapi_test.mbt): it gives a symlink to another user in a user namespace, but \{reason}",
+      )
+      return
+    }
+    inspect(
+      import_openapi(
+        [
+          "\{dir}/api/petstore.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{link}/petstore.json",
+        ],
+        dir~,
+        under~,
+      ),
+      content=(
+        #|status 0
+        #|wrote <dir>/shared/defs/petstore.json: 1 Stubs from 1 operations, 0 warnings
+        #|
+      ),
+    )
+    inspect(listing("\{dir}/defs"), content="petstore.json")
   })
 }
 
@@ -583,7 +976,7 @@ async test "smock import-openapi --help names its argument and its flags, none o
       #|  --ref-dir <ref-dir>            The directory that references to other files are followed in, by default the document's own. The document must lie under it. A reference that leads outside it, by its path or through a symlink, is an error: so a downloaded document cannot copy a file such as ../../.npmrc into the Definition file. smock never reads URLs.
       #|  --output <output>              The Definition file to write. Its name picks the format: .yaml or .yml writes YAML, with comments that map each Stub back to the document, and .json writes JSON. Its directory must exist. The file is written to a temporary file whose name starts with ., then renamed, so a smock that watches the directory never reads half a file.
       #|  --base-path <base-path>        A path to put in front of every path, such as /mock/petstore, to mount the API where the system under test calls it. It replaces the paths of the document's servers, which are then not read: / means no prefix. It must start with / and hold no ? or #. By default, the path of the first server of the operation, else of its Path Item, else of the document, is put in front.
-      #|  --overwrite <overwrite>        Whether an existing --output is replaced: on or off. Off, an existing file is refused before the document is read, and nothing is written. Either way, a directory, a symlink, or the document or a file it refers to is refused. [default: off]
+      #|  --overwrite <overwrite>        Whether an existing --output is replaced: on or off. Off, an existing file is refused before the document is read, and nothing is written. Either way, anything but a regular file is refused, such as a directory or a symlink, and so is the document, a file it refers to, or a file that smock cannot tell from them. [default: off]
       #|
     ),
   )
@@ -629,12 +1022,18 @@ async test "smock serves an imported file like any other: its main status answer
 }
 
 ///|
-async test "smock import-openapi refuses a symlink, a directory, a missing directory and the document itself as --output, even with --overwrite on, before it reads the document, and leaves both directories as they were" {
+async test "smock import-openapi refuses a symlink, a directory, a FIFO, a missing directory and the document itself as --output, even with --overwrite on, before it reads the document, and leaves both directories as they were" {
   with_petstore(petstore_document, dir => {
     @fs.write_file("\{dir}/defs/real.json", "hand-written")
     @fs.symlink(target="real.json", "\{dir}/defs/link.json")
     @fs.symlink(target="missing.json", "\{dir}/defs/dangling.json")
     @fs.mkdir("\{dir}/defs/dir.json")
+    // The import guide (docs/importing-openapi.md, Regenerating) refuses
+    // "any other output that exists and is not a regular file, such as a
+    // FIFO, a socket or a device", as #101 asks.
+    let fifo = "\{dir}/defs/fifo.json"
+    let (status, _) = @process.collect_output_merged("mkfifo", [fifo])
+    inspect(status, content="0")
     @fs.symlink(target="../api", "\{dir}/defs/api-link")
     let before = "\{listing("\{dir}/defs")}\n--\n\{listing("\{dir}/api")}"
     // The first outputs are refused before the missing document is read.
@@ -642,6 +1041,7 @@ async test "smock import-openapi refuses a symlink, a directory, a missing direc
       ("defs/link.json", "api/missing.json"),
       ("defs/dangling.json", "api/missing.json"),
       ("defs/dir.json", "api/missing.json"),
+      ("defs/fifo.json", "api/missing.json"),
       ("defs/nowhere/petstore.json", "api/missing.json"),
       ("defs/real.json/petstore.json", "api/missing.json"),
       ("api/petstore.json", "api/petstore.json"),
@@ -680,6 +1080,10 @@ async test "smock import-openapi refuses a symlink, a directory, a missing direc
         #|status 1
         #|<dir>/defs/dir.json: is a directory, and smock import-openapi replaces only a regular file
         #|nothing written: 1 errors
+        #|defs/fifo.json, from api/missing.json:
+        #|status 1
+        #|<dir>/defs/fifo.json: is not a regular file, and smock import-openapi replaces only a regular file
+        #|nothing written: 1 errors
         #|defs/nowhere/petstore.json, from api/missing.json:
         #|status 1
         #|<dir>/defs/nowhere/petstore.json: cannot be written: its directory does not exist
@@ -714,9 +1118,33 @@ async test "smock import-openapi refuses a symlink, a directory, a missing direc
     assert_true(
       @fs.kind("\{dir}/defs/link.json", follow_symlink=false) is SymLink,
     )
+    assert_true(@fs.kind(fifo) is Pipe)
     inspect(
       @fs.read_file("\{dir}/api/petstore.json").text() == petstore_document,
       content="true",
+    )
+    // The guide: "The directory of `--output` must exist". The root
+    // directory does, so an output right under it is not refused, and the
+    // problem is the document's. The document is missing, so that a run as
+    // root writes nothing there either.
+    let name = dir[dir.rev_find("/").unwrap_or(0) + 1:]
+    inspect(
+      import_openapi(
+        [
+          "\{dir}/api/missing.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "/\{name}.json",
+        ],
+        dir~,
+      ),
+      content=(
+        #|status 1
+        #|<dir>/api/missing.json: cannot be read: no such file
+        #|nothing written: 1 errors
+        #|
+      ),
     )
   })
 }
@@ -2000,6 +2428,36 @@ async test "smock import-openapi follows references to other files under --ref-d
       ),
     )
     assert_eq(@fs.read_file("\{dir}/defs/again.yaml").text(), written)
+    // The same document, named without a directory in the directory that
+    // holds it. docs/openapi/references-and-yaml.md, References to other
+    // files: by default, `--ref-dir` "is the document's own directory", and
+    // in the names of other files "the directory part of the document's
+    // path, as given, takes its place", which here is nothing (#74: "a root
+    // given without a directory adds nothing"). And "the same documents
+    // give the same bytes whatever `--ref-dir` and the paths given."
+    let bare = [
+      "openapi.yaml", "--mock", "petstore", "--output", "../defs/bare.yaml",
+    ]
+    inspect(
+      import_openapi(bare, cwd="\{dir}/api"),
+      content=(
+        #|status 1
+        #|paths/pets.yaml: /get/callbacks: warning: callbacks are not imported
+        #|paths/pets.yaml: /get/responses/404/$ref: the file is outside --ref-dir: smock follows references only to files under it, by default the root document's directory
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    inspect(
+      import_openapi([..bare, "--ref-dir", ".."], cwd="\{dir}/api"),
+      content=(
+        #|status 0
+        #|../api/paths/pets.yaml: /get/callbacks: warning: callbacks are not imported
+        #|wrote ../defs/bare.yaml: 2 Stubs from 1 operations, 1 warnings
+        #|
+      ),
+    )
+    assert_eq(@fs.read_file("\{dir}/defs/bare.yaml").text(), written)
   })
 }
 
@@ -2061,6 +2519,135 @@ async test "smock import-openapi reports a referenced file that is missing, is n
 }
 
 ///|
+async test "smock import-openapi reports a referenced file that it has no permission to read, or whose directory it has none to look into, at the $ref that names it, and writes nothing" {
+  // docs/openapi/references-and-yaml.md, References to other files: "A
+  // file that cannot be read is an error at each `$ref` that names it", and
+  // the reasons are three of smock's own "or the system's own, such as
+  // `permission denied`." The import guide (docs/importing-openapi.md,
+  // Problems and exit codes): with exit status 1, "Nothing was written".
+  with_definitions(
+    [
+      (
+        "api/openapi.yaml",
+        (
+          #|openapi: 3.1.0
+          #|paths:
+          #|  /a:
+          #|    $ref: locked/a.yaml
+          #|  /b:
+          #|    $ref: closed.yaml
+        ),
+      ),
+      ("api/locked/a.yaml", "get: { responses: { 200: { description: A } } }"),
+      ("api/closed.yaml", "get: { responses: { 200: { description: B } } }"),
+    ],
+    dir => {
+      @fs.mkdir("\{dir}/defs")
+      let locked = "\{dir}/api/locked"
+      let closed = "\{dir}/api/closed.yaml"
+      @fs.chmod(closed, 0o000)
+      @fs.chmod(locked, 0o000)
+      // Even when the test is cancelled, so that the directory can be
+      // removed.
+      defer @async.protect_from_cancel(() => @fs.chmod(locked, 0o755))
+      if still_readable(closed) {
+        println(
+          "skipped \"import-openapi: a referenced file it may not read\" (e2e/import_openapi_test.mbt): it takes a file's permissions away, but this user, such as root, still reads the file",
+        )
+        return
+      }
+      inspect(
+        import_openapi(
+          ["api/openapi.yaml", "--mock", "m", "--output", "defs/m.yaml"],
+          cwd=dir,
+        ),
+        content=(
+          #|status 1
+          #|api/openapi.yaml: /paths/~1a/$ref: api/locked/a.yaml cannot be read: permission denied
+          #|api/openapi.yaml: /paths/~1b/$ref: api/closed.yaml cannot be read: permission denied
+          #|nothing written: 2 errors
+          #|
+        ),
+      )
+      inspect(listing("\{dir}/defs"), content="")
+    },
+  )
+}
+
+///|
+/// Makes the symlinks `hop0` to `hop5` in the directory `parent`. Each leads
+/// four directories further down than the one before, by 804 bytes. So each
+/// path given to the system is short, and the real path of what `hop5`
+/// holds takes over 4,800 bytes. Linux's realpath(3) gives no path longer
+/// than PATH_MAX, 4,096 bytes with the zero that ends it.
+async fn make_hops(parent : String) -> Unit {
+  let names = Array::make(4, "d".repeat(200)).join("/")
+  let mut target = names
+  for n in 0..<6 {
+    @fs.mkdir("\{parent}/\{target}", recursive=true)
+    @fs.symlink(target~, "\{parent}/hop\{n}")
+    target = "hop\{n}/\{names}"
+  }
+}
+
+///|
+async test "smock import-openapi reports a referenced file whose real path is longer than the system gives, at the $ref that names it, and writes nothing, since it cannot tell that the file lies under --ref-dir" {
+  // docs/openapi/references-and-yaml.md, References to other files: "Files
+  // are read only under one directory, `--ref-dir`", wherever symlinks
+  // lead; "A file that cannot be read is an error at each `$ref` that names
+  // it"; and its reason may be "the system's own" (`make_hops`). What stands
+  // after `cannot be read: ` is the system's.
+  let path_item = "get: { responses: { 200: { description: OK } } }"
+  with_definitions(
+    [
+      (
+        "api/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: hop5/a.yaml } }",
+      ),
+    ],
+    dir => {
+      @fs.mkdir("\{dir}/defs")
+      make_hops("\{dir}/api")
+      write(dir, "api/hop5/a.yaml", path_item)
+      write(
+        dir, "api/hop5/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: a.yaml } }",
+      )
+      // The file can be opened and read; only its real path cannot be had.
+      assert_eq(@fs.read_file("\{dir}/api/hop5/a.yaml").text(), path_item)
+      // The three reasons that the page above gives in smock's own words.
+      let other_reasons = [
+        "no such file", "not a regular file", "a symlink leads it outside --ref-dir",
+      ]
+      let reports = []
+      // The real path that is too long is the file's, then also that of the
+      // document's own directory, which is `--ref-dir` by default.
+      for document in ["api/openapi.yaml", "api/hop5/openapi.yaml"] {
+        let report = import_openapi(
+          [document, "--mock", "m", "--output", "defs/m.yaml"],
+          cwd=dir,
+        )
+        for reason in other_reasons {
+          assert_false(report.contains(reason))
+        }
+        reports.push(without_reasons(report))
+      }
+      inspect(
+        reports.join(""),
+        content=(
+          #|status 1
+          #|api/openapi.yaml: /paths/~1a/$ref: api/hop5/a.yaml cannot be read: <reason>
+          #|nothing written: 1 errors
+          #|status 1
+          #|api/hop5/openapi.yaml: /paths/~1a/$ref: api/hop5/a.yaml cannot be read: <reason>
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
+      inspect(listing("\{dir}/defs"), content="")
+    },
+  )
+}
+
+///|
 async test "smock import-openapi refuses a document outside --ref-dir, by its path or through a symlink, and a --ref-dir that is not a directory, as usage errors, with exit status 2; . and .. in either are resolved" {
   with_definitions(split_documents, dir => {
     @fs.mkdir("\{dir}/defs")
@@ -2111,6 +2698,136 @@ async test "smock import-openapi refuses a document outside --ref-dir, by its pa
 }
 
 ///|
+/// The command that runs the command after it in the working directory
+/// `inside`, once `closed`, a directory above it, may not be searched any
+/// more, which its owner gives back with `@fs.chmod`. Linux then opens a
+/// file there by its relative name, but realpath(3), which goes through
+/// `closed`, gives no path for it.
+fn below_closed(closed : String, inside : String) -> Array[String] {
+  [
+    "sh", "-c", "cd \"$1\" && chmod 000 \"$2\" && shift 2 && exec \"$@\"", "sh",
+    inside, closed,
+  ]
+}
+
+///|
+/// An OpenAPI document of one operation without references.
+let one_operation : String =
+  #|{ "openapi": "3.1.0", "paths": { "/a": { "get": { "responses": { "200": { "description": "OK" } } } } } }
+
+///|
+async test "smock import-openapi refuses a document whose directory's real path is too long for the system, once it has read it, as one outside --ref-dir: a usage error, with exit status 2, and nothing is written; without --ref-dir it imports the document" {
+  // docs/openapi/references-and-yaml.md, References to other files: "A
+  // document outside `--ref-dir` ... is a usage error, with exit status 2.
+  // So is a document that can be read, but whose directory's real path the
+  // system cannot give, such as one that is too long, when `--ref-dir` is
+  // given" (#556). The import guide, Problems and exit codes: exit status 1
+  // is for a document that "had an error", such as one that is missing.
+  with_definitions([], dir => {
+    @fs.mkdir("\{dir}/ref")
+    make_hops(dir)
+    // The real path of hop3 takes about 3,300 bytes, which the system gives.
+    write(dir, "hop3/doc.json", one_operation)
+    write(dir, "hop5/doc.json", one_operation)
+    let cases = [
+      ["hop3/doc.json", "--ref-dir", "ref"],
+      ["hop5/doc.json", "--ref-dir", "ref"],
+      // It lies under this one, but smock cannot tell.
+      ["hop5/doc.json", "--ref-dir", "."],
+      ["hop5/missing.json", "--ref-dir", "ref"],
+    ]
+    let reports = []
+    for args in cases {
+      let report = import_openapi(
+        [..args, "--mock", "m", "--output", "ref/out.json"],
+        cwd=dir,
+      )
+      reports.push("\{args.join(" ")}: \{report}")
+    }
+    inspect(
+      reports.join(""),
+      content=(
+        #|hop3/doc.json --ref-dir ref: status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "hop3/doc.json" for <document>: must lie under --ref-dir "ref"
+        #|hop5/doc.json --ref-dir ref: status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "hop5/doc.json" for <document>: must lie under --ref-dir "ref"
+        #|hop5/doc.json --ref-dir .: status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "hop5/doc.json" for <document>: must lie under --ref-dir "."
+        #|hop5/missing.json --ref-dir ref: status 1
+        #|hop5/missing.json: cannot be read: no such file
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    inspect(listing("\{dir}/ref"), content="")
+    inspect(
+      import_openapi(
+        ["hop5/doc.json", "--mock", "m", "--output", "ref/out.json"],
+        cwd=dir,
+      ),
+      content=(
+        #|status 0
+        #|wrote ref/out.json: 1 Stubs from 1 operations, 0 warnings
+        #|
+      ),
+    )
+  })
+}
+
+///|
+async test "smock import-openapi refuses a document outside --ref-dir also when a directory above the working directory may not be searched, and writes nothing" {
+  // The sentences of the test before: no real path can be had for the
+  // document's directory here either (#556).
+  with_definitions([("closed/work/sub/doc.json", one_operation)], dir => {
+    @fs.mkdir("\{dir}/other")
+    let closed = "\{dir}/closed"
+    @fs.chmod(closed, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(closed, 0o755))
+    if still_readable(closed, directory=true) {
+      println(
+        "skipped \"import-openapi: --ref-dir below a directory it may not search\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still searches the directory",
+      )
+      return
+    }
+    let reports = []
+    for document in ["sub/doc.json", "sub/missing.json"] {
+      @fs.chmod(closed, 0o755)
+      let report = import_openapi(
+        [
+          document,
+          "--mock",
+          "m",
+          "--ref-dir",
+          "\{dir}/other",
+          "--output",
+          "\{dir}/other/out.json",
+        ],
+        dir~,
+        under=below_closed(closed, "\{closed}/work"),
+      )
+      reports.push(report)
+    }
+    inspect(
+      reports.join(""),
+      content=(
+        #|status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "sub/doc.json" for <document>: must lie under --ref-dir "<dir>/other"
+        #|status 1
+        #|sub/missing.json: cannot be read: no such file
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    inspect(listing("\{dir}/other"), content="")
+  })
+}
+
+///|
 async test "smock import-openapi refuses a referenced document as --output, even with --overwrite on, and leaves it as it was" {
   with_definitions(split_documents, dir => {
     let before = @fs.read_file("\{dir}/api/responses/pets.yaml").text()
@@ -2132,5 +2849,160 @@ async test "smock import-openapi refuses a referenced document as --output, even
     )
     assert_eq(@fs.read_file("\{dir}/api/responses/pets.yaml").text(), before)
     inspect(listing("\{dir}/api/responses"), content="pets.yaml")
+  })
+}
+
+///|
+async test "smock import-openapi --overwrite on refuses an existing --output that it cannot tell from the documents, since a real path is too long for the system, once it has read the document, and leaves each file as it was; an --output that does not exist is written" {
+  // The import guide (docs/importing-openapi.md, Regenerating): the document
+  // and a file its references name are refused even with `--overwrite on`,
+  // and "An output that exists is refused there too when its real path or
+  // the document's cannot be resolved, such as one longer than 4,095 bytes:
+  // the error then says that smock `cannot tell whether it is one of the
+  // documents being imported`" (#559). "Without `--overwrite on`, an
+  // existing `--output` is refused before the document is read". Problems
+  // and exit codes: exit status 1 is for a document or an output that "had
+  // an error".
+  let referring = "{ \"openapi\": \"3.1.0\", \"paths\": { \"/a\": { \"$ref\": \"part.json\" } } }"
+  let part = "{ \"get\": { \"responses\": { \"200\": { \"description\": \"OK\" } } } }"
+  with_definitions(
+    [
+      ("near/doc.json", one_operation),
+      ("near/main.json", referring),
+      ("near/part.json", part),
+    ],
+    dir => {
+      make_hops(dir)
+      // The real path of hop3 takes about 3,300 bytes, which the system
+      // gives.
+      write(dir, "hop3/doc.json", one_operation)
+      write(dir, "hop5/doc.json", one_operation)
+      write(dir, "hop5/other.json", "hand-written")
+      // From the deep directory back to near: what it holds has a short real
+      // path, but the system gives none for a path that leads through hop5.
+      @fs.symlink(target="\{dir}/near", "\{dir}/hop5/back")
+      let before = "\{listing("\{dir}/hop5")}\n--\n\{listing("\{dir}/near")}"
+      let cases = [
+        // The document itself. Its real path can be had, then cannot.
+        ("hop3/doc.json", "hop3/doc.json", "on"),
+        ("hop5/doc.json", "hop5/doc.json", "on"),
+        // The same file, of which one name alone cannot be resolved.
+        ("near/doc.json", "hop5/back/doc.json", "on"),
+        ("hop5/back/doc.json", "near/doc.json", "on"),
+        // A file that a reference names.
+        ("near/main.json", "hop5/back/part.json", "on"),
+        // Another file, which smock cannot tell from the document.
+        ("near/doc.json", "hop5/other.json", "on"),
+        // A document that cannot be read is reported as that, and an output
+        // that exists is refused without `--overwrite on` as ever.
+        ("hop5/missing.json", "hop5/doc.json", "on"),
+        ("hop5/doc.json", "hop5/doc.json", "off"),
+      ]
+      let reports = []
+      for case in cases {
+        let (document, output, overwrite) = case
+        let report = import_openapi(
+          [
+            document, "--mock", "m", "--output", output, "--overwrite", overwrite,
+          ],
+          cwd=dir,
+        )
+        reports.push("\{document}, --overwrite \{overwrite}: \{report}")
+      }
+      inspect(
+        reports.join(""),
+        content=(
+          #|hop3/doc.json, --overwrite on: status 1
+          #|hop3/doc.json: is the document being imported, and smock import-openapi does not replace it with its own conversion
+          #|nothing written: 1 errors
+          #|hop5/doc.json, --overwrite on: status 1
+          #|hop5/doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|near/doc.json, --overwrite on: status 1
+          #|hop5/back/doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|hop5/back/doc.json, --overwrite on: status 1
+          #|near/doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|near/main.json, --overwrite on: status 1
+          #|hop5/back/part.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|near/doc.json, --overwrite on: status 1
+          #|hop5/other.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+          #|nothing written: 1 errors
+          #|hop5/missing.json, --overwrite on: status 1
+          #|hop5/missing.json: cannot be read: no such file
+          #|nothing written: 1 errors
+          #|hop5/doc.json, --overwrite off: status 1
+          #|hop5/doc.json: already exists, and smock import-openapi replaces a file only with --overwrite on
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
+      for
+        file in [
+          ("hop3/doc.json", one_operation),
+          ("hop5/doc.json", one_operation),
+          ("hop5/other.json", "hand-written"),
+          ("near/doc.json", one_operation),
+          ("near/main.json", referring),
+          ("near/part.json", part),
+        ] {
+        assert_eq(@fs.read_file("\{dir}/\{file.0}").text(), file.1)
+      }
+      inspect(
+        "\{listing("\{dir}/hop5")}\n--\n\{listing("\{dir}/near")}",
+        content=before,
+      )
+      inspect(
+        import_openapi(
+          [
+            "hop5/doc.json", "--mock", "m", "--output", "hop5/new.json", "--overwrite",
+            "on",
+          ],
+          cwd=dir,
+        ),
+        content=(
+          #|status 0
+          #|wrote hop5/new.json: 1 Stubs from 1 operations, 0 warnings
+          #|
+        ),
+      )
+    },
+  )
+}
+
+///|
+async test "smock import-openapi --overwrite on does not replace the document with its own conversion when a directory above the working directory may not be searched" {
+  // The sentence of the test before: no real path can be had for the
+  // document here either (#559).
+  with_definitions([("closed/work/doc.json", one_operation)], dir => {
+    let closed = "\{dir}/closed"
+    @fs.chmod(closed, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(closed, 0o755))
+    if still_readable(closed, directory=true) {
+      println(
+        "skipped \"import-openapi: --overwrite on below a directory it may not search\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still searches the directory",
+      )
+      return
+    }
+    @fs.chmod(closed, 0o755)
+    let report = import_openapi(
+      ["doc.json", "--mock", "m", "--output", "doc.json", "--overwrite", "on"],
+      under=below_closed(closed, "\{closed}/work"),
+    )
+    inspect(
+      report,
+      content=(
+        #|status 1
+        #|doc.json: already exists, and smock import-openapi cannot tell whether it is one of the documents being imported: its real path or the document's cannot be resolved
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    @fs.chmod(closed, 0o755)
+    inspect(listing("\{closed}/work"), content="doc.json")
+    assert_eq(@fs.read_file("\{closed}/work/doc.json").text(), one_operation)
   })
 }

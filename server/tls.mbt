@@ -18,7 +18,7 @@ fn tls_alpn(http2 : Bool) -> Array[String] {
 /// from being read, as one sentence that names the file at fault.
 async fn read_pair(
   files : @settings.TlsFiles,
-) -> Result[(Bytes, Bytes), String] {
+) -> Result[(Bytes, Bytes), String] noraise {
   let cert = match read_file(files.cert_file) {
     Ok(cert) => cert
     Err(reason) => return Err("cannot read the certificate file: \{reason}")

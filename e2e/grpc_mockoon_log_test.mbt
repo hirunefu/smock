@@ -52,10 +52,40 @@ async test "mockoon: a gRPC call that a Stub answers, one that no Stub matches a
       let client = smock.h2c()
       defer client.close()
       let path = "/helloworld.Greeter/SayHello"
+      let check = "/grpc.health.v1.Health/Check"
       let out = []
+      // docs/grpc/services-and-connections.md, Health, of its answers: "In
+      // the `mockoon` log format, they get no line." So it is too for one
+      // whose 7 octets wait for a window of 3, and for one that the client
+      // resets while it waits. A line of either would come first below.
+      let narrow = smock.h2c(
+        settings=@http2.Settings::new(initial_window_size=3),
+      )
+      defer narrow.close()
+      let slow = narrow.call(check, body=framed(b""))
+      out.push(
+        "health, over a narrow window: \{slow.outcome()}, in several DATA: \{slow.data.length() > 1}",
+      )
+      let raw = smock.raw_h2(settings=false)
+      defer raw.close()
+      raw.send([
+        Settings(params=[(@http2.settings_initial_window_size, 3)], ack=false),
+        headers_frame(
+          1,
+          raw.block(call_fields(check, "localhost")),
+          end_stream=false,
+        ),
+        Data(stream_id=1, data=framed(b""), end_stream=true, padding=0),
+      ])
+      out.push(
+        "health, reset while it waits:\n\{raw.runs_until(data_seen(1, 3))}",
+      )
+      raw.send([RstStream(stream_id=1, error_code=@http2.error_cancel), fence])
+      let more = raw.frames_until_ping_ack()
+      out.push(if more == "" { "(no frame after the reset)" } else { more })
       let hello = client.call(path, headers=[("x-case", "hello")])
       out.push("matched: \{hello.outcome()}")
-      let health = client.call("/grpc.health.v1.Health/Check", body=framed(b""))
+      let health = client.call(check, body=framed(b""))
       out.push("health: \{health.outcome()}")
       let refused = client.call(path, content_type="application/grpc+json")
       out.push("refused: \{refused.outcome()}")
@@ -69,6 +99,13 @@ async test "mockoon: a gRPC call that a Stub answers, one that no Stub matches a
       inspect(
         out.join("\n"),
         content=(
+          #|health, over a narrow window: grpc-status 0, in several DATA: true
+          #|health, reset while it waits:
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|HEADERS 1 END_HEADERS [:status: 200, content-type: application/grpc, date: <now>]
+          #|DATA 1: 1 frames, 3 octets
+          #|(no frame after the reset)
           #|matched: grpc-status 0
           #|health: grpc-status 0
           #|refused: grpc-status 12

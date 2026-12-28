@@ -151,6 +151,54 @@ async test "a Mock that a reload adds is named on the line of the next request i
 }
 
 ///|
+/// One Mock, named `name`, for `localhost`, whose Stub answers `GET /slow`
+/// after a delay of 4000 ms.
+fn slow_mock(name : String) -> String {
+  (
+    $|{ "mocks": [{ "name": "\{name}", "hosts": ["localhost"] }],
+    $|  "stubs": [{ "id": "slow", "mock": "\{name}",
+    $|    "request": { "method": "GET", "path": "/slow" },
+    $|    "response": { "status": 200, "body": "slow" },
+    $|    "fault": { "delay": { "fixed": 4000 } } }] }
+  )
+}
+
+///|
+async test "a request that waits for its delay while a reload takes its Mock away is answered, and its line names that Mock" {
+  // docs/definition-files.md, Reloading: "Requests already being handled
+  // finish with the set they started with". docs/migrating-from-mockoon.md,
+  // How the lines differ: "`environmentName` is the Mock's name". Should the
+  // reload come only after the delay, the response and the line are the
+  // same.
+  with_definitions([("m.json", slow_mock("old"))], dir => {
+    let env = { "SMOCK_LOG_FORMAT": "mockoon" }
+    let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
+      let before = smock.status()
+      let conn = smock.connect()
+      defer conn.close()
+      conn.write(raw_request("GET", "/slow", host="localhost"))
+      // smock has the request before the files change.
+      @async.sleep(settle_ms)
+      write(dir, "m.json", slow_mock("new"))
+      let status = smock.reloaded(before)
+      let response = read_response(conn)
+      inspect(
+        "\{last_reload(status)}\n\{response}\n\{masked_lines(smock.transaction_lines(1))}",
+        content=(
+          #|"swapped"
+          #|HTTP/1.1 200 OK
+          #|Date: <now>
+          #|Content-Length: 4
+          #|
+          #|slow
+          #|{"app":"smock","environmentName":"old","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/slow","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "with the reading end of stdout closed, smock drops its lines, answers every request and exits 0 on SIGTERM" {
   with_definitions(mockoon_mocks(), dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }

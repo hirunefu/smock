@@ -49,7 +49,8 @@ from the file `--admin-token-file` names, or from the environment variable
 list), without the whitespace around it. With authentication on and no
 token, `smock serve` logs why and exits with status 1. Setting both the
 token file and `SMOCK_ADMIN_TOKEN` is refused the same way, at startup,
-rather than one of them silently winning. A
+rather than one of them silently winning. So is a token file that smock
+cannot read, or that is not UTF-8. A
 missing or wrong token gets 401 with `WWW-Authenticate: Bearer`; the token
 is compared in constant time. `--admin-auth off` turns authentication off
 for local use. The `smock starting` log entry says whether it is on
@@ -59,8 +60,14 @@ for local use. The `smock starting` log entry says whether it is on
 
 Every response, errors included, names the replica that handled it in
 `Smock-Replica`: the host name, which in Kubernetes is the Pod's hostname.
-Every JSON response has a `warnings` array, which carries a
-`per_replica_state` warning when `--replicas` is above 1.
+It is `unknown` when the system gives smock no host name, or one that is
+not UTF-8. Without `/proc`, smock asks `uname -n`, and one that fails gives
+no name, whatever it writes. Every JSON response has a `warnings` array,
+which carries a `per_replica_state` warning when `--replicas` is above 1.
+
+HEAD is answered wherever GET is, with the header fields that GET gets, but
+no body. That holds for an error too, also for a request that is not valid
+HTTP/1.1 or is over a limit, once smock has read its method.
 
 Errors take the form `{"error": <code>, "message": ..., "warnings": [...]}`,
 unknown operations (404), unsupported methods (405) and malformed JSON

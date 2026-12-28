@@ -4,8 +4,9 @@
 
 ///|
 /// A Mock that answers every Host, with a Stub whose headers HTTP/2 must
-/// adapt: names in mixed case, a value with spaces and a tab around it, and
-/// the fields HTTP/2 forbids in a response.
+/// adapt: names in mixed case, one of them as long as `Transfer-Encoding`, a
+/// value with spaces and a tab around it, and the fields HTTP/2 forbids in a
+/// response.
 let adapted_headers : String =
   #|{ "mocks": [{ "name": "shop", "hosts": ["localhost"] }],
   #|  "stubs": [{ "id": "page", "mock": "shop",
@@ -14,11 +15,14 @@ let adapted_headers : String =
   #|      "headers": { "Cache-Control": "no-cache", "X-Request-Id": "  abc \t",
   #|        "Keep-Alive": "timeout=5", "Upgrade": "websocket",
   #|        "Proxy-Connection": "keep-alive", "TE": "trailers",
-  #|        "X-Empty": " " },
+  #|        "X-RateLimit-Limit": "60", "X-Empty": " " },
   #|      "body": "page" } }] }
 
 ///|
 async test "h2c: a Stub's header names go out in lower case, its values trimmed of spaces and tabs, and the fields HTTP/2 forbids in a response left out, where HTTP/1.1 sends them as written" {
+  // docs/http2.md, Responses: "Header names are in lower case, as HTTP/2
+  // requires." That holds for every name but those of the fields HTTP/2
+  // forbids, however long it is.
   with_definitions([("shop.json", adapted_headers)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let client = smock.h2c()
@@ -33,13 +37,14 @@ async test "h2c: a Stub's header names go out in lower case, its values trimmed 
           #|200
           #|cache-control: no-cache
           #|x-request-id: abc
+          #|x-ratelimit-limit: 60
           #|x-empty: 
           #|date: <now>
           #|content-length: 4
           #|
           #|page
           #|---
-          #|"HTTP/1.1 200 OK\nCache-Control: no-cache\nX-Request-Id:   abc \t\nKeep-Alive: timeout=5\nUpgrade: websocket\nProxy-Connection: keep-alive\nTE: trailers\nX-Empty:  \nDate: <now>\nContent-Length: 4\n\npage"
+          #|"HTTP/1.1 200 OK\nCache-Control: no-cache\nX-Request-Id:   abc \t\nKeep-Alive: timeout=5\nUpgrade: websocket\nProxy-Connection: keep-alive\nTE: trailers\nX-RateLimit-Limit: 60\nX-Empty:  \nDate: <now>\nContent-Length: 4\n\npage"
         ),
       )
     })

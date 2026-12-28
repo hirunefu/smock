@@ -189,6 +189,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
       reading: false,
       closing: false,
       close_at: forever,
+      failed: false,
       drain: Off,
       final_at: forever,
       last_read: Stopwatch::start(),
@@ -372,6 +373,13 @@ priv struct H2Connection {
   /// Once that GOAWAY is written, when the connection closes if the client
   /// has not closed it first; `forever` before.
   mut close_at : Int64
+  /// Whether an error or a defence ends the connection, its GOAWAY queued:
+  /// `judge` or `hand` refused a frame, or one was too large. `fail` sets
+  /// it, then waits until that GOAWAY is written, which another task's write
+  /// can hold up. Nothing is sent after that GOAWAY, neither by the drain
+  /// (`start_drain`) nor at a deadline (`expire`). It is not `closing`: the
+  /// connection closes as soon as the GOAWAY is written.
+  mut failed : Bool
   /// Where the connection's drain stands (`start_drain`).
   mut drain : H2Drain
   /// Once the first GOAWAY of the drain is written, when smock sends the
@@ -388,10 +396,10 @@ priv struct H2Connection {
 ///|
 /// Splits what the connection reads into the preface and whole frames,
 /// hands each to the `Conn` and handles its events, until the connection
-/// ends. A frame larger than smock advertises, or a connection error the
-/// `Conn` raises, ends it with GOAWAY. Before each frame, the output queued
-/// and not yet written is held to the output bound
-/// (`H2Writer::passes_bound`, `write_down_to`).
+/// ends. A frame larger than smock advertises, one that `judge` refuses, or
+/// a connection error the `Conn` raises ends it with GOAWAY (`fail`). Before
+/// each frame, the output queued and not yet written is held to the output
+/// bound (`H2Writer::passes_bound`, `write_down_to`).
 async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
   self : H2Connection,
   stream : S,
@@ -423,8 +431,8 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
       }
       Frame(head, frame) => {
         if !self.judge(head, frame) {
-          // The GOAWAY the judge queued goes out first.
-          self.writer.write_last(out)
+          // The judge has queued its GOAWAY.
+          self.fail(out)
           return
         }
         frame
@@ -433,7 +441,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
         self.conn.goaway(code=@http2.error_frame_size_error) catch {
           _ => ()
         }
-        self.writer.write_last(out)
+        self.fail(out)
         return
       }
       NeedMore => {
@@ -450,11 +458,30 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
       }
     }
     if !self.hand(octets, out) {
-      // The GOAWAY of the `Conn`'s connection error goes out first.
-      self.writer.write_last(out)
+      // Its GOAWAY is queued: the `Conn`'s, for a connection error, or that
+      // of the defence against Rapid Reset.
+      self.fail(out)
       return
     }
   }
+}
+
+///|
+/// Ends the connection for an error or a defence, whose GOAWAY is queued:
+/// the streams in progress end with it (`stop_streams`), then that GOAWAY is
+/// written to `out`, after which nothing goes out.
+///
+/// The streams end before the wait for the writer. A GOAWAY that smock
+/// queues itself leaves the `Conn` able to send, so a task that is writing
+/// part of its body, or one that waits to write, would otherwise go on
+/// after it.
+async fn[S : @io.Writer + ReadOutput] H2Connection::fail(
+  self : H2Connection,
+  out : WatchedStream[S],
+) -> Unit {
+  self.failed = true
+  self.stop_streams()
+  self.writer.write_last(out)
 }
 
 ///|
@@ -549,10 +576,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::hand(
         if self.first_message != 0 {
           let stream = self.first_message
           self.first_message = 0
-          if self.requests.get(stream) is Some(request) &&
-            self.answer_first_message(stream, request, out) &&
-            self.continuing == stream {
-            self.continuing = 0
+          if self.requests.get(stream) is Some(request) {
+            self.answer_first_message(stream, request, out)
           }
         }
         if self.continuing != 0 {
@@ -584,18 +609,6 @@ fn[S : @io.Writer + ReadOutput] H2Connection::hand(
       }
       Request(stream~, fields~) => {
         self.streams.opened(stream)
-        // moonhttp refuses a stream past the limit before it reports one,
-        // since smock advertised the limit; this holds the bound whatever
-        // a version of moonhttp enforces.
-        if self.streams.open_count() > self.max_concurrent_streams {
-          self.reset(stream, @http2.error_refused_stream)
-          // Once the client knows the limit, the refusal counts toward the
-          // bound on Rapid Reset, as moonhttp's does (`refused_at_open`).
-          if self.settings_acked && self.reset_early(octets) {
-            return false
-          }
-          continue
-        }
         // Counted as received, before the fields are mapped.
         if is_list_over(fields, self.header_size_limit) {
           self.will_refuse(stream, 431)
@@ -773,13 +786,14 @@ fn[S : @io.Writer + ReadOutput] H2Connection::hand(
 /// Ends the wait of `stream`, reset while its response waits in a task, if
 /// it does: the task is cancelled at once, and commits the stream's Journal
 /// entry as it ends. Every reset of a waiting stream ends its wait here,
-/// whether it waits for its delay, for a window or for its next event. A
-/// task that is writing part of its body is not cut off in the middle of a
+/// whether it waits for its delay, for a window or for its next event, and
+/// so does every GOAWAY that ends the connection (`stop_streams`). A task
+/// that is writing part of its body is not cut off in the middle of a
 /// frame: it ends once that write is done, when it finds its stream no
 /// longer waiting (`trickle`). In the mockoon log format, the line of a
 /// stream whose task is cancelled is left to the next task that writes what
-/// the connection queued (`H2Lines::cut`); one that ends itself writes its
-/// own.
+/// the connection queued, or to the end of the connection (`H2Lines::cut`);
+/// one that ends itself writes its own.
 fn H2Connection::stop_waiting(self : H2Connection, stream : Int32) -> Unit {
   if self.waiting.get(stream) is Some(task) {
     self.waiting.remove(stream)
@@ -796,13 +810,33 @@ fn H2Connection::stop_waiting(self : H2Connection, stream : Int32) -> Unit {
 }
 
 ///|
+/// Ends the wait of every stream whose response waits in a task
+/// (`stop_waiting`), since a GOAWAY ends the connection and no frame may
+/// follow it: that of an error or a defence (`fail`), of a field block still
+/// open at the read timeout (`expire`), or of a close Fault
+/// (`close_by_fault`), whose own stream is `but`: its task, if it has one,
+/// carries out the Fault, and ends itself.
+fn H2Connection::stop_streams(self : H2Connection, but~ : Int32 = 0) -> Unit {
+  // A copy, since each stream that stops leaves `waiting`.
+  let streams = []
+  for stream, _ in self.waiting {
+    if stream != but {
+      streams.push(stream)
+    }
+  }
+  for stream in streams {
+    self.stop_waiting(stream)
+  }
+}
+
+///|
 /// For the task of `stream`, before it queues more of its response: has
 /// what was queued before written to `out`, and waits until it is, writing
 /// it itself unless another task is writing (`H2Writer::write_down_to`).
 /// So a stream's task queues no more DATA until what it queued is written,
 /// and never adds to output that has not gone out. Returns false once the
-/// stream no longer waits, reset while the task waited or wrote: the task
-/// then ends, and writes nothing more.
+/// stream no longer waits, reset or ended with its connection while the
+/// task waited or wrote: the task then ends, and writes nothing more.
 async fn[S : @io.Writer + ReadOutput] H2Connection::output_written(
   self : H2Connection,
   stream : Int32,
@@ -902,13 +936,17 @@ async fn[S : @io.Reader] H2Connection::discard(
 /// it, and in the mockoon log format the lines of the streams whose
 /// responses it ended, then ends, so that the watchdog never waits on the
 /// client itself. While smock closes the connection after a GOAWAY, the
-/// time it closes is the only deadline.
+/// time it closes is the only deadline. Once an error or a defence has ended
+/// the connection (`failed`), there is none: nothing may follow its GOAWAY,
+/// and the write timeout bounds the writes that are left, that GOAWAY's
+/// among them.
 ///
 /// - The read timeout of each stream runs from the read that brought the
 ///   first frame of its request to its end. Past it, smock resets the
 ///   stream with CANCEL, and the other streams go on. A field block still
 ///   open at its stream's deadline holds the whole connection: the
-///   connection gets GOAWAY with NO_ERROR and closes instead.
+///   connection gets GOAWAY with NO_ERROR and closes instead, and its
+///   streams in progress end with it (`stop_streams`).
 /// - The idle timeout runs while no stream is in progress; frames that
 ///   open no stream, such as PING, SETTINGS and WINDOW_UPDATE, do not
 ///   restart it, and a field block that has begun holds it off. Past it,
@@ -938,6 +976,9 @@ fn[S : @io.Writer + ReadOutput] H2Connection::expire(
   if self.closing {
     return self.close_at
   }
+  if self.failed {
+    return forever
+  }
   self.watch_windows(now)
   if self.window_deadline <= now {
     self.watchdog.time_out_writing(now)
@@ -946,6 +987,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::expire(
   if self.idle_until() <= now ||
     self.block_deadline() <= now ||
     self.preface_deadline <= now {
+    self.stop_streams()
     self.go_away(out)
     return forever
   }
@@ -1134,8 +1176,11 @@ let final_goaway_ms : Int64 = 1000
 /// A task writes the first GOAWAY and its PING (`drain_frames`) as soon as
 /// no other task writes: after the `Conn`'s SETTINGS, which must come first
 /// (RFC 9113, section 3.4), and which the reader takes for its first write
-/// before any other task of the connection runs. When the client
-/// acknowledges the PING, or a second after they are written
+/// before any other task of the connection runs. It writes neither when
+/// another GOAWAY ends the connection by then, one with NO_ERROR (`closing`)
+/// or that of an error or a defence (`failed`).
+///
+/// When the client acknowledges the PING, or a second after they are written
 /// (`final_goaway_ms`), the final GOAWAY follows (`final_goaway`). Streams
 /// up to the stream it names finish, and once none is in progress, the
 /// connection closes, as after any GOAWAY with NO_ERROR
@@ -1150,10 +1195,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::start_drain(
   self.drain = Warned
   self.group.spawn_bg(no_wait=true, () => {
     self.writer.wait()
-    // The connection began to close meanwhile, after a GOAWAY that names a
-    // lower stream ID, which no later GOAWAY may raise (RFC 9113, section
-    // 6.8).
-    if self.closing {
+    // The connection began to close meanwhile, or failed, after a GOAWAY
+    // that names a lower stream ID, which no later GOAWAY may raise (RFC
+    // 9113, section 6.8).
+    if self.closing || self.failed {
       return
     }
     // Its acknowledgement is one smock is owed, not a frame that does no
@@ -1176,6 +1221,9 @@ fn[S : @io.Writer + ReadOutput] H2Connection::start_drain(
 /// streams up to it finish, and the `Conn` ignores those above it, which
 /// the client sends again on a new connection. The connection then closes
 /// as soon as no stream is in progress (`read_more`, `answered`, `expire`).
+/// It is never called once an error or a defence has ended the connection
+/// (`failed`): the reader hands on no more frames then, and `expire` sends
+/// nothing.
 fn H2Connection::final_goaway(self : H2Connection) -> Unit {
   self.drain = Told
   self.final_at = forever

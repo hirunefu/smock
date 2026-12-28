@@ -1,0 +1,19 @@
+// Written for smock's tests: a service with the names of gRPC's reflection
+// service and of its method. gRPC's method streams, and this one is unary,
+// so a gRPC Stub can be on the path that smock's own reflection service
+// answers.
+syntax = "proto3";
+
+package grpc.reflection.v1;
+
+service ServerReflection {
+  rpc ServerReflectionInfo (Question) returns (Answer);
+}
+
+message Question {
+  string text = 1;
+}
+
+message Answer {
+  string text = 1;
+}

@@ -413,13 +413,15 @@ test "import-openapi: the document's name under --ref-dir comes from the real pa
         Some("/"),
         Some("/work/api"),
       ),
-      // A document directory that cannot be resolved: reading the document
-      // fails then too.
+      // A document directory that cannot be resolved: nothing shows that it
+      // lies under --ref-dir (the maintainer, 2026-12-28, #556). Without
+      // --ref-dir, the document is in its own directory all the same.
       under(
-        import_settings("gone/openapi.yaml", ref_dir="."),
+        import_settings("deep/openapi.yaml", ref_dir="."),
         Some("/work"),
         None,
       ),
+      under(import_settings("deep/openapi.yaml"), None, None),
       under(
         import_settings("api/openapi.yaml", ref_dir="missing"),
         None,
@@ -448,6 +450,7 @@ test "import-openapi: the document's name under --ref-dir comes from the real pa
       #|api/v1/openapi.yaml
       #|openapi.yaml
       #|work/api/openapi.yaml
+      #|invalid value "deep/openapi.yaml" for <document>: must lie under --ref-dir "."
       #|openapi.yaml
       #|invalid value "missing" for --ref-dir: must name a directory
       #|invalid value "api/openapi.yaml" for <document>: must lie under --ref-dir "shared"

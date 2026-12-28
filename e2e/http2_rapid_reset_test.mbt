@@ -260,6 +260,35 @@ async test "h2c: streams that moonhttp refuses at open count toward the bound: 1
         )
         out.push(acknowledged.tally_until_closed())
         out.push(smock.fresh())
+        // The frame that the log names is "`HEADERS` or `CONTINUATION` for a
+        // stream refused at open" (docs/http2.md, Defences): the one that
+        // ends the stream's header block.
+        let split = smock.raw_h2()
+        defer split.close()
+        split.send(split.gets_with(1, 100, [("X-Upper", "1")]))
+        out.push("100 streams with an upper-case field name:")
+        out.push(split.fenced())
+        let block = split.block(
+          [..request_fields("GET", "/fast", "localhost"), ("X-Upper", "1")],
+        )
+        split.send([
+          Headers(
+            stream_id=201,
+            fragment=block[:1].to_owned(),
+            end_stream=true,
+            end_headers=false,
+            priority=None,
+            padding=0,
+          ),
+          Continuation(
+            stream_id=201,
+            fragment=block[1:].to_owned(),
+            end_headers=true,
+          ),
+        ])
+        out.push("one more, its header block ended by a CONTINUATION frame:")
+        out.push(split.tally_until_closed())
+        out.push(smock.fresh())
         inspect(
           out.join("\n"),
           content=(
@@ -282,6 +311,16 @@ async test "h2c: streams that moonhttp refuses at open count toward the bound: 1
             #|GOAWAY last=203 ENHANCE_YOUR_CALM
             #|then a FIN
             #|then a fresh connection: 200 fast
+            #|100 streams with an upper-case field name:
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=1, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|RST_STREAM n PROTOCOL_ERROR x100
+            #|PING ACK
+            #|one more, its header block ended by a CONTINUATION frame:
+            #|RST_STREAM n PROTOCOL_ERROR
+            #|GOAWAY last=201 ENHANCE_YOUR_CALM
+            #|then a FIN
+            #|then a fresh connection: 200 fast
           ),
         )
       },
@@ -291,6 +330,7 @@ async test "h2c: streams that moonhttp refuses at open count toward the bound: 1
       content=(
         #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"Rapid Reset","frame":"HEADERS"}
         #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"Rapid Reset","frame":"HEADERS"}
+        #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"Rapid Reset","frame":"CONTINUATION"}
       ),
     )
   })
@@ -623,7 +663,7 @@ async test "h2c: MadeYouReset past the bound: 100 delayed and event streams that
       let raw = smock.raw_h2()
       defer raw.close()
       // Each stream on its own, to mix the kinds with both Stubs.
-      let made = (first : Int32, n : Int32) => {
+      let made = (raw : RawH2, first : Int32, n : Int32) => {
         let frames = []
         for i in 0..<n {
           let stream = first + 2 * i
@@ -633,9 +673,9 @@ async test "h2c: MadeYouReset past the bound: 100 delayed and event streams that
         }
         frames
       }
-      raw.send(made(1, 100))
+      raw.send(made(raw, 1, 100))
       let open = raw.fenced()
-      raw.send(made(201, 1))
+      raw.send(made(raw, 201, 1))
       let closed = raw.tally_until_closed()
       let fresh = smock.fresh()
       // A stream that smock resets for a frame the client sent on it stops
@@ -677,11 +717,40 @@ async test "h2c: MadeYouReset past the bound: 100 delayed and event streams that
           #|/fast: stub "fast", status 200, durationMs below 2000: true
         ),
       )
+      // The log names "the frame for which moonhttp reset the stream", here
+      // of two more of the kinds that the table lists: "DATA or HEADERS
+      // after the end of the request, or a PRIORITY frame that makes the
+      // stream depend on itself" (docs/http2.md, Defences).
+      let out = []
+      for kind in [2, 4] {
+        let raw = smock.raw_h2()
+        defer raw.close()
+        raw.send(made(raw, 1, 100))
+        let _ = raw.fenced()
+        raw.send([raw.get(201, "/slow"), raw.made_reset(kind, 201)])
+        out.push("100 streams reset, then one for \{made_reset_kinds[kind]}:")
+        out.push(raw.tally_until_closed())
+      }
+      inspect(
+        out.join("\n"),
+        content=(
+          #|100 streams reset, then one for DATA after END_STREAM:
+          #|RST_STREAM n STREAM_CLOSED
+          #|GOAWAY last=201 ENHANCE_YOUR_CALM
+          #|then a FIN
+          #|100 streams reset, then one for PRIORITY on the stream itself:
+          #|RST_STREAM n PROTOCOL_ERROR
+          #|GOAWAY last=201 ENHANCE_YOUR_CALM
+          #|then a FIN
+        ),
+      )
     })
     inspect(
       defence_entries(stopped.logs),
       content=(
         #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"Rapid Reset","frame":"WINDOW_UPDATE"}
+        #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"Rapid Reset","frame":"DATA"}
+        #|{"level":"warn","msg":"HTTP/2 connection closed by a defence","pattern":"Rapid Reset","frame":"PRIORITY"}
       ),
     )
   })

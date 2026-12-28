@@ -529,6 +529,13 @@ notes_licence="It holds protobuf's any.proto, under protobuf's licence: fixtures
 descriptor_set notes notes.binpb calls.proto notes.proto
 hex_test notes/notes.binpb notes_set "The Descriptor set of fixtures/protobuf/notes/calls.proto and notes.proto, with orders.proto and any.proto, which they import, fixtures/protobuf/notes/notes.binpb, in hex." engine "$notes_licence"
 
+# A service with the names of gRPC's reflection service and its method,
+# which is unary here, so that a gRPC Stub can be on its path; a request
+# and a reply.
+descriptor_set unary-reflection reflection.binpb reflection.proto
+message unary-reflection reflection.proto grpc.reflection.v1.Question question
+message unary-reflection reflection.proto grpc.reflection.v1.Answer answer
+
 # The end of the list of fixtures. With --check: every file the script
 # wrote, compared with the committed one.
 if [ -n "$check" ]; then

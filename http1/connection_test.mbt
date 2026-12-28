@@ -167,6 +167,222 @@ test "a response to HEAD carries the Content-Length its body would have, but no 
 }
 
 ///|
+/// A parser that takes heads of 64 bytes with 2 header fields, and bodies of
+/// 16 bytes, at most, so that a short stream passes each limit.
+fn small_parser() -> @http1.Parser {
+  @http1.Parser(header_size_limit=64, header_count_limit=2, body_limit=16)
+}
+
+///|
+/// How `parser` refuses the bytes fed to it, past the requests before them:
+/// the status, and whether it says that the refused request is a HEAD.
+fn refusal(parser : @http1.Parser) -> String {
+  for ;; {
+    match parser.next() {
+      Complete(_) | Continue => ()
+      NeedMore => break "nothing refused, HEAD: \{parser.invalid_is_head()}"
+      Invalid(status~) => break "\{status}, HEAD: \{parser.invalid_is_head()}"
+    }
+  }
+}
+
+///|
+/// Streams that a `small_parser` refuses, each with what is refused in it.
+/// In the first ones that is a HEAD, whose method was read whole, with the
+/// space after it.
+let refused_heads : Array[(String, String)] = [
+  ("a field name with a space", "HEAD /a HTTP/1.1\r\nBad Name: x\r\n\r\n"),
+  ("no Host", "HEAD /a HTTP/1.1\r\n\r\n"),
+  ("a head too long", "HEAD /a HTTP/1.1\r\nX: \{"p".repeat(64)}\r\n\r\n"),
+  ("too many fields", "HEAD /a HTTP/1.1\r\nA: 1\r\nB: 2\r\nC: 3\r\n\r\n"),
+  ("a target too long", "HEAD /\{"a".repeat(64)} HTTP/1.1\r\n"),
+  ("no target", "HEAD  HTTP/1.1\r\n"),
+  ("a target only for OPTIONS", "HEAD * HTTP/1.1\r\nHost: a\r\n\r\n"),
+  ("another major version", "HEAD /a HTTP/2.0\r\nHost: a\r\n\r\n"),
+  (
+    "another transfer coding", "HEAD /a HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\n\r\n",
+  ),
+  (
+    "a body too long", "HEAD /a HTTP/1.1\r\nHost: a\r\nContent-Length: 17\r\n\r\n",
+  ),
+  (
+    "a chunk size, after a whole head", "HEAD /a HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nx\r\n",
+  ),
+  (
+    "a later chunk too long", "HEAD /a HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n10\r\n",
+  ),
+  (
+    "a HEAD after empty lines", "\r\n\r\nHEAD /a HTTP/1.1\r\nBad Name: x\r\n\r\n",
+  ),
+  (
+    "a HEAD after a GET", "GET /a HTTP/1.1\r\nHost: a\r\n\r\nHEAD /a HTTP/1.1\r\n\r\n",
+  ),
+  (
+    "a HEAD after a body", "PUT /a HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabcHEAD /a HTTP/2.0\r\n\r\n",
+  ),
+]
+
+///|
+/// More streams that a `small_parser` refuses, in which no HEAD is refused,
+/// or none whose method was read whole.
+let refused_others : Array[(String, String)] = [
+  ("a GET", "GET /a HTTP/1.1\r\nBad Name: x\r\n\r\n"),
+  (
+    "a GET's chunk size, after a whole head", "GET /a HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nHEAD \r\n",
+  ),
+  (
+    "a GET after a HEAD", "HEAD /a HTTP/1.1\r\nHost: a\r\n\r\nGET /a HTTP/1.1\r\n\r\n",
+  ),
+  ("a GET with HEAD as its target", "GET HEAD HTTP/1.1\r\nHost: a\r\n\r\n"),
+  ("a longer method", "HEADER /a HTTP/1.1\r\nBad Name: x\r\n\r\n"),
+  ("a shorter method", "HEA /a HTTP/1.1\r\nBad Name: x\r\n\r\n"),
+  ("a method in lower case", "head /a HTTP/1.1\r\nBad Name: x\r\n\r\n"),
+  ("a line of HEAD alone", "HEAD\r\n"),
+  ("a tab after HEAD", "HEAD\t/a HTTP/1.1\r\nHost: a\r\n\r\n"),
+  ("a space before HEAD", " HEAD /a HTTP/1.1\r\nHost: a\r\n\r\n"),
+]
+
+///|
+test "a refused request is a HEAD once its method was read whole, with the space after it, whatever is refused after that, and as no other request is" {
+  // RFC 9110, section 9.3.2: "The HEAD method is identical to GET except
+  // that the server MUST NOT send content in the response." So a server
+  // needs to know it of a request that the parser refuses (#560). A method
+  // ends at the space after it (RFC 9112, section 3), and is case-sensitive
+  // (RFC 9110, section 9.1). The empty lines before a request line are no
+  // part of it (RFC 9112, section 2.2).
+  let shown = (cases : Array[(String, String)]) => {
+    cases
+    .map(case => {
+      let (name, stream) = case
+      let parser = small_parser()
+      parser.feed(@utf8.encode(stream))
+      "\{name}: \{refusal(parser)}"
+    })
+    .join("\n")
+  }
+  inspect(
+    shown(refused_heads),
+    content=(
+      #|a field name with a space: 400, HEAD: true
+      #|no Host: 400, HEAD: true
+      #|a head too long: 431, HEAD: true
+      #|too many fields: 431, HEAD: true
+      #|a target too long: 431, HEAD: true
+      #|no target: 400, HEAD: true
+      #|a target only for OPTIONS: 400, HEAD: true
+      #|another major version: 505, HEAD: true
+      #|another transfer coding: 501, HEAD: true
+      #|a body too long: 413, HEAD: true
+      #|a chunk size, after a whole head: 400, HEAD: true
+      #|a later chunk too long: 413, HEAD: true
+      #|a HEAD after empty lines: 400, HEAD: true
+      #|a HEAD after a GET: 400, HEAD: true
+      #|a HEAD after a body: 505, HEAD: true
+    ),
+  )
+  inspect(
+    shown(refused_others),
+    content=(
+      #|a GET: 400, HEAD: false
+      #|a GET's chunk size, after a whole head: 400, HEAD: false
+      #|a GET after a HEAD: 400, HEAD: false
+      #|a GET with HEAD as its target: 400, HEAD: false
+      #|a longer method: 400, HEAD: false
+      #|a shorter method: 400, HEAD: false
+      #|a method in lower case: 400, HEAD: false
+      #|a line of HEAD alone: 400, HEAD: false
+      #|a tab after HEAD: 400, HEAD: false
+      #|a space before HEAD: 400, HEAD: false
+    ),
+  )
+}
+
+///|
+test "whether a refused request is a HEAD does not change with how its bytes are split, nor with bytes fed after the refusal" {
+  // Parser's documentation: "However the bytes are split into pieces, it
+  // takes out the same requests". So a method that the parser refused
+  // before it read the method's end is not read from the bytes behind.
+  let differ = []
+  for case in [..refused_heads, ..refused_others] {
+    let (name, stream) = case
+    let bytes = @utf8.encode(stream)
+    let whole = small_parser()
+    whole.feed(bytes)
+    let expected = refusal(whole)
+    for i in 0..<=bytes.length() {
+      let parser = small_parser()
+      parser.feed(bytes[:i])
+      let first = refusal(parser)
+      parser.feed(bytes[i:])
+      let second = refusal(parser)
+      // A refusal stays as it was: the parser says no more after it.
+      if second != expected ||
+        !(first == expected || first == "nothing refused, HEAD: false") {
+        differ.push((name, i))
+      }
+    }
+    // More than the buffer holds, so that the parser moves the bytes.
+    whole.feed(Bytes::make(10_000, b'x'))
+    if refusal(whole) != expected {
+      differ.push((name, -1))
+    }
+  }
+  debug_inspect(differ, content="[]")
+}
+
+///|
+test "a head that passes the header size limit within its method is not known to be a HEAD, even when the rest of the method has arrived; one that passes it at the space after the method is" {
+  // `Parser::Parser`: "A head that grows past it gets 431 at once."
+  // `Parser::invalid_is_head`: "The parser knows that once it has read the
+  // method whole, with the space after it".
+  let refused_at = (limit : Int32, pieces : Array[Bytes]) => {
+    let parser = @http1.Parser(header_size_limit=limit)
+    for piece in pieces {
+      parser.feed(piece)
+      ignore(parser.next())
+    }
+    "limit \{limit}: \{refusal(parser)}"
+  }
+  inspect(
+    [
+      refused_at(3, [b"HEAD /a HTTP/1.1\r\n"]),
+      refused_at(3, [b"HEAD", b" /a HTTP/1.1\r\n"]),
+      refused_at(4, [b"HEAD /a HTTP/1.1\r\n"]),
+      refused_at(4, [b"HEAD ", b"/a HTTP/1.1\r\n"]),
+    ].join("\n"),
+    content=(
+      #|limit 3: 431, HEAD: false
+      #|limit 3: 431, HEAD: false
+      #|limit 4: 431, HEAD: true
+      #|limit 4: 431, HEAD: true
+    ),
+  )
+}
+
+///|
+test "while the parser has refused nothing, no refused request is a HEAD: before any byte, within a HEAD's head or its body, and after it" {
+  let outcomes = []
+  let parser = small_parser()
+  for
+    piece in [
+      "", "HEAD ", "/a HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\n\r\n", "a", "b",
+    ] {
+    parser.feed(@utf8.encode(piece))
+    outcomes.push("\{piece.escape()}: \{refusal(parser)}")
+  }
+  inspect(
+    outcomes.join("\n"),
+    content=(
+      #|"": nothing refused, HEAD: false
+      #|"HEAD ": nothing refused, HEAD: false
+      #|"/a HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\n\r\n": nothing refused, HEAD: false
+      #|"a": nothing refused, HEAD: false
+      #|"b": nothing refused, HEAD: false
+    ),
+  )
+}
+
+///|
 test "a response to HTTP/1.0 is framed by Content-Length, never chunked" {
   let body = b"x".repeat(100_000)
   let response = one_line(

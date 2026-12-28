@@ -8,6 +8,67 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Changed
+
+- `smock --` prints the usage and exits with status 0, as `smock` alone
+  does. It printed nothing ([Commands](docs/commands.md#commands),
+  [smock#451](https://github.com/hirunefu/smock/issues/451)).
+
+### Fixed
+
+- `smock serve` starts on a system whose host name is not UTF-8. When a
+  `uname` command was on the `PATH`, it exited with status 1 and wrote
+  only the name of a decoding error. `Smock-Replica` is now `unknown`
+  there, as it is when the system gives no host name
+  ([Responses and errors](docs/admin-api.md#responses-and-errors),
+  [smock#554](https://github.com/hirunefu/smock/issues/554)).
+- `smock import-openapi` writes an `--output` whose name has 251 to 255
+  bytes. It refused one with `File name too long`, since the name of its
+  temporary file was longer still. That name now takes at most the first
+  248 bytes of the output's
+  ([Regenerating](docs/importing-openapi.md#regenerating),
+  [smock#555](https://github.com/hirunefu/smock/issues/555)).
+- The Admin API's refusal of a HEAD that is not valid HTTP/1.1, or is over a
+  limit, has no body. It carried the JSON of the error, though an answer to
+  HEAD has no body. A request refused before its method was read still gets
+  it ([Responses and errors](docs/admin-api.md#responses-and-errors),
+  [smock#560](https://github.com/hirunefu/smock/issues/560)).
+- The Admin API's 405 to a HEAD has the `Content-Length` that a GET gets. It
+  was one more, since the message that it counts named HEAD instead of GET
+  ([Responses and errors](docs/admin-api.md#responses-and-errors),
+  [smock#562](https://github.com/hirunefu/smock/issues/562)).
+- `smock import-openapi` refuses a document outside `--ref-dir` also when
+  the system cannot give the real path of the document's directory, such as
+  one that is too long. It converted the document as if it lay right in
+  `--ref-dir`. A document under `--ref-dir` is refused too when its
+  directory has no such path, since smock cannot tell the two apart
+  ([References to other
+  files](docs/openapi/references-and-yaml.md#references-to-other-files),
+  [smock#556](https://github.com/hirunefu/smock/issues/556)).
+- `smock import-openapi --overwrite on` no longer replaces the document, or a
+  file its references name, with its own conversion when the system cannot
+  give a real path, such as one longer than 4,095 bytes. It then refuses
+  every `--output` that exists, since it cannot tell whether that is one of
+  them ([Regenerating](docs/importing-openapi.md#regenerating),
+  [smock#559](https://github.com/hirunefu/smock/issues/559)).
+- Once a connection error or a defence ends an HTTP/2 connection with
+  GOAWAY, the drain sends it no GOAWAY and no PING. It could still send
+  them after that GOAWAY when the client did not read for a while, and the
+  drain's first GOAWAY names a higher stream ID, which RFC 9113, section
+  6.8, forbids ([The drain](docs/http2.md#the-drain),
+  [smock#558](https://github.com/hirunefu/smock/issues/558)).
+- Nothing follows the GOAWAY with which smock ends an HTTP/2 connection for
+  a defence, for a frame larger than it allows, for HEADERS on a stream ID
+  already used, or for a header block still open at the read timeout. When
+  a write of smock's was waiting for the client at that moment, however
+  briefly, a large body that smock was writing went on after that GOAWAY,
+  for all of the window that the client had granted, and so did a response
+  whose delay was over; the connection closed only then. The requests whose
+  responses waited, on a connection that any error ends, are now in the
+  Journal at once: before, they came into it only once what smock was
+  writing had gone out ([Defences](docs/http2.md#defences),
+  [smock#561](https://github.com/hirunefu/smock/issues/561)).
+
 ## [0.5.1] - 2026-12-28
 
 **Upgrading from 0.5.0.** This release corrects bugs, most of them in
