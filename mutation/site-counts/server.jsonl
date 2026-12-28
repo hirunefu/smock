@@ -165,7 +165,7 @@
 {"file":"server/http2_defences.mbt","definition":"early_reset_bound","text":"048ade17360c036e","pinned":{"INT":1},"full":{"INT":3}}
 {"file":"server/http2_defences.mbt","definition":"H2Connection::reset_early","text":"385ae1b410ea6043","pinned":{"BODY":1,"ROR":2,"IFC":1,"LCR":1,"DEL":2,"BOOL":2,"AOR":2,"INT":1,"STR":1},"full":{"BODY":1,"ROR":2,"IFC":2,"LCR":1,"DEL":2,"BOOL":2,"AOR":2,"INT":2,"STR":2}}
 {"file":"server/http2_defences.mbt","definition":"H2Connection::refused_at_open","text":"065f9aafb8fb1022","pinned":{"BODY":1,"ROR":1,"IFC":2,"LCR":1,"NOT":1,"DEL":1,"BOOL":2},"full":{"BODY":1,"ROR":1,"IFC":4,"LCR":1,"NOT":1,"DEL":1,"BOOL":2}}
-{"file":"server/http2_defences.mbt","definition":"frame_name","text":"7b33b70fc5e16e20","pinned":{"BODY":1,"INT":2,"STR":11},"full":{"BODY":1,"INT":3,"STR":22}}
+{"file":"server/http2_defences.mbt","definition":"frame_name","text":"e738e538f755dbf3","pinned":{"BODY":1,"INT":2,"STR":7},"full":{"BODY":1,"INT":3,"STR":14}}
 {"file":"server/http2_defences.mbt","definition":"H2Connection::calm","text":"8252bd804528db54","pinned":{"BODY":1,"DEL":1},"full":{"BODY":1,"DEL":1}}
 {"file":"server/http2_defences.mbt","definition":"H2Connection::flooded","text":"325babeb697718ae","pinned":{"BODY":1,"IFC":1,"DEL":1,"INT":2,"STR":3},"full":{"BODY":1,"IFC":2,"DEL":1,"INT":3,"STR":6}}
 {"file":"server/http2_defences.mbt","definition":"H2Connection::defended","text":"928134143e4e4b67","pinned":{"BODY":1,"IFC":1,"DEL":2,"STR":3},"full":{"BODY":1,"IFC":1,"DEL":2,"STR":6}}
