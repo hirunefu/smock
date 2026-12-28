@@ -5,14 +5,17 @@
 // is Trailers-Only, and `smock-mock` alone does not count as initial
 // metadata. Names go out in lower case, values trimmed, `-bin` values
 // without their base64 padding, and several values of one name as several
-// fields. The set is gRPC's helloworld.proto, and the request is its
-// protoc-encoded HelloRequest `{name: "Tom"}`
+// fields. A `date` the Stub gives takes the place of smock's own in the
+// block it goes out in. The set is gRPC's helloworld.proto, and the request
+// is its protoc-encoded HelloRequest `{name: "Tom"}`
 // (scripts/gen-protobuf-fixtures.sh).
 
 ///|
 /// The Stubs of the ticket's example and its variants on SayHello, told
 /// apart by `x-case`, for a Mock `greeter` on the Host `localhost` and for
-/// `default`, the Default Mock, each with the set.
+/// `default`, the Default Mock, each with the set. The Stubs whose `x-case`
+/// starts with `own-date` give a `date` of their own, in `headers` or in
+/// `grpc.trailers`.
 let metadata_stubs : String =
   #|mocks:
   #|  - name: greeter
@@ -45,6 +48,25 @@ let metadata_stubs : String =
   #|        status: UNAVAILABLE
   #|        message: try again
   #|        trailers: { x-retry-after: "5", x-tag: [a, b], trace-bin: "AAE=" }
+  #|  - id: own-date
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: own-date } }
+  #|    response:
+  #|      headers: { x-served-by: smock, date: "Thu, 01 Jan 1970 00:00:00 GMT" }
+  #|      json: { message: Hello Tom }
+  #|  - id: own-date-trailers
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: own-date-trailers } }
+  #|    response:
+  #|      json: { message: Hello Tom }
+  #|      grpc: { trailers: { date: "Thu, 01 Jan 1970 00:00:00 GMT" } }
+  #|  - id: own-date-trailers-only
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: own-date-trailers-only } }
+  #|    response:
+  #|      grpc:
+  #|        status: UNAVAILABLE
+  #|        trailers: { date: "Thu, 01 Jan 1970 00:00:00 GMT" }
   #|  - id: default-error
   #|    mock: default
   #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: default-error } }
@@ -149,6 +171,39 @@ async test "an OK reply sends its initial metadata in its HEADERS and its traili
           #|(end)
         ),
       )
+      // "A `date` in `headers` takes its place", the place of smock's own,
+      // and one in `grpc.trailers` "goes out in the trailers, and smock's
+      // own stays in the HEADERS" (docs/grpc/metadata-and-status.md, Reply
+      // metadata).
+      let dated = [
+        client.metadata_case("own-date"),
+        client.metadata_case("own-date-trailers"),
+      ]
+      inspect(
+        dated.join("\n"),
+        content=(
+          #|own-date:
+          #|HEADERS
+          #|  :status: 200
+          #|  content-type: application/grpc
+          #|  x-served-by: smock
+          #|  date: Thu, 01 Jan 1970 00:00:00 GMT
+          #|DATA 000000000b0a0948656c6c6f20546f6d
+          #|TRAILERS
+          #|  grpc-status: 0
+          #|(end)
+          #|own-date-trailers:
+          #|HEADERS
+          #|  :status: 200
+          #|  content-type: application/grpc
+          #|  date: <now>
+          #|DATA 000000000b0a0948656c6c6f20546f6d
+          #|TRAILERS
+          #|  grpc-status: 0
+          #|  date: Thu, 01 Jan 1970 00:00:00 GMT
+          #|(end)
+        ),
+      )
     })
   })
 }
@@ -161,6 +216,10 @@ async test "an error without initial metadata is Trailers-Only, with the trailin
       defer client.close()
       let replies = [
         client.metadata_case("trailers-only"),
+        // The fields of Trailers-Only end with "smock's own `date`, unless
+        // the trailing metadata gives one" (docs/grpc/metadata-and-status.md,
+        // Trailers-Only).
+        client.metadata_case("own-date-trailers-only"),
         client.metadata_case("default-error", authority="other.svc"),
         client.metadata_case("default-headers", authority="other.svc"),
       ]
@@ -178,6 +237,13 @@ async test "an error without initial metadata is Trailers-Only, with the trailin
           #|  x-tag: b
           #|  trace-bin: AAE
           #|  date: <now>
+          #|(end)
+          #|own-date-trailers-only:
+          #|HEADERS
+          #|  :status: 200
+          #|  content-type: application/grpc
+          #|  grpc-status: 14
+          #|  date: Thu, 01 Jan 1970 00:00:00 GMT
           #|(end)
           #|default-error:
           #|HEADERS
@@ -206,6 +272,7 @@ async test "an error without initial metadata is Trailers-Only, with the trailin
         answers(page),
         content=(
           #|"trailers-only" 200 "UNAVAILABLE"
+          #|"own-date-trailers-only" 200 "UNAVAILABLE"
           #|"default-error" 200 "NOT_FOUND"
           #|"default-headers" 200 "NOT_FOUND"
         ),
