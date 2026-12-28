@@ -102,10 +102,11 @@ async test "rewriting the certificate files rotates the certificate without a re
 }
 
 ///|
-/// The running guide (docs/running.md, Rotating certificates): "A
-/// certificate or key file with a time ahead of the clock is logged as a
-/// warning, once. As for Definition files, a modification time ahead
-/// changes nothing else". The reload's entry is the one that guide shows.
+/// The running guide (docs/running.md, Rotating certificates): "When a
+/// certificate or key file has a time ahead of the clock, smock logs one
+/// warning, which names the first such file. As for Definition files, a
+/// modification time ahead changes nothing else". The reload's entry is the
+/// one that guide shows.
 async test "a certificate file whose modification time is ahead of the clock is warned about once, and the pair still rotates" {
   with_pair(@testcerts.rsa_chain, @testcerts.rsa_key, tls_dir => {
     // A day ahead, as from an archive made on a host whose clock ran

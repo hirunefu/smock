@@ -337,10 +337,11 @@ certificate's expiry:
 {"time":"…","level":"error","msg":"TLS certificate reload failed","mock":"","certFile":"/etc/smock/tls/tls.crt","keyFile":"/etc/smock/tls/tls.key","expiry":null,"error":"certificate file: no PEM certificate found"}
 ```
 
-A certificate or key file with a time ahead of the clock is logged as a
-warning, once. As for Definition files, a modification time ahead changes
-nothing else, and a change time ahead makes each poll read the files until
-the clock passes it ([Reloading](definition-files.md#reloading)).
+When a certificate or key file has a time ahead of the clock, smock logs
+one warning, which names the first such file. As for Definition files, a
+modification time ahead changes nothing else, and a change time ahead
+makes each poll read the files until the clock passes it
+([Reloading](definition-files.md#reloading)).
 
 ### Certificates for single Mocks
 
