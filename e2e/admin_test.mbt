@@ -207,6 +207,54 @@ async test "with authentication on, smock refuses to start without exactly one t
         #|{"level":"error","msg":"no Admin API token","error":"both --admin-token-file (SMOCK_ADMIN_TOKEN_FILE) and SMOCK_ADMIN_TOKEN are set; set only one"}
       ),
     )
+    // docs/admin-api.md, Authentication: "So is a token file that smock
+    // cannot read, or that is not UTF-8." The entry names the file; no
+    // document gives the words of the reason after it, which may be the
+    // system's, so only that there is one is checked.
+    let refusal = async fn(file : String) {
+      let path = "\{dir}/\{file}"
+      let stopped = run_smock(
+        ["serve", "--port", "0", "--admin-token-file", path],
+        env={ "SMOCK_ADMIN_TOKEN": "" },
+      )
+      let start = "cannot read the token file \{path.escape()}: "
+      let out = ["\{file}: status \{stopped.status}"]
+      for line in stopped.logs[1:] {
+        guard @json.parse(line)
+          is { "msg": String(msg), "error": String(error), .. } else {
+          fail("not an entry with an error: \{line}")
+        }
+        let named = error.has_prefix(start) && error.length() > start.length()
+        out.push("\{msg}, with the file and a reason: \{named}")
+      }
+      out.join("\n")
+    }
+    // é in Latin-1; then a path that goes through a file.
+    write_bytes(dir, "latin-1", b"caf\xe9\n")
+    inspect(
+      "\{refusal("latin-1")}\n\{refusal("token/file")}",
+      content=(
+        #|latin-1: status 1
+        #|no Admin API token, with the file and a reason: true
+        #|token/file: status 1
+        #|no Admin API token, with the file and a reason: true
+      ),
+    )
+    write(dir, "closed", "from-file\n")
+    @fs.chmod("\{dir}/closed", 0o000)
+    if still_readable("\{dir}/closed") {
+      println(
+        "skipped \"a token file it may not read\" (e2e/admin_test.mbt): it takes a file's permissions away, but this user, such as root, still reads the file",
+      )
+      return
+    }
+    inspect(
+      refusal("closed"),
+      content=(
+        #|closed: status 1
+        #|no Admin API token, with the file and a reason: true
+      ),
+    )
   })
 }
 

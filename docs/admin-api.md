@@ -49,7 +49,8 @@ from the file `--admin-token-file` names, or from the environment variable
 list), without the whitespace around it. With authentication on and no
 token, `smock serve` logs why and exits with status 1. Setting both the
 token file and `SMOCK_ADMIN_TOKEN` is refused the same way, at startup,
-rather than one of them silently winning. A
+rather than one of them silently winning. So is a token file that smock
+cannot read, or that is not UTF-8. A
 missing or wrong token gets 401 with `WWW-Authenticate: Bearer`; the token
 is compared in constant time. `--admin-auth off` turns authentication off
 for local use. The `smock starting` log entry says whether it is on
