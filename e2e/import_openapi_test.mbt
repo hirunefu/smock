@@ -2432,13 +2432,28 @@ async test "smock import-openapi reports a referenced file that it has no permis
 }
 
 ///|
+/// Makes the symlinks `hop0` to `hop5` in the directory `parent`. Each leads
+/// four directories further down than the one before, by 804 bytes. So each
+/// path given to the system is short, and the real path of what `hop5`
+/// holds takes over 4,800 bytes. Linux's realpath(3) gives no path longer
+/// than PATH_MAX, 4,096 bytes with the zero that ends it.
+async fn make_hops(parent : String) -> Unit {
+  let names = Array::make(4, "d".repeat(200)).join("/")
+  let mut target = names
+  for n in 0..<6 {
+    @fs.mkdir("\{parent}/\{target}", recursive=true)
+    @fs.symlink(target~, "\{parent}/hop\{n}")
+    target = "hop\{n}/\{names}"
+  }
+}
+
+///|
 async test "smock import-openapi reports a referenced file whose real path is longer than the system gives, at the $ref that names it, and writes nothing, since it cannot tell that the file lies under --ref-dir" {
   // docs/openapi/references-and-yaml.md, References to other files: "Files
   // are read only under one directory, `--ref-dir`", wherever symlinks
   // lead; "A file that cannot be read is an error at each `$ref` that names
-  // it"; and its reason may be "the system's own". Linux's realpath(3)
-  // gives no path longer than PATH_MAX, 4,096 bytes with the zero that ends
-  // it. What stands after `cannot be read: ` is the system's.
+  // it"; and its reason may be "the system's own" (`make_hops`). What stands
+  // after `cannot be read: ` is the system's.
   let path_item = "get: { responses: { 200: { description: OK } } }"
   with_definitions(
     [
@@ -2448,16 +2463,7 @@ async test "smock import-openapi reports a referenced file whose real path is lo
     ],
     dir => {
       @fs.mkdir("\{dir}/defs")
-      // Each symlink hop0 to hop5 leads four directories further down than
-      // the one before, by 804 bytes. So each path given to the system is
-      // short, and the real path of what hop5 holds takes over 4,800 bytes.
-      let names = Array::make(4, "d".repeat(200)).join("/")
-      let mut target = names
-      for n in 0..<6 {
-        @fs.mkdir("\{dir}/api/\{target}", recursive=true)
-        @fs.symlink(target~, "\{dir}/api/hop\{n}")
-        target = "hop\{n}/\{names}"
-      }
+      make_hops("\{dir}/api")
       write(dir, "api/hop5/a.yaml", path_item)
       write(
         dir, "api/hop5/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: a.yaml } }",
@@ -2545,6 +2551,136 @@ async test "smock import-openapi refuses a document outside --ref-dir, by its pa
       ),
     )
     inspect(listing("\{dir}/defs"), content="")
+  })
+}
+
+///|
+/// The command that runs the command after it in the working directory
+/// `inside`, once `closed`, a directory above it, may not be searched any
+/// more, which its owner gives back with `@fs.chmod`. Linux then opens a
+/// file there by its relative name, but realpath(3), which goes through
+/// `closed`, gives no path for it.
+fn below_closed(closed : String, inside : String) -> Array[String] {
+  [
+    "sh", "-c", "cd \"$1\" && chmod 000 \"$2\" && shift 2 && exec \"$@\"", "sh",
+    inside, closed,
+  ]
+}
+
+///|
+/// An OpenAPI document of one operation without references.
+let one_operation : String =
+  #|{ "openapi": "3.1.0", "paths": { "/a": { "get": { "responses": { "200": { "description": "OK" } } } } } }
+
+///|
+async test "smock import-openapi refuses a document whose directory's real path is too long for the system, once it has read it, as one outside --ref-dir: a usage error, with exit status 2, and nothing is written; without --ref-dir it imports the document" {
+  // docs/openapi/references-and-yaml.md, References to other files: "A
+  // document outside `--ref-dir` ... is a usage error, with exit status 2.
+  // So is a document that can be read, but whose directory's real path the
+  // system cannot give, such as one that is too long, when `--ref-dir` is
+  // given" (#556). The import guide, Problems and exit codes: exit status 1
+  // is for a document that "had an error", such as one that is missing.
+  with_definitions([], dir => {
+    @fs.mkdir("\{dir}/ref")
+    make_hops(dir)
+    // The real path of hop3 takes about 3,300 bytes, which the system gives.
+    write(dir, "hop3/doc.json", one_operation)
+    write(dir, "hop5/doc.json", one_operation)
+    let cases = [
+      ["hop3/doc.json", "--ref-dir", "ref"],
+      ["hop5/doc.json", "--ref-dir", "ref"],
+      // It lies under this one, but smock cannot tell.
+      ["hop5/doc.json", "--ref-dir", "."],
+      ["hop5/missing.json", "--ref-dir", "ref"],
+    ]
+    let reports = []
+    for args in cases {
+      let report = import_openapi(
+        [..args, "--mock", "m", "--output", "ref/out.json"],
+        cwd=dir,
+      )
+      reports.push("\{args.join(" ")}: \{report}")
+    }
+    inspect(
+      reports.join(""),
+      content=(
+        #|hop3/doc.json --ref-dir ref: status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "hop3/doc.json" for <document>: must lie under --ref-dir "ref"
+        #|hop5/doc.json --ref-dir ref: status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "hop5/doc.json" for <document>: must lie under --ref-dir "ref"
+        #|hop5/doc.json --ref-dir .: status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "hop5/doc.json" for <document>: must lie under --ref-dir "."
+        #|hop5/missing.json --ref-dir ref: status 1
+        #|hop5/missing.json: cannot be read: no such file
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    inspect(listing("\{dir}/ref"), content="")
+    inspect(
+      import_openapi(
+        ["hop5/doc.json", "--mock", "m", "--output", "ref/out.json"],
+        cwd=dir,
+      ),
+      content=(
+        #|status 0
+        #|wrote ref/out.json: 1 Stubs from 1 operations, 0 warnings
+        #|
+      ),
+    )
+  })
+}
+
+///|
+async test "smock import-openapi refuses a document outside --ref-dir also when a directory above the working directory may not be searched, and writes nothing" {
+  // The sentences of the test before: no real path can be had for the
+  // document's directory here either (#556).
+  with_definitions([("closed/work/sub/doc.json", one_operation)], dir => {
+    @fs.mkdir("\{dir}/other")
+    let closed = "\{dir}/closed"
+    @fs.chmod(closed, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(closed, 0o755))
+    if still_readable(closed, directory=true) {
+      println(
+        "skipped \"import-openapi: --ref-dir below a directory it may not search\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still searches the directory",
+      )
+      return
+    }
+    let reports = []
+    for document in ["sub/doc.json", "sub/missing.json"] {
+      @fs.chmod(closed, 0o755)
+      let report = import_openapi(
+        [
+          document,
+          "--mock",
+          "m",
+          "--ref-dir",
+          "\{dir}/other",
+          "--output",
+          "\{dir}/other/out.json",
+        ],
+        dir~,
+        under=below_closed(closed, "\{closed}/work"),
+      )
+      reports.push(report)
+    }
+    inspect(
+      reports.join(""),
+      content=(
+        #|status 2
+        #|stderr:
+        #|smock import-openapi: invalid value "sub/doc.json" for <document>: must lie under --ref-dir "<dir>/other"
+        #|status 1
+        #|sub/missing.json: cannot be read: no such file
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
+    inspect(listing("\{dir}/other"), content="")
   })
 }
 

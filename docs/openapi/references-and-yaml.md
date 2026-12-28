@@ -172,7 +172,9 @@ smock import-openapi api/openapi.yaml --mock petstore --ref-dir . --output defs/
 ```
 
 A document outside `--ref-dir`, or a `--ref-dir` that is not a directory,
-is a usage error, with exit status 2.
+is a usage error, with exit status 2. So is a document that can be read, but
+whose directory's real path the system cannot give, such as one that is too
+long, when `--ref-dir` is given: smock cannot tell whether it lies under it.
 
 A problem in another file names it as `--ref-dir`, as given, joined with
 its path under `--ref-dir`, such as `./api/responses/ok.yaml` above.

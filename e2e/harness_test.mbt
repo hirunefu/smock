@@ -895,20 +895,28 @@ async fn smock_stdout(args : Array[String]) -> (Int32, String) {
 /// Runs `smock <args>` with only `env` as its environment, in the working
 /// directory `cwd` (by default the test's own), until it exits by itself,
 /// and returns its exit status and what it wrote to stdout and to stderr.
-/// When the tests collect coverage, its coverage counters are kept
-/// (`keep_counters`) and left out of its stdout. With `dump`, smock is
-/// asked for them in any case, and they stay in its stdout.
+/// `under`, when given, is a command that runs smock as its last arguments,
+/// as for `with_smock`. When the tests collect coverage, its coverage
+/// counters are kept (`keep_counters`) and left out of its stdout. With
+/// `dump`, smock is asked for them in any case, and they stay in its stdout.
 async fn smock_output(
   args : Array[String],
   env~ : Map[String, String] = Map([]),
   cwd~ : String = ".",
+  under~ : Array[String] = [],
   dump~ : Bool = false,
 ) -> (Int32, String, String) {
   build.wait()
-  let smock = @fs.realpath(binary)
+  let command = [..under, @fs.realpath(binary), ..args]
   let env = coverage_env(env, dump~)
   let result = @async.with_timeout_opt(patience_ms, () => {
-    @process.collect_output(smock, args, extra_env=env, inherit_env=false, cwd~)
+    @process.collect_output(
+      command[0],
+      command[1:],
+      extra_env=env,
+      inherit_env=false,
+      cwd~,
+    )
   })
   guard result is Some((status, stdout, stderr)) else {
     fail("smock \{args.join(" ")} did not exit in time")
@@ -1592,15 +1600,19 @@ async fn exchange_each(
 }
 
 ///|
-/// Runs `smock import-openapi <args>` in the working directory `cwd` until
-/// it exits, and renders its exit status, then what it wrote to stdout and,
-/// if anything, to stderr, with `dir` written `<dir>`.
+/// Runs `smock import-openapi <args>` in the working directory `cwd`, under
+/// the command `under` when given (see `smock_output`), until it exits, and
+/// renders its exit status, then what it wrote to stdout and, if anything,
+/// to stderr, with `dir` written `<dir>`.
 async fn import_openapi(
   args : Array[String],
   dir~ : String = "",
   cwd~ : String = ".",
+  under~ : Array[String] = [],
 ) -> String {
-  let report = exit_report(smock_output(["import-openapi", ..args], cwd~))
+  let report = exit_report(
+    smock_output(["import-openapi", ..args], cwd~, under~),
+  )
   if dir == "" {
     report
   } else {

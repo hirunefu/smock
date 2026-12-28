@@ -1,4 +1,5 @@
-{"file":"cmd/smock/import_openapi.mbt","definition":"import_openapi","text":"6e0c4735200584d8","pinned":{"BODY":1,"IFC":4,"DEL":9,"AOR":2,"INT":6},"full":{"BODY":1,"IFC":7,"DEL":9,"AOR":2,"INT":13}}
+{"file":"cmd/smock/import_openapi.mbt","definition":"import_openapi","text":"40c27c7ada822eb9","pinned":{"BODY":1,"IFC":5,"LCR":1,"NOT":1,"DEL":8,"AOR":2,"INT":5},"full":{"BODY":1,"IFC":8,"LCR":1,"NOT":1,"DEL":8,"AOR":2,"INT":10}}
+{"file":"cmd/smock/import_openapi.mbt","definition":"usage_error","text":"2d13d44c662065f6","pinned":{"BODY":1,"DEL":1,"INT":1},"full":{"BODY":1,"DEL":1,"INT":3}}
 {"file":"cmd/smock/import_openapi.mbt","definition":"real_directories","text":"c56b26b4542d4847","pinned":{"BODY":1,"IFC":1,"NOT":1},"full":{"BODY":1,"IFC":2,"NOT":1}}
 {"file":"cmd/smock/import_openapi.mbt","definition":"real_path","text":"2420569fa2401148","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"cmd/smock/import_openapi.mbt","definition":"is_directory","text":"99243be70dee7d67","pinned":{"BODY":1,"BOOL":1},"full":{"BODY":1,"BOOL":1}}

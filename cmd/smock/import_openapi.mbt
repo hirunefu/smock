@@ -6,8 +6,8 @@
 /// Stubs from <m> operations, <w> warnings`, which names the file as a
 /// problem's line does, or `nothing written: <e> errors`. Returns the exit
 /// status: 0 when the file was written, warnings or not, 1 when nothing was
-/// written, and 2 for a document outside `--ref-dir`, a usage error printed
-/// on stderr.
+/// written, and 2 for a document that does not lie under `--ref-dir`, or
+/// that cannot be told to, a usage error printed on stderr.
 ///
 /// The output is checked before the document is read (see
 /// `refused_output`), so that a mistyped path never costs a hand-written
@@ -16,14 +16,19 @@
 /// just before writing.
 async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
   let (inside, document_dir) = real_directories(settings)
-  let name = settings.document_name_under(
-    ref_dir=inside.to_option(),
-    document_dir~,
-  ) catch {
-    err => {
-      eprintln("smock import-openapi: \{err.message()}")
-      return 2
-    }
+  let named : Result[String, @settings.InvalidSetting] = try
+    settings.document_name_under(ref_dir=inside.to_option(), document_dir~)
+  catch {
+    err => Err(err)
+  } noraise {
+    name => Ok(name)
+  }
+  // When the document's directory alone cannot be resolved, the document is
+  // read before it is refused, so that one that cannot be read, such as one
+  // in a directory that does not exist, is reported as that.
+  let read_first = document_dir is None && inside is Ok(_)
+  if named is Err(err) && !read_first {
+    return usage_error(err)
   }
   let output = settings.output
   if refused_output(settings) is Some(reason) {
@@ -39,6 +44,10 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
         "cannot be read: \{reason}; smock reads no URLs: download the document first",
       )
     Err(reason) => return nothing_written(document, "cannot be read: \{reason}")
+  }
+  let name = match named {
+    Ok(name) => name
+    Err(err) => return usage_error(err)
   }
   let options = @importopenapi.Options(
     root=name,
@@ -92,6 +101,13 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
   }
   println("wrote \{summary.to_string()}")
   0
+}
+
+///|
+/// Prints the usage error `err` to stderr, and returns the exit status 2.
+fn usage_error(err : @settings.InvalidSetting) -> Int32 {
+  eprintln("smock import-openapi: \{err.message()}")
+  2
 }
 
 ///|

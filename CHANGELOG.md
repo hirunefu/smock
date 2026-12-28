@@ -33,6 +33,14 @@ of each GitHub release include its section
   HEAD never does. A request refused before its method was read still gets
   it ([Responses and errors](docs/admin-api.md#responses-and-errors),
   [smock#560](https://github.com/hirunefu/smock/issues/560)).
+- `smock import-openapi` refuses a document outside `--ref-dir` also when
+  the system cannot give the real path of the document's directory, such as
+  one that is too long. It converted the document as if it lay right in
+  `--ref-dir`. A document under `--ref-dir` is refused too when its
+  directory has no such path, since smock cannot tell the two apart
+  ([References to other
+  files](docs/openapi/references-and-yaml.md#references-to-other-files),
+  [smock#556](https://github.com/hirunefu/smock/issues/556)).
 
 ## [0.5.1] - 2026-12-28
 
