@@ -1161,13 +1161,13 @@ pub fn ImportOpenapiSettings::document_name_under(
   if document_dir == Some(ref_dir) {
     return name
   }
-  guard document_dir is Some(document_dir) && is_under(document_dir, ref_dir) else {
-    raise InvalidArgument(
-      name="document",
-      value=self.document,
-      reason="must lie under --ref-dir \{given.escape()}",
-    )
-  }
+  let outside = InvalidArgument(
+    name="document",
+    value=self.document,
+    reason="must lie under --ref-dir \{given.escape()}",
+  )
+  guard document_dir is Some(document_dir) else { raise outside }
+  guard is_under(document_dir, ref_dir) else { raise outside }
   "\{document_dir[under(ref_dir).length():]}/\{name}"
 }
 
