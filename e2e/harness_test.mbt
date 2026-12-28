@@ -939,9 +939,9 @@ fn exit_report(output : (Int32, String, String)) -> String {
 ///|
 /// `report`, how a run of smock ended, with each reason that follows
 /// `cannot be read: ` or `cannot be written: `, up to the end of its line,
-/// written `<reason>`. It is for a reason in the operating system's words,
-/// which no document of smock gives: the test then checks that there is
-/// one, and all of the report but its words.
+/// written `<reason>`. It is for a reason whose words no document of smock
+/// gives, such as the operating system's: the test then checks that there
+/// is one, and all of the report but its words.
 fn without_reasons(report : String) -> String {
   let lines = []
   for line in report.split("\n") {
