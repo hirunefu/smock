@@ -3117,18 +3117,19 @@ verdict: the mutation runner and its data, the exclusion list, the
 coverage wrapper with its floors and scope, the canary's verdicts, the
 lists of packages at L4 and of tests kept, the checks of those two lists
 and of the ledgers, the merge and release checks, the mutation and
-coverage workflows, the protobuf fixtures' build and the e2e tests'
-harness, the lists of cases that protobuf's conformance suite,
-h2spec and the YAML test suite may fail, the scripts that run those
-suites and judge their results, and the scripts that install or build
-their tools at the versions they pin: h2spec's install, and the build of
-protobuf's conformance runner with the protoc it needs. It also names the
+coverage workflows, the protobuf fixtures and their build, the e2e tests'
+harness and the OpenAPI document it checks the Admin API against, the
+lists of cases that protobuf's conformance suite, h2spec and the YAML
+test suite may fail, the scripts that run those suites and judge their
+results, and the scripts that install or build their tools at the
+versions they pin: h2spec's install, and the build of protobuf's
+conformance runner with the protoc it needs. It also names the
 own test of each script it names, such as the merge check's, the coverage
 ratchet's and the changed-lines job's, since a loosened test lets its
-script change unseen. The list fixes the paths of the files that do not
-exist yet, and each line names the issue that creates them. A change that
-adds a file that decides a verdict puts it at a path the list names, or
-adds its path to the list in the same change. The report reads the
+script change unseen. The issue that a line names is where the file, or
+its place on the list, comes from. A change that adds a file that decides
+a verdict puts it at a path the list names, or adds its path to the list
+in the same change. The report reads the
 base's list and the head's, so a file still shows when the same change
 takes its path off the list.
 
