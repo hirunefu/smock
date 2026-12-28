@@ -283,7 +283,7 @@
 {"file":"server/reload.mbt","definition":"Reloader::run","text":"ca5a3b65f7bcd1fe","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":2,"STR":3},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":2,"STR":6}}
 {"file":"server/reload.mbt","definition":"Reloader::check","text":"3d0dd28b4a4ab9f8","pinned":{"BODY":1,"IFC":3,"DEL":5,"BOOL":1,"STR":10},"full":{"BODY":1,"IFC":6,"DEL":5,"BOOL":1,"STR":20}}
 {"file":"server/reload.mbt","definition":"diagnostics_json","text":"bfa28142c195846c","pinned":{"BODY":1,"STR":3},"full":{"BODY":1,"STR":6}}
-{"file":"server/replica.mbt","definition":"replica_name","text":"7e1fe01c6dda04cd","pinned":{"BODY":1,"INT":1,"STR":7},"full":{"BODY":1,"INT":2,"STR":12}}
+{"file":"server/replica.mbt","definition":"replica_name","text":"d0e134994a2fbbd2","pinned":{"BODY":1,"IFC":1,"INT":2,"STR":7},"full":{"BODY":1,"IFC":2,"INT":2,"STR":11}}
 {"file":"server/requests.mbt","definition":"header_text","text":"7e8d0e5afd3ccedd","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"server/requests.mbt","definition":"MockPorts::commit","text":"beb744c88203c7a9","pinned":{"BODY":1,"IFC":1,"DEL":1},"full":{"BODY":1,"IFC":1,"DEL":1}}
 {"file":"server/requests.mbt","definition":"MockPorts::done","text":"de070e52d177b4a5","pinned":{"BODY":1,"IFC":1,"DEL":2},"full":{"BODY":1,"IFC":1,"DEL":2}}

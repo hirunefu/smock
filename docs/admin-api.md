@@ -59,7 +59,8 @@ for local use. The `smock starting` log entry says whether it is on
 
 Every response, errors included, names the replica that handled it in
 `Smock-Replica`: the host name, which in Kubernetes is the Pod's hostname.
-Every JSON response has a `warnings` array, which carries a
+It is `unknown` when the system gives smock no host name, or one that is
+not UTF-8. Every JSON response has a `warnings` array, which carries a
 `per_replica_state` warning when `--replicas` is above 1.
 
 Errors take the form `{"error": <code>, "message": ..., "warnings": [...]}`,

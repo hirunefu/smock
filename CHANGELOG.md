@@ -8,6 +8,15 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Fixed
+
+- `smock serve` starts on a system whose host name is not UTF-8. When a
+  `uname` command was on the `PATH`, it exited with status 1 and wrote
+  only the name of a decoding error. `Smock-Replica` is now `unknown`
+  there, as it is when the system gives no host name
+  ([Responses and errors](docs/admin-api.md#responses-and-errors),
+  [smock#554](https://github.com/hirunefu/smock/issues/554)).
+
 ## [0.5.1] - 2026-12-28
 
 **Upgrading from 0.5.0.** This release corrects bugs, most of them in
