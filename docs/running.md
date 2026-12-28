@@ -418,6 +418,9 @@ gets this one:
   `openssl s_client -connect 127.0.0.1:8443 </dev/null | openssl x509 >smock.pem`
   and `curl --cacert smock.pem https://localhost:8443/`, and check its
   fingerprint against the log with `openssl x509 -in smock.pem -noout -fingerprint -sha256`.
+- When smock cannot generate the certificate at startup, `smock serve` logs
+  `cannot generate a self-signed certificate`, with OpenSSL's reason, and
+  exits with status 1.
 - With default certificate files configured, nothing is generated.
 
 ## The `Date` header
