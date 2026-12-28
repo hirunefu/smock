@@ -468,7 +468,8 @@ let no_algorithms : String =
 /// smock cannot generate the certificate at startup, `smock serve` logs
 /// `cannot generate a self-signed certificate`, with OpenSSL's reason, and
 /// exits with status 1." `OPENSSL_CONF` gives smock's OpenSSL a
-/// configuration without algorithms (openssl-env(7)). The reason's words
+/// configuration without algorithms (openssl-env(7)). The entry's `error`
+/// repeats the message and gives the reason after it. The reason's words
 /// are OpenSSL's, so only that there is one is checked.
 async test "when smock cannot generate the self-signed certificate at startup, smock serve logs why and exits with status 1" {
   with_scratch(dir => {
@@ -476,11 +477,14 @@ async test "when smock cannot generate the self-signed certificate at startup, s
     let stopped = run_smock(["serve", "--port", "0"], env={
       "OPENSSL_CONF": "\{dir}/openssl.cnf",
     })
+    let start = "cannot generate a self-signed certificate: "
     let out = ["status \{stopped.status}"]
     for line in stopped.logs {
       let entry = @json.parse(line)
       if entry is { "level": "error", "msg": String(msg), .. } {
-        let reason = entry is { "error": String(error), .. } && error != ""
+        let reason = entry is { "error": String(error), .. } &&
+          error.has_prefix(start) &&
+          error.length() > start.length()
         out.push("\{msg}, with a reason: \{reason}")
       }
     }
