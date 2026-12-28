@@ -371,6 +371,50 @@ async test "h2c: a GOAWAY from the client leaves the stream it has opened to be 
 }
 
 ///|
+async test "h2c: a DATA frame whose padding is as long as its whole payload ends the connection with GOAWAY PROTOCOL_ERROR, the request it belongs to, which had not ended, never reaches the Mocks, and a fresh connection is served" {
+  with_definitions([("m.json", faults)], dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let raw = smock.raw_h2()
+      defer raw.close()
+      raw.send([
+        headers_frame(
+          1,
+          raw.block(request_fields("POST", "/fast", "localhost")),
+          end_stream=false,
+        ),
+      ])
+      // DATA on stream 1 with PADDED alone, a payload of 4 octets and a Pad
+      // Length of 4, which leaves room for 3. RFC 9113, section 6.1: "If the
+      // length of the padding is the length of the frame payload or greater,
+      // the recipient MUST treat this as a connection error (Section 5.4.1)
+      // of type PROTOCOL_ERROR." moonhttp's encoder writes no such frame.
+      let head : @http2.FrameHeader = {
+        length: 4,
+        ftype: @http2.frame_data,
+        flags: @http2.flag_padded,
+        stream_id: 1,
+      }
+      raw.send_bytes(head.encode() + b"\x04xxx")
+      let ended = raw.runs_until_closed()
+      // A request "reaches the Mocks once the client has sent all of it"
+      // (docs/http2.md, What a Stub sees).
+      let entries = journaled(smock)
+      inspect(
+        "\{ended}\nin the Journal: \{entries.escape()}\n\{smock.fresh()}",
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|GOAWAY last=1 PROTOCOL_ERROR
+          #|then a FIN
+          #|in the Journal: ""
+          #|then a fresh connection: 200 fast
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "h2c: requests are counted in the request metrics with the same mock and stub labels as over HTTP/1.1" {
   with_definitions(two_mocks(default=false), dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
