@@ -481,11 +481,12 @@ async test "the Admin API answers HEAD where it answers GET, with the same heade
 }
 
 ///|
-/// docs/admin-api.md, Responses and errors: HEAD gets no body, and "That
-/// holds for an error too, also for a request that is not valid HTTP/1.1 or
-/// is over a limit, once smock has read its method." The header fields are
-/// GET's, Content-Length among them (RFC 9110, sections 8.6 and 9.3.2). The
-/// codes are those that openapi/admin.json, ErrorCode, gives (#560).
+/// docs/admin-api.md, Responses and errors: "An error in answer to HEAD has
+/// no body either, also for a request that is not valid HTTP/1.1 or is over a
+/// limit, once smock has read its method." The header fields of these
+/// refusals are GET's, Content-Length among them (RFC 9110, sections 8.6 and
+/// 9.3.2). The codes are those that openapi/admin.json, ErrorCode, gives
+/// (#560).
 async test "the Admin API's refusal of a HEAD that is not valid HTTP/1.1, or is over a limit, has the header fields that a GET gets, Content-Length included, and no body, but for a HEAD whose method smock has not read" {
   let _ = with_smock(["--port", "0", "--header-size-limit", "1024"], smock => {
     // What comes after the method. Each request is short, so that smock has
