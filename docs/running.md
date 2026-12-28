@@ -263,12 +263,12 @@ flight, so that Ctrl-C stops a local smock promptly.
   delays go on. Over HTTP/1.1, an event stream whose client has gone away
   counts too, until smock next writes an event to it and notices, which an
   event's long delay can put off until the drain timeout.
-- Each HTTP/2 connection, idle or not, gets GOAWAY, then a PING. Once the
-  client answers the PING, or a second later at most, a second GOAWAY names
-  the last stream smock received. The HTTP/2 streams up to it finish, as
-  above, and the client sends the others again on a new connection. Once
-  no HTTP/2 stream is in progress, the connection closes
-  ([The drain](http2.md#the-drain)).
+- Each HTTP/2 connection, idle or not, gets GOAWAY, then a PING, unless it
+  is already closing after a GOAWAY. Once the client answers the PING, or a
+  second later at most, a second GOAWAY names the last stream smock
+  received. The HTTP/2 streams up to it finish, as above, and the client
+  sends the others again on a new connection. Once no HTTP/2 stream is in
+  progress, the connection closes ([The drain](http2.md#the-drain)).
 - smock exits with status 0 as soon as nothing is in flight, and at the
   latest when the drain timeout (`--drain-timeout-ms`) expires: what is still
   running then is cut. Keep the Pod's `terminationGracePeriodSeconds` above

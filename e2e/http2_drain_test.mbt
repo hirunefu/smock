@@ -439,3 +439,50 @@ async test "h2c: a connection whose preface is still arriving when SIGTERM comes
     )
   })
 }
+
+///|
+async test "h2c: SIGTERM while a connection closes after the GOAWAY of a close Fault brings it no other GOAWAY and no PING: it closes with a FIN a second after that GOAWAY, as without the drain, and smock exits with status 0" {
+  // docs/http2.md, The drain, step 1: "A connection that is already closing
+  // after a GOAWAY gets no other GOAWAY and no PING". The first GOAWAY of a
+  // drain would name 2^31-1, and RFC 9113, section 6.8, says "Endpoints MUST
+  // NOT increase the value they send in the last stream identifier".
+  //
+  // SIGTERM comes within the second for which smock reads on after the
+  // GOAWAY. Were it later, the connection would have closed before the
+  // drain, and every assertion here holds all the same.
+  with_definitions(fault_definitions(), dir => {
+    let stopped = with_smock(
+      ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],
+      smock => {
+        let raw = smock.raw_h2()
+        defer raw.close()
+        let start = @async.now()
+        raw.send([raw.get(1, "/close")])
+        let goaway = raw.frames_until(start, is_goaway)
+        smock.terminate()
+        let after = raw.frames_until(start, _ => false)
+        inspect(
+          [
+            ..goaway.shown,
+            "SIGTERM, then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "exit status \{smock.exited()}",
+          ].join("\n"),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|GOAWAY last=1 NO_ERROR
+            #|SIGTERM, then: 0 frames, a FIN, about a second after the GOAWAY: true
+            #|exit status 0
+          ),
+        )
+      },
+    )
+    inspect(
+      drain_entries(stopped.logs),
+      content=(
+        #|{"level":"info","msg":"drain started","timeoutMs":10000}
+        #|{"level":"info","msg":"drain ended","connectionsCut":0}
+      ),
+    )
+  })
+}

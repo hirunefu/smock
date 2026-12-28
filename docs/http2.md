@@ -923,7 +923,10 @@ suggests (section 6.8), so that no request the client has sent is lost.
 1. The connection, idle or not, gets GOAWAY with `NO_ERROR` and the
    highest stream ID there is, 2^31-1, then a PING. The client opens no
    more streams, and the streams it has already sent, which smock may not
-   have received yet, are still served.
+   have received yet, are still served. A connection that is already
+   closing after a GOAWAY gets no other GOAWAY and no PING, since no
+   GOAWAY may name a higher stream ID than one before it (RFC 9113,
+   section 6.8).
 2. A client that answers the PING has read the GOAWAY. smock then sends a
    second GOAWAY with `NO_ERROR`, which names the last stream it received.
    When no answer comes, it sends it a second after the first.
