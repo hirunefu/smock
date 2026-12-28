@@ -358,6 +358,28 @@ async test "h2c: an event larger than the client's frame size goes out in severa
       out.push("--- the stream's window widened")
       raw.send([WindowUpdate(stream_id=3, increment=20_000)])
       out.push(raw.frames_until_end_of(3))
+      // "A stream that the client resets [...] while its body waits for
+      // window, stops waiting at once, and gets no more of its response"
+      // (docs/http2.md, Streams that wait), and an event waits "as a large
+      // body does" (Server-Sent Events). So it is too when the reset comes
+      // right behind the window that the event waits for, in one write: no
+      // more of the event goes out, and the request is in the Journal. The
+      // connection window has 15,493 octets left, more than the 10,008 of
+      // the event that wait.
+      out.push("--- another stream's window widened, and the stream reset")
+      raw.send([raw.get(5, "/big")])
+      out.push(raw.runs_until(data_seen(5, 10_000)))
+      raw.send([
+        WindowUpdate(stream_id=5, increment=20_000),
+        RstStream(stream_id=5, error_code=@http2.error_cancel),
+      ])
+      let entries = smock.journal_once(3, within=patience_ms)
+      raw.send([fence])
+      let after = raw.frames_until_ping_ack()
+      out.push(
+        "before the PING's acknowledgement: \{if after == "" { "nothing" } else { after }}",
+      )
+      out.append(entries)
       inspect(
         out.join("\n"),
         content=(
@@ -375,6 +397,13 @@ async test "h2c: an event larger than the client's frame size goes out in severa
           #|--- the stream's window widened
           #|DATA 3 10008 octets
           #|DATA 3 END_STREAM 13 octets
+          #|--- another stream's window widened, and the stream reset
+          #|HEADERS 5 END_HEADERS [:status: 200, content-type: text/event-stream, date: <now>]
+          #|DATA 5: 1 frames, 10000 octets
+          #|before the PING's acknowledgement: nothing
+          #|/big: stub "big", status 200
+          #|/big: stub "big", status 200
+          #|/big: stub "big", status 200
         ),
       )
     })
