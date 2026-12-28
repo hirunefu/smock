@@ -488,7 +488,9 @@ async test "h2c: SIGTERM while a connection closes after the GOAWAY of a close F
 }
 
 ///|
-/// `lines`, without each line of `early` that comes before the line `last`.
+/// `lines`, which `RawH2::unblock_huge` returned, without each line of
+/// `early` that comes before the line `last`. A run of DATA that only such
+/// lines parted is one line again.
 fn without_before(
   lines : Array[String],
   early : Array[String],
@@ -497,7 +499,7 @@ fn without_before(
   let end = lines.search(last).unwrap_or(0)
   let out = []
   for i, line in lines {
-    if i >= end || !early.contains(line) {
+    if i >= end || !(early.contains(line) || out.last() == Some(line)) {
       out.push(line)
     }
   }
