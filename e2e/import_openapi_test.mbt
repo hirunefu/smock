@@ -877,6 +877,29 @@ async test "smock import-openapi refuses a symlink, a directory, a FIFO, a missi
       @fs.read_file("\{dir}/api/petstore.json").text() == petstore_document,
       content="true",
     )
+    // The guide: "The directory of `--output` must exist". The root
+    // directory does, so an output right under it is not refused, and the
+    // problem is the document's. The document is missing, so that a run as
+    // root writes nothing there either.
+    let name = dir[dir.rev_find("/").unwrap_or(0) + 1:]
+    inspect(
+      import_openapi(
+        [
+          "\{dir}/api/missing.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "/\{name}.json",
+        ],
+        dir~,
+      ),
+      content=(
+        #|status 1
+        #|<dir>/api/missing.json: cannot be read: no such file
+        #|nothing written: 1 errors
+        #|
+      ),
+    )
   })
 }
 
