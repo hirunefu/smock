@@ -1358,10 +1358,11 @@ let huge_grant : Int32 = 8_000_000
 ///|
 /// On a connection opened with `settings` false, to a smock that serves
 /// `huge_definitions`: sends the client's SETTINGS, with stream windows of
-/// `huge_grant` octets, and `requests`, the first of them `GET /huge` on
-/// stream 1, in one write, then reads until that body has used up the
-/// connection window, its first 65,535 octets. Returns what it read, as
-/// `runs_until` shows it.
+/// `huge_grant` octets, and `requests`, in one write, then reads until the
+/// response to the first of them has used up the connection window with its
+/// first 65,535 octets. That request is on stream 1, and its response is
+/// larger than the stream's window: `GET /huge`, or one that a Stub of the
+/// test's own answers so. Returns what it read, as `runs_until` shows it.
 async fn RawH2::begin_huge(
   self : RawH2,
   requests : Array[@http2.Frame],
