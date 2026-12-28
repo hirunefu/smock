@@ -674,3 +674,76 @@ async test "h2c: a close Fault on a request that ends after the final GOAWAY of 
     )
   })
 }
+
+///|
+async test "h2c: a request that reaches its read timeout between the drain's PING, which the client does not acknowledge, and the final GOAWAY is reset with CANCEL, alone: the final GOAWAY still comes a second after the PING, and the connection closes with a FIN a second later" {
+  with_definitions([("m.json", drain_defs)], dir => {
+    let stopped = with_smock(
+      [
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "900", "--drain-timeout-ms",
+        "10000",
+      ],
+      smock => {
+        let raw = smock.raw_h2()
+        defer raw.close()
+        // A request that never ends.
+        raw.send([
+          headers_frame(
+            1,
+            raw.block(request_fields("POST", "/fast", "localhost")),
+            end_stream=false,
+          ),
+          fence,
+        ])
+        let _ = raw.frames_until_ping_ack()
+        let start = @async.now()
+        smock.terminate()
+        let warned = raw.frames_until(start, is_ping)
+        let told = raw.frames_until(start, frame => {
+          frame is GoAway(last_stream_id=1, ..)
+        })
+        let after = raw.frames_until(start, _ => false)
+        // docs/http2.md, Timeouts: a stream whose request has not all
+        // arrived within the read timeout "gets RST_STREAM CANCEL"; and The
+        // drain, step 2: "When no answer comes, it sends it a second after
+        // the first."
+        //
+        // The read timeout is shorter than that second and began earlier, so
+        // the reset always comes before the final GOAWAY. Were SIGTERM later
+        // than the read timeout, it would come before the first GOAWAY too,
+        // which is as right, so it is shown apart.
+        let frames = [..warned.shown, ..told.shown]
+        let reset = "RST_STREAM 1 CANCEL"
+        inspect(
+          [
+            "the connection:",
+            ..frames.filter(shown => shown != reset),
+            "the stream, before the final GOAWAY:",
+            ..frames.filter(shown => shown == reset),
+            "the final GOAWAY about a second after the PING: \{about_a_second(told.end_ms - warned.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(after.end_ms - told.end_ms)}",
+            "exit status \{smock.exited()}",
+          ].join("\n"),
+          content=(
+            #|the connection:
+            #|GOAWAY last=2147483647 NO_ERROR
+            #|PING
+            #|GOAWAY last=1 NO_ERROR
+            #|the stream, before the final GOAWAY:
+            #|RST_STREAM 1 CANCEL
+            #|the final GOAWAY about a second after the PING: true
+            #|then: 0 frames, a FIN, about a second after the final GOAWAY: true
+            #|exit status 0
+          ),
+        )
+      },
+    )
+    inspect(
+      drain_entries(stopped.logs),
+      content=(
+        #|{"level":"info","msg":"drain started","timeoutMs":10000}
+        #|{"level":"info","msg":"drain ended","connectionsCut":0}
+      ),
+    )
+  })
+}
