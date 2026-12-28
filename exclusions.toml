@@ -1254,6 +1254,20 @@ category = "UNREACHABLE"
 reason = "An abort arm, which an invariant guards; its message: \"a reply of a built-in service encodes\"."
 reviewer = ""
 
+# server's uncovered point in grpc_reflection.mbt (#447, step 5 of the
+# test review, #343): an abort arm that an invariant guards (UNREACHABLE).
+# Only a gRPC call reaches the reflection service, and H2Request::new
+# gives each gRPC call its deframer.
+
+[[exclusion]]
+file = "server/grpc_reflection.mbt"
+definition = "H2Connection::answer_reflection"
+position = "11:5"
+text = "8e813d8ffad187ad"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a gRPC call reads its framing\"."
+reviewer = ""
+
 # #328's batch (cookies and metrics; the survivors of the first weekly
 # run, 44423781036, that no test can kill): mutants that no input can tell
 # from the code, and the fill value of an empty array. The compiler's
