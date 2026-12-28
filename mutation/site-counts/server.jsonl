@@ -80,9 +80,9 @@
 {"file":"server/grpc.mbt","definition":"H2Connection::queue_reply","text":"e2ed715882555917","pinned":{"BODY":1,"ROR":3,"IFC":6,"DEL":6,"BOOL":2,"AOR":1,"INT":24},"full":{"BODY":1,"ROR":3,"IFC":12,"DEL":6,"BOOL":2,"AOR":1,"INT":24}}
 {"file":"server/grpc.mbt","definition":"H2Connection::end_with_trailers","text":"e116b9d0cf2cf852","pinned":{"BODY":1,"DEL":2,"BOOL":2},"full":{"BODY":1,"DEL":2,"BOOL":2}}
 {"file":"server/grpc.mbt","definition":"H2Connection::refuse_call","text":"127f95956444b966","pinned":{"BODY":1,"IFC":1,"NOT":1,"DEL":4,"BOOL":1},"full":{"BODY":1,"IFC":2,"NOT":1,"DEL":4,"BOOL":1}}
-{"file":"server/grpc.mbt","definition":"reply_head","text":"889bee0d3bfbb509","pinned":{"BODY":1,"IFC":3,"NOT":1,"DEL":5,"BOOL":2,"AOR":1,"INT":1,"STR":5},"full":{"BODY":1,"IFC":6,"NOT":1,"DEL":5,"BOOL":2,"AOR":1,"INT":3,"STR":10}}
+{"file":"server/grpc.mbt","definition":"reply_head","text":"b1fee468faab2974","pinned":{"BODY":1,"IFC":2,"NOT":1,"DEL":5,"BOOL":2,"AOR":1,"INT":1,"STR":5},"full":{"BODY":1,"IFC":4,"NOT":1,"DEL":5,"BOOL":2,"AOR":1,"INT":3,"STR":10}}
 {"file":"server/grpc.mbt","definition":"status_trailers","text":"7e1d95031a4ed677","pinned":{"BODY":1,"IFC":2,"DEL":3,"AOR":1,"INT":1,"STR":3},"full":{"BODY":1,"IFC":2,"DEL":3,"AOR":1,"INT":3,"STR":6}}
-{"file":"server/grpc.mbt","definition":"push_metadata","text":"c5702465ef47e66e","pinned":{"BODY":1,"IFC":2,"DEL":2,"BOOL":2,"INT":1,"STR":1},"full":{"BODY":1,"IFC":4,"DEL":2,"BOOL":2,"INT":2,"STR":2}}
+{"file":"server/grpc.mbt","definition":"push_metadata","text":"89e28aa1557b1891","pinned":{"BODY":1,"IFC":1,"DEL":2,"BOOL":2,"INT":1,"STR":1},"full":{"BODY":1,"IFC":2,"DEL":2,"BOOL":2,"INT":2,"STR":2}}
 {"file":"server/grpc.mbt","definition":"trailers_only","text":"6e69fd66ad249f06","pinned":{"BODY":1,"IFC":4,"NOT":1,"DEL":7,"AOR":1,"INT":1,"STR":8},"full":{"BODY":1,"IFC":5,"NOT":1,"DEL":7,"AOR":1,"INT":3,"STR":16}}
 {"file":"server/grpc.mbt","definition":"smock_mock_of","text":"39ac645155c23464","pinned":{"BODY":1,"IFC":1,"STR":1},"full":{"BODY":1,"IFC":2,"STR":2}}
 {"file":"server/grpc_checks.mbt","definition":"CallRefusal::http_status","text":"f96d30a19c68bb2b","pinned":{"BODY":1,"STR":3},"full":{"BODY":1,"STR":6}}
