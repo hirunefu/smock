@@ -647,8 +647,9 @@ async test "h2c: the drain sends no GOAWAY and no PING after the GOAWAY of an er
   // That needs the socket's buffers to take less than each client grants.
   // Where they take it all, or smock is slow, GOAWAYs of the drain go out
   // before that of the error or the defence. That is as right, so they are
-  // left out of what the test shows when they come before it. What comes of
-  // the body is not this test's matter, so its DATA is left out too.
+  // left out of what the test shows when they come before it. Nothing comes
+  // after it, no more of the body either: "The connection then closes at
+  // once. Its streams in progress end with it" (Defences, #561).
   with_definitions(huge_definitions([]), dir => {
     let stopped = with_smock(
       ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],
@@ -696,7 +697,7 @@ async test "h2c: the drain sends no GOAWAY and no PING after the GOAWAY of an er
               "GOAWAY last=2147483647 NO_ERROR", "PING", "GOAWAY last=1 NO_ERROR",
             ],
             own,
-          ).filter(shown => !shown.has_prefix("DATA "))
+          )
         }
         inspect(
           [
@@ -715,14 +716,17 @@ async test "h2c: the drain sends no GOAWAY and no PING after the GOAWAY of an er
           ].join("\n"),
           content=(
             #|a WINDOW_UPDATE of 0 while the first GOAWAY waits:
+            #|DATA 1: whole frames, some of the 8000000 octets granted
             #|GOAWAY last=1 PROTOCOL_ERROR
             #|closed
             #|a flood of PRIORITY frames while the first GOAWAY waits:
+            #|DATA 1: whole frames, some of the 8000000 octets granted
             #|GOAWAY last=1 ENHANCE_YOUR_CALM
             #|closed
             #|the first GOAWAY, then a frame that is too large, then the final GOAWAY due:
             #|GOAWAY last=2147483647 NO_ERROR
             #|PING
+            #|DATA 1: whole frames, some of the 8000000 octets granted
             #|GOAWAY last=1 FRAME_SIZE_ERROR
             #|closed
             #|exit status 0

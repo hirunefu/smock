@@ -1419,6 +1419,68 @@ async fn RawH2::unblock_huge(
 }
 
 ///|
+/// Stubs for `huge_definitions` whose responses wait while a body is being
+/// written (`RawH2::block_waiting`): `/late` answers with a short body after
+/// a delay of 300 ms, and `/ticks` with an event stream, whose HEADERS go out
+/// at once, its first event after 300 ms and its second 2000 ms later.
+let waiting_stubs : Array[String] = [
+  (
+    #|{ "id": "late", "mock": "m", "request": { "path": "/late" },
+    #|  "response": { "status": 200, "body": "late" },
+    #|  "fault": { "delay": { "fixed": 300 } } }
+  ),
+  (
+    #|{ "id": "ticks", "mock": "m", "request": { "path": "/ticks" },
+    #|  "response": { "status": 200, "events": [
+    #|    { "delay": 300, "data": "one" }, { "delay": 2000, "data": "two" } ] } }
+  ),
+]
+
+///|
+/// On a connection opened with `settings` false, to a smock that serves
+/// `huge_definitions` with `waiting_stubs`: has three streams in progress at
+/// once. `GET /huge` is on stream 1, whose task is blocked in a write until
+/// the client reads again (`begin_huge`, `block_huge`). `GET /late` and `GET
+/// /ticks` are on streams 3 and 5. smock has begun to answer all three when
+/// this returns, so 300 ms later a response and an event wait for that
+/// write. Returns what `block_huge` does.
+async fn RawH2::block_waiting(self : RawH2) -> String {
+  let _ = self.begin_huge([
+    self.get(1, "/huge"),
+    self.get(3, "/late"),
+    self.get(5, "/ticks"),
+  ])
+  self.block_huge()
+}
+
+///|
+/// After `block_waiting`, which returned `before`: reads again until smock
+/// ends the connection, and returns what came from smock's first GOAWAY on,
+/// as `unblock_huge` shows it. What came before it is left out, since it
+/// depends on the socket's buffers and on when smock read the client's last
+/// frames: where the buffers take the whole grant, the response and the
+/// event that waited come before the GOAWAY, and rightly so.
+async fn RawH2::from_goaway(self : RawH2, before : String) -> Array[String] {
+  let lines = self.unblock_huge(before, _ => false)
+  let goaway = lines.search_by(line => line.has_prefix("GOAWAY ")).unwrap_or(0)
+  lines[goaway:].to_owned()
+}
+
+///|
+/// The Journal's entries of `/late` and `/ticks` (`waiting_stubs`), as
+/// `journal_once` shows them, once there are `count` of them, sorted, since
+/// streams that end together end in any order.
+async fn Smock::waiting_journaled(self : Smock, count : Int32) -> Array[String] {
+  let entries = self.journal_once(
+    count,
+    within=patience_ms,
+    filter="{\"path\":{\"pattern\":\"/(late|ticks)\"}}",
+  )
+  entries.sort()
+  entries
+}
+
+///|
 /// Ends a connection with an error while a stream's task is writing to a
 /// client that does not read, and other responses wait for their delays.
 /// The connection and `requests` are as for `begin_huge`: `GET /huge` on
@@ -1429,14 +1491,14 @@ async fn RawH2::unblock_huge(
 ///   blocked in a write (`block_huge`);
 /// - 300 ms later, sends a WINDOW_UPDATE of 0 for the connection, a
 ///   connection error, whose GOAWAY waits for that write;
-/// - 1000 ms later, once the delays are over and the responses wait for
-///   that write too, reads until the connection ends (`unblock_huge`).
+/// - 1000 ms later, once the delays would be over, reads until the
+///   connection ends (`unblock_huge`).
 ///
 /// Returns what it read, one item per line.
 ///
-/// Where the buffers take all of the grant, nothing blocks: the connection
-/// has ended before the delays are over. The client then reads the same,
-/// but the responses do not meet the failed connection.
+/// Where the buffers take all of the grant, nothing blocks, and the
+/// connection has ended before the client reads again. The client then
+/// reads the same.
 async fn RawH2::fail_while_blocked(
   self : RawH2,
   requests : Array[@http2.Frame],
@@ -1686,16 +1748,22 @@ async fn RawH2::frames_until_end_of(self : RawH2, stream : Int32) -> String {
 ///|
 /// The Journal's entries, each shown as its target, its Stub and its
 /// status, once there are `count` of them, or as they are after `within`
-/// milliseconds: the first 100, or the first `limit`.
+/// milliseconds: the first 100, or the first `limit`. With `filter`, a
+/// Journal query's filter as JSON, only the entries that pass it.
 async fn Smock::journal_once(
   self : Smock,
   count : Int32,
   within~ : Int32,
   limit~ : Int32 = 100,
+  filter? : String,
 ) -> Array[String] {
+  let query = match filter {
+    Some(filter) => "{\"filter\":\{filter},\"limit\":\{limit}}"
+    None => "{\"limit\":\{limit}}"
+  }
   let start = @async.now()
   for ;; {
-    let (_, journal) = self.journal(query="{\"limit\":\{limit}}")
+    let (_, journal) = self.journal(query~)
     guard journal is Object({ "entries": Array(entries), .. }) else {
       fail("no entries: \{journal.stringify()}")
     }

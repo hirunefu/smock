@@ -766,12 +766,12 @@ async test "h2c: a connection error while a stream's task writes to a client tha
   // client goes away is." The same document, Faults: the Journal entry of a
   // `partial` Fault has "Its status", and that of `close` "No status".
   //
-  // The delays end while stream 1's task is blocked in its write, so the
-  // responses, and the GOAWAY of `/late-close`, come only once the
-  // connection has failed, and the client gets none of them. That needs the
-  // socket's buffers to take less than the client grants; where they take
-  // it all, every assertion here holds all the same
-  // (`RawH2::fail_while_blocked`).
+  // The error comes while stream 1's task is blocked in its write, and the
+  // delays would end before the client reads again. So the responses, and
+  // the GOAWAY of `/late-close`, would come only once the connection has
+  // failed, and the client gets none of them. That needs the socket's
+  // buffers to take less than the client grants; where they take it all,
+  // every assertion here holds all the same (`RawH2::fail_while_blocked`).
   let definitions = [
     ..huge_definitions(late_stubs),
     ("greeter.yaml", delayed_greeter),
