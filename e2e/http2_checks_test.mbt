@@ -202,7 +202,7 @@ async test "h2c: a 400 sent while the request still arrives is followed by RST_S
 }
 
 ///|
-async test "h2c: a stream refused with 400 counts as rejected traffic, with mock=\"\" and stub=\"\", and is not journaled, while a stream moonhttp resets, such as HEADERS that end the stream with content-length: 5, with or without expect: 100-continue, has no status, no Journal entry, no Scenario move and no metric" {
+async test "h2c: a stream refused with 400 counts as rejected traffic, with mock=\"\" and stub=\"\", and is not journaled, while a stream moonhttp resets, such as HEADERS that end the stream with content-length: 5, has no status, no Journal entry, no Scenario move and no metric" {
   with_definitions([("payments.json", checkout)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let raw = smock.raw_h2()
@@ -215,6 +215,8 @@ async test "h2c: a stream refused with 400 counts as rejected traffic, with mock
       pay_malformed.push(("content-length", "5"))
       let pay_upper_case = request_fields("POST", "/orders/42/pay", "localhost")
       pay_upper_case.push(("X-Note", "1"))
+      // docs/http2.md, Request bodies: 100 Continue, a status too, is for
+      // HEADERS that "do not end the stream", so this one gets none.
       let pay_expect = request_fields("POST", "/orders/42/pay", "localhost")
       pay_expect.push(("content-length", "5"))
       pay_expect.push(("expect", "100-continue"))

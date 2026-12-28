@@ -26,7 +26,7 @@ let unserved_example : String =
   #|    response: { json: { message: Hello Tom } }
 
 ///|
-async test "calls that cannot reach a gRPC Stub get Trailers-Only UNIMPLEMENTED as soon as their HEADERS arrive, then RST_STREAM NO_ERROR while the client still sends, or the answer alone when the HEADERS end the request; one that asks for 100-continue gets no 100 first; each is journaled as unmatched with an empty body" {
+async test "calls that cannot reach a gRPC Stub get Trailers-Only UNIMPLEMENTED as soon as their HEADERS arrive, then RST_STREAM NO_ERROR while the client still sends, or the answer alone when the HEADERS end the request; each is journaled as unmatched with an empty body" {
   with_greeter_set([("greeter.yaml", unserved_example)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let raw = smock.raw_h2()
