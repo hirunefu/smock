@@ -16,7 +16,7 @@
 // - a response that a reset cut short while its task waited, by whichever
 //   task writes the output that follows the reset: the reader, after a
 //   client's reset, or the task that writes smock's own RST_STREAM or
-//   GOAWAY (`H2Connection::expire`, `close_after_goaway`);
+//   GOAWAY (`H2Connection::expire`, `write_goaway`);
 // - and any line still to write when the connection ends, by the end of its
 //   task group, once every stream's task has ended: a drain that cuts the
 //   connection, or a write that timed out, included.

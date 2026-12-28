@@ -68,6 +68,16 @@ of each GitHub release include its section
   Journal at once: before, they came into it only once what smock was
   writing had gone out ([Defences](docs/http2.md#defences),
   [smock#561](https://github.com/hirunefu/smock/issues/561)).
+- A client whose HTTP/2 connection smock ends for a connection error or a
+  defence can read the GOAWAY that says why. smock closed the connection
+  as soon as that GOAWAY was written, with what the client had sent
+  meanwhile unread, so the system reset the connection, and the client
+  could lose the GOAWAY. smock now reads and discards what still comes,
+  until the client closes the connection, or for one second at most, as it
+  did already after a GOAWAY with `NO_ERROR`. Such a connection can so stay
+  open for up to a second longer ([The close after a
+  GOAWAY](docs/http2.md#the-close-after-a-goaway),
+  [smock#563](https://github.com/hirunefu/smock/issues/563)).
 
 ## [0.5.1] - 2026-12-28
 
