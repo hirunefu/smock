@@ -1414,8 +1414,8 @@ async fn RawH2::unblock_huge(
 /// Ends a connection with an error while a stream's task is writing to a
 /// client that does not read, and other responses wait for their delays.
 /// The connection and `requests` are as for `begin_huge`: `GET /huge` on
-/// stream 1, then requests that smock answers after a delay of 1000 ms.
-/// Once the first 65,535 octets of the body are read, the client:
+/// stream 1, then requests that smock answers after a delay of 1000 to 1100
+/// ms. Once the first 65,535 octets of the body are read, the client:
 ///
 /// - widens the connection window and stops reading, so stream 1's task is
 ///   blocked in a write (`block_huge`);
