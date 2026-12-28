@@ -61,8 +61,9 @@ for local use. The `smock starting` log entry says whether it is on
 Every response, errors included, names the replica that handled it in
 `Smock-Replica`: the host name, which in Kubernetes is the Pod's hostname.
 It is `unknown` when the system gives smock no host name, or one that is
-not UTF-8. Every JSON response has a `warnings` array, which carries a
-`per_replica_state` warning when `--replicas` is above 1.
+not UTF-8. Without `/proc`, smock asks `uname -n`, and one that fails gives
+no name, whatever it writes. Every JSON response has a `warnings` array,
+which carries a `per_replica_state` warning when `--replicas` is above 1.
 
 HEAD is answered wherever GET is, with the header fields that GET gets, but
 no body. An error in answer to HEAD has no body either, also for a request

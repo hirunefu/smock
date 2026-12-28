@@ -1030,6 +1030,646 @@ reason = "The arm for a `remove` applied to a whole bucket, `Remove => raise app
 argument = "WorkingCopies::apply_whole is private to engine, and only WorkingCopies::apply calls it, in three places: for a bucket without `key`, whatever the op; for a `set` without a key to a keyed bucket, whose op is `set`; and for a `remove` without a key from a keyed bucket. Every `remove` has a key. Only definitions builds a DataWrite, which is read-only outside its package, and there only File::read_data_write (definitions/writes.mbt) does, for a Stub of the Definition files and for an Ephemeral Stub alike. It reports a `remove` without `key`, a `key` that is not a string and one that does not parse as a template, and it gives a write only when it has reported nothing, so a `remove` it gives has the template of its key. So the third place is never reached, as apply's entries at 37:17 and 37:29 say. The first never has a `remove` either: check_write_buckets, which Engine::write_state and preview_writes call before any write renders or applies, refuses a write with a key to a bucket without `key`, and a `remove` always has one. A CRUD Stub's delete calls remove_item itself. So the op is never `remove` here, and the arm is never taken. If it ever were, its error is the right one for a `remove` without a key: a request gets 500 `data write failed`, a gRPC call INTERNAL, and nothing is written."
 reviewer = "the maintainer, 2026-12-26, who approved this argument on a reading page"
 
+# server's two uncovered points in admin.mbt (#445, step 5 of the test
+# review, #343): abort arms that an invariant guards (UNREACHABLE).
+# Admin::result gets a rendering, a page of the Journal or a
+# verification, and the ToJson of each gives an object literal.
+# Admin::engine is called only by the operations of routes that are not
+# open, and for those Admin::handle answers `not_started` until the first
+# definition set has loaded, after which there is always an engine.
+
+[[exclusion]]
+file = "server/admin.mbt"
+definition = "Admin::result"
+position = "3:5"
+text = "9f78c8706f7b2f1c"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"an Admin API result is a JSON object\"."
+reviewer = ""
+
+[[exclusion]]
+file = "server/admin.mbt"
+definition = "Admin::engine"
+position = "4:13"
+text = "4dde44835b35fc63"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"an Admin API operation ran before the definitions loaded\"."
+reviewer = ""
+
+# server's uncovered points in grpc.mbt and grpc_health.mbt that no test
+# is to reach (#446, step 5 of the test review, #343), all UNREACHABLE.
+# Seven are abort arms that an invariant guards. Every plan of a gRPC call
+# has a gRPC part: Engine::handle gives one to a call that no Mock or no
+# Stub answers, to a Stub's reply and to each failure of it. Every gRPC
+# call has a deframer from H2Request::new on. The embedded descriptor of
+# health.proto is the same in every process, and the replies of the health
+# service, which smock builds itself, fit its types. The other twelve are
+# no abort: the arms for a block of fields or DATA that moonhttp's Conn
+# refuses, and the two for a Check's message that does not read as the
+# JSON that smock has just printed. Each of these carries its written
+# argument, which is the maintainer's to approve. No stream's task goes on
+# once the Conn has failed or smock's own GOAWAY has ended the connection
+# (#561), so grpc.mbt's ten have no input left.
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::answer_unserved"
+position = "14:5"
+text = "bd5f715cf6b50043"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a gRPC call that reaches no gRPC Stub is planned UNIMPLEMENTED\"."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::answer_call"
+position = "30:5"
+text = "ed43222b3d4721ec"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a gRPC call reads its framing\"."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "call_answer"
+position = "8:5"
+text = "316be08b7c914051"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"every plan of a gRPC call has a gRPC part\"."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::head_then_trailers"
+position = "9:10"
+text = "dbad5787232dbada"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in head_then_trailers, for HEADERS that the Conn refuses: its block, which resets the stream and returns. No input reaches it: the Conn takes the HEADERS of every reply that smock builds."
+argument = "head_then_trailers is private to server, and only answer_status calls it: in place, while hand handles the event that ends the call's request or, for a call that can reach no gRPC Stub, once the events of a frame are taken, or in the call's own task (wait_call). moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. A gRPC block has none: `:status` comes first and once, and is 200, or 400 or 405 for a refusal. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the call's Journal entry is committed and the client gets RST_STREAM INTERNAL_ERROR."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::head_then_trailers"
+position = "10:12"
+text = "dbad5787232dbada"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in head_then_trailers, for HEADERS that the Conn refuses: its call of reset_after, which commits the Journal entry and sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes the HEADERS of every reply that smock builds."
+argument = "head_then_trailers is private to server, and only answer_status calls it: in place, while hand handles the event that ends the call's request or, for a call that can reach no gRPC Stub, once the events of a frame are taken, or in the call's own task (wait_call). moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. A gRPC block has none: `:status` comes first and once, and is 200, or 400 or 405 for a refusal. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the call's Journal entry is committed and the client gets RST_STREAM INTERNAL_ERROR."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::queue_reply"
+position = "12:10"
+text = "e2ed715882555917"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in queue_reply, for HEADERS that the Conn refuses: its block, which resets the stream and returns no rest. No input reaches it: the Conn takes the HEADERS of every reply that smock builds."
+argument = "queue_reply is private to server and has three callers: send_answer and send_partial, in place, while hand handles the event that ends the call's request, or in the call's own task (wait_call), and send_built_in, in place, on that event or once a reflection call's first message is whole. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. A gRPC block has none: `:status` comes first and once, and is 200, or 400 or 405 for a refusal. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the call's Journal entry, if it has one, is committed, the client gets RST_STREAM INTERNAL_ERROR, and nothing is left to send."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::queue_reply"
+position = "13:12"
+text = "e2ed715882555917"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in queue_reply, for HEADERS that the Conn refuses: its call of reset_after, which commits the Journal entry and sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes the HEADERS of every reply that smock builds."
+argument = "queue_reply is private to server and has three callers: send_answer and send_partial, in place, while hand handles the event that ends the call's request, or in the call's own task (wait_call), and send_built_in, in place, on that event or once a reflection call's first message is whole. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. A gRPC block has none: `:status` comes first and once, and is 200, or 400 or 405 for a refusal. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the call's Journal entry, if it has one, is committed, the client gets RST_STREAM INTERNAL_ERROR, and nothing is left to send."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::queue_reply"
+position = "28:14"
+text = "e2ed715882555917"
+category = "UNREACHABLE"
+reason = "The arm `_ => return framed[0:0]` of the `catch` around Conn::data in queue_reply, for the part of a framed message that fits the windows when the rest does not. No input reaches it: the Conn takes DATA within its windows on a stream whose HEADERS it has just taken."
+argument = "queue_reply is private to server and has three callers: send_answer and send_partial, in place, while hand handles the event that ends the call's request, or in the call's own task (wait_call), and send_built_in, in place, on that event or once a reflection call's first message is whole. Conn::data refuses a call when the Conn has failed, when the stream is not in its `streams`, has no head sent or is ended by smock, and when the octets are more than Conn::window(stream). The call comes in the same run of queue_reply as its Conn::headers, which did not raise, since its `catch` returns, and nothing between them waits. So the Conn has not failed, the stream is in `streams`, and its head is sent, without `end`. The size fits: H2Connection::room returns at most Conn::window(stream), H2Writer::frame_room can only lower it, and nothing between changes a window, which only Conn::data and the frames given to Conn::next do. What is sent is framed[0:room], where `room` is what room and frame_room gave, just before. So Conn::data does not raise here. The arm stays because Conn::data raises, so the compiler asks for a `catch`. If it ever ran, its answer would not be right: queue_reply would return no rest, so its caller would take the reply as sent, while the client gets no trailers and the call's Journal entry, if it has one, is not committed."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::queue_reply"
+position = "40:10"
+text = "e2ed715882555917"
+category = "UNREACHABLE"
+reason = "The arm `_ => return framed[0:0]` of the `catch` around Conn::data in queue_reply, for a framed message, or the half of it that a partial Fault sends, that fits the windows. No input reaches it: the Conn takes DATA within its windows on a stream whose HEADERS it has just taken."
+argument = "queue_reply is private to server and has three callers: send_answer and send_partial, in place, while hand handles the event that ends the call's request, or in the call's own task (wait_call), and send_built_in, in place, on that event or once a reflection call's first message is whole. Conn::data refuses a call when the Conn has failed, when the stream is not in its `streams`, has no head sent or is ended by smock, and when the octets are more than Conn::window(stream). The call comes in the same run of queue_reply as its Conn::headers, which did not raise, since its `catch` returns, and nothing between them waits. So the Conn has not failed, the stream is in `streams`, and its head is sent, without `end`. The size fits: H2Connection::room returns at most Conn::window(stream), H2Writer::frame_room can only lower it, and nothing between changes a window, which only Conn::data and the frames given to Conn::next do. The call is made only when `framed` is no longer than `room`, which room and frame_room gave just before. So Conn::data does not raise here. The arm stays because Conn::data raises, so the compiler asks for a `catch`. If it ever ran, its answer would not be right: queue_reply would return no rest, so its caller would take the reply as sent, while the client gets no trailers and the call's Journal entry, if it has one, is not committed."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::end_with_trailers"
+position = "7:10"
+text = "e116b9d0cf2cf852"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in end_with_trailers, for trailers that the Conn refuses: its block, which resets the stream and returns. No input reaches it: the Conn takes the trailers of every reply that smock builds."
+argument = "end_with_trailers is private to server. head_then_trailers and queue_reply call it in the same run as the Conn::headers or Conn::data before it, which did not raise, since their `catch` returns, with no wait between. The tasks of write_slowly, wait_call and write_built_in_slowly call it once trickle has returned true, which it does right after its last Conn::data, with no wait between. So the Conn has not failed, and the stream is in `streams`, its head sent, and not ended by smock. For such a stream Conn::headers refuses only a block that does not end the stream, while this call gives `end=true`, and fields in which moonhttp's `fault` finds a fault. status_trailers gives none: there is no pseudo-header. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the client gets RST_STREAM INTERNAL_ERROR, and the Journal entry is committed already."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::end_with_trailers"
+position = "8:12"
+text = "e116b9d0cf2cf852"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in end_with_trailers, for trailers that the Conn refuses: its call of H2Connection::reset, which sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes the trailers of every reply that smock builds."
+argument = "end_with_trailers is private to server. head_then_trailers and queue_reply call it in the same run as the Conn::headers or Conn::data before it, which did not raise, since their `catch` returns, with no wait between. The tasks of write_slowly, wait_call and write_built_in_slowly call it once trickle has returned true, which it does right after its last Conn::data, with no wait between. So the Conn has not failed, and the stream is in `streams`, its head sent, and not ended by smock. For such a stream Conn::headers refuses only a block that does not end the stream, while this call gives `end=true`, and fields in which moonhttp's `fault` finds a fault. status_trailers gives none: there is no pseudo-header. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the client gets RST_STREAM INTERNAL_ERROR, and the Journal entry is committed already."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::refuse_call"
+position = "16:10"
+text = "127f95956444b966"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in refuse_call, for a Trailers-Only block that the Conn refuses: its block, which resets the stream and returns. No input reaches it: the Conn takes every refusal that smock builds."
+argument = "refuse_call is private to server, and every caller runs in place, inside hand: refuse, on the End of a refused stream or once the events of a frame are taken, and answer_call, answer_health and answer_reflection, before they queue anything. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. A stream is refused once and instead of an answer: smock takes its request out of `requests`, or never puts it there, and clears `refused` as it refuses it. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. A gRPC block has none: `:status` comes first and once, and is 200, or 400 or 405 for a refusal. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. The message of a refusal is smock's own text, with at most the call's grpc-encoding in it, percent-encoded. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, the client would get RST_STREAM INTERNAL_ERROR in place of the refusal, which would not be counted as rejected traffic."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc.mbt"
+definition = "H2Connection::refuse_call"
+position = "17:12"
+text = "127f95956444b966"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in refuse_call, for a Trailers-Only block that the Conn refuses: its call of H2Connection::reset, which sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes every refusal that smock builds."
+argument = "refuse_call is private to server, and every caller runs in place, inside hand: refuse, on the End of a refused stream or once the events of a frame are taken, and answer_call, answer_health and answer_reflection, before they queue anything. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. A stream is refused once and instead of an answer: smock takes its request out of `requests`, or never puts it there, and clears `refused` as it refuses it. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. A gRPC block has none: `:status` comes first and once, and is 200, or 400 or 405 for a refusal. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. The message of a refusal is smock's own text, with at most the call's grpc-encoding in it, percent-encoded. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, the client would get RST_STREAM INTERNAL_ERROR in place of the refusal, which would not be counted as rejected traffic."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc_health.mbt"
+definition = "HealthTypes::get"
+position = "12:10"
+text = "06ceafb17684f96b"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"the embedded descriptor of health.proto decodes\"."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc_health.mbt"
+definition = "HealthTypes::get"
+position = "20:5"
+text = "06ceafb17684f96b"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"the embedded descriptor of health.proto has the service's messages\"."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc_health.mbt"
+definition = "H2Connection::answer_health"
+position = "15:5"
+text = "72221b4e3c87068f"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a gRPC call reads its framing\"."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc_health.mbt"
+definition = "H2Connection::answer_health"
+position = "79:61"
+text = "72221b4e3c87068f"
+category = "UNREACHABLE"
+reason = "The arm `_ => Json::null()` of the `catch` around the parse of a Check's decoded message in answer_health. No input reaches it: smock has just printed that JSON itself."
+argument = "`json` is what @protobuf.decode_json has just returned for the HealthCheckRequest of smock's embedded descriptor of health.proto, whose one field is the proto3 string `service`; a message that decode_json refuses was answered by refuse_call before. decode_json promises compact JSON text in UTF-8. For this type print_message writes one object with the member `service`: the field's value, which print_value writes as a JSON string (write_json_string escapes quotes, backslashes and control characters), or `\"\"` when the message leaves it out, since the decoded form prints a proto3 field without presence at its default. scan refuses a proto3 string that is not UTF-8, and unknown fields are skipped, so no octet of the client's goes into the text unchecked. So @utf8.decode and @json.parse take the text, one level deep, and the value is an Object whose `service` is a String. All of it is synchronous. The arm stays because both calls raise, so the compiler asks for a `catch`. If it ever ran, the call would be answered as a Check of the empty name, the whole server's status, instead of one that names the fault."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc_health.mbt"
+definition = "H2Connection::answer_health"
+position = "82:10"
+text = "72221b4e3c87068f"
+category = "UNREACHABLE"
+reason = "The arm `_ => \"\"` of the match on a Check's decoded message in answer_health, for JSON that is no object with a string `service`. No input reaches it: the JSON is always `{\"service\":\"...\"}`."
+argument = "`json` is what @protobuf.decode_json has just returned for the HealthCheckRequest of smock's embedded descriptor of health.proto, whose one field is the proto3 string `service`; a message that decode_json refuses was answered by refuse_call before. decode_json promises compact JSON text in UTF-8. For this type print_message writes one object with the member `service`: the field's value, which print_value writes as a JSON string (write_json_string escapes quotes, backslashes and control characters), or `\"\"` when the message leaves it out, since the decoded form prints a proto3 field without presence at its default. scan refuses a proto3 string that is not UTF-8, and unknown fields are skipped, so no octet of the client's goes into the text unchecked. So @utf8.decode and @json.parse take the text, one level deep, and the value is an Object whose `service` is a String. All of it is synchronous. The arm stays because a match on a Json needs a last arm. If it ever ran, the call would be answered as a Check of the empty name, the whole server's status, instead of one that names the fault."
+reviewer = ""
+
+[[exclusion]]
+file = "server/grpc_health.mbt"
+definition = "H2Connection::reply_built_in"
+position = "13:10"
+text = "92fefb1ea2a99b64"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a reply of a built-in service encodes\"."
+reviewer = ""
+
+# server's uncovered point in grpc_reflection.mbt (#447, step 5 of the
+# test review, #343): an abort arm that an invariant guards (UNREACHABLE).
+# Only a gRPC call reaches the reflection service, and H2Request::new
+# gives each gRPC call its deframer.
+
+[[exclusion]]
+file = "server/grpc_reflection.mbt"
+definition = "H2Connection::answer_reflection"
+position = "11:5"
+text = "8e813d8ffad187ad"
+category = "UNREACHABLE"
+reason = "An abort arm, which an invariant guards; its message: \"a gRPC call reads its framing\"."
+reviewer = ""
+
+# server's uncovered points in http2.mbt that no input reaches (#448, step
+# 5 of the test review, #343): the arms for a call that moonhttp's Conn
+# refuses, of its functions goaway, receive, acknowledge, headers and
+# data. No arm is an abort, so each point carries its written argument,
+# which is the maintainer's to approve; the points of one arm share theirs.
+# The arguments stand on three facts. A Conn refuses a call when it has
+# failed, and since #558 and #561 nothing sends through it then. A stream
+# that smock answers is open in the Conn, since every reset of it is
+# handled with no wait. The fields and the DATA that smock builds are ones
+# that the Conn takes. A new release of moonhttp that refuses more would
+# need these arguments read again.
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::serve"
+position = "40:16"
+text = "a82aab25ce636cb2"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::goaway in serve, for a frame larger than smock advertises: it would go on to end the connection without the GOAWAY FRAME_SIZE_ERROR. No input reaches it: the Conn has not failed there."
+argument = "Conn::goaway raises only when the Conn has failed. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. This call is in serve's own loop, which goes on to the next frame only when hand returned true, so no next has raised yet. Whatever runs while the loop waits to write or to read, a stream's task or a timeout, does not call next. So goaway does not raise here. The arm stays because Conn::goaway raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the Conn would have queued the GOAWAY of its own failure (Conn::fail), and H2Connection::fail, called next, writes what is queued and ends the connection."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::judge"
+position = "18:12"
+text = "6bc6cb5e8e5e4016"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::goaway in judge, for HEADERS on a stream ID already used: it would go on to end the connection without the GOAWAY PROTOCOL_ERROR. No input reaches it: the Conn has not failed there."
+argument = "Conn::goaway raises only when the Conn has failed. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. Only serve calls judge, on each frame in its loop, before it hands the frame to hand, and the loop goes on to the next frame only when hand returned true, so no next has raised yet. judge itself waits for nothing. So goaway does not raise here. The arm stays because Conn::goaway raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the Conn would have queued the GOAWAY of its own failure (Conn::fail), judge returns false all the same, and serve ends the connection."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::hand"
+position = "7:10"
+text = "3b670e86b539f56d"
+category = "UNREACHABLE"
+reason = "The arm `_ => return false` of the `catch` around Conn::receive in hand, which would end the connection. No input reaches it: hand never gives the Conn octets after an end of input."
+argument = "Conn::receive raises in one case: it gets octets when `eof` is set. It sets `eof` itself, only when it is given no octets, and nothing else sets it. hand is the only caller of receive in server, and serve, hand's one caller, gives it either the preface, 24 octets, or one whole frame, which is at least its header of 9 (FrameReader::next). When the client closes the connection, read_more returns false and serve returns, without a call of receive. So `eof` is never set and receive never raises, whatever the client sends and whichever task runs between. The arm stays because Conn::receive raises, so the compiler asks for a `catch`. If it ever ran, serve would end the connection (H2Connection::fail), with no GOAWAY of its own but without a hang."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::hand"
+position = "169:16"
+text = "3b670e86b539f56d"
+category = "UNREACHABLE"
+reason = "The arm `_ => return false` of the `catch` around Conn::acknowledge in hand, which would end the connection. No input reaches it: hand gives back the length of the data it has just taken, which is never negative."
+argument = "Conn::acknowledge raises in one case, a negative size. It is given `data.length()`, the length of the octets of the Data event that hand is handling, which is never negative. That the stream is gone, or that the Conn has failed, is no error to it: it credits the connection's window, and the stream's only when `streams` still has it. The arm stays because Conn::acknowledge raises, so the compiler asks for a `catch`. If it ever ran, serve would end the connection (H2Connection::fail), with no GOAWAY of its own but without a hang."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::go_away"
+position = "6:10"
+text = "2a97121cacd4d6cb"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::goaway in go_away: it would go on to close the connection without the GOAWAY NO_ERROR. No input reaches it: the Conn has not failed where go_away is called."
+argument = "Conn::goaway raises only when the Conn has failed. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. go_away has two callers. expire returns first when `failed` is set, and it never runs inside hand, which does not wait. close_by_fault runs in place or in the stream's task, for a close Fault. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. So goaway does not raise here. The arm stays because Conn::goaway raises, so the compiler asks for a `catch`. If it ever ran, it would be right: close_after_goaway, called next, writes what is queued, the GOAWAY of the Conn's failure among it, and closes the connection."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::final_goaway"
+position = "5:10"
+text = "64f95874bc84fb00"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::goaway in final_goaway: it would go on with the drain without its final GOAWAY. No input reaches it: the Conn has not failed where final_goaway is called."
+argument = "Conn::goaway raises only when the Conn has failed. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. final_goaway has two callers. hand calls it for a PingAcked event, which next has just returned. expire returns at once when `failed` is set, before it calls it, and it never runs inside hand, which does not wait. So goaway does not raise here. The arm stays because Conn::goaway raises, so the compiler asks for a `catch`. If it ever ran, it would be right: a Conn that has failed has queued its own GOAWAY, which ends the connection."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::queue"
+position = "35:10"
+text = "b040095f4fd559c6"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in queue, for HEADERS that the Conn refuses: its block, which resets the stream and returns no rest. No input reaches it: the Conn takes the HEADERS of every response that smock builds."
+argument = "queue is private to server and has two callers: respond, in place, while hand handles the event that ends the request or, for a CONNECT, once the events of its HEADERS are taken, and the stream's own task in `wait`. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none: `:status` comes first and once, and is from 200 to 599 (File::read_status, or a status of smock's own); the names are tokens (File::read_headers, or smock's own) in lower case, without those that HTTP/2 forbids (is_connection_specific); the values are trimmed and hold no control character but tab, in the files (File::read_headers) and once rendered, where a control character becomes a space, while smock's own values are fixed text, numbers, dates, IDs that smock makes and percent-encoded names, paths and keys (the `Location` of a CRUD create among them); and the one content-length is its own, since File::read_headers refuses another. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the request's Journal entry is committed, the client gets RST_STREAM INTERNAL_ERROR, and nothing is left to send."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::queue"
+position = "36:12"
+text = "b040095f4fd559c6"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in queue, for HEADERS that the Conn refuses: its call of reset_after, which commits the Journal entry and sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes the HEADERS of every response that smock builds."
+argument = "queue is private to server and has two callers: respond, in place, while hand handles the event that ends the request or, for a CONNECT, once the events of its HEADERS are taken, and the stream's own task in `wait`. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none: `:status` comes first and once, and is from 200 to 599 (File::read_status, or a status of smock's own); the names are tokens (File::read_headers, or smock's own) in lower case, without those that HTTP/2 forbids (is_connection_specific); the values are trimmed and hold no control character but tab, in the files (File::read_headers) and once rendered, where a control character becomes a space, while smock's own values are fixed text, numbers, dates, IDs that smock makes and percent-encoded names, paths and keys (the `Location` of a CRUD create among them); and the one content-length is its own, since File::read_headers refuses another. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the request's Journal entry is committed, the client gets RST_STREAM INTERNAL_ERROR, and nothing is left to send."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::queue"
+position = "51:14"
+text = "b040095f4fd559c6"
+category = "UNREACHABLE"
+reason = "The arm `_ => return sent[0:0]` of the `catch` around Conn::data in queue, for the part of a body that fits the windows when the rest does not. No input reaches it: the Conn takes DATA within its windows on a stream whose HEADERS it has just taken."
+argument = "queue is private to server and has two callers: respond, in place, while hand handles the event that ends the request or, for a CONNECT, once the events of its HEADERS are taken, and the stream's own task in `wait`. Conn::data refuses a call when the Conn has failed, when the stream is not in its `streams`, has no head sent or is ended by smock, and when the octets are more than Conn::window(stream). The call comes in the same run of queue as its Conn::headers, which did not raise, since its `catch` returns, and nothing between them waits. So the Conn has not failed, the stream is in `streams`, and its head is sent, without `end`. The size fits: H2Connection::room returns at most Conn::window(stream), H2Writer::frame_room can only lower it, and nothing between changes a window, which only Conn::data and the frames given to Conn::next do. What is sent is sent[0:room], where `room` is what room and frame_room gave, just before. So Conn::data does not raise here. The arm stays because Conn::data raises, so the compiler asks for a `catch`. If it ever ran, its answer would not be right: queue would return no rest, so its caller would take the response as sent, while the client waits for the rest of the body and the request's Journal entry is not committed."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::queue"
+position = "64:12"
+text = "b040095f4fd559c6"
+category = "UNREACHABLE"
+reason = "The arm `_ => return sent[0:0]` of the `catch` around Conn::data in queue, for the half of a body that a partial Fault sends, when it fits the windows. No input reaches it: the Conn takes DATA within its windows on a stream whose HEADERS it has just taken."
+argument = "queue is private to server and has two callers: respond, in place, while hand handles the event that ends the request or, for a CONNECT, once the events of its HEADERS are taken, and the stream's own task in `wait`. Conn::data refuses a call when the Conn has failed, when the stream is not in its `streams`, has no head sent or is ended by smock, and when the octets are more than Conn::window(stream). The call comes in the same run of queue as its Conn::headers, which did not raise, since its `catch` returns, and nothing between them waits. So the Conn has not failed, the stream is in `streams`, and its head is sent, without `end`. The size fits: H2Connection::room returns at most Conn::window(stream), H2Writer::frame_room can only lower it, and nothing between changes a window, which only Conn::data and the frames given to Conn::next do. The call is made only when `sent` is no longer than `room`, which room and frame_room gave just before. So Conn::data does not raise here. The arm stays because Conn::data raises, so the compiler asks for a `catch`. If it ever ran, its answer would not be right: queue would return before the reset that ends a partial Fault, so the client would wait, and the request's Journal entry is not committed."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::queue"
+position = "72:10"
+text = "b040095f4fd559c6"
+category = "UNREACHABLE"
+reason = "The arm `_ => return sent[0:0]` of the `catch` around Conn::data in queue, for a body that fits the windows, whose DATA ends the stream. No input reaches it: the Conn takes DATA within its windows on a stream whose HEADERS it has just taken."
+argument = "queue is private to server and has two callers: respond, in place, while hand handles the event that ends the request or, for a CONNECT, once the events of its HEADERS are taken, and the stream's own task in `wait`. Conn::data refuses a call when the Conn has failed, when the stream is not in its `streams`, has no head sent or is ended by smock, and when the octets are more than Conn::window(stream). The call comes in the same run of queue as its Conn::headers, which did not raise, since its `catch` returns, and nothing between them waits. So the Conn has not failed, the stream is in `streams`, and its head is sent, without `end`. The size fits: H2Connection::room returns at most Conn::window(stream), H2Writer::frame_room can only lower it, and nothing between changes a window, which only Conn::data and the frames given to Conn::next do. The call is made only when `sent` is no longer than `room`, which room and frame_room gave just before, and only the commit of the Journal entry, which does not wait, comes between. So Conn::data does not raise here. The arm stays because Conn::data raises, so the compiler asks for a `catch`. If it ever ran, its answer would not be right: queue would return no rest, so its caller would take the response as sent, while the client waits for the body. The Journal entry is committed already."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::headers_only"
+position = "11:12"
+text = "f1bd60fb24266888"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::headers in headers_only, for the HEADERS of a partial Fault that sends no DATA: it would go on to the reset that ends such a Fault. No input reaches it: the Conn takes the HEADERS of every response that smock builds."
+argument = "headers_only is private to server. queue and open_events call it, and so do the gRPC answers without a message (answer_status, answer_own, send_partial and answer_built_in_status), each before it sends anything else on the stream: in place, while hand handles an event, or in the stream's own task (`wait`, wait_call). moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none: `:status` comes first and once, and is from 200 to 599 (File::read_status, or a status of smock's own); the names are tokens (File::read_headers, or smock's own) in lower case, without those that HTTP/2 forbids (is_connection_specific); the values are trimmed and hold no control character but tab, in the files (File::read_headers) and once rendered, where a control character becomes a space, while smock's own values are fixed text, numbers, dates, IDs that smock makes and percent-encoded names, paths and keys (the `Location` of a CRUD create among them); and the one content-length is its own, since File::read_headers refuses another. A gRPC block has no fault either: its `:status` is 200. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: reset_after, called next, commits the Journal entry and sends RST_STREAM INTERNAL_ERROR, as after HEADERS that were taken."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::headers_only"
+position = "18:10"
+text = "f1bd60fb24266888"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in headers_only, for HEADERS that end the stream and that the Conn refuses: its block, which resets the stream and returns. No input reaches it: the Conn takes the HEADERS of every response that smock builds."
+argument = "headers_only is private to server. queue and open_events call it, and so do the gRPC answers without a message (answer_status, answer_own, send_partial and answer_built_in_status), each before it sends anything else on the stream: in place, while hand handles an event, or in the stream's own task (`wait`, wait_call). moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none: `:status` comes first and once, and is from 200 to 599 (File::read_status, or a status of smock's own); the names are tokens (File::read_headers, or smock's own) in lower case, without those that HTTP/2 forbids (is_connection_specific); the values are trimmed and hold no control character but tab, in the files (File::read_headers) and once rendered, where a control character becomes a space, while smock's own values are fixed text, numbers, dates, IDs that smock makes and percent-encoded names, paths and keys (the `Location` of a CRUD create among them); and the one content-length is its own, since File::read_headers refuses another. A gRPC block has no fault either: its `:status` is 200. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the client gets RST_STREAM INTERNAL_ERROR, and the Journal entry is committed already."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::headers_only"
+position = "19:12"
+text = "f1bd60fb24266888"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in headers_only, for HEADERS that end the stream and that the Conn refuses: its call of reset_after, which sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes the HEADERS of every response that smock builds."
+argument = "headers_only is private to server. queue and open_events call it, and so do the gRPC answers without a message (answer_status, answer_own, send_partial and answer_built_in_status), each before it sends anything else on the stream: in place, while hand handles an event, or in the stream's own task (`wait`, wait_call). moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none: `:status` comes first and once, and is from 200 to 599 (File::read_status, or a status of smock's own); the names are tokens (File::read_headers, or smock's own) in lower case, without those that HTTP/2 forbids (is_connection_specific); the values are trimmed and hold no control character but tab, in the files (File::read_headers) and once rendered, where a control character becomes a space, while smock's own values are fixed text, numbers, dates, IDs that smock makes and percent-encoded names, paths and keys (the `Location` of a CRUD create among them); and the one content-length is its own, since File::read_headers refuses another. A gRPC block has no fault either: its `:status` is 200. The names are smock's own or passed File::check_metadata_name, in lower case, which refuses the names HTTP/2 forbids, `te` and content-length. The values passed File::metadata_value or, once rendered, the engine's sent_metadata, so they are characters from 0x20 to 0x7E or base64, and they are trimmed; `grpc-message` is percent-encoded, a space at either end too (@grpc.percent_encode), and `grpc-status-details-bin` is base64. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the client gets RST_STREAM INTERNAL_ERROR, and the Journal entry is committed already."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::refuse"
+position = "16:14"
+text = "ca5ef3cb1c3e1222"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in refuse, for the HEADERS of a refused request that the Conn refuses: its block, which resets the stream and returns. No input reaches it: the Conn takes the HEADERS of every refusal."
+argument = "refuse is private to server, and only hand calls it, in place, for the stream in `refused`: on the stream's End, or once the events of the frame are taken. will_refuse sets `refused` while hand handles a Request or a Data event of the same frame, for a request that is not yet, or no longer, in `requests`, so nothing has answered it. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none for a refusal: `:status` 400, 413 or 431, `date` and `content-length: 0`, all smock's own. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, the client would get RST_STREAM INTERNAL_ERROR in place of the status, which would not be counted as rejected traffic."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::refuse"
+position = "17:16"
+text = "ca5ef3cb1c3e1222"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in refuse, for the HEADERS of a refused request that the Conn refuses: its call of H2Connection::reset, which sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes the HEADERS of every refusal."
+argument = "refuse is private to server, and only hand calls it, in place, for the stream in `refused`: on the stream's End, or once the events of the frame are taken. will_refuse sets `refused` while hand handles a Request or a Data event of the same frame, for a request that is not yet, or no longer, in `requests`, so nothing has answered it. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none for a refusal: `:status` 400, 413 or 431, `date` and `content-length: 0`, all smock's own. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, the client would get RST_STREAM INTERNAL_ERROR in place of the status, which would not be counted as rejected traffic."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2.mbt"
+definition = "H2Connection::send_continue"
+position = "4:10"
+text = "09013de8d823fa1c"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::headers in send_continue: it would go on without the `100 Continue`. No input reaches it: the stream is open, and the Conn takes a 100 on it."
+argument = "send_continue is private to server, and only hand calls it, for the stream in `continuing`, once the events of the frame that brought its Request are taken. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. hand sets `continuing` for a request that it puts in `requests`, and clears it before this call when the same frame's events hold the stream's End or a Reset of it, or when answer_from_headers has answered it. All of that is one run of hand, with no wait. So the stream is in the Conn's `streams`, open on both sides, with no head sent. For such a stream Conn::respond refuses only a fault in the fields, a status of 101 and a 1xx that ends the stream; the one field here is `:status: 100`, and `end` is not given. So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right to go on: a client may send its body without waiting for the 100 (RFC 9110, section 10.1.1), and the request is answered as any other."
+reviewer = ""
+
+# server's uncovered points in the other files of HTTP/2 and in
+# mockoon_lines.mbt that no input reaches (#449, step 5 of the test
+# review, #343), none at an abort, so each carries its written argument,
+# which is the maintainer's to approve: four more arms for a call that
+# moonhttp's Conn refuses, the last arms of matches that must cover every
+# value, the arm for a frame header that is not whole, a method that a
+# trait asks of plain TCP and that nothing calls for it, and the arm for a
+# line with no outcome. A test of the package could call some of these
+# functions with a value that smock never gives them; none does.
+
+[[exclusion]]
+file = "server/http2_defences.mbt"
+definition = "frame_name"
+position = "9:14"
+text = "e738e538f755dbf3"
+category = "UNREACHABLE"
+reason = "The last arm of frame_name, `ftype => \"type \\{ftype}\"`, for a frame of a type that cannot have a stream reset. No input reaches it: reset_early gets only frames of the six types above it."
+argument = "frame_name is private to server, and only reset_early calls it, with the one frame that hand has just given the Conn. hand calls reset_early in two places. The first is a Reset event. The Conn gives one for RST_STREAM, and in Conn::refuse, which it reaches from DATA (data_in), from HEADERS or the CONTINUATION that ends a field block (headers_in), from PRIORITY on a stream made to depend on itself, and from WINDOW_UPDATE (widened): the six types that have an arm. SETTINGS, PING, GOAWAY and PUSH_PROMISE bring a connection error or another event, never a Reset, and a frame of an unknown type brings nothing. The second is refused_at_open, for a stream that StreamRecord::settle returns, which it does only when a field block for a new stream has ended: the frame is the HEADERS or the CONTINUATION that ended it. The preface brings neither. hand takes every event of a frame before it returns, with no wait, so the frame is always the one that brought the event. The arm stays because a match on an Int needs a last arm. If it ever ran, the defence's log line would name the frame by its number, which is right."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_defences.mbt"
+definition = "H2Connection::calm"
+position = "10:10"
+text = "8252bd804528db54"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::goaway in calm: it would go on to log the defence and end the connection without the GOAWAY ENHANCE_YOUR_CALM. No input reaches it: the Conn has not failed where calm is called."
+argument = "Conn::goaway raises only when the Conn has failed. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. calm has two callers. judge calls it for a frame that serve has not given to hand yet, and serve's loop goes on to the next frame only when hand returned true. reset_early calls it inside hand, for a Reset event that next has just returned, or once next has returned that it needs more. Neither waits. So goaway does not raise here. The arm stays because Conn::goaway raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the Conn would have queued the GOAWAY of its own failure, the defence is logged, and serve ends the connection."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_events.mbt"
+definition = "H2Connection::open_events"
+position = "26:10"
+text = "8086d3dbc4e02edf"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in open_events, for HEADERS that the Conn refuses: its block, which resets the stream and returns that no events follow. No input reaches it: the Conn takes the HEADERS of every event stream that smock builds."
+argument = "open_events is private to server and has two callers: start_events, which respond calls in place, while hand handles the event that ends the request or, for a CONNECT, once the events of its HEADERS are taken, and the stream's own task in `wait`. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none: `:status` comes first and once, and is from 200 to 599 (File::read_status, or a status of smock's own); the names are tokens (File::read_headers, or smock's own) in lower case, without those that HTTP/2 forbids (is_connection_specific); the values are trimmed and hold no control character but tab, in the files (File::read_headers) and once rendered, where a control character becomes a space, while smock's own values are fixed text, numbers, dates, IDs that smock makes and percent-encoded names; and the one content-length is its own, since File::read_headers refuses another. (A stream of events has no content-length at all.) So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the request's Journal entry is committed, the client gets RST_STREAM INTERNAL_ERROR, and no event follows."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_events.mbt"
+definition = "H2Connection::open_events"
+position = "27:12"
+text = "8086d3dbc4e02edf"
+category = "UNREACHABLE"
+reason = "The arm of the `catch` around Conn::headers in open_events, for HEADERS that the Conn refuses: its call of reset_after, which commits the Journal entry and sends RST_STREAM INTERNAL_ERROR. No input reaches it: the Conn takes the HEADERS of every event stream that smock builds."
+argument = "open_events is private to server and has two callers: start_events, which respond calls in place, while hand handles the event that ends the request or, for a CONNECT, once the events of its HEADERS are taken, and the stream's own task in `wait`. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In hand, next has just returned an event, so the Conn has not failed. In a stream's task, the call comes after output_written returned true, with no wait between: `waiting` still has the stream, so the Conn has not failed. A task that stop_waiting cancelled ends at its wait, and one that was writing, or was just woken, gets false from output_written. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Each stream is answered once: smock takes its request out of `requests`, or clears `refused`, as it answers in place, and a stream's task answers a stream that got nothing in place. So the stream is in `streams`, smock has not ended it, and this is the first head on it but for a 100, which Conn::respond does not count as one. Conn::respond then refuses only fields in which moonhttp's `fault` finds a fault, a status of 101, or another 1xx that ends the stream. response_fields gives none: `:status` comes first and once, and is from 200 to 599 (File::read_status, or a status of smock's own); the names are tokens (File::read_headers, or smock's own) in lower case, without those that HTTP/2 forbids (is_connection_specific); the values are trimmed and hold no control character but tab, in the files (File::read_headers) and once rendered, where a control character becomes a space, while smock's own values are fixed text, numbers, dates, IDs that smock makes and percent-encoded names; and the one content-length is its own, since File::read_headers refuses another. (A stream of events has no content-length at all.) So Conn::headers does not raise here. The arm stays because Conn::headers raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the request's Journal entry is committed, the client gets RST_STREAM INTERNAL_ERROR, and no event follows."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_frames.mbt"
+definition = "FrameReader::next"
+position = "16:10"
+text = "a05cc73dfd737722"
+category = "UNREACHABLE"
+reason = "The arm `_ => return NeedMore` of the `catch` around FrameHeader::decode in FrameReader::next, for a frame header that is not whole. No input reaches it: next has just returned NeedMore when the reader holds fewer than 9 octets."
+argument = "moonhttp's FrameHeader::decode raises in one case, Incomplete, when fewer than 9 octets stand from `offset` to the end of the bytes it is given. FrameReader::next gives it the reader's whole buffer, with `start` as the offset. Just before, with no wait between, next returned NeedMore unless `held`, which is `end - start`, is at least 9, and `end` is never past the end of the buffer: FrameReader::new starts it at the length of the octets read before, which are at most the 16,384 that the buffer of the plain port's loop holds, and none on the TLS port, in a buffer of 9 + 16,384, and `read` fills at most the room there is. So `start + 9` is within the buffer, and decode does not raise. The arm stays because decode raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the reader would read more, as for any header that is not whole."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_output.mbt"
+definition = "impl ReadOutput for @socket.Tcp with write_read_output"
+position = "1:65"
+text = "5aef3ace89ad99d1"
+category = "UNREACHABLE"
+reason = "The empty body of write_read_output for @socket.Tcp, which a read of plain TCP never needs. No input reaches it: write_queued calls the method only when has_read_output says that reads left output, and for @socket.Tcp that is always false."
+argument = "write_read_output is a method of ReadOutput, which is private to server. Its one caller is write_queued, inside `if ReadOutput::has_read_output(out.stream)`. The implementation of has_read_output for @socket.Tcp returns `false` and reads nothing, so on a plain connection the call is never made, whatever other tasks do. The method stays because the trait asks each type for it, and the TLS port's TlsStream needs it. If it ever ran, to write nothing would be right: a read of plain TCP leaves no output. The e2e tests of HTTP/2 on the plain port run write_queued on @socket.Tcp, and those on the TLS port run the method's other implementation."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_streams.mbt"
+definition = "StreamRecord::ended_by_client"
+position = "5:10"
+text = "0549344b1183a922"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of StreamRecord::ended_by_client, for the end of a stream that is not open, or that the client has ended before. No input reaches it: the Conn gives one End for a stream, while the record has it open."
+argument = "ended_by_client is private to server, and only hand calls it, for each End event. The Conn gives End only in Conn::ended, for a stream in its `streams` that the client has not ended: after an End the stream is half closed and every later frame that would end it is refused, or it is closed. The record has such a stream as Neither or BySmock. `opened` puts it there as Neither on its Request event, which comes before its End, and ended_by_smock makes it BySmock. The record drops a stream when both sides have ended it (ended_by_client, ended_by_smock), on a Reset event and after smock's own reset (reset_by_client, `remember`), and each time the Conn has closed the stream too, so no End comes for it. Between the Request or Data event of a frame and the End of the same frame, hand only notes what is to be done, and answers or resets nothing. hand takes all of a frame's events with no wait, so no task runs between. The arm stays because the match on what `open` holds must cover ByClient and None. If it ever ran, to leave the record as it is would be right."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_streams.mbt"
+definition = "StreamRecord::ended_by_smock"
+position = "5:10"
+text = "9f29d133cb8d363a"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of StreamRecord::ended_by_smock, for the end of a stream that is not open, or that smock has ended before. No input reaches it: it is called right after the Conn took the frame that ends the stream."
+argument = "ended_by_smock is private to server. Its callers are queue, headers_only, refuse, refuse_call, end_with_trailers and trickle, and each calls it right after a Conn::headers or Conn::data with `end` that did not raise, since its `catch` returns, with no wait between. (trickle skips Conn::data when it has no octets to send, but its last DATA never is empty: it is called with a rest that is not empty or with an encoded event, which ends with an empty line at least.) The Conn takes such a call only for a stream in its `streams` that smock has not ended. The record has it as Neither or ByClient: `opened` puts it there as Neither on its Request event, before any answer, ended_by_client makes it ByClient, and only ended_by_smock makes it BySmock. The record drops a stream when both sides have ended it, on a Reset event and after smock's own reset, and each time the Conn has closed the stream too, so it would have refused the call. The arm stays because the match on what `open` holds must cover BySmock and None. If it ever ran, to leave the record as it is would be right."
+reviewer = ""
+
+[[exclusion]]
+file = "server/http2_windows.mbt"
+definition = "H2Connection::trickle"
+position = "65:14"
+text = "aeec34cfef34831b"
+category = "UNREACHABLE"
+reason = "The arm `_ => return false` of the `catch` around Conn::data in trickle, which would end the slow write as if its stream had been reset. No input reaches it: the Conn takes DATA within its windows on a stream that still waits."
+argument = "trickle is private to server and runs only in a stream's own task: that of write_slowly, `wait`, wait_call, start_events (send_events) or write_built_in_slowly. Conn::data refuses a call when the Conn has failed, when the stream is not in its `streams`, has no head sent or is ended by smock, and when the octets are more than Conn::window(stream). moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. In each turn of its loop trickle goes on only when output_written returned true, which says that `waiting` still has the stream. It then has at most one more wait, for `ready`, after which it returns false unless `woken` is set, and stop_waiting clears `woken` (unblock) for a stream that was reset or whose connection ended. Nothing after that waits before Conn::data. So the Conn has not failed, and the stream still waits. A stream leaves the Conn's `streams` only in Conn::close. When the client or the Conn resets it, a Reset event follows, which hand takes in the same run, with no wait: it clears `refused`, `continuing` or the stream's place in `requests`, or takes it out of `waiting` (stop_waiting). When smock resets it (H2Connection::reset), it leaves `requests` or `waiting` in the same run, or the reset is the last step of its answer. When both sides have ended it, smock has answered it already. Its HEADERS were queued before the task began, or in the task before trickle, without `end`, and the DATA that ends the stream is the last that trickle sends, after which it returns. So the stream is in `streams`, its head sent, and not ended by smock. The size fits: `n` is at most what H2Connection::room gave in the same turn, which is at most Conn::window(stream). So Conn::data does not raise here. The arm stays because Conn::data raises, so the compiler asks for a `catch`. If it ever ran, its answer would not be right: the task would end as after a reset, while the client waits for the rest of the response. The Journal entry is committed all the same."
+reviewer = ""
+
+[[exclusion]]
+file = "server/mockoon_lines.mbt"
+definition = "PendingLine::write"
+position = "5:46"
+text = "5bf83f5cf600012b"
+category = "UNREACHABLE"
+reason = "The arm `else { return }` of the guard in PendingLine::write that the pending line holds an outcome. No input reaches it: the outcome is set before each call."
+argument = "PendingLine is private to server, and only the function that serves a connection makes one, for the mockoon log format. `write` has one call: the `defer` around `respond` in the function that it gives serve_connection. `respond` sets the outcome in a `defer` of its own, which runs however `respond` ends, also when its task is cancelled, and before the outer one. It enters that `defer` once it has decided the outcome. The steps before it, DecodedHeaders::of, to_engine_request and MockPorts::decide, do not wait and raise nothing, and a cancellation takes effect only at a wait, so no request leaves `respond` without an outcome. `write` empties the pending line only after it has read it, and a connection's requests are answered one after another, so no other call takes the outcome first. The arm stays because the outcome is an Option, which is empty between requests. If it ever ran, to write no line would be right: the engine decided nothing for the request."
+reviewer = ""
+
+# server's uncovered points in reset.mbt, server.mbt and stdout_lines.mbt
+# (#450, step 5 of the test review, #343).
+#
+# reset.mbt's three are the log entry for a reset Fault whose socket does
+# not take SO_LINGER: FAULT, since only a failed setsockopt on an open TCP
+# socket gets there, and no C seam is added to inject one (ADR 0001).
+#
+# server.mbt's one is the arm for a response without an empty line, which
+# smock never encodes: UNREACHABLE, with its written argument.
+#
+# stdout_lines.mbt's four are reached by the e2e tests, in the smock that
+# they start, but no coverage run counts them: the tests close smock's
+# stdout, where the counters go as it exits. UNREACHABLE, with an argument
+# that names the tests. The arguments are the maintainer's to approve.
+
+[[exclusion]]
+file = "server/reset.mbt"
+definition = "reset_on_close"
+position = "6:10"
+text = "b1a6aee0ac18c4ab"
+category = "FAULT"
+reason = "The call `logger.error(\"cannot reset the connection\", ...)` in reset_on_close, for a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
+reviewer = ""
+
+[[exclusion]]
+file = "server/reset.mbt"
+definition = "reset_on_close"
+position = "7:14"
+text = "b1a6aee0ac18c4ab"
+category = "FAULT"
+reason = "The call `Json::string(...)` in reset_on_close, which makes the `error` field of the log entry for a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
+reviewer = ""
+
+[[exclusion]]
+file = "server/reset.mbt"
+definition = "reset_on_close"
+position = "8:65"
+text = "b1a6aee0ac18c4ab"
+category = "FAULT"
+reason = "The call `to_string()` in reset_on_close, which gives the text of the system's error for the log entry about a reset Fault whose socket does not take SO_LINGER. smock_reset_on_close (server/reset.c) returns the errno of its one call, setsockopt with SOL_SOCKET and SO_LINGER, and smock gets here only when that call fails. The descriptor is that of the connection being served, a TCP socket that only the connection's own task closes, once the request is done, and the option's value is a valid `struct linger`. Linux refuses the option for a descriptor that is closed or no socket, for a value that is too short or not readable, and when a security module, a BPF program or a filter of system calls refuses the call. A client that has closed or reset the connection does not make it fail. So nothing that a client sends, no timing and no setting of smock's brings it about. Only something that fails the system call itself could, such as a seccomp filter or a tracer around smock, which the tests do not use; to fail it from inside would need a C seam, which ADR 0001 rules out. smock then logs the error, and closing the connection sends a FIN instead of an RST."
+reviewer = ""
+
+[[exclusion]]
+file = "server/server.mbt"
+definition = "cut_short"
+position = "2:57"
+text = "726d8585c811c680"
+category = "UNREACHABLE"
+reason = "The arm `else { return response[:] }` of the guard in cut_short that the response holds an empty line, which ends its head. No input reaches it: every response that smock encodes has one."
+argument = "cut_short is private to server, and only write_response calls it, for a partial Fault, with the octets that @http1.encode_response returned or with ResponseStream::head, for a stream of events without a body. Both write the status line and each field with CRLF at its end, and then the empty line, CRLF, for every status, method and list of headers. So the CRLF CRLF that the guard looks for is always there, in octets that smock has built itself, with no input and no wait between. The arm stays because `find` returns an Option and the guard needs an `else`. If it ever ran, the partial Fault would send all of what it was given, and close the connection as it does after any partial response."
+reviewer = ""
+
+[[exclusion]]
+file = "server/stdout_lines.mbt"
+definition = "StdoutLines::new"
+position = "4:12"
+text = "ee27772bbcb548ca"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around the write to stdout in StdoutLines::new, which drops a line that cannot be written. The e2e tests reach it, but their coverage does not count it: the tests that reach it close smock's stdout, where the coverage counters go as smock exits."
+argument = "The arm is the sink of the one StdoutLines that writes to the process's stdout. The package's own tests make theirs with writing_to, over a sink of the test's, since a test that broke its own stdout would lose the test runner's output too. Two tests of e2e/mockoon_log_test.mbt reach the arm in the smock that they start, and would fail if a failed write ended smock or held it up. \"with the reading end of stdout closed, smock drops its lines, answers every request and exits 0 on SIGTERM\" expects 400 of 400 requests answered 200 OK and exit status 0. \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" closes stdout at its end, and expects the held connection's next request answered 200 OK and exit status 0. In both, stdout is closed when smock exits, so what SMOCK_COVERAGE_DUMP writes there is lost, and the coverage of the e2e tests does not count the arm."
+reviewer = ""
+
+[[exclusion]]
+file = "server/stdout_lines.mbt"
+definition = "LogMetrics::update"
+position = "5:3"
+text = "8ae2d144bd6eeb6e"
+category = "UNREACHABLE"
+reason = "The statement `self.dropped.inc(...)` in LogMetrics::update, which brings smock_log_lines_dropped_total up to the lines dropped so far. An e2e test reaches it, but the coverage of the e2e tests does not count it: that test closes smock's stdout, where the coverage counters go as smock exits."
+argument = "LogMetrics::update runs this line only when smock has dropped lines of its own since the last scrape, which takes a stdout whose reader has stopped reading and more lines than the pipe and the queue hold. One test of e2e/mockoon_log_test.mbt does that in the smock that it starts: \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" scrapes /metrics while stdout stalls, and expects smock_log_lines_dropped_total above 0. It would fail if the line did not run or added nothing. It does not check the amount, only that it is above 0. The test then closes stdout, so that the writes fail, and the coverage counters, which go to stdout as smock exits, are lost: the coverage of the e2e tests does not count the line. The number of lines dropped, which the line reads, the package's own test \"stdout lines: while stdout stalls, smock's own lines beyond 1,024 are dropped and counted, memory stays flat, and a request's line still waits for its own write\" (server/stdout_lines_wbtest.mbt) checks exactly. A test of the package could also call LogMetrics::update itself, over such a writer, and the line would then be counted; there is none."
+reviewer = ""
+
+[[exclusion]]
+file = "server/stdout_lines.mbt"
+definition = "LogMetrics::update"
+position = "5:16"
+text = "8ae2d144bd6eeb6e"
+category = "UNREACHABLE"
+reason = "The call `inc(by=...)` in LogMetrics::update, which adds the lines dropped since the last scrape to smock_log_lines_dropped_total. An e2e test reaches it, but the coverage of the e2e tests does not count it: that test closes smock's stdout, where the coverage counters go as smock exits."
+argument = "LogMetrics::update runs this line only when smock has dropped lines of its own since the last scrape, which takes a stdout whose reader has stopped reading and more lines than the pipe and the queue hold. One test of e2e/mockoon_log_test.mbt does that in the smock that it starts: \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" scrapes /metrics while stdout stalls, and expects smock_log_lines_dropped_total above 0. It would fail if the line did not run or added nothing. It does not check the amount, only that it is above 0. The test then closes stdout, so that the writes fail, and the coverage counters, which go to stdout as smock exits, are lost: the coverage of the e2e tests does not count the line. The number of lines dropped, which the line reads, the package's own test \"stdout lines: while stdout stalls, smock's own lines beyond 1,024 are dropped and counted, memory stays flat, and a request's line still waits for its own write\" (server/stdout_lines_wbtest.mbt) checks exactly. A test of the package could also call LogMetrics::update itself, over such a writer, and the line would then be counted; there is none."
+reviewer = ""
+
+[[exclusion]]
+file = "server/stdout_lines.mbt"
+definition = "LogMetrics::update"
+position = "5:55"
+text = "8ae2d144bd6eeb6e"
+category = "UNREACHABLE"
+reason = "The call `to_double()` in LogMetrics::update, on the number of lines dropped since the last scrape. An e2e test reaches it, but the coverage of the e2e tests does not count it: that test closes smock's stdout, where the coverage counters go as smock exits."
+argument = "LogMetrics::update runs this line only when smock has dropped lines of its own since the last scrape, which takes a stdout whose reader has stopped reading and more lines than the pipe and the queue hold. One test of e2e/mockoon_log_test.mbt does that in the smock that it starts: \"with a reader of stdout that stops reading, only the requests whose lines wait are held up, and smock's own lines beyond the queue are dropped and counted\" scrapes /metrics while stdout stalls, and expects smock_log_lines_dropped_total above 0. It would fail if the line did not run or added nothing. It does not check the amount, only that it is above 0. The test then closes stdout, so that the writes fail, and the coverage counters, which go to stdout as smock exits, are lost: the coverage of the e2e tests does not count the line. The number of lines dropped, which the line reads, the package's own test \"stdout lines: while stdout stalls, smock's own lines beyond 1,024 are dropped and counted, memory stays flat, and a request's line still waits for its own write\" (server/stdout_lines_wbtest.mbt) checks exactly. A test of the package could also call LogMetrics::update itself, over such a writer, and the line would then be counted; there is none."
+reviewer = ""
+
+# cmd/smock's uncovered point in main.mbt (#451, step 5 of the test
+# review, #343): the call that ends the process. main ends every run with
+# it, but for one that ends inside the parse of its arguments, once it has
+# printed the help or the version. The coverage counters are written just
+# before the call, so no coverage run can count it: UNREACHABLE, with a
+# written argument, which is the maintainer's to approve, that names a
+# test that would fail without the call.
+
+[[exclusion]]
+file = "cmd/smock/main.mbt"
+definition = "exit"
+position = "5:3"
+text = "0ded7ef3aa753b60"
+category = "UNREACHABLE"
+reason = "The call `@sys.exit(code)` in exit, which ends smock's process with `code`. main ends every run with it, but for one that ends inside the parse of its arguments, once it has printed the help or the version. No count can show it: `exit` writes the coverage counters just before."
+argument = "cmd/smock is the program's own package: no package imports it, it has no tests of its own, and a test that called `exit` in-process would end its own test executable. So only the e2e tests run it, in the smock that they start, and their coverage reads the counters that `exit` writes to stdout with @coverage.end when SMOCK_COVERAGE_DUMP is set. This call comes after that, so its own count is never written. The tests that read smock's exit status would fail if it did not end the process with `code`. One is \"with SMOCK_COVERAGE_DUMP set, smock check writes its coverage counters to stdout as it exits, after the same output, with the same exit status and stderr\" (e2e/coverage_dump_test.mbt), which expects exit status 1 with the variable and without it. Without this call `main` would return, and the status would be 0."
+reviewer = ""
+
 # #328's batch (cookies and metrics; the survivors of the first weekly
 # run, 44423781036, that no test can kill): mutants that no input can tell
 # from the code, and the fill value of an empty array. The compiler's

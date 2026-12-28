@@ -448,7 +448,8 @@ fn temporary_stem(name : String) -> String {
 /// existing file at `path` is replaced only when `replace` is true:
 /// otherwise the rename does not replace, so a file created there since
 /// `refused_output` looked is kept. The temporary file is removed when
-/// anything fails, and no other file is touched.
+/// anything fails, if the directory still allows it, and no other file is
+/// touched.
 async fn write_atomically(
   path : String,
   bytes : Bytes,

@@ -696,6 +696,149 @@ async test "smock import-openapi writes nothing and exits 1 when it has no permi
 }
 
 ///|
+/// The command that runs the command after it, and takes the permission to
+/// write in `directory` away as soon as `file` is there; the directory's
+/// owner gives it back with `@fs.chmod`. A shell beside the command looks
+/// for `file` while the command is stopped, and lets it run for a few
+/// microseconds between two looks, so that it cannot do much between
+/// `file`'s appearance and the look that finds it. That shell ends when the
+/// command does, at the latest, and holds its stdout and stderr until then.
+/// The command itself takes the first shell's place by exec, so it keeps
+/// its process ID.
+fn writable_until(directory : String, file : String) -> Array[String] {
+  let script =
+    #|(
+    #|  until kill -s STOP $$ 2>/dev/null; [ -e "$1" ]; do
+    #|    kill -s CONT $$ 2>/dev/null
+    #|    # Nothing is there once the command has ended.
+    #|    [ -e /proc/$$/exe ] || exit
+    #|  done
+    #|  chmod 555 "$2"
+    #|  kill -s CONT $$ 2>/dev/null
+    #|) &
+    #|shift 2
+    #|exec "$@"
+  ["sh", "-c", script, "sh", file, directory]
+}
+
+///|
+async test "smock import-openapi writes nothing and exits 1 when it may no longer write in --output's directory once its temporary file is there, and the temporary file stays behind" {
+  // The import guide (docs/importing-openapi.md, Regenerating): the file is
+  // written to a temporary file "such as `.petstore.yaml.tmp`, then renamed
+  // to `--output`", which "is removed when anything fails. It stays behind
+  // if smock may no longer write in the directory by then, or is killed
+  // before." Problems and exit codes: exit status 1 is "Nothing was written:
+  // the document or the output had an error". What stands after `cannot be
+  // written: ` is the system's.
+  with_petstore(petstore_document, dir => {
+    let defs = "\{dir}/defs"
+    @fs.chmod(defs, 0o000)
+    // Even when the test is cancelled, so that the directory can be removed.
+    defer @async.protect_from_cancel(() => @fs.chmod(defs, 0o755))
+    if still_readable(defs, directory=true) {
+      println(
+        "skipped \"import-openapi: an output it may no longer write\" (e2e/import_openapi_test.mbt): it takes a directory's permissions away, but this user, such as root, still reads the directory",
+      )
+      return
+    }
+    // On a busy machine, smock may have renamed its temporary file before
+    // the shell looks. It has then written the file, as in any other run,
+    // and the test runs it again, 10 times at most: if none of them comes in
+    // time, the test still passes, and only the coverage is lost.
+    for _ in 0..<10 {
+      @fs.chmod(defs, 0o755)
+      let report = import_openapi(
+        [
+          "\{dir}/api/petstore.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{defs}/petstore.json",
+        ],
+        dir~,
+        under=writable_until(defs, "\{defs}/.petstore.json.tmp"),
+      )
+      if !report.has_prefix("status 0\n") {
+        inspect(
+          without_reasons(report),
+          content=(
+            #|status 1
+            #|<dir>/defs/petstore.json: cannot be written: <reason>
+            #|nothing written: 1 errors
+            #|
+          ),
+        )
+        inspect(listing(defs), content=".petstore.json.tmp")
+        return
+      }
+      inspect(
+        report,
+        content=(
+          #|status 0
+          #|wrote <dir>/defs/petstore.json: 1 Stubs from 1 operations, 0 warnings
+          #|
+        ),
+      )
+      inspect(listing(defs), content="petstore.json")
+      @fs.chmod(defs, 0o755)
+      @fs.remove("\{defs}/petstore.json")
+    }
+  })
+}
+
+///|
+async test "smock import-openapi writes an --output whose directory is named by another user's symlink that the system follows on the way to a file, but not to look at the directory alone" {
+  // The import guide (docs/importing-openapi.md, the arguments), on
+  // `--output`: "Its directory must exist", which it does here. Problems
+  // and exit codes: exit status 0 is "The file was written".
+  //
+  // Linux refuses to follow a symlink that ends a path when it is in a
+  // sticky directory that all may write in, as /tmp is, and belongs neither
+  // to the user nor to the directory's owner (`protected_symlinks`,
+  // proc_sys_fs(5)). It follows the same symlink on the way to a file. So
+  // smock may write the file, but not look at the directory by its name.
+  // Where that setting is off, smock may do both, and the report is the
+  // same: only the coverage is lost.
+  with_petstore(petstore_document, dir => {
+    let shared = "\{dir}/shared"
+    let link = "\{shared}/defs"
+    @fs.mkdir(shared)
+    @fs.symlink(target="../defs", link)
+    @fs.chmod(shared, 0o1777)
+    // The namespace's root is this user, and its user 1 is one of the
+    // subordinate IDs that /etc/subuid gives this user.
+    let under = in_namespaces("chown -h 1 \"$1\"", args=[link], more=[
+      "--map-auto",
+    ])
+    if unavailable_under(under) is Some(reason) {
+      println(
+        "skipped \"import-openapi: an output behind another user's symlink\" (e2e/import_openapi_test.mbt): it gives a symlink to another user in a user namespace, but \{reason}",
+      )
+      return
+    }
+    inspect(
+      import_openapi(
+        [
+          "\{dir}/api/petstore.json",
+          "--mock",
+          "petstore",
+          "--output",
+          "\{link}/petstore.json",
+        ],
+        dir~,
+        under~,
+      ),
+      content=(
+        #|status 0
+        #|wrote <dir>/shared/defs/petstore.json: 1 Stubs from 1 operations, 0 warnings
+        #|
+      ),
+    )
+    inspect(listing("\{dir}/defs"), content="petstore.json")
+  })
+}
+
+///|
 async test "smock import-openapi rejects bad arguments as usage errors, on stderr with exit status 2" {
   let cases = [
     ["api.txt", "--mock", "m", "--output", "m.json"],
