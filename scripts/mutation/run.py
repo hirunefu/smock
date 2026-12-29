@@ -909,10 +909,11 @@ def report(operator_set, chosen, summaries, records):
         if chosen == "full":
             rows = [("all", summary), ("at the pinned alternatives", summary["pinned"]),
                     ("at the other alternatives", summary["other"])]
-        out += ["| mutants | killed | timed out | survived | unviable | unconfirmed | score |" if chosen == "pinned"
-                else "| alternatives | mutants | killed | timed out | survived | unviable | unconfirmed | score |"]
-        out += ["|---:|---:|---:|---:|---:|---:|---:|" if chosen == "pinned" else
-                "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        out += ["| alternatives | mutants | killed | timed out | survived | unviable | unconfirmed | score |"
+                if chosen == "full" else
+                "| mutants | killed | timed out | survived | unviable | unconfirmed | score |"]
+        out += ["|---|---:|---:|---:|---:|---:|---:|---:|" if chosen == "full" else
+                "|---:|---:|---:|---:|---:|---:|---:|"]
         for label, counts in rows:
             cells = [counts["mutants"], counts["killed"], counts["timed_out"], counts["survived"],
                      counts["unviable"], counts["unconfirmed"], rates.kill_rate(counts)]

@@ -191,6 +191,16 @@ class ThroughE2eTest(unittest.TestCase):
                          {BODIES[4]: [f"{TESTS}/tell_test.mbt:{name}" for name in (NO_HOUR, TURNS, WRONG_CALL)],
                           BODIES[5]: [f"{TESTS}/tell_test.mbt:{WRONG_CALL}"], WRONG_TELL: []})
 
+    def test_the_table_of_the_outcomes_has_a_cell_under_each_heading(self):
+        # The run is a listed set, which has no pinned and other alternatives
+        # to tell apart, so its table has no column for them.
+        lines = self.report.splitlines()
+        heads = [i for i, line in enumerate(lines) if line.startswith("|") and "| unconfirmed | score |" in line]
+        self.assertEqual(len(heads), 2)
+        for i in heads:
+            self.assertEqual(lines[i], "| mutants | killed | timed out | survived | unviable | unconfirmed | score |")
+            self.assertEqual([line.count("|") for line in lines[i:i + 3]], [8, 8, 8])
+
     def test_the_report_gives_each_mutants_number_and_killing_tests(self):
         for line in (f"| 4 | `{BODIES[3]}` | killed | 1: {TURNS} |",
                      f"| 3 | `{BODIES[2]}` | timed out | none named |",
