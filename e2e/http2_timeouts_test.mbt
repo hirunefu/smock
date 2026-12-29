@@ -350,14 +350,17 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
     let _ = with_smock(
       [
         "--dir", dir, "--port", "0", "--read-timeout-ms", "10000", "--idle-timeout-ms",
-        "1000",
+        "1500",
       ],
       smock => {
+        let idle = 1500L
         let start = @async.now()
         let raw = smock.raw_h2()
         defer raw.close()
-        @async.sleep(600)
+        @async.sleep(500)
         // An upload that begins before the idle deadline and ends after it.
+        // It has a second to begin in, so that a busy machine that holds the
+        // test or smock up there does not end the connection (#293).
         raw.send([
           headers_frame(
             1,
@@ -365,7 +368,7 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             end_stream=false,
           ),
         ])
-        @async.sleep(700)
+        @async.sleep(1300)
         raw.send([Data(stream_id=1, data=b"body", end_stream=true, padding=0)])
         let answered = raw.frames_until_stream_ends(1)
         let answered_ms = @async.now() - start
@@ -376,7 +379,7 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             answered,
             "---",
             ..goaway.shown,
-            "a second after the response, not after the connection opened: \{goaway.end_ms >= 2300 && goaway.end_ms - answered_ms >= 900}",
+            "the idle timeout after the response, not after the connection opened: \{goaway.end_ms >= 500 + 1300 + idle && goaway.end_ms - answered_ms >= idle - 100}",
             "then \{after.how}",
           ].join("\n"),
           content=(
@@ -386,7 +389,7 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             #|DATA 1 END_STREAM 8 octets
             #|---
             #|GOAWAY last=1 NO_ERROR
-            #|a second after the response, not after the connection opened: true
+            #|the idle timeout after the response, not after the connection opened: true
             #|then a FIN
           ),
         )
@@ -447,17 +450,28 @@ async test "h2c: a field block that has begun holds off the idle timeout, so a r
 
 ///|
 async test "h2c: smock's own waits do not count: neither timeout runs while a delayed response waits, and the idle timeout runs from that response" {
-  with_definitions([("m.json", delays)], dir => {
+  // The delay is longer than either timeout. The idle timeout runs until the
+  // preface comes, then until the request. It is a second, so that a busy
+  // machine that holds the test or smock up there does not end the
+  // connection (#293). The request comes whole in one frame, so the client
+  // has no read timeout to beat.
+  let slow =
+    #|{ "mocks": [{ "name": "m" }],
+    #|  "stubs": [
+    #|    { "id": "slow", "mock": "m", "request": { "path": "/slow" },
+    #|      "response": { "status": 200, "body": "slow" },
+    #|      "fault": { "delay": { "fixed": 1500 } } } ] }
+  with_definitions([("m.json", slow)], dir => {
     let _ = with_smock(
       [
         "--dir", dir, "--port", "0", "--read-timeout-ms", "300", "--idle-timeout-ms",
-        "500",
+        "1000",
       ],
       smock => {
         // The idle timeout "runs again from the response that ends the last
         // stream in progress" (docs/http2.md, Timeouts), which the test
         // allows up to 3 times.
-        let idle = 500L
+        let idle = 1000L
         let start = @async.now()
         let raw = smock.raw_h2()
         defer raw.close()
@@ -475,7 +489,7 @@ async test "h2c: smock's own waits do not count: neither timeout runs while a de
             answered,
             "---",
             ..goaway.shown,
-            "answered after the delay: \{answered_ms >= 1000}, GOAWAY about the idle timeout after it: \{goaway.end_ms - answered_ms >= 400 && goaway.end_ms - answered_ms < 3 * idle}",
+            "answered after the delay: \{answered_ms >= 1500}, GOAWAY about the idle timeout after it: \{goaway.end_ms - answered_ms >= idle - 100 && goaway.end_ms - answered_ms < 3 * idle}",
           ].join("\n"),
           content=(
             #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
