@@ -1,6 +1,11 @@
 // The connection policy, limits and timeouts on the wire: exact bytes sent
 // to the smock binary over raw connections, on the plain port and on the
 // TLS port.
+//
+// Where a test shows that a request that arrives in time is answered, the
+// timeout that the client has to beat leaves it about a second, so that a
+// busy machine that holds the test or smock up there does not end the
+// connection, as it did once with 300 ms (#293).
 
 ///|
 async test "keep-alive: HTTP/1.1 keeps the connection open unless the request says Connection: close; HTTP/1.0 closes it unless the request says Connection: keep-alive" {
@@ -401,25 +406,35 @@ async test "read timeout: a request that has begun but has not all arrived withi
           "trickled: \{rest.escape()}, ended after at least 300 ms: \{elapsed >= 300}, before the request's last byte was sent: \{sent.val < request.length()}",
         )
       })
-      // A request that arrives in time is answered.
-      let in_time = smock.connect(over~)
-      defer in_time.close()
-      in_time.write("GET /users/1 HTTP/1.1\r\n")
-      @async.sleep(100)
-      in_time.write("Host: localhost\r\n\r\n")
-      out.push("in time: \{status_line(read_response(in_time))}")
       inspect(
         out.join("\n"),
         content=(
           #|head cut short: "", ended after at least 300 ms: true
           #|body cut short: "", ended after at least 300 ms: true
           #|trickled: "", ended after at least 300 ms: true, before the request's last byte was sent: true
-          #|in time: HTTP/1.1 200 OK
         ),
       )
     },
   )
   // Timeouts are not logged one by one.
+  inspect(log_entries(stopped.logs), content=startup_only)
+  // A request that arrives in time is answered. Its rest comes 100 ms after
+  // its first byte, and has a longer read timeout to beat.
+  let stopped = on_both_ports(
+    files=[("users.json", any_method)],
+    args=["--read-timeout-ms", "1100", "--idle-timeout-ms", "10000"],
+    (smock, over) => {
+      let in_time = smock.connect(over~)
+      defer in_time.close()
+      in_time.write("GET /users/1 HTTP/1.1\r\n")
+      @async.sleep(100)
+      in_time.write("Host: localhost\r\n\r\n")
+      inspect(
+        "in time: \{status_line(read_response(in_time))}",
+        content="in time: HTTP/1.1 200 OK",
+      )
+    },
+  )
   inspect(log_entries(stopped.logs), content=startup_only)
 }
 
@@ -501,21 +516,27 @@ async test "read timeout: a request pipelined behind a slow response has the rea
   // docs/running.md, Settings, `--read-timeout-ms`: "a request must arrive
   // whole within 30 s of its first byte, or, when it was pipelined behind a
   // response, of that response".
-  let defs =
-    #|{ "mocks": [{ "name": "users" }],
-    #|  "stubs": [
-    #|    { "id": "slow", "mock": "users", "request": { "path": "/slow" },
-    #|      "response": { "status": 200, "body": "slow" },
-    #|      "fault": { "delay": { "fixed": 600 } } },
-    #|    { "id": "user", "mock": "users", "request": { "path": "/users/1" },
-    #|      "response": { "status": 200, "body": "Alice" } } ] }
+  //
+  // Each delay is longer than the read timeout beside it, so a timeout that
+  // ran from the request's first byte would end the connection.
+  let slow_after = (delay : Int32) => {
+    (
+      $|{ "mocks": [{ "name": "users" }],
+      $|  "stubs": [
+      $|    { "id": "slow", "mock": "users", "request": { "path": "/slow" },
+      $|      "response": { "status": 200, "body": "slow" },
+      $|      "fault": { "delay": { "fixed": \{delay} } } },
+      $|    { "id": "user", "mock": "users", "request": { "path": "/users/1" },
+      $|      "response": { "status": 200, "body": "Alice" } } ] }
+    )
+  }
   let stopped = on_both_ports(
-    files=[("users.json", defs)],
-    args=["--read-timeout-ms", "300", "--idle-timeout-ms", "10000"],
+    files=[("users.json", slow_after(1500))],
+    args=["--read-timeout-ms", "1000", "--idle-timeout-ms", "10000"],
     (smock, over) => {
       let out = []
       // The next request begins in the same write as the slow one, and its
-      // rest comes once the slow response, 600 ms later, is in.
+      // rest comes once the slow response, 1500 ms later, is in.
       let rest_later = smock.connect(over~)
       defer rest_later.close()
       rest_later.write(
@@ -524,6 +545,20 @@ async test "read timeout: a request pipelined behind a slow response has the rea
       out.push("slow: \{status_line(read_response(rest_later))}")
       rest_later.write("host\r\n\r\n")
       out.push("pipelined: \{status_line(read_response(rest_later))}")
+      inspect(
+        out.join("\n"),
+        content=(
+          #|slow: HTTP/1.1 200 OK
+          #|pipelined: HTTP/1.1 200 OK
+        ),
+      )
+    },
+  )
+  inspect(log_entries(stopped.logs), content=startup_only)
+  let stopped = on_both_ports(
+    files=[("users.json", slow_after(600))],
+    args=["--read-timeout-ms", "300", "--idle-timeout-ms", "10000"],
+    (smock, over) => {
       // A rest that never comes still ends the connection, the read timeout
       // after the slow response: a request must arrive whole within the read
       // timeout "of its first byte, or, when it was pipelined behind a
@@ -540,14 +575,9 @@ async test "read timeout: a request pipelined behind a slow response has the rea
       )
       let _ = read_response(no_rest)
       let (end, rest) = ended(no_rest, sent)
-      out.push(
-        "no rest: \{rest.escape()}, ended no sooner than the read timeout after the slow response: \{end >= 600 + 300}, before the idle timeout could: \{end < 600 + 10000}",
-      )
       inspect(
-        out.join("\n"),
+        "no rest: \{rest.escape()}, ended no sooner than the read timeout after the slow response: \{end >= 600 + 300}, before the idle timeout could: \{end < 600 + 10000}",
         content=(
-          #|slow: HTTP/1.1 200 OK
-          #|pipelined: HTTP/1.1 200 OK
           #|no rest: "", ended no sooner than the read timeout after the slow response: true, before the idle timeout could: true
         ),
       )
@@ -668,9 +698,7 @@ async test "timeouts: a read timeout longer than the idle timeout gives a reques
   //
   // The idle timeout does run where the client owes smock the start of a
   // request: during the TLS handshake, then until the first byte, and from
-  // the first response to the next request. It is a second, so that a busy
-  // machine that holds the test or smock up there does not end the
-  // connection, as it did once with 300 ms (#293).
+  // the first response to the next request.
   let stopped = on_both_ports(
     files=[("users.json", any_method)],
     args=["--read-timeout-ms", "2500", "--idle-timeout-ms", "1000"],
