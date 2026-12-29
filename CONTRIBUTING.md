@@ -1228,9 +1228,12 @@ one process took 39.0 s on an amd64 runner, so a mutant of `server`
 takes about 45 s through e2e, the run at operator level about 1.7 hours on
 20 jobs, and the BODY audit about 17 minutes
 ([Test costs on CI's runners](#test-costs-on-cis-runners)). That estimate
-confirmed a kill with the failed test alone. The audit as built runs every
-e2e test again, and is expected to take about 40 minutes
-([Bulk runs on Actions](#bulk-runs-on-actions)). Native
+confirmed a kill with the failed test alone. The runner as built runs every
+e2e test again, so a killed mutant takes about 144 s, and the audit's first
+run took 44 minutes ([Bulk runs on Actions](#bulk-runs-on-actions)). The
+run at operator level would take about 6 hours that way (*estimate*); how
+it runs is for [#346](https://github.com/hirunefu/smock/issues/346) to
+settle. Native
 mutation, e2e coverage and `server` through e2e run on amd64, whose native
 builds are about six times faster than arm64's: a rebuild of `cmd/smock`
 after one mutant in `engine` took 5.4 s there, against 42.0 s.
@@ -2998,12 +3001,16 @@ tests as the artifact `mutation-flakes-e2e` for 90 days, and the next
 audit reads those of the latest audit on `main`. The first audit has none,
 and its report says so.
 
-A run of all e2e tests took 46 to 51 s on an amd64 runner in the trial
-runs of eight mutants, and a killed mutant takes three runs. If nine in ten of the 292 mutants
-are killed, the audit takes about 40 minutes on 20 jobs, and about 13
-hours of runner time (*estimate*). Do not add its shards to
-`mutation/shard-times.jsonl` (below): the planned time that the record
-gives is that of a mutant whose package's own tests run.
+The first audit
+([run 52455507666](https://github.com/hirunefu/smock/actions/runs/52455507666),
+2026-12-29) ran 292 mutants on 20 jobs in 44 minutes, with 12 h 53 min of
+runner time. A mutant takes up to three runs of all e2e tests, of 47 to
+50 s each on average on an amd64 runner. So the 255 killed ones took
+144 s each on average, the 32 that timed out 184 s, since two of their
+runs go on to the time limit, and the five survivors, which run once,
+48 s. Do not add its shards to `mutation/shard-times.jsonl` (below): the
+planned time that the record gives is that of a mutant whose package's own
+tests run.
 
 **When they run.** The weekly and the monthly run take the full width, at a
 quiet hour: in the evening UTC, when the repository has seen the fewest
