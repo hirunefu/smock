@@ -679,6 +679,15 @@ two tests that close and stall smock's stdout
 by the time smock exits. The harness expects this: such a process leaves
 no log.
 
+The harness reads two more variables, for the runs of `server`'s and
+`cmd/smock`'s mutants through e2e. With `SMOCK_MUTANT` set and not empty,
+it gives the variable to every smock it starts, `smock serve` and the
+one-shot commands alike. It says which mutant is on in a build that holds
+them all (`scripts/mutation/schema.py`), and no other build of smock reads
+it. `SMOCK_E2E_PATIENCE_MS` is how many milliseconds a test waits for what
+smock has to do, such as to start listening or to exit, before it fails:
+20,000 when the variable is unset or empty.
+
 CI runs all of these but `moon bench` and the tests of
 `scripts/gke-bench.sh` on each push to a branch and on each pull request
 (`.github/workflows/ci.yml`). It does not run on a pushed tag, since the
