@@ -132,7 +132,7 @@ async test "h2c: a stream whose own window stays at zero for the write timeout w
 async test "h2c: a stream whose own window has stayed at zero for the write timeout is not reset while the connection window is at zero too: the connection closes at its own write timeout, with no RST_STREAM and no GOAWAY" {
   with_definitions(flow_definitions(), dir => {
     let stopped = with_smock(
-      ["--dir", dir, "--port", "0", "--write-timeout-ms", "1000"],
+      ["--dir", dir, "--port", "0", "--write-timeout-ms", "1500"],
       smock => {
         // docs/http2.md, Timeouts: "While a body waits for its stream's own
         // window, and the connection window is open, the write timeout runs
@@ -140,7 +140,7 @@ async test "h2c: a stream whose own window has stayed at zero for the write time
         // connection window, the write timeout runs for the connection.
         // [...] Past it, the connection closes, without GOAWAY". The test
         // allows that up to 4 times the write timeout.
-        let write = 1000L
+        let write = 1500L
         let raw = smock.raw_h2(settings=false)
         defer raw.close()
         // Stream windows of 10 octets, with the connection window open:
@@ -153,8 +153,10 @@ async test "h2c: a stream whose own window has stayed at zero for the write time
           raw.get(1, "/big"),
         ])
         // Well within the write timeout, stream 3, with a wide window of its
-        // own, takes the rest of the connection window, and waits for it.
-        @async.sleep(250)
+        // own, takes the rest of the connection window, and waits for it. It
+        // has a second to do so, so that a busy machine that holds the test
+        // or smock up there does not have stream 1 reset first (#293).
+        @async.sleep(500)
         let widened = @async.now()
         raw.send([
           raw.get(3, "/big"),
@@ -173,7 +175,7 @@ async test "h2c: a stream whose own window has stayed at zero for the write time
           [
             ..frames.shown.filter(shown => !shown.has_prefix("DATA ")),
             "DATA on 1: \{taken.get_or_default(1, 0)} octets, on 3: \{taken.get_or_default(3, 0)} octets",
-            "ended by \{frames.how}, at least 1000 ms after stream 3 took the connection window: \{frames.end_ms >= write}, within 4 times the write timeout: \{frames.end_ms < 4 * write}",
+            "ended by \{frames.how}, at least 1500 ms after stream 3 took the connection window: \{frames.end_ms >= write}, within 4 times the write timeout: \{frames.end_ms < 4 * write}",
             "Journal:",
             ..smock.journal_once(2, within=patience_ms),
           ].join("\n"),
@@ -183,7 +185,7 @@ async test "h2c: a stream whose own window has stayed at zero for the write time
             #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
             #|HEADERS 3 END_HEADERS [:status: 200, accept-ranges: bytes, date: <now>, content-length: 150000]
             #|DATA on 1: 10 octets, on 3: 65525 octets
-            #|ended by a FIN, at least 1000 ms after stream 3 took the connection window: true, within 4 times the write timeout: true
+            #|ended by a FIN, at least 1500 ms after stream 3 took the connection window: true, within 4 times the write timeout: true
             #|Journal:
             #|/big: stub "big", status 200
             #|/big: stub "big", status 200
@@ -238,16 +240,21 @@ async fn RawH2::granting(
 
 ///|
 async test "h2c: a client that widens its windows slowly but steadily keeps its connection past the write timeout, by WINDOW_UPDATE on the stream or on the connection, or by SETTINGS that raise the initial window" {
+  // Each widening has a second to come before the write timeout, so that a
+  // busy machine that holds the test or smock up there does not end the wait
+  // (#293). Each body needs at least three of them, 1800 ms in all, so a
+  // write timeout that they did not restart would cut it.
   with_definitions(flow_definitions(), dir => {
     let _ = with_smock(
-      ["--dir", dir, "--port", "0", "--write-timeout-ms", "500"],
+      ["--dir", dir, "--port", "0", "--write-timeout-ms", "1600"],
       smock => {
+        let write = 1600L
         let out = []
         let raw = smock.raw_h2(settings=false)
         defer raw.close()
         let start = @async.now()
         // On the stream: a window of one octet for "hello", widened by one
-        // octet every 200 ms, so that the body takes about 800 ms in all.
+        // octet every 600 ms, so that the body takes about 2400 ms in all.
         raw.send([
           Settings(params=[(@http2.settings_initial_window_size, 1)], ack=false),
           raw.get(1, "/item"),
@@ -256,15 +263,15 @@ async test "h2c: a client that widens its windows slowly but steadily keeps its 
           raw.granting(
             1,
             _ => WindowUpdate(stream_id=1, increment=1),
-            pause_ms=200,
+            pause_ms=600,
           ),
         )
         out.push(
-          "by WINDOW_UPDATE on the stream, longer than the write timeout: \{@async.now() - start > 500}",
+          "by WINDOW_UPDATE on the stream, longer than the write timeout: \{@async.now() - start > write}",
         )
         let start = @async.now()
         // By SETTINGS: the initial window, still one octet, raised by one
-        // octet every 200 ms.
+        // octet every 600 ms.
         raw.send([raw.get(3, "/item")])
         out.append(
           raw.granting(
@@ -275,15 +282,15 @@ async test "h2c: a client that widens its windows slowly but steadily keeps its 
                 ack=false,
               )
             },
-            pause_ms=200,
+            pause_ms=600,
           ),
         )
         out.push(
-          "by SETTINGS, longer than the write timeout: \{@async.now() - start > 500}",
+          "by SETTINGS, longer than the write timeout: \{@async.now() - start > write}",
         )
         // On the connection: wide stream windows, and a body nine octets
         // larger than the connection window, which the client widens by
-        // three octets 200 ms after each DATA frame it reads.
+        // three octets 600 ms after each DATA frame it reads.
         let raw = smock.raw_h2(settings=false)
         defer raw.close()
         let start = @async.now()
@@ -297,14 +304,14 @@ async test "h2c: a client that widens its windows slowly but steadily keeps its 
         let frames = raw.granting(
           1,
           _ => WindowUpdate(stream_id=0, increment=3),
-          pause_ms=200,
+          pause_ms=600,
         )
         // The first four frames take the connection window as it opened.
         for line in frames[4:] {
           out.push(line)
         }
         out.push(
-          "by WINDOW_UPDATE on the connection, longer than the write timeout: \{@async.now() - start > 500}",
+          "by WINDOW_UPDATE on the connection, longer than the write timeout: \{@async.now() - start > write}",
         )
         out.push("---")
         out.append(smock.journal_once(3, within=patience_ms))
@@ -348,17 +355,17 @@ async test "h2c: a Stub's delay longer than the write timeout does not count tow
         #|  "stubs": [
         #|    { "id": "late", "mock": "m", "request": { "path": "/late" },
         #|      "response": { "status": 200, "body": "hello" },
-        #|      "fault": { "delay": { "fixed": 800 } } },
+        #|      "fault": { "delay": { "fixed": 2400 } } },
         #|    { "id": "late-big", "mock": "m", "request": { "path": "/late-big" },
         #|      "response": { "status": 200, "bodyFile": "big.txt" },
-        #|      "fault": { "delay": { "fixed": 800 } } } ] }
+        #|      "fault": { "delay": { "fixed": 2400 } } } ] }
       ),
     ),
     ("files/big.txt", big_body),
   ]
   with_definitions(definitions, dir => {
     let _ = with_smock(
-      ["--dir", dir, "--port", "0", "--write-timeout-ms", "500"],
+      ["--dir", dir, "--port", "0", "--write-timeout-ms", "1300"],
       smock => {
         let out = []
         let client = smock.h2c()
@@ -366,14 +373,16 @@ async test "h2c: a Stub's delay longer than the write timeout does not count tow
         let start = @async.now()
         let late = client.request("GET", "/late", authority="localhost")
         out.push(
-          "/late: \{late.brief()}, after its delay: \{@async.now() - start >= 800}",
+          "/late: \{late.brief()}, after its delay: \{@async.now() - start >= 2400}",
         )
         let again = client.request("GET", "/late", authority="localhost")
         out.push("/late again, on the same connection: \{again.brief()}")
         // Wide stream windows: once the delay is over, the body takes the
         // connection window and waits for more. The client widens it 300 ms
-        // later, past the write timeout from the request but within it from
-        // when the body began to wait.
+        // later, past the write timeout from the request, twice over, but
+        // within it from when the body began to wait. It has a second left
+        // there, so that a busy machine that holds the test or smock up does
+        // not end the connection (#293).
         let raw = smock.raw_h2(settings=false)
         defer raw.close()
         raw.send([
