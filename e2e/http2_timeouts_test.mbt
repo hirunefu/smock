@@ -377,9 +377,17 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
           ),
         ])
         @async.sleep(1300)
+        // The idle timeout "runs again from the response that ends the last
+        // stream in progress" (docs/http2.md, Timeouts), and that response
+        // comes no sooner than the end of its request. So the GOAWAY comes
+        // no sooner than the idle timeout after that end, timed from before
+        // it was sent, so that a busy machine that reads the response late
+        // does not make the timeout look short (#293). One that ran from the
+        // connection's opening or from the stream's first frame would come
+        // 1300 ms or more before that.
+        let ending_ms = @async.now() - start
         raw.send([Data(stream_id=1, data=b"body", end_stream=true, padding=0)])
         let answered = raw.frames_until_stream_ends(1)
-        let answered_ms = @async.now() - start
         let goaway = raw.frames_until(start, is_goaway)
         let after = raw.frames_until(start, _ => false)
         inspect(
@@ -387,7 +395,7 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             answered,
             "---",
             ..goaway.shown,
-            "the idle timeout after the response, not after the connection opened: \{goaway.end_ms >= 500 + 1300 + idle && goaway.end_ms - answered_ms >= idle - 100}",
+            "no sooner than the idle timeout after the request ended, so not after the connection opened: \{goaway.end_ms >= ending_ms + idle}",
             "then \{after.how}",
           ].join("\n"),
           content=(
@@ -397,7 +405,7 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             #|DATA 1 END_STREAM 8 octets
             #|---
             #|GOAWAY last=1 NO_ERROR
-            #|the idle timeout after the response, not after the connection opened: true
+            #|no sooner than the idle timeout after the request ended, so not after the connection opened: true
             #|then a FIN
           ),
         )
@@ -477,12 +485,15 @@ async test "h2c: smock's own waits do not count: neither timeout runs while a de
       ],
       smock => {
         // The idle timeout "runs again from the response that ends the last
-        // stream in progress" (docs/http2.md, Timeouts), which the test
-        // allows up to 3 times.
+        // stream in progress" (docs/http2.md, Timeouts). So the GOAWAY comes
+        // no sooner than the delay and the idle timeout after the request,
+        // timed from before it was sent, so that a busy machine that reads
+        // the response late does not make the timeout look short (#293). The
+        // test allows it up to 3 times the idle timeout after the response.
         let idle = 1000L
-        let start = @async.now()
         let raw = smock.raw_h2()
         defer raw.close()
+        let start = @async.now()
         raw.send([
           headers_frame(
             1,
@@ -497,7 +508,7 @@ async test "h2c: smock's own waits do not count: neither timeout runs while a de
             answered,
             "---",
             ..goaway.shown,
-            "answered after the delay: \{answered_ms >= 1500}, GOAWAY about the idle timeout after it: \{goaway.end_ms - answered_ms >= idle - 100 && goaway.end_ms - answered_ms < 3 * idle}",
+            "answered after the delay: \{answered_ms >= 1500}, GOAWAY no sooner than the idle timeout after it: \{goaway.end_ms >= 1500 + idle}, within 3 times it: \{goaway.end_ms - answered_ms < 3 * idle}",
           ].join("\n"),
           content=(
             #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
@@ -506,7 +517,7 @@ async test "h2c: smock's own waits do not count: neither timeout runs while a de
             #|DATA 1 END_STREAM 4 octets
             #|---
             #|GOAWAY last=1 NO_ERROR
-            #|answered after the delay: true, GOAWAY about the idle timeout after it: true
+            #|answered after the delay: true, GOAWAY no sooner than the idle timeout after it: true, within 3 times it: true
           ),
         )
       },
