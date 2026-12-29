@@ -362,6 +362,18 @@ class ThroughE2eTest(unittest.TestCase):
         self.assertIn(self.records[MORNING]["listed"], read_lines(self.list))
 
 
+class FixtureTest(unittest.TestCase):
+    """The fixture module beside smock's own."""
+
+    def test_the_fixture_imports_the_version_of_async_that_smock_does(self):
+        # docs/releasing.md, "What Dependabot does not cover": it "imports
+        # `moonbitlang/async` too: move it with smock's".
+        smocks, fixtures = (re.findall(r'"(moonbitlang/async@[^"]+)"', path.read_text(encoding="utf-8"))
+                            for path in (REPO / "moon.mod", HERE / "fixture" / "moon.mod"))
+        self.assertEqual(len(smocks), 1)
+        self.assertEqual(fixtures, smocks)
+
+
 class OptionTest(unittest.TestCase):
     """The options that go with --through-e2e, checked before any run."""
 

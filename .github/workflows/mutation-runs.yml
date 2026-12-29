@@ -24,14 +24,15 @@
 #   its own, and the small native-only packages (bulk.py's
 #   MONTHLY_NATIVE_ONLY).
 # - The BODY audit through e2e (mode body-e2e, #344), by hand before a
-#   release, runs every e2e test against each function of server and
-#   cmd/smock with its body replaced (scripts/mutation/e2e.py). Each shard
-#   builds smock once, with all these mutants, and the e2e tests once. Its
-#   report keeps the flake records of the e2e tests as the artifact
-#   mutation-flakes-e2e, which the next audit reads.
-# - Both run at a quiet hour, in the evening UTC, when the repository has
-#   seen the fewest commits, and away from the weekly run with the latest
-#   MoonBit (Mondays, 03:17 UTC), at the full width.
+#   release, runs every e2e test against each BODY mutant of server and
+#   cmd/smock (scripts/mutation/e2e.py). Each shard builds smock once, with
+#   all these mutants, and the e2e tests once. Its report keeps the flake
+#   records of the e2e tests as the artifact mutation-flakes-e2e, which the
+#   next audit reads.
+# - The weekly and the monthly run start at a quiet hour, in the evening
+#   UTC, when the repository has seen the fewest commits, and away from the
+#   weekly run with the latest MoonBit (Mondays, 03:17 UTC), at the full
+#   width.
 #
 # - The job plan runs the runner's --sites-only on the mode's selection
 #   and cuts the mutants into shards (scripts/mutation/bulk.py plan): as
@@ -39,10 +40,11 @@
 #   job's 6 hours. The account runs 20 jobs at once, so a run at the full
 #   width of 20 holds them all, and a push meanwhile waits for free jobs;
 #   while others push, take a smaller width.
-# - Each shard runs on an amd64 runner. Its verdicts are taken on wasm-gc,
-#   which any runner gives alike, but a mutant at an unchecked array
-#   access also runs natively, and its native verdict decides only on
-#   amd64 (CONTRIBUTING.md, "Native verdicts").
+# - Each shard runs on an amd64 runner. The verdicts of a pure package are
+#   taken on wasm-gc, which any runner gives alike, but a mutant at an
+#   unchecked array access also runs natively, and its native verdict
+#   decides only on amd64 (CONTRIBUTING.md, "Native verdicts"). The BODY
+#   audit through e2e runs natively alone.
 # - The job finish merges the shards (bulk.py finish), and keeps the
 #   report as the artifact mutation-report, with the run's times read
 #   from GitHub's API.

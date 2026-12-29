@@ -683,14 +683,13 @@ no log.
 The harness reads two more variables, for the runs of `server`'s and
 `cmd/smock`'s mutants through e2e
 ([Mutants through e2e](#mutants-through-e2e)). With `SMOCK_MUTANT` set and
-not empty,
-it gives the variable to every smock it starts, `smock serve` and the
-one-shot commands alike. It says which mutant is on in a build that holds
-them all (`scripts/mutation/schema.py`), and no other build of smock reads
-it. `SMOCK_E2E_PATIENCE_MS` is how many milliseconds a test waits for what
-smock has to do, such as to start listening or to exit, before it fails:
-20,000 when the variable is unset or empty. The waits for a reload keep
-their own bound, 5,000.
+not empty, it gives the variable to every smock it starts, `smock serve`
+and the one-shot commands alike. It says which mutant is on in a build
+that holds them all (`scripts/mutation/schema.py`), and no other build of
+smock reads it. `SMOCK_E2E_PATIENCE_MS` is how many milliseconds a test
+waits for what smock has to do, such as to start listening or to exit,
+before it fails: 20,000 when the variable is unset or empty. The waits for
+a reload keep their own bound, 5,000.
 
 CI runs all of these but `moon bench` and the tests of
 `scripts/gke-bench.sh` on each push to a branch and on each pull request
@@ -2527,8 +2526,9 @@ matrix: the packages whose tests ran, its importers that build only
 natively, every test that ran with its name, package, file, line, index,
 name and layer, and each mutant with its outcome and the names of the
 tests that kill it, and, for a duplicate, the mutant it compiles as. Every
-run rewrites `matrix/`, so a run without the mode leaves none. The summary
-says that the run was a kill matrix (`kill_matrix`), and gives, per
+run rewrites `matrix/`, so a run without the mode leaves none, but for a
+run [through e2e](#mutants-through-e2e), which always writes one. The
+summary says that the run was a kill matrix (`kill_matrix`), and gives, per
 package, in place of the counts with its own tests alone and
 with its importers' tests, the tests that ran, how many of them kill some
 mutant, how many alone kill some mutant, and how many mutants the tests of
@@ -2596,20 +2596,21 @@ Actions, as the mode `body-e2e` of the
 [bulk runs](#bulk-runs-on-actions).
 
 **One build for all mutants.** The runner builds the program once, with
-every mutant in it: the **schema** (`scripts/mutation/schema.py`). It
-writes the schema into a copy of the workspace,
-`_build/mutation/schema-tree`, where each function's body becomes a switch
-between the replacement and the original. The program reads `SMOCK_MUTANT`
-once, as it starts, and the mutant whose number it gives is on. With the
-variable unset or empty, no mutant is on, and the program does what the
-plain one does. A number that the schema does not hold stops the program
-as it starts. The numbers run from 1 over the BODY mutants of the packages
-given, and then over the listed mutants that operator set v1 does not
-make. They do not depend on the shard, nor on `--mutant`. The compiler
-checks all the mutants together; one that it refuses is taken out, never
-runs, and is unviable. A function that v1 gives no mutant, such as an
-implementation of a trait that writes no return type, can run as a listed
-mutant, by offset, with the operator `BODY`.
+every mutant in it: a [schema binary](#terms), whose changed sources are
+called the schema below (`scripts/mutation/schema.py`). It writes the
+schema into a copy of the workspace, `_build/mutation/schema-tree`, where
+each function's body becomes a switch between the replacement and the
+original. The program reads `SMOCK_MUTANT` once, as it starts, and the
+mutant whose number it gives is on. With the variable unset or empty, no
+mutant is on, and the program does what the plain one does. A number that
+the schema does not hold stops the program as it starts. The numbers run
+from 1 over the BODY mutants of the packages given, and then over the
+listed mutants that operator set v1 does not make. They do not depend on
+the shard, nor on `--mutant`. The compiler checks all the mutants
+together; one that it refuses is taken out, never runs, and is unviable. A
+function that v1 gives no mutant, such as an implementation of a trait
+that writes no return type, can run as a listed mutant, by offset, with
+the operator `BODY`.
 
 **A run.** The runner builds the schema, and the e2e tests in a tree
 without mutants, once each. Then it runs the e2e tests again and again,
@@ -2636,8 +2637,10 @@ shorter than the harness's own 20,000 because the time limit leaves only
 about 14 s beside a run of about 42 s. A test that waits longer for what a
 mutant took away is cut off with its run, and a time-out names no test. A
 mutant that breaks most of smock still times out. No process of a run may
-map more than 4 GiB of memory, so that a mutant that loops while it keeps
-what it reads does not take the machine's.
+map more than 4 GiB of memory, so that no single process of a mutant that
+loops while it keeps what it reads takes the machine's. The e2e tests run
+ten at a time, so several such processes together still could: the least
+memory in the report shows how near a run came.
 
 A test that skips prints a line that starts with `skipped "`, and passes.
 It kills nothing, so the mutants that it alone would kill look like
@@ -2650,11 +2653,12 @@ behind, and the report gives their count. It also gives the least memory
 that the machine had left, and how long a mutant of each outcome took.
 
 The run always writes a [kill matrix](#the-kill-matrix), whose tests are
-e2e's alone, and the report gives each mutant's number with the tests that
-kill it. An entry of the [exclusion list](#exclusions) for an uncovered
-point of `server` or `cmd/smock` covers no BODY mutant: it says that one
-arm is never reached, not that the function's whole body may go. A BODY
-mutant that survives needs an entry of its own, by its id.
+e2e's alone. The report gives each mutant's number with how many tests
+kill it and the names of the first three; the matrix and `mutants.jsonl`
+name them all. An entry of the [exclusion list](#exclusions) for an
+uncovered point of `server` or `cmd/smock` covers no BODY mutant: it says
+that one arm is never reached, not that the function's whole body may go.
+A BODY mutant that survives needs an entry of its own, by its id.
 
 **Mutants to run again.** A mutant whose kill or time-out was not
 confirmed counts neither as killed nor as survived, so the list of
@@ -2849,10 +2853,11 @@ Its inputs:
 - `patience`: in the BODY audit, how many milliseconds an e2e test waits
   for smock (`--patience-ms`); the runner's own unless given.
 
-A run runs the runner as any run does: each package's own tests, then
-its importers' tests for the survivors, kill confirmation, the comparison
-of the compiler's output, the self-test and the exclusion list. It has
-three jobs, and `scripts/mutation/bulk.py` holds the steps they take:
+A run runs the runner as any run does, but for the BODY audit, which runs
+the e2e tests alone (below): each package's own tests, then its importers'
+tests for the survivors, kill confirmation, the comparison of the
+compiler's output, the self-test and the exclusion list. It has three
+jobs, and `scripts/mutation/bulk.py` holds the steps they take:
 
 - **plan** runs `run.py --sites-only` on the mode's selection, which runs
   no mutant, and cuts the mutants into shards: as many as the width, or
@@ -2959,9 +2964,12 @@ native-only packages, which the runner runs wholly natively (`bulk.py`'s
 `MONTHLY_NATIVE_ONLY`).
 
 **The BODY audit through e2e**, started by hand before each release, runs
-the BODY mutant of every function of `server` and `cmd/smock` against
-every e2e test ([Mutants through e2e](#mutants-through-e2e)). The run at
-operator level takes its place later
+every BODY mutant of `server` and `cmd/smock` against every e2e test
+([Mutants through e2e](#mutants-through-e2e)). An implementation that
+writes no return type, of a trait other than core's, has no BODY mutant
+([Operator set v1](#operator-set-v1)). The report counts it under "BODY no
+default", even when its type has a default; a list by offset runs such a
+one. The run at operator level takes the audit's place later
 ([#346](https://github.com/hirunefu/smock/issues/346)). Each shard builds
 the schema and the e2e tests once, and runs the e2e tests twice without a
 mutant and once for the self-test. The report gives the schema's digest,
