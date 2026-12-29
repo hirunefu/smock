@@ -41,7 +41,9 @@ async test "h2c: on SIGTERM, a connection with no stream in progress gets GOAWAY
         // and smock exits before the drain timeout. No step comes sooner
         // than its second either: that of the final GOAWAY runs from SIGTERM
         // at the earliest, and that of the close from the acknowledgement,
-        // sent once the PING is read, or from the end of the first second.
+        // sent once the PING is read, or from the end of the first second,
+        // whichever is sooner: smock does not wait longer for a test that a
+        // busy machine holds up before it reads the PING (#293).
         let drain = 10000L
         let start = @async.now()
         smock.terminate()
@@ -55,7 +57,7 @@ async test "h2c: on SIGTERM, a connection with no stream in progress gets GOAWAY
               ..warned.shown,
               ..told.shown,
               "at once after the acknowledgement, before the second's wait is over: \{told.end_ms - warned.end_ms < 800}",
-              "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=warned.end_ms)}",
+              "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=warned.end_ms.min(1000))}",
               "closed within 3 times the two seconds: \{after.end_ms < 3 * 2000}",
             ]
           })
@@ -402,6 +404,11 @@ async test "h2c: a connection whose preface is still arriving when SIGTERM comes
         // GOAWAY "names the last stream it received" (step 2). It does not
         // say whether a response comes before the first GOAWAY or after
         // it, so the frames of the stream are shown apart.
+        //
+        // The first GOAWAY follows the rest of the preface, so it comes
+        // after `start`. The final one comes once the client, which has read
+        // the PING, acknowledges it, or a second after the first, whichever
+        // is sooner, and the close a second after that.
         let warned = raw.frames_until_ping_acked(start)
         let told = raw.frames_until(start, is_goaway)
         let after = raw.frames_until(start, _ => false)
@@ -415,7 +422,7 @@ async test "h2c: a connection whose preface is still arriving when SIGTERM comes
             ..frames.filter(shown => !on_stream(shown)),
             "the stream:",
             ..frames.filter(on_stream),
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=warned.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=warned.end_ms.min(1000))}",
             "exit status \{smock.exited()}",
           ].join("\n"),
           content=(
