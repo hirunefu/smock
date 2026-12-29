@@ -11,7 +11,7 @@ functions whose BODY mutant survives ... and, for each killed mutant, the
 tests that killed it". The rules of the confirmation and of the time limit
 are #301's and #431's (CONTRIBUTING.md, "Outcomes and kill credit").
 
-They need python3, git, moon and moonc (the toolchain of
+They need python3, git, jq, moon and moonc (the toolchain of
 .moonbit-version), a C compiler, since the program and its tests build
 natively, and Linux, whose /proc names each process's binary. One mutant
 times out, whose limit is about 4 s.
@@ -40,6 +40,7 @@ from test_schema import BODIES, FINDER, MORNING, PACKAGES, WRONG_CLOCK, WRONG_TE
 HERE = Path(__file__).resolve().parent
 RUN = HERE / "run.py"
 MERGE = HERE / "merge.py"
+REPO = HERE.parent.parent
 TESTS = "mutation/fixture/e2e"
 # The e2e tests of the fixture, in moon's order.
 ALSO = "the machine lets the test do what TELL_ALSO asks for"
@@ -51,6 +52,8 @@ TURNS = "it takes 3 turns to count down from 3"
 WRONG_CALL = "a command that tell does not have is a wrong call"
 # What the comments of the fixture's functions say of each mutant: its
 # number, its outcome, and the tests that kill it. The last two do not
+# What the first of them says when it skips.
+SKIP = '"what TELL_ALSO asks for" (e2e/tell_test.mbt): this machine lacks it'
 # check, so they never run.
 OUTCOMES = {
     BODIES[0]: (1, "killed", [HOUR]),
@@ -216,6 +219,17 @@ class ThroughE2eTest(unittest.TestCase):
         result, _ = self.another("both", TELL_ALSO="exit 1")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(f"run: tests of {TESTS} failed in both runs without a mutant", result.stderr)
+    def test_the_run_stops_when_only_a_test_without_kill_credit_sees_the_self_test(self):
+        # CONTRIBUTING.md, "Mutants through e2e": "The run stops unless a
+        # test that gives kill credit fails." The program never sees the
+        # variable, and the one test that does fails in the first run too.
+        once = self.tmp / "self-test"
+        result, _ = self.another("self-test-out", TELL_UNDER="env -u SMOCK_MUTANT", TELL_ALSO=(
+            f'[ -e "{once}" ] || {{ : >"{once}"; exit 1; }}; [ "$SMOCK_MUTANT" != any ]'))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertRegex(result.stderr, "run: the self-test failed: with SMOCK_MUTANT=any, .* ended with exit status"
+                                        " [1-9][0-9]*, and named no failed test that gives kill credit")
+
         self.assertIn(f"not set up for them: `{ALSO}` (tell_test.mbt)\n", result.stderr)
 
     def test_a_test_that_fails_in_one_run_without_a_mutant_gives_no_kill_credit(self):
@@ -235,6 +249,21 @@ class ThroughE2eTest(unittest.TestCase):
         # A test fails in the first run with the mutant of words on, which no
         # test kills, and in no other run.
         once = self.tmp / "with"
+    def test_a_survivor_that_only_tests_without_kill_credit_saw_is_told_apart(self):
+        # The one test that sees the mutant of words fails in the first run
+        # too, so it gives no kill credit, and the mutant counts as a
+        # survivor (CONTRIBUTING.md, "Mutants through e2e").
+        once = self.tmp / "no-credit"
+        result, out = self.another("no-credit-out", mutant=BODIES[1], TELL_ALSO=(
+            f'[ -e "{once}" ] || {{ : >"{once}"; exit 1; }}; [ "$SMOCK_MUTANT" != 2 ]'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record, = read_lines(out / "mutants.jsonl")
+        self.assertEqual((record["outcome"], record["killing_tests"]), ("survived", []))
+        report = (out / "report.md").read_text(encoding="utf-8")
+        self.assertIn(f"| 2 | `{BODIES[1]}` | survived | none, but without kill credit: {ALSO} |\n", report)
+        self.assertIn("a survivor that made only tests without kill credit fail may be killed in another run: run"
+                      " them again, as a list, before the survivors are read.", report)
+
         result, out = self.another("unconfirmed", mutant=BODIES[1], TELL_ALSO=(
             f'[ "$SMOCK_MUTANT" != 2 ] || [ -e "{once}" ] || {{ : >"{once}"; exit 1; }}'))
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -248,14 +277,16 @@ class ThroughE2eTest(unittest.TestCase):
         self.assertIn(f"### Unconfirmed (1)\n\n#### `{BODIES[1]}`\n", report)
 
     def test_a_test_that_skips_is_reported_and_stops_a_run_that_takes_none(self):
-        line = '"what TELL_ALSO asks for" (e2e/tell_test.mbt): this machine lacks it'
         result, out = self.another("skips", TELL_ALSO="exit 77")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"- Tests that skipped, which kill nothing: {line}.", (out / "report.md").read_text())
-        result, _ = self.another("no-skips", "--no-skips", TELL_ALSO="exit 77")
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn(f"run: tests of {TESTS} skipped, so what they alone would kill would pass for survivors:\n{line}",
-                      result.stderr)
+        self.assertIn(f"- Tests that skipped, which kill nothing: {SKIP}.", (out / "report.md").read_text())
+        # In every run, and only in those with is_hour's mutant on, as when
+        # what the test needs fails for a moment.
+        for name, also in (("no-skips", "exit 77"), ("no-skips-with", '[ "$SMOCK_MUTANT" != 1 ] || exit 77')):
+            result, _ = self.another(name, "--no-skips", TELL_ALSO=also)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(f"run: tests of {TESTS} skipped, so what they alone would kill would pass for survivors:"
+                          f"\n{SKIP}", result.stderr)
 
     def test_shards_of_one_schema_merge_and_others_do_not(self):
         shards = [self.tmp / f"shard-{n}" for n in (1, 2)]
@@ -287,6 +318,48 @@ class ThroughE2eTest(unittest.TestCase):
 
 class OptionTest(unittest.TestCase):
     """The options that go with --through-e2e, checked before any run."""
+
+    def test_the_shards_of_a_list_merge_into_the_whole_run(self):
+        # The mutants outside v1, whose numbers come after v1's, are in the
+        # second shard, and a test skips there alone.
+        shards = [self.tmp / f"list-{n}" for n in (1, 2)]
+        for number, shard in enumerate(shards, start=1):
+            result = through(self.root, self.tmp, shard, "--list", str(self.list), "--shard", f"{number}/2",
+                             TELL_ALSO='[ "$SMOCK_MUTANT" != 7 ] || exit 77')
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(MORNING, [r["id"] for r in read_lines(shards[0] / "mutants.jsonl")])
+        merged = self.tmp / "list-merged"
+        result = subprocess.run([sys.executable, str(MERGE), "--out", str(merged), *map(str, shards)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({r["id"]: (r["number"], r["outcome"], [t["name"] for t in r["killing_tests"]])
+                          for r in read_lines(merged / "mutants.jsonl")}, OUTCOMES)
+        # What the runs showed is that of both shards, in each package's
+        # part of the report.
+        report = (merged / "report.md").read_text(encoding="utf-8")
+        self.assertEqual(report.count(f"- Tests that skipped, which kill nothing: {SKIP}.\n"), 2)
+
+    def test_the_documents_command_lists_the_mutants_to_run_again(self):
+        # CONTRIBUTING.md, "Mutants through e2e": the mutants whose kill was
+        # not confirmed, and the survivors that made only tests without kill
+        # credit fail; one that a list named goes back as its own entry
+        # there, by which this class's run found it.
+        section = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8").split("\n### Mutants through e2e\n")[1]
+        command = re.search(r"^jq -c '(.*?)'", section.split("\n### ")[0], re.MULTILINE | re.DOTALL).group(1)
+        hour, words, morning = (dict(self.records[i]) for i in (BODIES[0], BODIES[1], MORNING))
+        # is_hour's as a run without a list records it.
+        del hour["listed"]
+        hour.update(outcome="survived", no_credit=hour.pop("killing_tests"))
+        morning.update(outcome="unconfirmed")
+        killed = dict(self.records[BODIES[3]], no_credit=[{"name": ALSO}])
+        records = self.tmp / "again.jsonl"
+        records.write_text("".join(json.dumps(r) + "\n" for r in (hour, words, killed, morning)), encoding="utf-8")
+        result = subprocess.run(["jq", "-c", command, str(records)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        listed = {line["definition"]: line for line in read_lines(self.list) if "definition" in line}
+        self.assertEqual([json.loads(line) for line in result.stdout.splitlines()],
+                         [listed["is_hour"], self.records[MORNING]["listed"]])
+        self.assertIn(self.records[MORNING]["listed"], read_lines(self.list))
 
     def refused(self, *args):
         result = subprocess.run([sys.executable, str(RUN), *args], capture_output=True, text=True)

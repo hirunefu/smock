@@ -2641,11 +2641,13 @@ what it reads does not take the machine's.
 
 A test that skips prints a line that starts with `skipped "`, and passes.
 It kills nothing, so the mutants that it alone would kill look like
-survivors. The report lists such lines, and with `--no-skips`, which the
-bulk runs give, the run stops. After each run, the runner stops the
-processes of the schema's program that the run left behind, and the report
-gives their count. It also gives the least memory that the machine had
-left, and how long a mutant of each outcome took.
+survivors. A test finds out what the machine lacks again in each run of
+the tests, so it can skip in one and not in another. The report lists the
+lines of every run, with a mutant on or not, and with `--no-skips`, which
+the bulk runs give, the first one stops the run. After each run, the
+runner stops the processes of the schema's program that the run left
+behind, and the report gives their count. It also gives the least memory
+that the machine had left, and how long a mutant of each outcome took.
 
 The run always writes a [kill matrix](#the-kill-matrix), whose tests are
 e2e's alone, and the report gives each mutant's number with the tests that
@@ -2654,15 +2656,20 @@ point of `server` or `cmd/smock` covers no BODY mutant: it says that one
 arm is never reached, not that the function's whole body may go. A BODY
 mutant that survives needs an entry of its own, by its id.
 
-**Unconfirmed mutants.** A mutant whose kill or time-out was not
+**Mutants to run again.** A mutant whose kill or time-out was not
 confirmed counts neither as killed nor as survived, so the list of
-survivors does not hold it. Run every one again, as a list, before you
-triage the survivors, and take the second outcome. One that is unconfirmed
-again is triaged as a survivor. This makes the list from a report:
+survivors does not hold it. And a mutant counts as a survivor when only
+tests that give no kill credit fail with it on, such as one that failed
+once in its shard without a mutant: the report names them beside the
+mutant. Run the mutants of both kinds again, as a list, before you triage
+the survivors, and take the second outcome. One that ends in either way
+again is triaged as a survivor. This makes the list from a report, in
+which a mutant that a list named keeps its entry there:
 
 ```sh
-jq -c 'select(.outcome == "unconfirmed") | {file, definition, operator, original, replacement, ordinal}' \
-  mutation-report/mutants.jsonl >unconfirmed.jsonl
+jq -c 'select(.outcome == "unconfirmed" or (.outcome == "survived" and .no_credit))
+  | .listed // {file, definition, operator, original, replacement, ordinal}' \
+  mutation-report/mutants.jsonl >again.jsonl
 ```
 
 On GitHub Actions, the list is a file of the branch that the run checks
@@ -2961,13 +2968,13 @@ mutant and once for the self-test. The report gives the schema's digest,
 and shards that built different schemas do not merge. Before it runs its
 shard, the job allows unprivileged user namespaces, as the job of
 [the coverage from the e2e tests](#coverage-from-the-e2e-tests) does, and
-a shard stops when an e2e test skips all the same. A lost shard, whose
-runner died, makes the merge fail: re-run the run's failed jobs, which run
-that shard and the finish again, within 7 days, while the other shards'
-artifacts are kept. The report keeps the flake records of the e2e tests as
-the artifact `mutation-flakes-e2e` for 90 days, and the next audit reads
-those of the latest audit on `main`. The first audit has none, and its
-report says so.
+a shard stops when an e2e test skips all the same. A shard that stopped,
+or whose runner died, makes the merge fail: re-run the run's failed jobs,
+which run that shard and the finish again, within 7 days, while the other
+shards' artifacts are kept. The report keeps the flake records of the e2e
+tests as the artifact `mutation-flakes-e2e` for 90 days, and the next
+audit reads those of the latest audit on `main`. The first audit has none,
+and its report says so.
 
 A run of all e2e tests took 41 and 44 s on an amd64 runner
 ([run 52413435152](https://github.com/hirunefu/smock/actions/runs/52413435152)

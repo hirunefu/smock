@@ -143,12 +143,12 @@ reaches. One build of the program, the schema (schema.py), holds the BODY
 mutant of every function of the packages given, and the listed ones; the
 compiler has checked them all, and those it refused are unviable. The
 runner builds the schema and the e2e tests once, runs the tests twice
-with no mutant on, and stops if one fails both times or, with --no-skips,
-if one skips. It runs them once with every mutated function aborting, the
-self-test, and stops unless a test sees that. Then it switches on one
-mutant after another by its number, which its record gives, confirms each
-kill and time-out as above, and writes the kill matrix. A test waits at
-most --patience-ms for the program.
+with no mutant on, and stops if one fails both times. With --no-skips, it
+stops at any run in which a test skips. It runs the tests once with every
+mutated function aborting, the self-test, and stops unless a test sees
+that. Then it switches on one mutant after another by its number, which
+its record gives, confirms each kill and time-out as above, and writes
+the kill matrix. A test waits at most --patience-ms for the program.
 
 Before the tests run, compare.py compares the compiler's output for the
 mutated package with the output without a mutant and with the earlier
@@ -692,11 +692,11 @@ def run_through_e2e(root, files, directories, found, whole, chosen, worker, args
     counts = built.summary()
     log(f"{args.through_e2e}: a schema of {counts['mutants']} mutants, {counts['unviable']} of them unviable,"
         f" {counts['digest']}, in {binary}")
-    suite = e2e.Suite(worker, binary, built.number, args.patience_ms)
+    suite = e2e.Suite(worker, binary, built.number, args.patience_ms, args.no_skips)
     outline = matrix.outline(suite, [tests], RunnerError)
 
     def before(baseline, limit):
-        suite.check(tests, baseline, args.no_skips, RunnerError)
+        suite.check(tests, baseline, RunnerError)
         record = suite.self_test(tests, outline, limit, RunnerError)
         log(f"  self-test killed, by {record['failed_tests']} tests ({len(record['passed'])} passed)")
         return record
@@ -1014,7 +1014,7 @@ def main():
                         help="with --through-e2e, how long a test waits for the program"
                              f" ({e2e.PATIENCE_MS} ms unless given)")
     parser.add_argument("--no-skips", action="store_true",
-                        help="with --through-e2e, stop when an e2e test skips")
+                        help="with --through-e2e, stop when an e2e test skips, in any run")
     parser.add_argument("--workers", type=int, default=1, help="how many mutants build and run at once")
     parser.add_argument("--flakes", help="the flake records of an earlier run (its flakes.json)")
     parser.add_argument("--moon", default="moon", help="the moon command")

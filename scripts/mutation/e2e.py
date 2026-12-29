@@ -12,10 +12,11 @@ the e2e tests with a Suite, which takes the place of the runner's Worker:
 - Every run of the tests gets the schema's binary in SMOCK_E2E_BINARY,
   one patience in SMOCK_E2E_PATIENCE_MS, the mutant's number, if one is
   on, in SMOCK_MUTANT, and a limit on the memory that a process may map,
-  since a mutant that loops while it keeps what it reads would otherwise
-  take the machine's.
+  since one process of a mutant that loops while it keeps what it reads
+  could otherwise take the machine's.
 - After each run, the Suite stops the program's processes that the run
-  left behind, and counts them.
+  left behind, and counts them. It notes each test that skipped, whichever
+  run it skipped in, and stops there when none may (--no-skips).
 
 The runs without a mutant, the time limit and the confirmation of kills
 and time-outs are the runner's (run.run_tests, confirm.py), with one rule
@@ -153,21 +154,23 @@ class Suite:
     of the runner's worker it is given, once, and runs them natively with
     the schema's binary."""
 
-    def __init__(self, worker, binary, number, patience_ms):
-        """number gives the number of a site's mutant (Schema.number)."""
+    def __init__(self, worker, binary, number, patience_ms, no_skips):
+        """number gives the number of a site's mutant (Schema.number), and
+        no_skips says whether a test that skips stops the run."""
         self.worker = native.twins([worker])[0]
         self.tree, self.target, self.moon = worker.tree, worker.target, worker.moon
         self.backend, self.judge = self.worker.backend, worker.judge
         self.binary = Path(binary).resolve()
         self.number = number
+        self.no_skips = no_skips
         self.switch = Switch()
         self.environment = {k: v for k, v in os.environ.items() if k != schema.VARIABLE}
         self.environment.update({BINARY: str(self.binary), PATIENCE: str(patience_ms)})
         self.built = False
         # What the runs so far showed: the program's processes they left
-        # behind, the tests that skipped in the runs without a mutant, and
-        # the least memory that the machine had available in the runs
-        # without a mutant and in those with one.
+        # behind, the tests that skipped in any of them, and the least
+        # memory that the machine had available in the runs without a
+        # mutant and in those with one.
         self.left = 0
         self.skipped = set()
         self.least = {"without": None, "with": None}
@@ -191,7 +194,10 @@ class Suite:
         return status, output, seconds
 
     def moon_test(self, package, limit, build_only):
-        """Runs the e2e tests, with the mutant on that the switch names."""
+        """Runs the e2e tests, with the mutant on that the switch names. A
+        test finds out what the machine lacks again in each run, so one can
+        skip in any of them: when none may, that stops the run, with the
+        runner's error."""
         on = self.switch.value
         self.worker.env = dict(self.environment, **({schema.VARIABLE: on} if on else {}))
         with Watch() as watch:
@@ -201,8 +207,12 @@ class Suite:
             self.least[which] = min(watch.least, self.least[which] or watch.least)
         self.left += stop_left(self.binary)
         self.output = ended[1]
-        if not on:
-            self.skipped.update(SKIPPED.findall(self.output))
+        skipped = set(SKIPPED.findall(self.output))
+        self.skipped |= skipped
+        if skipped and self.no_skips:
+            named = package if isinstance(package, str) else ", ".join(package)
+            raise self.judge.error(f"tests of {named} skipped, so what they alone would kill would pass for"
+                                   " survivors:\n" + "\n".join(sorted(skipped)))
         return ended
 
     def self_test(self, package, tests, limit, error):
@@ -226,18 +236,14 @@ class Suite:
         return {"failed_tests": len(names), "run_s": round(seconds, 3),
                 "passed": [matrix.test_id(test) for test in tests if matrix.key(test) not in names]}
 
-    def check(self, package, baseline, no_skips, error):
+    def check(self, package, baseline, error):
         """Stops the run, with the runner's error, when a test of the
-        package failed in both runs without a mutant, or when one skipped
-        and none may."""
+        package failed in both runs without a mutant."""
         both = [test for test in baseline["failed"] if len(test["runs"]) > 1]
         if both:
             named = ", ".join(f"`{test['name']}` ({test['file']})" for test in both)
             raise error(f"tests of {package} failed in both runs without a mutant, so the schema's binary does not do"
                         f" what the plain one does, or this machine is not set up for them: {named}\n{self.output}")
-        if no_skips and self.skipped:
-            raise error(f"tests of {package} skipped, so what they alone would kill would pass for survivors:\n"
-                        + "\n".join(sorted(self.skipped)))
 
     def summary(self):
         """What the summary says of the runs."""
@@ -267,13 +273,29 @@ def seconds(record):
     return sum(record["timings"].get(field, 0) for field in ("run_s", "again_s", "without_s"))
 
 
-def killers(record):
-    """The report's words on the tests that kill a mutant."""
-    tests = [test["name"] or f"{test['file']}#{test['index']}" for test in record["killing_tests"]]
-    if not tests:
-        return "none named" if record["outcome"] in ("killed", "timed out") else ""
+def uncredited(record):
+    """The tests that failed with a survivor's mutant on, all of which give
+    no kill credit in its run (confirm.py), so that another run may kill
+    it: none for any other mutant."""
+    return record.get("no_credit", []) if record["outcome"] == "survived" else []
+
+
+def names(tests):
+    """The names of the first NAMED tests, and how many more there are, for
+    a cell of the report."""
+    first = [test["name"] or f"{test['file']}#{test['index']}" for test in tests[:NAMED]]
     more = f" and {len(tests) - NAMED} more" if len(tests) > NAMED else ""
-    return f"{len(tests)}: " + "; ".join(tests[:NAMED]).replace("|", "\\|") + more
+    return "; ".join(first).replace("|", "\\|") + more
+
+
+def killers(record):
+    """The report's words on the tests that kill a mutant, or on those that
+    would, if they gave kill credit."""
+    if record["killing_tests"]:
+        return f"{len(record['killing_tests'])}: {names(record['killing_tests'])}"
+    if uncredited(record):
+        return f"none, but without kill credit: {names(uncredited(record))}"
+    return "none named" if record["outcome"] in ("killed", "timed out") else ""
 
 
 def report_lines(summary, records):
@@ -313,9 +335,10 @@ def report_lines(summary, records):
         took = [seconds(r) for r in records if r["outcome"] == outcome]
         if took:
             out += [f"| {outcome} | {len(took)} | {sum(took) / len(took):.1f} | {max(took):.1f} |"]
-    if any(r["outcome"] == "unconfirmed" for r in records):
-        out += ["", "The unconfirmed mutants count neither as killed nor as survived: run them again, as a list, before"
-                " the survivors are read."]
+    if any(r["outcome"] == "unconfirmed" or uncredited(r) for r in records):
+        out += ["", "The unconfirmed mutants count neither as killed nor as survived, and a survivor that made only"
+                " tests without kill credit fail may be killed in another run: run them again, as a list, before the"
+                " survivors are read."]
     out += ["", "| number | mutant | outcome | tests that kill it |", "|---:|---|---|---|"]
     out += [f"| {r['number']} | `{r['id']}` | {r['outcome']} | {killers(r)} |" for r in records]
     return out + [""]
