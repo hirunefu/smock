@@ -4,12 +4,14 @@ its program cmd/tell and the package clock, which only the program's e2e
 tests reach, as smock's cmd/smock and server. A comment in each function
 gives the outcome of its BODY mutant with those tests, and the reason.
 
-#344's acceptance criteria ask for it: the run "builds once, runs the
-whole e2e suite for each mutant and the baseline twice, confirms each
-kill, and treats time-outs as the runner does", and "the report lists the
-functions whose BODY mutant survives ... and, for each killed mutant, the
-tests that killed it". The rules of the confirmation and of the time limit
-are #301's and #431's (CONTRIBUTING.md, "Outcomes and kill credit").
+#344's acceptance criteria ask for it: "The baseline runs twice on the
+schema binary with the variable unset. Each mutant runs the whole e2e
+suite. A kill counts only when the failing tests fail again with the
+variable set and pass with it unset, and a time-out is confirmed by the
+rule of #301"; and the report "lists the pseudo-tested functions (BODY
+mutants that survive) and, for each killed mutant, the e2e tests that
+killed it". The rules of the confirmation and of the time limit are #301's
+and #431's (CONTRIBUTING.md, "Outcomes and kill credit").
 
 They need python3, git, jq, moon and moonc (the toolchain of
 .moonbit-version), a C compiler, since the program and its tests build
@@ -139,11 +141,13 @@ class ThroughE2eTest(unittest.TestCase):
             self.assertEqual(record["timings"]["build_s"], 0, record["id"])
 
     def test_the_tests_run_twice_without_a_mutant_and_confirm_each_kill_and_time_out(self):
-        # "runs the whole e2e suite for each mutant and the baseline twice,
-        # confirms each kill" (#344): each run of the tests, by its value of
-        # SMOCK_MUTANT, which the runner's own environment never gives. The
-        # self-test comes between, and a kill or a time-out runs again with
-        # the mutant on, and then without it.
+        # #344: "The baseline runs twice on the schema binary with the
+        # variable unset. Each mutant runs the whole e2e suite. A kill counts
+        # only when the failing tests fail again with the variable set and
+        # pass with it unset, and a time-out is confirmed by the rule of
+        # #301." Here is each run of the tests, by its value of SMOCK_MUTANT,
+        # which the runner's own environment never gives. The self-test comes
+        # between.
         runs = [line.split() for line in self.runs.read_text(encoding="utf-8").splitlines()]
         expected = ["unset", "unset", "any"]
         for record in self.records.values():

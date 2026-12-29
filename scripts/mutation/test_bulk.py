@@ -131,8 +131,10 @@ class PlanTest(unittest.TestCase):
         self.assertFalse((self.tmp / "sample-flakes" / "flakes.json").exists())
 
     def test_the_audit_through_e2e_takes_the_body_mutants_of_server_and_cmd_smock(self):
-        # #344: "the bulk workflow ... has a mode that runs it". The numbers
-        # of its mutants are those of the committed site counts.
+        # #344: "The bulk workflow, started by hand, builds the schema binary
+        # and the e2e package once on amd64, with no C flags, and shards the
+        # mutants over the account's concurrent jobs." The numbers of its
+        # mutants are those of the committed site counts.
         plan, out = self.plan("audit", "--mode", "body-e2e", "--patience", "", "--list", "", root=REPO)
         self.assertEqual(plan["packages"], ["server", "cmd/smock"])
         self.assertEqual(plan["args"], ["--through-e2e", "cmd/smock", "--no-skips", "--set", "pinned", "--operator",
