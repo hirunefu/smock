@@ -133,16 +133,19 @@ async test "write timeout: an Admin API client that stops reading is closed too,
 async test "write timeout: a client that reads slowly but steadily gets the whole response, though smock's write waits on it for well over the write timeout in all" {
   let stopped = on_both_ports(
     files=big_files(),
-    args=["--write-timeout-ms", "500"],
+    args=["--write-timeout-ms", "1300"],
     (smock, over) => {
+      let write = 1300L
       let conn = smock.connect(over~)
       defer conn.close()
       let since = @async.now()
       conn.write("GET /big HTTP/1.1\r\nHost: localhost\r\n\r\n")
       let head = read_head(conn)
-      // 256 KiB every 25 ms, about 10 MiB a second: the body takes at least
-      // 1.6 s. The socket buffers hold a few MiB of it, so smock's write
-      // waits for most of that time, but never 500 ms without progress.
+      // 256 KiB every 65 ms, about 4 MiB a second: the body takes at least
+      // 4.1 s. The socket buffers hold a few MiB of it, so smock's write
+      // waits for most of that time, but never 1300 ms without progress: it
+      // goes on after every few of these reads, which leaves a busy machine
+      // that holds the test or smock up about a second (#293).
       let chunk = 256 * 1024
       let expected = @utf8.encode(big_line.repeat(chunk / big_line.length()))
       let mut whole = true
@@ -154,14 +157,14 @@ async test "write timeout: a client that reads slowly but steadily gets the whol
         guard bytes is Some(bytes) else { fail("no more of the body in time") }
         whole = whole && bytes == expected
         received += bytes.length()
-        @async.sleep(25)
+        @async.sleep(65)
       }
       let elapsed = @async.now() - since
       inspect(
         (
           $|\{status_line(head)}
           $|the whole body: \{whole}
-          $|in at least three times the write timeout: \{elapsed >= 1500}
+          $|in at least three times the write timeout: \{elapsed >= 3 * write}
         ),
         content=(
           #|HTTP/1.1 200 OK
