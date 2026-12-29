@@ -245,7 +245,7 @@ async test "h2c: a header block whose small CONTINUATION frames keep coming, und
   with_definitions([("faults.json", faults)], dir => {
     let stopped = with_smock(
       [
-        "--dir", dir, "--port", "0", "--read-timeout-ms", "600", "--idle-timeout-ms",
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "1500", "--idle-timeout-ms",
         "10000",
       ],
       smock => {
@@ -257,11 +257,12 @@ async test "h2c: a header block whose small CONTINUATION frames keep coming, und
         // A header block "still open" at the read timeout gets GOAWAY
         // (docs/http2.md, Timeouts), which the test allows up to 3 times the
         // read timeout, well before the idle timeout.
-        let read = 600L
+        let read = 1500L
         let start = @async.now()
         raw.send([opening(3, b"\x82")])
         // A CONTINUATION frame of 100 octets every 50 ms, until the GOAWAY
-        // has come.
+        // has come. The fifth is due 250 ms into the read timeout, which
+        // leaves a busy machine about a second to send it (#293).
         let warned = Ref(false)
         let sent = Ref(0)
         let (goaway, before, after) = @async.with_task_group(group => {
@@ -288,7 +289,7 @@ async test "h2c: a header block whose small CONTINUATION frames keep coming, und
             answered,
             "---",
             ..goaway.shown,
-            "GOAWAY after at least 600 ms: \{goaway.end_ms >= read}, within 3 times the read timeout: \{goaway.end_ms < 3 * read}",
+            "GOAWAY after at least 1500 ms: \{goaway.end_ms >= read}, within 3 times the read timeout: \{goaway.end_ms < 3 * read}",
             "CONTINUATION frames until then, at least 5: \{before >= 5}, and the block under the bound: \{1 + 100 * sent.val <= 32768}",
             "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
             smock.fresh(),
@@ -300,7 +301,7 @@ async test "h2c: a header block whose small CONTINUATION frames keep coming, und
             #|DATA 1 END_STREAM 4 octets
             #|---
             #|GOAWAY last=1 NO_ERROR
-            #|GOAWAY after at least 600 ms: true, within 3 times the read timeout: true
+            #|GOAWAY after at least 1500 ms: true, within 3 times the read timeout: true
             #|CONTINUATION frames until then, at least 5: true, and the block under the bound: true
             #|then: 0 frames, a FIN, about a second after the GOAWAY: true
             #|then a fresh connection: 200 fast

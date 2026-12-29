@@ -301,14 +301,15 @@ async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle ti
     let stopped = with_smock(
       [
         "--dir", dir, "--port", "0", "--read-timeout-ms", "10000", "--idle-timeout-ms",
-        "1000",
+        "1500",
       ],
       smock => {
         // PING, SETTINGS and WINDOW_UPDATE do not restart the idle timeout
         // (docs/http2.md, Timeouts), so the GOAWAY comes at it, which the
         // test allows up to 3 times. Timed from before smock can have
-        // started its idle timeout.
-        let idle = 1000L
+        // started its idle timeout. The third round is due 400 ms into it,
+        // which leaves a busy machine about a second to answer it (#293).
+        let idle = 1500L
         let start = @async.now()
         let raw = smock.raw_h2()
         defer raw.close()
@@ -336,12 +337,12 @@ async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle ti
         inspect(
           [
             "rounds answered before it: \{rounds >= 3}",
-            "\{shown}, after at least 1000 ms: \{goaway.end_ms >= idle}, within 3 times the idle timeout: \{goaway.end_ms < 3 * idle}",
+            "\{shown}, after at least 1500 ms: \{goaway.end_ms >= idle}, within 3 times the idle timeout: \{goaway.end_ms < 3 * idle}",
             "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
           ].join("\n"),
           content=(
             #|rounds answered before it: true
-            #|GOAWAY last=0 NO_ERROR, after at least 1000 ms: true, within 3 times the idle timeout: true
+            #|GOAWAY last=0 NO_ERROR, after at least 1500 ms: true, within 3 times the idle timeout: true
             #|then: 0 frames, a FIN, about a second after the GOAWAY: true
           ),
         )
