@@ -204,6 +204,12 @@ jobs:
 
       - run: moon version --all
 
+      # Some e2e tests run smock in a user namespace of its own, which
+      # Ubuntu 24.04 restricts with AppArmor for an unprivileged process.
+      # Without this, they skip, and the job passes without them.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Test every module natively
         run: moon test --target native
 

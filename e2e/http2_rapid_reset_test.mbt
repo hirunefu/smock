@@ -657,7 +657,7 @@ async test "h2c: MadeYouReset: delayed and event streams whose requests have end
 }
 
 ///|
-async test "h2c: MadeYouReset past the bound: 100 delayed and event streams that moonhttp resets for the client's frames, of the five kinds in turn, leave the connection open, and the 101st gets GOAWAY ENHANCE_YOUR_CALM; smock logs one line, and a fresh connection is served" {
+async test "h2c: MadeYouReset past the bound: 100 delayed and event streams that moonhttp resets for the client's frames, of the five kinds in turn, leave the connection open, and the 101st gets GOAWAY ENHANCE_YOUR_CALM; smock logs one line per connection, and a fresh connection is served" {
   with_definitions([("m.json", rapid)], dir => {
     let stopped = with_smock(["--dir", dir, "--port", "0"], smock => {
       let raw = smock.raw_h2()

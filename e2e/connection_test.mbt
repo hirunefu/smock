@@ -665,35 +665,41 @@ async test "timeouts: a read timeout longer than the idle timeout gives a reques
   // off the idle timeout, even a shorter one: from its first byte it has
   // the whole read timeout to arrive." The maintainer confirmed it on
   // 2026-11-17 (#275).
+  //
+  // The idle timeout does run where the client owes smock the start of a
+  // request: during the TLS handshake, then until the first byte, and from
+  // the first response to the next request. It is a second, so that a busy
+  // machine that holds the test or smock up there does not end the
+  // connection, as it did once with 300 ms (#293).
   let stopped = on_both_ports(
     files=[("users.json", any_method)],
-    args=["--read-timeout-ms", "1500", "--idle-timeout-ms", "300"],
+    args=["--read-timeout-ms", "2500", "--idle-timeout-ms", "1000"],
     (smock, over) => {
       let out = []
       let conn = smock.connect(over~)
       defer conn.close()
       conn.write("GET /users/1 HTTP/1.1\r\n")
-      @async.sleep(800)
+      @async.sleep(1500)
       conn.write("Host: localhost\r\n\r\n")
-      out.push("the rest 800 ms later: \{status_line(read_response(conn))}")
+      out.push("the rest 1500 ms later: \{status_line(read_response(conn))}")
       // A request that has begun holds off a shorter idle timeout (the
       // maintainer, 2026-11-17, which the running guide's Limits and
       // timeouts states), and must arrive whole within the read timeout of
       // its first byte (docs/running.md, Settings, --read-timeout-ms). So a
       // rest that never comes ends the connection at the read timeout,
       // which the test allows up to 3 times.
-      let read = 1500L
+      let read = 2500L
       let since = @async.now()
       conn.write("GET /users/1 HTTP/1.1\r\nHost: local")
       let (elapsed, rest) = ended(conn, since)
       out.push(
-        "a rest that never comes: \{rest.escape()}, ended after at least 1500 ms: \{elapsed >= read}, within 3 times the read timeout: \{elapsed < 3 * read}",
+        "a rest that never comes: \{rest.escape()}, ended after at least 2500 ms: \{elapsed >= read}, within 3 times the read timeout: \{elapsed < 3 * read}",
       )
       inspect(
         out.join("\n"),
         content=(
-          #|the rest 800 ms later: HTTP/1.1 200 OK
-          #|a rest that never comes: "", ended after at least 1500 ms: true, within 3 times the read timeout: true
+          #|the rest 1500 ms later: HTTP/1.1 200 OK
+          #|a rest that never comes: "", ended after at least 2500 ms: true, within 3 times the read timeout: true
         ),
       )
     },
