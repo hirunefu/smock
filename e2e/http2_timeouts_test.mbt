@@ -329,6 +329,14 @@ async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle ti
             break frames
           }
           rounds += 1
+          // A smock whose idle timeout these frames restart would answer
+          // them for ever. A GOAWAY that comes after this would be too late
+          // for the check below as well.
+          guard frames.end_ms < 3 * idle else {
+            fail(
+              "no GOAWAY within 3 times the idle timeout, after \{rounds} rounds",
+            )
+          }
           @async.sleep(200)
         }
         raw.send([Ping(payload=ping, ack=false)])
