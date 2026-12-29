@@ -18,10 +18,13 @@ its native verdicts taken again from its records, with the runs without a
 mutant of the first shard that ran natively (native.py), and with
 "shards": what each shard that ran the package gave of its run (the
 mutants it ran, the run without a mutant and the time limit, those of
-its importers' tests, and its self-test), since each shard ran the tests
-without a mutant and the self-test on its own. When every shard wrote flake records, they merge as
-confirm.py merge merges them into flakes.json, and the summary and the
-report give this run's flaky results over all the shards. For a run in
+its importers' tests, its self-test, and, for a run through e2e (e2e.py),
+what its runs of the e2e tests showed), since each shard ran the tests
+without a mutant and the self-test on its own. The shards of a run
+through e2e must have built the same schema, which its digest shows.
+When every shard wrote flake records, they merge as confirm.py merge
+merges them into flakes.json, and the summary and the report give this
+run's flaky results over all the shards. For a run in
 kill-matrix mode, each package's matrix is written again from all its
 records (matrix.py), and its counts taken again. The report is
 the one run.py writes from them, which it also prints; for a listed set,
@@ -40,6 +43,7 @@ import changed
 import choice
 import compare
 import confirm
+import e2e
 import exclusions
 import importers
 import matrix
@@ -48,7 +52,7 @@ import run
 
 # What a shard's summary of a package gives of its own run, beside the
 # counts of the outcomes, which the merge takes again from the records.
-OWN_RUN = ("mutants", "baseline", "limit_s", "self_test")
+OWN_RUN = ("mutants", "baseline", "limit_s", "self_test", "through_e2e")
 
 
 class MergeError(Exception):
@@ -106,6 +110,8 @@ def ordered(directories):
         if of_run(summary) != first:
             raise MergeError(f"shard {index}/{count} ({directory}) is of another run than shard 1/{count}:"
                              " its operator set, set, selection, changed lines or kill-matrix mode differ")
+    if e2e.other_schemas(p for s in shards for p in s[3]["packages"]):
+        raise MergeError("the shards built different schemas, so a number does not name the same mutant in each")
     return shards
 
 

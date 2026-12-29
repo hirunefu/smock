@@ -90,12 +90,18 @@ def unset_c_variables():
 
 
 def dump_no_core():
-    """Sets the runner's limit on core dumps, which every moon it starts
-    and every test program inherits, to none: natively, a mutant that
-    aborts or reads out of bounds often stops the test program, which would
-    otherwise dump its core into the worker's tree."""
+    """Limits the core dump of every moon that the runner starts, and of
+    every test program, to one byte: natively, a mutant that aborts or
+    reads out of bounds often stops the test program, which would otherwise
+    dump its core into the worker's tree. A file never comes to be so
+    small, so none is written. A limit of 0 writes none either, but where
+    kernel.core_pattern names a program, as on GitHub's runners, Linux
+    starts it for each abort whatever the limit, unless the limit is 1.
+    The self-test of smock's e2e tests, in which 689 of them fail, ran past
+    15 minutes there under a limit of 0, and took 17 to 22 seconds under 1
+    (#344, run 52445683094)."""
     _, hard = resource.getrlimit(resource.RLIMIT_CORE)
-    resource.setrlimit(resource.RLIMIT_CORE, (0, hard))
+    resource.setrlimit(resource.RLIMIT_CORE, (1 if hard == resource.RLIM_INFINITY else min(1, hard), hard))
 
 
 def twins(workers):
