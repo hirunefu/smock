@@ -97,6 +97,10 @@ extern "C" fn ssl_receive_ffi(
 
 ///|
 #borrow(ssl)
+extern "C" fn ssl_pending_output_ffi(ssl : Ssl) -> Int32 = "smock_openssl_ssl_pending_output"
+
+///|
+#borrow(ssl)
 extern "C" fn ssl_take_output_ffi(ssl : Ssl) -> Bytes = "smock_openssl_ssl_take_output"
 
 ///|
@@ -111,6 +115,10 @@ extern "C" fn ssl_read_ffi(
   offset : Int32,
   length : Int32,
 ) -> Int32 = "smock_openssl_ssl_read"
+
+///|
+#borrow(ssl)
+extern "C" fn ssl_take_renegotiation_ffi(ssl : Ssl) -> Bool = "smock_openssl_ssl_take_renegotiation"
 
 ///|
 #borrow(ssl, data)
@@ -314,6 +322,14 @@ pub fn Connection::take_output(self : Connection) -> Bytes {
 }
 
 ///|
+/// How many bytes `take_output` would return now. It takes none of them, so
+/// that a caller that reads can learn whether the read has written anything
+/// for the peer, and leave it to the task that writes.
+pub fn Connection::pending_output(self : Connection) -> Int32 {
+  ssl_pending_output_ffi(self.ssl)
+}
+
+///|
 /// Advances the handshake with the bytes received so far. Returns `true`
 /// once it is done, and `false` while it needs more bytes from the peer.
 /// Send `take_output` either way, also when it fails: it may hold an alert.
@@ -347,6 +363,18 @@ pub fn Connection::read(
     -3 => raise Failed(take_error())
     n => Data(n)
   }
+}
+
+///|
+/// Whether the client of this server side has asked to renegotiate the
+/// connection since the last call. Ask after a `read`, which does not say
+/// so: OpenSSL refuses the request by itself, with the warning
+/// `no_renegotiation` (RFC 5246, section 7.2.2) in `take_output`, and the
+/// connection can go on. Only a TLS 1.2 client can ask: TLS 1.3 has no
+/// renegotiation (RFC 8446, section 4.1.2), and neither its key updates nor
+/// its session tickets count as asking.
+pub fn Connection::take_renegotiation(self : Connection) -> Bool {
+  ssl_take_renegotiation_ffi(self.ssl)
 }
 
 ///|

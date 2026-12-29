@@ -16,7 +16,8 @@ package and layer, and the runner writes the matrix per package into
   version, package, directory, operator_set, set, backend
                  the matrix's format (1), the package, its directory, the
                  operator set and the set that ran, and the backend;
-  packages       the packages whose tests ran, the package first;
+  packages       the packages whose tests ran, the package first, or, in
+                 a run through e2e (e2e.py), e2e's alone;
   native_only    its importers that build only natively, whose tests did
                  not run;
   tests          every test that ran, in moon's order, as moon's outline
@@ -106,7 +107,6 @@ from pathlib import Path
 import changed
 import compare
 
-BACKEND = "wasm-gc"
 # The version of the format of a matrix's file.
 VERSION = 1
 # How long moon may take to list the tests it would run: it builds nothing,
@@ -173,10 +173,11 @@ def unescaped(text):
 
 
 def outline(worker, packages, error):
-    """Every test that moon runs for packages in a worker's tree, in moon's
-    order, each with its package, file, line, index, name and layer."""
+    """Every test that moon runs for packages in a worker's tree, on its
+    backend, in moon's order, each with its package, file, line, index,
+    name and layer."""
     selected = [option for name in packages for option in ("-p", name)]
-    command = [*worker.moon, "test", "--target", BACKEND, *selected, "--target-dir", str(worker.target),
+    command = [*worker.moon, "test", "--target", worker.backend, *selected, "--target-dir", str(worker.target),
                "--outline"]
     try:
         result = subprocess.run(command, cwd=worker.tree, capture_output=True, text=True, timeout=OUTLINE_LIMIT_S)
@@ -216,21 +217,14 @@ def run_package(workers, package, directory, found, native_only, sites, mutants,
         workers, f"the tests of {package} and its importers ({', '.join(found) or 'none'})", everyone, mutants, log,
         f"{package}: {len(sites)} sites, a kill matrix with the tests of {', '.join(everyone)}", own=directory,
         with_self_test=bool(mutants))
-    if baseline["tests"] != len(tests):
-        raise error(f"moon lists {len(tests)} tests of {', '.join(everyone)}, but ran {baseline['tests']}")
-    place = {key(t): n for n, t in enumerate(tests)}
+    listed(records, baseline, tests, everyone, error)
     for record in records:
         # The run tested every package's tests; the record is the package's.
         record["package"] = package
         tested = record["outcome"] in ("killed", "timed out", "survived", "unconfirmed")
         record["importers"] = list(found) if tested else []
-        for test in record["killing_tests"]:
-            if key(test) not in place:
-                raise error(f"{record['id']}: {test} killed it, but moon does not list it")
-            test["layer"] = layer(test["package"])
-        record["killing_tests"].sort(key=lambda t: place[key(t)])
     summary = {
-        "backend": BACKEND,
+        "backend": workers[0].backend,
         "baseline": baseline,
         "limit_s": round(limit, 3),
         **outcome_counts(records),
@@ -239,6 +233,22 @@ def run_package(workers, package, directory, found, native_only, sites, mutants,
         **({"self_test": self_test} if self_test is not None else {}),
     }
     return records, summary
+
+
+def listed(records, baseline, tests, packages, error):
+    """Puts the tests that kill each record's mutant in the order of the
+    tests that moon lists for packages (outline), each with its layer. The
+    run stops when moon ran another number of tests without a mutant than
+    it lists, or names one that it does not list."""
+    if baseline["tests"] != len(tests):
+        raise error(f"moon lists {len(tests)} tests of {', '.join(packages)}, but ran {baseline['tests']}")
+    place = {key(t): n for n, t in enumerate(tests)}
+    for record in records:
+        for test in record["killing_tests"]:
+            if key(test) not in place:
+                raise error(f"{record['id']}: {test} killed it, but moon does not list it")
+            test["layer"] = layer(test["package"])
+        record["killing_tests"].sort(key=lambda t: place[key(t)])
 
 
 def entries(records):

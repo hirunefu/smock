@@ -185,6 +185,22 @@ survivors stop no release
 gh workflow run mutation-runs.yml -R hirunefu/smock --ref main -f mode=monthly
 ```
 
+When it has ended, start the BODY audit through e2e by hand on `main` too,
+and read its report the same way. It replaces the body of each function of
+`server` and `cmd/smock` that has a BODY mutant with a default value of
+its return type, one function at a time, and runs every e2e test against
+each. A function has no BODY mutant when its return type has no default
+value, or when it implements a trait other than core's and writes no
+return type ([Operator set v1](../CONTRIBUTING.md#operator-set-v1)). The
+audit's report lists the functions whose mutant no e2e test noticed. It
+reports only, as the monthly run does. The run at operator level through
+e2e replaces this step later
+([#346](https://github.com/hirunefu/smock/issues/346)).
+
+```sh
+gh workflow run mutation-runs.yml -R hirunefu/smock --ref main -f mode=body-e2e
+```
+
 Push the release commit to `main`, and wait until CI's run on that push
 has passed:
 
@@ -442,6 +458,9 @@ the same Schemas again.
   them by hand, and checks NOTICE as
   [Every release after](#every-release-after) says. moonhttp moves only
   through its own gate: [Upgrading moonhttp](#upgrading-moonhttp).
+  `scripts/mutation/fixture/moon.mod`, the module that the mutation
+  runner's tests run on, imports `moonbitlang/async` too: move it with
+  smock's.
 - **The cosign and syft versions**, which the workflows pass to the
   actions that install them: cosign's once, as `COSIGN_RELEASE` in
   `release.yml`'s `env`, which the image's and the chart's jobs both

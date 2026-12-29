@@ -29,8 +29,8 @@ let hello_and_echo : String =
 ///|
 /// The dynamic table size updates at the start of the header block `block`
 /// (RFC 7541, section 6.3), the only place section 4.2 allows them, read
-/// independently of any HPACK decoder.
-fn table_size_updates(block : Bytes) -> Array[Int64] {
+/// independently of any HPACK decoder. Fails when the block ends inside one.
+fn table_size_updates(block : Bytes) -> Array[Int64] raise {
   let updates = []
   let mut at = 0
   while at < block.length() && (block[at].to_int() & 0xE0) == 0x20 {
@@ -40,7 +40,10 @@ fn table_size_updates(block : Bytes) -> Array[Int64] {
     if value == 31 {
       let mut shift = 0
       for ;; {
-        let octet = block[at].to_int()
+        guard block.get(at) is Some(octet) else {
+          fail("the block ends inside a table size update: \{hex(block)}")
+        }
+        let octet = octet.to_int()
         at += 1
         value += (octet & 0x7F).to_int64() << shift
         shift += 7

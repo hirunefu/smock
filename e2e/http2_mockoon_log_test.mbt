@@ -72,7 +72,7 @@ async fn Smock::received_at(self : Smock, path : String) -> Int64 {
 
 ///|
 async test "h2c: a delayed response logs after its delay, while a fast stream on the connection logs at once, and a Server-Sent Event stream logs once, after its last event" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1500))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
@@ -87,16 +87,16 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
       out.push("/delayed answers: \{client.response(delayed).status}")
       let line = smock.transaction_lines(2)[1]
       out.push(mask_timestamp(line))
-      out.push("written after the delay: \{written_at(line) - start >= 1000}")
+      out.push("written after the delay: \{written_at(line) - start >= 1500}")
       // A response that waits "holds up no other stream's line"
       // (docs/http2.md, Logs): the fast stream's line is written during the
-      // delayed stream's delay, by smock's own clock. That delay of 1000 ms
+      // delayed stream's delay, by smock's own clock. That delay of 1500 ms
       // began no sooner than smock received the delayed request, at the
-      // `receivedAt` of its Journal entry, so it was not over before 1000 ms
+      // `receivedAt` of its Journal entry, so it was not over before 1500 ms
       // after that.
       let received = smock.received_at("/delayed")
       out.push(
-        "the fast stream's line written during the delay, before the delayed request's receivedAt plus 1000 ms: \{written_at(quick_line) < received + 1000}",
+        "the fast stream's line written during the delay, before the delayed request's receivedAt plus 1500 ms: \{written_at(quick_line) < received + 1500}",
       )
       let start = @async.now()
       let stream = client.send("GET", "/stream", authority="localhost")
@@ -106,6 +106,9 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
       guard client.stream_event(stream) is Data(_) else {
         fail("no first event")
       }
+      // The last event is due more than a second later, so that a busy
+      // machine that holds the test up here does not have its line counted
+      // (#293).
       @async.sleep(300)
       out.push(
         "after the first event: \{transactions(smock.stdout).length() - 2} lines",
@@ -115,7 +118,7 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
       let line = smock.transaction_lines(3)[2]
       out.push(mask_timestamp(line))
       out.push(
-        "written after the last event: \{written_at(line) - start >= 1000}",
+        "written after the last event: \{written_at(line) - start >= 1500}",
       )
       // The stream is one request: no more lines come.
       @async.sleep(300)
@@ -128,7 +131,7 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
           #|/delayed answers: 200
           #|{"app":"smock","environmentName":"slow","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/delayed","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
           #|written after the delay: true
-          #|the fast stream's line written during the delay, before the delayed request's receivedAt plus 1000 ms: true
+          #|the fast stream's line written during the delay, before the delayed request's receivedAt plus 1500 ms: true
           #|after the first event: 0 lines
           #|/stream ends: end
           #|{"app":"smock","environmentName":"slow","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stream","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
@@ -202,15 +205,18 @@ async test "h2c: a reset Fault (RST_STREAM) or a close Fault (GOAWAY) logs fault
 
 ///|
 async test "h2c: a stream the client resets while its response waits, for a delay or for its next event, logs its planned status once, when the reset comes, as the Journal records it" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1500))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
       let client = smock.h2c()
       defer client.close()
       // Such a stream "logs its planned status at once" (docs/http2.md,
-      // Logs): before its delay, or its last event, 1000 ms after the
-      // request, would have come. Timed from before each request.
+      // Logs): before its delay, or its last event, 1500 ms after the
+      // request, would have come. Timed from before each request. The first
+      // reset comes 200 ms into the delay, which leaves a busy machine that
+      // holds the test or smock up more than a second until the line is
+      // written (#293).
       let sent_at = @async.now()
       let delayed = client.send("GET", "/delayed", authority="localhost")
       @async.sleep(200)
@@ -219,7 +225,7 @@ async test "h2c: a stream the client resets while its response waits, for a dela
       let line = smock.transaction_lines(1)[0]
       out.push(mask_timestamp(line))
       out.push(
-        "written at the reset, before the delay is over: \{written_at(line) - sent_at < 1000}",
+        "written at the reset, before the delay is over: \{written_at(line) - sent_at < 1500}",
       )
       let sent_at = @async.now()
       let stream = client.send("GET", "/stream", authority="localhost")
@@ -234,10 +240,10 @@ async test "h2c: a stream the client resets while its response waits, for a dela
       let line = smock.transaction_lines(2)[1]
       out.push(mask_timestamp(line))
       out.push(
-        "written at the reset, before the last event: \{written_at(line) - sent_at < 1000}",
+        "written at the reset, before the last event: \{written_at(line) - sent_at < 1500}",
       )
       // Each was one request: no more lines come once their waits are over.
-      @async.sleep(1200)
+      @async.sleep(1700)
       out.push("lines in all: \{transactions(smock.stdout).length()}")
       out.push(smock.journal_endings())
       inspect(
@@ -330,7 +336,10 @@ async test "h2c: a response the write timeout cuts logs its planned status when 
           WindowUpdate(stream_id=3, increment=5),
         ])
         let frames = raw.frames_until(start, frame => frame is RstStream(..))
-        out.push("stream 1 ended by \{frames.shown[frames.shown.length() - 1]}")
+        guard frames.shown.last() is Some(last) else {
+          fail("no RST_STREAM and no other frame, then \{frames.how}")
+        }
+        out.push("stream 1 ended by \{last}")
         let lines = smock.transaction_lines(2)
         out.push(masked_lines(lines))
         let reset_ms = written_at(lines[1]) - start
@@ -377,14 +386,16 @@ async test "h2c: a response the write timeout cuts logs its planned status when 
 
 ///|
 async test "h2c: a stream whose client closes the connection during its delay logs its planned status when the connection ends, as the Journal records it" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1500))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
       let client = smock.h2c()
       // The streams of a connection that ends while they wait log when it
-      // ends (docs/http2.md, Logs): before the delay of 1000 ms would have
-      // ended, timed from before the request.
+      // ends (docs/http2.md, Logs): before the delay of 1500 ms would have
+      // ended, timed from before the request. The client closes 200 ms into
+      // it, which leaves a busy machine that holds the test or smock up more
+      // than a second until the line is written (#293).
       let sent_at = @async.now()
       let _ = client.send("GET", "/delayed", authority="localhost")
       @async.sleep(200)
@@ -392,9 +403,9 @@ async test "h2c: a stream whose client closes the connection during its delay lo
       let line = smock.transaction_lines(1)[0]
       out.push(mask_timestamp(line))
       out.push(
-        "written when the connection ended, before the delay is over: \{written_at(line) - sent_at < 1000}",
+        "written when the connection ended, before the delay is over: \{written_at(line) - sent_at < 1500}",
       )
-      @async.sleep(1000)
+      @async.sleep(1500)
       out.push("lines in all: \{transactions(smock.stdout).length()}")
       out.push(smock.journal_endings())
       inspect(
@@ -411,12 +422,18 @@ async test "h2c: a stream whose client closes the connection during its delay lo
 }
 
 ///|
-async test "h2c: a stream whose response waits when a defence, or a header block still open at the read timeout, ends its connection logs its planned status once, when the connection ends, as the Journal records it" {
-  // docs/http2.md, Logs: "The streams of a connection that ends while they
-  // wait [...] log when it ends". A flood of frames that do no work ends it
-  // (Defences), and so does a header block still open at the read timeout
-  // (Timeouts). The delay of 60 s is longer than the test waits for the
-  // lines, so they come before it is over.
+async test "h2c: a stream whose response waits when a defence, or a header block still open at the read timeout, ends its connection logs its planned status once, when the GOAWAY is written and before the connection closes, as the Journal records it" {
+  // docs/http2.md, Logs, of a stream: "One whose response waits when a
+  // GOAWAY ends the connection, as for a `close` Fault on another stream, a
+  // connection error or a defence, logs its planned status once that GOAWAY
+  // is written". A flood of frames that do no work ends it so (Defences),
+  // and so does a header block still open at the read timeout (Timeouts).
+  // The delay of 60 s is longer than the test waits for the lines, so they
+  // come before it is over. They come before the connection closes too: each
+  // client stays open, so smock keeps its connection for a second after the
+  // GOAWAY (The close after a GOAWAY). So the flood's connection closes
+  // 1000 ms after the flood is sent at the earliest, and the other, whose
+  // read timeout is 500 ms, 1500 ms after its header block is sent.
   with_definitions([("m.json", drain_defs)], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let stopped = with_smock(
@@ -425,10 +442,13 @@ async test "h2c: a stream whose response waits when a defence, or a header block
       smock => {
         let flooding = smock.raw_h2()
         defer flooding.close()
+        let flooded_at = @async.now()
         flooding.send([flooding.get(1, "/stalled"), ..times(ping, 101)])
         let first = smock.transaction_lines(1)
+        let first_ms = written_at(first[0]) - flooded_at
         let stalling = smock.raw_h2()
         defer stalling.close()
+        let stalled_at = @async.now()
         stalling.send([
           stalling.get(1, "/stalled"),
           Headers(
@@ -441,21 +461,26 @@ async test "h2c: a stream whose response waits when a defence, or a header block
           ),
         ])
         let both = smock.transaction_lines(2)
+        let second_ms = written_at(both[1]) - stalled_at
         inspect(
           [
             "after the flood:",
             masked_lines(first),
+            "written before the second after the GOAWAY is over: \{first_ms < 1000}",
             "after the read timeout too:",
             masked_lines(both),
+            "written before the second after that GOAWAY is over: \{second_ms < 1500}",
             "the Journal:",
             smock.journal_endings(),
           ].join("\n"),
           content=(
             #|after the flood:
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|written before the second after the GOAWAY is over: true
             #|after the read timeout too:
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|written before the second after that GOAWAY is over: true
             #|the Journal:
             #|GET /stalled: 200
             #|GET /stalled: 200
@@ -582,7 +607,7 @@ async test "h2c: a template failure and a data write failure write the error lin
 
 ///|
 async test "h2c: a stream smock refuses before it reaches a Mock (431, 413, 400, REFUSED_STREAM) or that the client resets before its request ends gets no Transaction recorded line" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let args = [
       "--dir", dir, "--port", "0", "--http2-max-concurrent-streams", "1", "--header-size-limit",

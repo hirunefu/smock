@@ -517,6 +517,50 @@ test "a key update the client asks for is answered with the server's next write,
 }
 
 ///|
+test "of two key updates with no write between them, the read that takes in the second leaves the answer to the first as output, which pending_output counts until take_output takes it, and both sides go on" {
+  // RFC 8446, section 4.6.3: a receiver of a KeyUpdate that asks for one
+  // "MUST send a KeyUpdate of its own [...] prior to sending its next
+  // Application Data record", so it may answer before that. pending_output's
+  // doc: it is how many bytes take_output would return, and takes none.
+  //
+  // A KeyUpdate is a handshake message of 5 octets: 4 of its header and 1 of
+  // its own (sections 4 and 4.6.3). In a record it has a header of 5 octets
+  // before it, and its content type, 1, and the tag of the AEAD, 16, after it
+  // (sections 5.1 to 5.3): 27 octets.
+  let (client, server) = connected()
+  let buf = FixedArray::make(16, b'\x00')
+  let out = []
+  for _ in 0..<2 {
+    client.update_keys()
+    server.receive(client.take_output())
+    let read = server.read(buf, offset=0, max_len=16)
+    out.push(
+      "needs input: \{read is NeedInput}, pending: \{server.pending_output()}",
+    )
+  }
+  let answer = server.take_output()
+  let after = server.pending_output()
+  client.receive(answer)
+  let client_read = client.read(buf, offset=0, max_len=16)
+  inspect(
+    (
+      $|after the first: \{out[0]}
+      $|after the second: \{out[1]}
+      $|taken: \{answer.length()}, then pending: \{after}
+      $|the client reads data: \{!(client_read is NeedInput)}
+      $|then: \{send(server, client, "pong")} \{send(client, server, "ping")}
+    ),
+    content=(
+      #|after the first: needs input: true, pending: 0
+      #|after the second: needs input: true, pending: 27
+      #|taken: 27, then pending: 0
+      #|the client reads data: false
+      #|then: pong ping
+    ),
+  )
+}
+
+///|
 test "a close_notify from the peer reads as Closed" {
   let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
   let client = client()
@@ -585,6 +629,112 @@ test "a key update is refused before the handshake and over TLS 1.2: only TLS 1.
       #|before the handshake: failed
       #|after it, over TLS 1.3: updated
       #|after it, over TLS 1.2: failed
+    ),
+  )
+}
+
+///|
+/// The content types of the TLS records in `output`, in order (RFC 5246,
+/// section 6.2.1).
+fn record_types(output : Bytes) -> String {
+  let types = []
+  let mut at = 0
+  while at + 5 <= output.length() {
+    types.push(
+      match output[at].to_int() {
+        21 => "alert"
+        22 => "handshake"
+        23 => "application data"
+        other => "type \{other}"
+      },
+    )
+    at += 5 + ((output[at + 3].to_int() << 8) | output[at + 4].to_int())
+  }
+  types.join(", ")
+}
+
+///|
+test "a TLS 1.2 client that asks to renegotiate gets the warning no_renegotiation, the server side tells once that it asked, and can still write and close" {
+  // RFC 5246, section 7.2.2: a server that does not renegotiate answers a
+  // "client hello after initial handshaking" with no_renegotiation(100),
+  // which "is always a warning", so the connection goes on.
+  // take_renegotiation's doc: it tells "since the last call", and the read
+  // "does not say so". renegotiate's doc: a read of the client's then fails.
+  let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
+  let client = @openssl.ClientConfig(
+    trusted=bytes(@testcerts.root_ca),
+    tls12_ciphers="ECDHE-RSA-AES128-GCM-SHA256",
+  ).connect(server_name="localhost")
+  handshake(client, server)
+  let served = send(client, server, "ping")
+  let before = server.take_renegotiation()
+  client.renegotiate()
+  let request = client.take_output()
+  server.receive(request)
+  let buf = FixedArray::make(16, b'\x00')
+  let read = server.read(buf, offset=0, max_len=16)
+  let asked = server.take_renegotiation()
+  let again = server.take_renegotiation()
+  server.write(bytes("pong"))
+  server.shutdown()
+  let answer = server.take_output()
+  client.receive(answer)
+  let client_read = try client.read(buf, offset=0, max_len=16) catch {
+    err => refusal(err)
+  } noraise {
+    _ => "read"
+  }
+  let alert = match client.alert_received() {
+    Some(code) => "\{code}"
+    None => "none"
+  }
+  inspect(
+    (
+      $|served: \{served}, asked: \{before}
+      $|the client sends: \{record_types(request)}
+      $|the server's read needs input: \{read is NeedInput}
+      $|asked: \{asked}, and since: \{again}
+      $|the server sends: \{record_types(answer)}
+      $|the client's read: \{client_read}, alert received: \{alert}
+    ),
+    content=(
+      #|served: ping, asked: false
+      #|the client sends: handshake
+      #|the server's read needs input: true
+      #|asked: true, and since: false
+      #|the server sends: alert, application data, alert
+      #|the client's read: failed, alert received: 100
+    ),
+  )
+}
+
+///|
+test "over TLS 1.3, no client can ask to renegotiate, and neither the session tickets nor a key update counts as asking" {
+  // RFC 8446, section 4.1.2: "TLS 1.3 forbids renegotiation".
+  // take_renegotiation's doc: neither key updates nor session tickets count
+  // as asking. The server's tickets come with its handshake (section 4.6.1).
+  let (client, server) = connected()
+  let after_tickets = "\{send(client, server, "ping")} \{server.take_renegotiation()}"
+  client.update_keys()
+  let after_update = "\{send(client, server, "ping")} \{server.take_renegotiation()}"
+  let answered = "\{send(server, client, "pong")} \{server.take_renegotiation()}"
+  let asks = try client.renegotiate() catch {
+    err => refusal(err)
+  } noraise {
+    _ => "asked"
+  }
+  inspect(
+    (
+      $|after the handshake: \{after_tickets}
+      $|after a key update: \{after_update}
+      $|after its answer: \{answered}
+      $|a client that asks: \{asks}
+    ),
+    content=(
+      #|after the handshake: ping false
+      #|after a key update: ping false
+      #|after its answer: pong false
+      #|a client that asks: failed
     ),
   )
 }

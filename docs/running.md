@@ -164,6 +164,11 @@ format, and neither does a read or an idle timeout. A write timeout is not
 logged either, but in the `mockoon` format the request whose response it
 cut short still gets its `Transaction recorded` line.
 
+Of the requests it has answered, an open connection keeps the header fields
+of the last one alone, so `--header-size-limit` bounds what it holds of them,
+whatever longer requests came before. Over HTTP/2, the table that HPACK
+compresses header fields with, of at most 4,096 octets, comes on top.
+
 Over HTTP/1.1, neither the read nor the idle timeout runs while smock
 waits before a response, as for a delay, or writes one, however long that
 takes: the idle timeout runs from the end of the last response. A request
@@ -311,6 +316,13 @@ smock serve --dir defs --tls-cert-file /etc/smock/tls/tls.crt --tls-key-file /et
   TLS 1.2 and 1.3 are accepted. Over TLS 1.2, `h2` is left out when the
   suite is one HTTP/2 prohibits, such as a CBC suite
   ([TLS 1.2](http2.md#tls-12)).
+- smock never renegotiates a TLS 1.2 connection. Over HTTP/1.1, a client
+  that asks for it gets the `no_renegotiation` alert (RFC 5246, section
+  7.2.2). Over HTTP/2, smock also ends the connection, with GOAWAY
+  `PROTOCOL_ERROR` ([Connection errors](http2.md#connection-errors)).
+- When OpenSSL has an answer to a client's TLS 1.3 key update (RFC 8446,
+  section 4.6.3), smock sends it without waiting for anything else from the
+  client, even on an idle connection.
 - The Host header, or `:authority` over HTTP/2, chooses the Mock, as on the
   plain port; SNI does not.
 - The `listening` log entry of the TLS port names the certificate and key

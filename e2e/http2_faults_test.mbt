@@ -173,7 +173,7 @@ async test "h2c: a close Fault sends GOAWAY NO_ERROR naming the highest stream t
           answered,
           "---",
           ..goaway.shown,
-          "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+          "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=0)}",
           "a fresh connection: \{next.brief()}",
           "---",
           fault_journal(smock),

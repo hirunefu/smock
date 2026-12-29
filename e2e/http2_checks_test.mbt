@@ -176,10 +176,13 @@ async test "h2c: a 400 sent while the request still arrives is followed by RST_S
         fail("no entries: \{journal.stringify()}")
       }
       let shown = entries.map(entry => {
-        guard entry is Object({ "request": Object(request), .. }) else {
+        guard entry
+          is Object(
+            { "request": Object({ "method": meth, "target": target, .. }), .. }
+          ) else {
           return entry.stringify()
         }
-        "\{request.get("method").unwrap().stringify()} \{request.get("target").unwrap().stringify()}"
+        "\{meth.stringify()} \{target.stringify()}"
       })
       out.push("Journal: \{shown.join(", ")}")
       inspect(
@@ -240,10 +243,13 @@ async test "h2c: a stream refused with 400 counts as rejected traffic, with mock
         fail("no entries: \{journal.stringify()}")
       }
       let shown = entries.map(entry => {
-        guard entry is Object({ "request": Object(request), .. }) else {
+        guard entry
+          is Object(
+            { "request": Object({ "method": meth, "target": target, .. }), .. }
+          ) else {
           return entry.stringify()
         }
-        "\{request.get("method").unwrap().stringify()} \{request.get("target").unwrap().stringify()}"
+        "\{meth.stringify()} \{target.stringify()}"
       })
       out.push("Journal: \{shown.join(", ")}")
       let (text, samples) = smock.metrics()

@@ -290,8 +290,9 @@ or an uncovered point with a category, a reason and its reviewer, and
 which both ledgers read (see [Exclusions](#exclusions)).
 
 `scripts/mutation/` holds the mutation runner, its site finder, operator
-set v1 (`operators.py`), the runner's self-test (`selftest.py`), the
-site-count ratchet (`ratchet.py`), and the module their tests run on,
+set v1 (`operators.py`), the runner's self-test (`selftest.py`), its runs
+through e2e (`schema.py` and `e2e.py`), the site-count ratchet
+(`ratchet.py`), and the module their tests run on,
 `scripts/mutation/fixture`, which is not a member of the workspace (see
 [Mutation runner](#mutation-runner)).
 
@@ -679,6 +680,17 @@ two tests that close and stall smock's stdout
 by the time smock exits. The harness expects this: such a process leaves
 no log.
 
+The harness reads two more variables, for the runs of `server`'s and
+`cmd/smock`'s mutants through e2e
+([Mutants through e2e](#mutants-through-e2e)). With `SMOCK_MUTANT` set and
+not empty, it gives the variable to every smock it starts, `smock serve`
+and the one-shot commands alike. It says which mutant is on in a build
+that holds them all (`scripts/mutation/schema.py`), and no other build of
+smock reads it. `SMOCK_E2E_PATIENCE_MS` is how many milliseconds a test
+waits for what smock has to do, such as to start listening or to exit,
+before it fails: 20,000 when the variable is unset or empty. The waits for
+a reload keep their own bound, 5,000.
+
 CI runs all of these but `moon bench` and the tests of
 `scripts/gke-bench.sh` on each push to a branch and on each pull request
 (`.github/workflows/ci.yml`). It does not run on a pushed tag, since the
@@ -708,7 +720,9 @@ side:
   of the mutation runner. None of them runs native code: the checks read
   text or run only the compiler's front end, and the tests run on
   wasm-gc. So they give the same answer on either machine.
-- `test`, on linux/amd64 and linux/arm64: `moon test --target native`.
+- `test`, on linux/amd64 and linux/arm64: `moon test --target native`,
+  after a step that allows unprivileged user namespaces, which a few e2e
+  tests need (see below).
 - `release-test`, on both: the engine's tests in a release build, and
   `scripts/test-openssl-asan.sh`.
 - `release`, on both: the commands from `scripts/build-release.sh` to
@@ -806,6 +820,14 @@ API's contract checker, the Prometheus reader, the TLS tests and the
 other file uses, so that removing it breaks no other.
 `scripts/check-e2e-helpers.py` checks this with the compiler: it checks
 the harness files with each test file alone.
+
+All e2e tests run in one process, so an abort in one of them, such as an
+index past the end of an array or `unwrap()` on `None`, ends them all, and
+`moon` names no test that failed. So a test or a helper that reads what
+came from smock never uses an index, a map's `[key]`, `unwrap()` or
+`abort` where a wrong answer would make it abort: a pattern, or a `guard`
+whose `else` calls `fail`, fails the test instead, and says what came.
+
 The tests of the generated certificate (`e2e/self_signed_test.mbt`) read it
 from the handshake with `openssl s_client` and then trust only it.
 The tests of the byte bounds under a memory limit
@@ -819,7 +841,9 @@ A few e2e tests run smock in a user namespace of its own, made with
 `unshare` from util-linux, to hide `/proc` or `/sys/fs/cgroup` from it, or
 to give it another host name, which `python3` sets.
 Where an unprivileged process may not make one, as Ubuntu 24.04 has it by
-default, such a test prints why it skipped and passes.
+default, such a test prints why it skipped and passes. The job `test`, the
+job `coverage-e2e` and the e2e repeat workflow first allow it, with
+`sysctl`, so these tests run there.
 
 `moon` runs the async tests of a package in one process, on one event
 loop, ten at a time. A test that computes without an await holds up the
@@ -1203,7 +1227,13 @@ before each release (decision 6). The maintainer confirmed that run on
 one process took 39.0 s on an amd64 runner, so a mutant of `server`
 takes about 45 s through e2e, the run at operator level about 1.7 hours on
 20 jobs, and the BODY audit about 17 minutes
-([Test costs on CI's runners](#test-costs-on-cis-runners)). Native
+([Test costs on CI's runners](#test-costs-on-cis-runners)). That estimate
+confirmed a kill with the failed test alone. The runner as built runs every
+e2e test again, so a killed mutant takes about 144 s, and the audit's first
+run took 44 minutes ([Bulk runs on Actions](#bulk-runs-on-actions)). The
+run at operator level would take about 6 hours that way (*estimate*); how
+it runs is for [#346](https://github.com/hirunefu/smock/issues/346) to
+settle. Native
 mutation, e2e coverage and `server` through e2e run on amd64, whose native
 builds are about six times faster than arm64's: a rebuild of `cmd/smock`
 after one mutant in `engine` took 5.4 s there, against 42.0 s.
@@ -2003,7 +2033,8 @@ rate of each test that had a flaky result among them. The next run reads
 it with `--flakes <file>`. The records live in the artifact
 `mutation-flakes` of the latest weekly run on GitHub Actions, which the
 next weekly run downloads and passes to the runner
-([Bulk runs on Actions](#bulk-runs-on-actions)). A run
+([Bulk runs on Actions](#bulk-runs-on-actions)). Those of the e2e tests
+live in the artifact `mutation-flakes-e2e` of the latest BODY audit. A run
 made of shards, as the weekly run is, keeps one file: its shards each
 read the same records, and
 `python3 scripts/mutation/confirm.py merge <flakes.json>...` sums their
@@ -2292,7 +2323,7 @@ wasm-gc, runs wholly natively: the two runs without a mutant, the
 self-test and every mutant, with the package's own in-process tests. Its
 compiler output is not compared, since the output compared is wasm-gc's,
 and e2e's tests give it no credit in this run; the runs through e2e
-([#344](https://github.com/hirunefu/smock/issues/344),
+([Mutants through e2e](#mutants-through-e2e),
 [#346](https://github.com/hirunefu/smock/issues/346)) give that.
 
 Native runs build with no C flags. Before the first native build, the
@@ -2304,17 +2335,18 @@ or a read out of bounds often stops the test program, so native runs
 dump no core.
 
 Each native mutant is built on its own, as on wasm-gc, not in one schema
-build. On amd64, #276's run on CI's runners rebuilt `engine`'s native
-tests after one mutant in 5.3 s and ran them in 3.8 s; `engine` is the
-largest package. At that cost, with about four in five mutants killed,
-as in the prototype's sample, and each kill confirmed by two more builds
-and runs, the 693 marked mutants of the pinned set take at most about
-4.6 hours of runner time, about 14 minutes on 20 jobs. A schema build
-would save at most the rebuilds, about half of that, and would need a
-read of an environment variable inside the pure packages, which do no
-I/O, and a type check of each mutant before it enters. On arm64 the same
-rebuild took 41.1 s. A laptop can still run one marked mutant natively,
-with `--mutant`, and its verdict is for information.
+build, as the mutants through e2e are. On amd64, #276's run on CI's
+runners rebuilt `engine`'s native tests after one mutant in 5.3 s and ran
+them in 3.8 s; `engine` is the largest package. At that cost, with about
+four in five mutants killed, as in the prototype's sample, and each kill
+confirmed by two more builds and runs, the 693 marked mutants of the
+pinned set take at most about 4.6 hours of runner time, about 14 minutes
+on 20 jobs. A schema build would save at most the rebuilds, about half of
+that, and would need a read of an environment variable inside the pure
+packages, which do no I/O, and a type check of each mutant before it
+enters. On arm64 the same rebuild took 41.1 s. A laptop can still run one
+marked mutant natively, with `--mutant`, and its verdict is for
+information.
 
 To see the sites of a package, and to run one mutant, or the few mutants
 of a small package (they need python3, git, moon and moonc):
@@ -2505,8 +2537,9 @@ matrix: the packages whose tests ran, its importers that build only
 natively, every test that ran with its name, package, file, line, index,
 name and layer, and each mutant with its outcome and the names of the
 tests that kill it, and, for a duplicate, the mutant it compiles as. Every
-run rewrites `matrix/`, so a run without the mode leaves none. The summary
-says that the run was a kill matrix (`kill_matrix`), and gives, per
+run rewrites `matrix/`, so a run without the mode leaves none, but for a
+run [through e2e](#mutants-through-e2e), which always writes one. The
+summary says that the run was a kill matrix (`kill_matrix`), and gives, per
 package, in place of the counts with its own tests alone and
 with its importers' tests, the tests that ran, how many of them kill some
 mutant, how many alone kill some mutant, and how many mutants the tests of
@@ -2553,6 +2586,136 @@ time-out. The draw's tests read two matrices written by hand against a
 small git workspace laid out as smock's, with a base commit and the work
 on top, and expect the draws that the script which drew the first three
 audits gave there.
+
+### Mutants through e2e
+
+Only the e2e tests reach most of `server`, and all of `cmd/smock`. So a
+BODY pass over these two packages, the **BODY audit**, runs through e2e:
+each mutant against every e2e test. `--through-e2e` takes the directory of
+the program that the e2e tests run, and runs the BODY mutants of the
+packages given, or those that `--mutant` or `--list` chooses
+(`scripts/mutation/e2e.py`):
+
+```sh
+python3 scripts/mutation/run.py --through-e2e cmd/smock --mutant '<id>' server cmd/smock
+python3 scripts/mutation/run.py --through-e2e cmd/smock --operator BODY server cmd/smock
+```
+
+The first runs one mutant, and is what a laptop runs. The second is the
+whole audit, which takes many hours on one machine, so it runs on GitHub
+Actions, as the mode `body-e2e` of the
+[bulk runs](#bulk-runs-on-actions).
+
+**One build for all mutants.** The runner builds the program once, with
+every mutant in it: a [schema binary](#terms), whose changed sources are
+called the schema below (`scripts/mutation/schema.py`). It writes the
+schema into a copy of the workspace, `_build/mutation/schema-tree`, where
+each function's body becomes a switch between the replacement and the
+original. The program reads `SMOCK_MUTANT` once, as it starts, and the
+mutant whose number it gives is on. With the variable unset or empty, no
+mutant is on, and the program does what the plain one does. A number that
+the schema does not hold stops the program as it starts. The numbers run
+from 1 over the BODY mutants of the packages given, and then over the
+listed mutants that operator set v1 does not make. They do not depend on
+the shard, nor on `--mutant`. The compiler checks all the mutants
+together; one that it refuses is taken out, never runs, and is unviable. A
+function that v1 gives no mutant, such as an implementation of a trait
+that writes no return type, can run as a listed mutant, by offset, with
+the operator `BODY`.
+
+**A run.** The runner builds the schema, and the e2e tests in a tree
+without mutants, once each. Then it runs the e2e tests again and again,
+one mutant at a time:
+
+- twice with no mutant on, which sets the time limit, as in any run. A
+  test that fails in both runs stops the run: the schema's program does
+  not do what the plain one does, or the machine is not set up for the
+  test. A test that fails in one of them gives no kill credit, as in any
+  run;
+- once with `SMOCK_MUTANT=any`, the self-test: each function that has a
+  mutant then aborts. The run stops unless a test that gives kill credit
+  fails. The report names the tests that pass all the same. They start no
+  smock, or only one that calls no such function, such as
+  `smock --version`; any other name there means that the variable does not
+  reach the smock that the test starts;
+- once for each mutant, and twice more to confirm a kill or a time-out,
+  with every e2e test each time ([Mutation runner](#mutation-runner),
+  "Confirmation").
+
+Every run gives the e2e tests the same patience, in
+`SMOCK_E2E_PATIENCE_MS`: `--patience-ms`, 5,000 unless given. It is
+shorter than the harness's own 20,000 because the time limit leaves only
+about 16 s beside a run of about 50 s. A test that waits longer for what a
+mutant took away is cut off with its run, and a time-out names no test. A
+mutant that makes most tests wait still times out. In trial runs of eight
+mutants, no test failed without a mutant at 5,000
+([run 52451482716](https://github.com/hirunefu/smock/actions/runs/52451482716)).
+At 3,000, a test that smock answers after 2 s failed in 3 of 11 runs
+([run 52451492017](https://github.com/hirunefu/smock/actions/runs/52451492017)).
+
+No process of a run may map more than 4 GiB of memory, so that no single
+process of a mutant that loops while it keeps what it reads takes the
+machine's. The e2e tests run ten at a time, so several such processes
+together still could: the least memory in the report shows how near a run
+came.
+
+A test that skips prints a line that starts with `skipped "`, and passes.
+It kills nothing, so the mutants that it alone would kill look like
+survivors. A test finds out what the machine lacks again in each run of
+the tests, so it can skip in one and not in another. The report lists the
+lines of every run, with a mutant on or not, and with `--no-skips`, which
+the bulk runs give, the first one stops the run. After each run, the
+runner stops the processes of the schema's program that the run left
+behind, and the report gives their count. It also gives the least memory
+that the machine had left, and how long a mutant of each outcome took.
+
+The run always writes a [kill matrix](#the-kill-matrix), whose tests are
+e2e's alone. The report gives each mutant's number with how many tests
+kill it and the names of the first three; the matrix and `mutants.jsonl`
+name them all. An entry of the [exclusion list](#exclusions) for an
+uncovered point of `server` or `cmd/smock` covers no BODY mutant: it says
+that one arm is never reached, not that the function's whole body may go.
+A BODY mutant that survives needs an entry of its own, by its id.
+
+**Mutants to run again.** A mutant whose kill or time-out was not
+confirmed counts neither as killed nor as survived, so the list of
+survivors does not hold it. And a mutant counts as a survivor when only
+tests that give no kill credit fail with it on, such as one that failed
+once in its shard without a mutant: the report names them beside the
+mutant. Run the mutants of both kinds again, as a list, before you triage
+the survivors, and take the second outcome. One that ends in either way
+again is triaged as a survivor. This makes the list from a report, in
+which a mutant that a list named keeps its entry there:
+
+```sh
+jq -c 'select(.outcome == "unconfirmed" or (.outcome == "survived" and .no_credit))
+  | .listed // {file, definition, operator, original, replacement, ordinal}' \
+  mutation-report/mutants.jsonl >again.jsonl
+```
+
+On GitHub Actions, the list is a file of the branch that the run checks
+out: `-f mode=body-e2e -f list=<file>`.
+
+**To run one mutant by its number**, build the schema with the first
+command above, or any run with the same packages, then run the e2e tests
+yourself, all of them, or some with `--filter`:
+
+```sh
+SMOCK_MUTANT=<number> \
+  SMOCK_E2E_BINARY=_build/mutation/schema-target/native/debug/build/smock/smock/cmd/smock/smock.exe \
+  moon test --target native -p smock/smock/e2e
+```
+
+The runner's log names the binary too.
+
+The tests run on the fixture's program `cmd/tell` and its package `clock`,
+which only the fixture's package `e2e` reaches. A comment in each function
+gives its mutant's outcome. `scripts/mutation/test_schema.py` builds their
+schema and runs the program with each number.
+`scripts/mutation/test_e2e.py` runs the mutants through `e2e`, checks
+which mutant each run of the tests had, and stops a run in each way that
+this section names. The fixture's e2e tests start the program with
+moonbitlang/async, as smock's do, so the fixture imports that module.
 
 ### The canary
 
@@ -2667,6 +2830,7 @@ gh workflow run mutation-runs.yml -f mode=matrix -f packages=usage
 gh workflow run mutation-runs.yml -f mode=list -f list=<a file in the repository>
 gh workflow run mutation-runs.yml -f mode=timing -f size=50 -f seed=<seed>
 gh workflow run mutation-runs.yml --ref main -f mode=monthly
+gh workflow run mutation-runs.yml --ref main -f mode=body-e2e
 ```
 
 Its inputs:
@@ -2684,11 +2848,13 @@ Its inputs:
     times, each on a runner of its own, with 1, 2 and 4 mutants built and
     tested at once (`--workers`);
   - `weekly` and `monthly`: the weekly run and the monthly run, below, by
-    hand.
+    hand;
+  - `body-e2e`: the BODY audit through e2e, below (`--through-e2e`), of
+    every BODY mutant, or of those that `list` lists.
 - `packages`: package directories, separated by spaces. Without them, a
   run takes the pure packages that have sites: the 19 and `serverparsers`
   ([Terms](#terms)); `testcerts` is data and has none. With a list, the
-  packages of its files.
+  packages of its files. The BODY audit takes `server` and `cmd/smock`.
 - `set`: `pinned`, the default, or `full`.
 - `seed` and `size`: a sample's, 0 and 1,000 unless given.
 - `width`: how many shards run at once, from 1 to 20, the default.
@@ -2699,12 +2865,16 @@ Its inputs:
   and 7.2 s a mutant, with the same outcome for each mutant. Two at once
   gained 4% and four lost 5%, so bulk runs keep one at a time on each
   runner. `bulk.py`'s `WORKERS` and the workflow's input say so, and the
-  workflow's check refuses another default.
+  workflow's check refuses another default. The BODY audit takes no other
+  number, since the e2e tests already run side by side.
+- `patience`: in the BODY audit, how many milliseconds an e2e test waits
+  for smock (`--patience-ms`); the runner's own unless given.
 
-A run runs the runner as any run does: each package's own tests, then
-its importers' tests for the survivors, kill confirmation, the comparison
-of the compiler's output, the self-test and the exclusion list. It has
-three jobs, and `scripts/mutation/bulk.py` holds the steps they take:
+A run runs the runner as any run does, but for the BODY audit, which runs
+the e2e tests alone (below): each package's own tests, then its importers'
+tests for the survivors, kill confirmation, the comparison of the
+compiler's output, the self-test and the exclusion list. It has three
+jobs, and `scripts/mutation/bulk.py` holds the steps they take:
 
 - **plan** runs `run.py --sites-only` on the mode's selection, which runs
   no mutant, and cuts the mutants into shards: as many as the width, or
@@ -2712,14 +2882,14 @@ three jobs, and `scripts/mutation/bulk.py` holds the steps they take:
   runners stops after 6 hours; a shard's mutants may take 5 of them, at
   the planned time of a mutant, 16 s (below; `bulk.py plan
   --seconds-per-mutant` overrides it), so a shard holds at most 1,125
-  mutants. The sixth hour is for the checkout and the setup, under a
-  minute in the baseline, and is room to spare. More shards than the
-  width run in waves, as jobs come free, so their count is then a
-  multiple of the width, which fills each wave. A run never has more
-  shards than mutants, and one that would need more than the 256 jobs a
-  matrix makes is refused. The job's summary gives the run's mutants per
-  package, and how many of them are at an unchecked access, and the plan
-  is kept as the artifact `mutation-plan`.
+  mutants. A mutant of the BODY audit is planned at 190 s. The sixth hour
+  is for the checkout and the setup, under a minute in the baseline, and
+  is room to spare. More shards than the width run in waves, as jobs come
+  free, so their count is then a multiple of the width, which fills each
+  wave. A run never has more shards than mutants, and one that would need
+  more than the 256 jobs a matrix makes is refused. The job's summary
+  gives the run's mutants per package, and how many of them are at an
+  unchecked access, and the plan is kept as the artifact `mutation-plan`.
 - **shard** runs each shard (`bulk.py shard`), at most the width at once,
   on an amd64 runner (`ubuntu-24.04`) with the native setup. Verdicts of
   a pure package are taken on wasm-gc, which any runner gives alike, but a
@@ -2810,12 +2980,44 @@ through e2e to it, in a job of its own
 native-only packages, which the runner runs wholly natively (`bulk.py`'s
 `MONTHLY_NATIVE_ONLY`).
 
-**When they run.** Both run at the full width, at a quiet hour: in the
-evening UTC, when the repository has seen the fewest commits, and days
-away from the weekly run with the latest MoonBit, on Mondays at 03:17
-UTC. When the 1st is a Friday, the monthly run's time is two hours and
-twenty minutes after the weekly one's. The weekly run took 2 h 9 min the
-first time, in 40 shards
+**The BODY audit through e2e**, started by hand before each release, runs
+every BODY mutant of `server` and `cmd/smock` against every e2e test
+([Mutants through e2e](#mutants-through-e2e)). An implementation that
+writes no return type, of a trait other than core's, has no BODY mutant
+([Operator set v1](#operator-set-v1)). The report counts it under "BODY no
+default", even when its type has a default; a list by offset runs such a
+one. The run at operator level takes the audit's place later
+([#346](https://github.com/hirunefu/smock/issues/346)). Each shard builds
+the schema and the e2e tests once, and runs the e2e tests twice without a
+mutant and once for the self-test. The report gives the schema's digest,
+and shards that built different schemas do not merge. Before it runs its
+shard, the job allows unprivileged user namespaces, as the job of
+[the coverage from the e2e tests](#coverage-from-the-e2e-tests) does, and
+a shard stops when an e2e test skips all the same. A shard that stopped,
+or whose runner died, makes the merge fail: re-run the run's failed jobs,
+which run that shard and the finish again, within 7 days, while the other
+shards' artifacts are kept. The report keeps the flake records of the e2e
+tests as the artifact `mutation-flakes-e2e` for 90 days, and the next
+audit reads those of the latest audit on `main`. The first audit has none,
+and its report says so.
+
+The first audit
+([run 52455507666](https://github.com/hirunefu/smock/actions/runs/52455507666),
+2026-12-29) ran 292 mutants on 20 jobs in 44 minutes, with 12 h 53 min of
+runner time. A mutant takes up to three runs of all e2e tests, of 47 to
+50 s each on average on an amd64 runner. So the 255 killed ones took
+144 s each on average, the 32 that timed out 184 s, since two of their
+runs go on to the time limit, and the five survivors, which run once,
+48 s. Do not add its shards to `mutation/shard-times.jsonl` (below): the
+planned time that the record gives is that of a mutant whose package's own
+tests run.
+
+**When they run.** The weekly and the monthly run take the full width, at a
+quiet hour: in the evening UTC, when the repository has seen the fewest
+commits, and days away from the weekly run with the latest MoonBit, on
+Mondays at 03:17 UTC. When the 1st is a Friday, the monthly run's time is
+two hours and twenty minutes after the weekly one's. The weekly run took
+2 h 9 min the first time, in 40 shards
 ([run 44423781036](https://github.com/hirunefu/smock/actions/runs/44423781036)),
 3 h 28 min the second, in 20 shards planned at 16 s a mutant
 ([run 44851160701](https://github.com/hirunefu/smock/actions/runs/44851160701)),
@@ -3032,15 +3234,19 @@ a moon that fails one, and cut made-up survivors into triage tickets.
 They record made-up shards and check the planned time that the rule
 gives, check that `SECONDS_PER_MUTANT` is what the committed record
 gives, and that every shard of smock's weekly and monthly runs then ends
-within 5 hours at the pace of the slowest recorded shard.
+within 5 hours at the pace of the slowest recorded shard. They run a BODY
+audit of three listed mutants of the fixture, in two shards, with an
+earlier audit's flake records.
 `scripts/check-mutation-runs-workflow.sh`, in CI's job `scripts` with its
 test, checks when the workflow runs, that each run's name says its mode,
 that it passes each input to the plan, that `workers` is 1 unless given,
 that its shards take their matrix and their width from the plan and run
-on amd64 within a job's time, the weekly run's other jobs, that the
-finish does not wait for the coverage from the e2e tests, that only the
-job of the stale entries writes, and only issues, and that it keeps the
-merged report.
+on amd64 within a job's time, that a shard of the BODY audit first allows
+the user namespaces that some e2e tests need, the weekly run's other jobs,
+that the finish does not wait for the coverage from the e2e tests, that
+only the job of the stale entries writes, and only issues, and that it
+keeps the merged report, and the flake records of the weekly run and of
+the audit.
 
 ## The weakening report
 
@@ -3113,18 +3319,19 @@ verdict: the mutation runner and its data, the exclusion list, the
 coverage wrapper with its floors and scope, the canary's verdicts, the
 lists of packages at L4 and of tests kept, the checks of those two lists
 and of the ledgers, the merge and release checks, the mutation and
-coverage workflows, the protobuf fixtures' build and the e2e tests'
-harness, the lists of cases that protobuf's conformance suite,
-h2spec and the YAML test suite may fail, the scripts that run those
-suites and judge their results, and the scripts that install or build
-their tools at the versions they pin: h2spec's install, and the build of
-protobuf's conformance runner with the protoc it needs. It also names the
+coverage workflows, the protobuf fixtures and their build, the e2e tests'
+harness and the OpenAPI document it checks the Admin API against, the
+lists of cases that protobuf's conformance suite, h2spec and the YAML
+test suite may fail, the scripts that run those suites and judge their
+results, and the scripts that install or build their tools at the
+versions they pin: h2spec's install, and the build of protobuf's
+conformance runner with the protoc it needs. It also names the
 own test of each script it names, such as the merge check's, the coverage
 ratchet's and the changed-lines job's, since a loosened test lets its
-script change unseen. The list fixes the paths of the files that do not
-exist yet, and each line names the issue that creates them. A change that
-adds a file that decides a verdict puts it at a path the list names, or
-adds its path to the list in the same change. The report reads the
+script change unseen. The issue that a line names is where the file, or
+its place on the list, comes from. A change that adds a file that decides
+a verdict puts it at a path the list names, or adds its path to the list
+in the same change. The report reads the
 base's list and the head's, so a file still shows when the same change
 takes its path off the list.
 

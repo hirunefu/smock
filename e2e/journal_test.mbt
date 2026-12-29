@@ -236,13 +236,21 @@ async test "a request ended by a close or partial connection Fault is in the Jou
           "GET \{target} HTTP/1.1\r\nHost: localhost\r\nbaggage: smock-session=faults\r\n\r\n",
         )
         let _ = read_to_end(conn)
-        guard smock.journal(session="faults")
-          is (200, Object({ "entries": Array(entries), .. })) &&
-          entries.last() is Some(Object(entry)) else {
-          fail("no entry for \{target}")
+        let (answer, journal) = smock.journal(session="faults")
+        guard answer == 200 &&
+          journal
+          is Object(
+            {
+              "entries": Array(
+                [.., Object({ "status": status, "fault": fault, .. })] as entries
+              ),
+              ..
+            }
+          ) else {
+          fail("no entry for \{target}: \{answer} \{journal.stringify()}")
         }
         out.push(
-          "\{target}: \{entries.length()} entries, the last with status \{entry["status"].stringify()} and fault \{entry["fault"].stringify()}",
+          "\{target}: \{entries.length()} entries, the last with status \{status.stringify()} and fault \{fault.stringify()}",
         )
       }
       inspect(

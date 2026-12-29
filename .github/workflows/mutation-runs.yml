@@ -4,8 +4,9 @@
 # report. A run's mode says what it runs: a seeded sample, a BODY pass,
 # chosen packages in the pinned or the full set, a listed set, a kill
 # matrix, the timing of one shard with 1, 2 and 4 mutants built and tested
-# at once, the weekly run or the monthly run. Without packages, a run takes
-# the pure packages that have sites.
+# at once, the weekly run, the monthly run, or the BODY audit of server and
+# cmd/smock through e2e. Without packages, a run takes the pure packages
+# that have sites, and the audit those two.
 #
 # - The weekly run, on Fridays, is the pinned set over the pure packages,
 #   which L4 is defined over, so it verifies L4. Beside it run the canary
@@ -22,9 +23,16 @@
 #   L4. Step 5 (#346) adds server and cmd/smock through e2e, in a job of
 #   its own, and the small native-only packages (bulk.py's
 #   MONTHLY_NATIVE_ONLY).
-# - Both run at a quiet hour, in the evening UTC, when the repository has
-#   seen the fewest commits, and away from the weekly run with the latest
-#   MoonBit (Mondays, 03:17 UTC), at the full width.
+# - The BODY audit through e2e (mode body-e2e, #344), by hand before a
+#   release, runs every e2e test against each BODY mutant of server and
+#   cmd/smock (scripts/mutation/e2e.py). Each shard builds smock once, with
+#   all these mutants, and the e2e tests once. Its report keeps the flake
+#   records of the e2e tests as the artifact mutation-flakes-e2e, which the
+#   next audit reads.
+# - The weekly and the monthly run start at a quiet hour, in the evening
+#   UTC, when the repository has seen the fewest commits, and away from the
+#   weekly run with the latest MoonBit (Mondays, 03:17 UTC), at the full
+#   width.
 #
 # - The job plan runs the runner's --sites-only on the mode's selection
 #   and cuts the mutants into shards (scripts/mutation/bulk.py plan): as
@@ -32,10 +40,11 @@
 #   job's 6 hours. The account runs 20 jobs at once, so a run at the full
 #   width of 20 holds them all, and a push meanwhile waits for free jobs;
 #   while others push, take a smaller width.
-# - Each shard runs on an amd64 runner. Its verdicts are taken on wasm-gc,
-#   which any runner gives alike, but a mutant at an unchecked array
-#   access also runs natively, and its native verdict decides only on
-#   amd64 (CONTRIBUTING.md, "Native verdicts").
+# - Each shard runs on an amd64 runner. The verdicts of a pure package are
+#   taken on wasm-gc, which any runner gives alike, but a mutant at an
+#   unchecked array access also runs natively, and its native verdict
+#   decides only on amd64 (CONTRIBUTING.md, "Native verdicts"). The BODY
+#   audit through e2e runs natively alone.
 # - The job finish merges the shards (bulk.py finish), and keeps the
 #   report as the artifact mutation-report, with the run's times read
 #   from GitHub's API.
@@ -65,9 +74,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "What to run: sample, body (a BODY pass), packages, list, matrix (a kill matrix), timing, weekly or monthly"
+        description: "What to run: sample, body (a BODY pass), packages, list, matrix (a kill matrix), timing, weekly, monthly or body-e2e (the BODY audit of server and cmd/smock through e2e)"
         type: choice
-        options: [sample, body, packages, list, matrix, timing, weekly, monthly]
+        options: [sample, body, packages, list, matrix, timing, weekly, monthly, body-e2e]
         default: sample
       packages:
         description: "Package directories, by spaces; none for the pure packages that have sites (with a list, its own)"
@@ -87,7 +96,7 @@ on:
         type: number
         default: 1000
       list:
-        description: "With mode list, the file in the repository that lists the mutants"
+        description: "With mode list, the file in the repository that lists the mutants; with body-e2e, the BODY mutants to run in place of them all"
         type: string
         default: ""
       width:
@@ -101,6 +110,10 @@ on:
         description: "How many mutants each shard builds and tests at once; 1, as the baseline's timing found two at once 4% faster and four 5% slower"
         type: number
         default: 1
+      patience:
+        description: "With mode body-e2e, how many milliseconds an e2e test waits for smock; none for the runner's own (scripts/mutation/e2e.py)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -112,7 +125,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read # the flake records of the latest weekly run
+      actions: read # the flake records of the latest run of the mode
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       width: ${{ steps.plan.outputs.width }}
@@ -130,21 +143,25 @@ jobs:
         run: scripts/install-moonbit.sh pinned
 
       # The artifact mutation-flakes of the latest weekly run on main that
-      # kept one; the plan of a weekly run takes it, and of any other run
-      # leaves it. The first weekly run finds none.
-      - name: Download the flake records of the latest weekly run
+      # kept one, or, for the BODY audit through e2e, the latest audit's
+      # mutation-flakes-e2e; the plan of a weekly run or of an audit takes
+      # it, and of any other run leaves it. The first of each finds none.
+      - name: Download the flake records of the latest weekly run or audit
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          MODE: ${{ inputs.mode }}
         run: |
-          run=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=mutation-flakes" \
+          name=mutation-flakes
+          if [ "$MODE" = body-e2e ]; then name=mutation-flakes-e2e; fi
+          run=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" \
             --jq '.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")
                   | {created_at, run: .workflow_run.id}' |
             jq -rs 'sort_by(.created_at) | last | .run // empty')
           if [ -n "$run" ]; then
-            gh run download "$run" --name mutation-flakes --dir "$RUNNER_TEMP/flakes"
+            gh run download "$run" --name "$name" --dir "$RUNNER_TEMP/flakes"
           else
-            echo "No weekly run has kept flake records yet."
+            echo "No run on main has kept the artifact $name yet."
           fi
 
       - id: plan
@@ -159,10 +176,12 @@ jobs:
           LIST: ${{ inputs.list }}
           WIDTH: ${{ inputs.width }}
           WORKERS: ${{ inputs.workers }}
+          PATIENCE: ${{ inputs.patience }}
         run: |
           python3 scripts/mutation/bulk.py plan --out "$RUNNER_TEMP/plan" --schedule "$SCHEDULE" --mode "$MODE" \
             --packages "$PACKAGES" --set "$SET" --seed "$SEED" --size "$SIZE" ${LIST:+--list "$LIST"} \
-            --width "$WIDTH" --workers "$WORKERS" --flakes "$RUNNER_TEMP/flakes/flakes.json" >>"$GITHUB_OUTPUT"
+            --width "$WIDTH" --workers "$WORKERS" --patience "$PATIENCE" \
+            --flakes "$RUNNER_TEMP/flakes/flakes.json" >>"$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/plan/plan.md" >>"$GITHUB_STEP_SUMMARY"
 
       # The site counts must be what the site finder gives on this commit;
@@ -199,7 +218,8 @@ jobs:
           fetch-depth: 0
 
       # The runner check, OpenSSL, the pinned MoonBit and moon update: the
-      # native runs of the mutants at an unchecked access need them.
+      # native runs of the mutants at an unchecked access need them, and the
+      # runs through e2e.
       - uses: ./.github/actions/native-setup
         with:
           machine: x86_64
@@ -210,6 +230,14 @@ jobs:
         with:
           name: mutation-plan
           path: ${{ runner.temp }}/plan
+
+      # Some e2e tests run smock in a user namespace of its own, which
+      # Ubuntu 24.04 restricts with AppArmor for an unprivileged process.
+      # Without this, they skip, and the audit stops, since the mutants that
+      # they alone kill would pass for survivors.
+      - name: Allow unprivileged user namespaces (the BODY audit through e2e)
+        if: needs.plan.outputs.mode == 'body-e2e'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Run the shard
         env:
@@ -348,6 +376,16 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: mutation-flakes
+          path: ${{ runner.temp }}/report/flakes.json
+          retention-days: 90
+          if-no-files-found: error
+
+      # The next audit reads them.
+      - name: Keep the flake records of the e2e tests (the BODY audit through e2e)
+        if: needs.plan.outputs.mode == 'body-e2e'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-flakes-e2e
           path: ${{ runner.temp }}/report/flakes.json
           retention-days: 90
           if-no-files-found: error

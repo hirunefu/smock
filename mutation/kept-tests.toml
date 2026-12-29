@@ -1251,6 +1251,13 @@ hosts and of HTTP/2's drain, which reach no C. No test checks the C's other
 settings: TLS 1.2 at least, no renegotiation, and no session cache on a
 server.
 
+Listed since (#345): the bindings' test of a TLS 1.2 client that asks to
+renegotiate. The C decides that the server side tells it, and only once.
+The test does not check the setting no renegotiation: OpenSSL 3.0 and later
+refuse such a client by default, so it passes without that setting. The
+bindings' test of the same over TLS 1.3 is left out: OpenSSL decides its
+outcomes.
+
 Compared with the tests a separate reviewer expected under this reason (12
 of the bindings' 13; in e2e, the RST, both ALPN tests of tls_test.mbt,
 tls_http2_test.mbt's TLS 1.2 suites, grpc_detection_test.mbt's h2 alone
@@ -1319,6 +1326,11 @@ source = 'smock_suite_allows_h2: over TLS 1.2, h2 only with ECDHE or DHE and an 
 file = 'openssl/openssl_test.mbt'
 name = 'a close_notify from the peer reads as Closed'
 source = "smock_result reads OpenSSL's SSL_ERROR_ZERO_RETURN as -2, the end of the connection, which the bindings give as Closed, and smock_openssl_ssl_shutdown writes the close_notify (RFC 8446, section 6.1)"
+
+[[reason.test]]
+file = 'openssl/openssl_test.mbt'
+name = 'a TLS 1.2 client that asks to renegotiate gets the warning no_renegotiation, the server side tells once that it asked, and can still write and close'
+source = "smock_keep_renegotiation keeps that the client has asked, which it knows by the warning no_renegotiation that OpenSSL answers with (RFC 5246, section 7.2.2), and smock_openssl_ssl_take_renegotiation tells it once (Connection::take_renegotiation's documentation: since the last call)"
 
 [[reason.test]]
 file = 'openssl/openssl_test.mbt'

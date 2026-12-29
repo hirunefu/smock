@@ -118,9 +118,6 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
   connection : Connection,
   read : Bytes,
 ) -> Bool {
-  // Its streams' tasks write while it reads, so every write goes through
-  // its writer, even what a read writes.
-  ReadOutput::hold_read_output(stream)
   // A drain does not close it as an idle connection: it drains itself,
   // from when its loop starts.
   connection.idle = false
@@ -370,15 +367,18 @@ priv struct H2Connection {
   /// Whether smock has queued a GOAWAY with NO_ERROR, and closes the
   /// connection (`close_after_goaway`).
   mut closing : Bool
-  /// Once that GOAWAY is written, when the connection closes if the client
-  /// has not closed it first; `forever` before.
+  /// Once the GOAWAY that ends the connection is written, that one or an
+  /// error's (`failed`), when the connection closes if the client has not
+  /// closed it first; `forever` before (`write_goaway`).
   mut close_at : Int64
   /// Whether an error or a defence ends the connection, its GOAWAY queued:
-  /// `judge` or `hand` refused a frame, or one was too large. `fail` sets
-  /// it, then waits until that GOAWAY is written, which another task's write
-  /// can hold up. Nothing is sent after that GOAWAY, neither by the drain
-  /// (`start_drain`) nor at a deadline (`expire`). It is not `closing`: the
-  /// connection closes as soon as the GOAWAY is written.
+  /// `judge` or `hand` refused a frame, one was too large, or the client
+  /// asked to renegotiate TLS 1.2 (`read_more`). `fail` sets it, then waits
+  /// until that GOAWAY is written, which another task's write can hold up,
+  /// and closes the connection as after one with NO_ERROR.
+  /// Nothing is sent after that GOAWAY, neither by the drain (`start_drain`)
+  /// nor at a deadline (`expire`). It is not `closing`: the loop's own task
+  /// writes that GOAWAY, and only then reads on.
   mut failed : Bool
   /// Where the connection's drain stands (`start_drain`).
   mut drain : H2Drain
@@ -397,7 +397,8 @@ priv struct H2Connection {
 /// Splits what the connection reads into the preface and whole frames,
 /// hands each to the `Conn` and handles its events, until the connection
 /// ends. A frame larger than smock advertises, one that `judge` refuses, or
-/// a connection error the `Conn` raises ends it with GOAWAY (`fail`). Before
+/// a connection error the `Conn` raises ends it with GOAWAY (`fail`), and so
+/// does a client that asks to renegotiate TLS 1.2 (`read_more`). Before
 /// each frame, the output queued and not yet written is held to the output
 /// bound (`H2Writer::passes_bound`, `write_down_to`).
 async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
@@ -408,7 +409,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
   for ;; {
     // What the frames before queued is written first, past the output
     // bound. The frames handed after such a wait arrive when it ends.
-    if self.writer.passes_bound() {
+    if self.writer.passes_bound(out) {
       self.writer.write_down_to(out, output_bound)
       self.now = @async.now()
       self.read_at = self.now
@@ -432,7 +433,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
       Frame(head, frame) => {
         if !self.judge(head, frame) {
           // The judge has queued its GOAWAY.
-          self.fail(out)
+          self.fail(stream, out)
           return
         }
         frame
@@ -441,7 +442,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
         self.conn.goaway(code=@http2.error_frame_size_error) catch {
           _ => ()
         }
-        self.fail(out)
+        self.fail(stream, out)
         return
       }
       NeedMore => {
@@ -460,7 +461,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
     if !self.hand(octets, out) {
       // Its GOAWAY is queued: the `Conn`'s, for a connection error, or that
       // of the defence against Rapid Reset.
-      self.fail(out)
+      self.fail(stream, out)
       return
     }
   }
@@ -469,19 +470,28 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
 ///|
 /// Ends the connection for an error or a defence, whose GOAWAY is queued:
 /// the streams in progress end with it (`stop_streams`), then that GOAWAY is
-/// written to `out`, after which nothing goes out.
+/// written to `out` (`write_goaway`), after which no frame goes out. Once it
+/// is written, smock reads and discards what the client still sends from
+/// `stream` (`discard`), until the client closes the connection, or for
+/// `closing_ms` at most, as after a GOAWAY with NO_ERROR.
 ///
 /// The streams end before the wait for the writer. A GOAWAY that smock
 /// queues itself leaves the `Conn` able to send, so a task that is writing
 /// part of its body, or one that waits to write, would otherwise go on
 /// after it.
-async fn[S : @io.Writer + ReadOutput] H2Connection::fail(
+///
+/// The discarding begins only after that wait. It ends at once when the
+/// client has already ended its sending side, and the connection with it,
+/// so a GOAWAY that still waited for another task's write would be lost.
+async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::fail(
   self : H2Connection,
+  stream : S,
   out : WatchedStream[S],
 ) -> Unit {
   self.failed = true
   self.stop_streams()
-  self.writer.write_last(out)
+  self.write_goaway(out)
+  self.discard(stream, out)
 }
 
 ///|
@@ -868,10 +878,20 @@ fn H2Connection::idle(self : H2Connection) -> Bool {
 /// of the streams whose responses have ended (`write_output`), then reads
 /// more from `stream`, and returns whether the connection goes on: not once
 /// the client has closed it, nor after a GOAWAY with NO_ERROR, once what
-/// the client sends after it has been read and discarded (`discard`). After
+/// the client sends after it has been read and discarded (`discard`). It
+/// also goes on after a read that has only left output (`ReadOutputLeft`),
+/// such as the answer to a TLS 1.3 key update: called again, this writes it.
+/// Such a read brings nothing, so it moves none of the timeouts. After
 /// the final GOAWAY of a drain, that close begins as soon as no stream is
-/// in progress. The read has no deadline of its own: the connection's
-/// watchdog keeps them all (`expire`).
+/// in progress. After the GOAWAY of an error or a defence, `fail` discards
+/// it instead, and this is not called again. The read has no deadline of
+/// its own: the connection's watchdog keeps them all (`expire`).
+///
+/// A client that asks to renegotiate TLS 1.2 (`RenegotiationAsked`) makes a
+/// connection error of it: GOAWAY PROTOCOL_ERROR ends the connection (RFC
+/// 9113, section 9.2.1), as any other does (`fail`). When a GOAWAY with
+/// NO_ERROR was queued while the read waited, that one is the last, and the
+/// connection closes once it is written, as in `discard`.
 async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::read_more(
   self : H2Connection,
   stream : S,
@@ -885,7 +905,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::read_more(
     self.close_after_goaway(out)
   }
   if self.closing {
-    self.discard(stream)
+    self.discard(stream, out)
     return false
   }
   self.watch_windows(self.now)
@@ -895,36 +915,87 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::read_more(
     self.became_idle = false
   }
   self.reading = true
-  let n = self.reader.read(stream)
+  let n = self.reader.read(stream) catch {
+    RenegotiationAsked => {
+      self.reading = false
+      if self.closing {
+        self.writer.write_last(out)
+      } else {
+        self.conn.goaway(code=@http2.error_protocol_error) catch {
+          _ => ()
+        }
+        self.fail(stream, out)
+      }
+      return false
+    }
+    ReadOutputLeft => {
+      self.reading = false
+      self.now = @async.now()
+      return true
+    }
+    err => raise err
+  }
   self.reading = false
   guard n > 0 else { return false }
   self.last_read = Stopwatch::start()
   self.now = @async.now()
   self.read_at = self.now
   if self.closing {
-    self.discard(stream)
+    self.discard(stream, out)
     return false
   }
   true
 }
 
 ///|
-/// How long smock reads and discards what a client sends after a GOAWAY
-/// with NO_ERROR, at most, before it closes the connection, in
-/// milliseconds.
+/// How long smock reads and discards what a client sends after the GOAWAY
+/// that ends its connection, whatever its code, at most, before it closes
+/// the connection, in milliseconds: from when that GOAWAY is written
+/// (`write_goaway`).
 let closing_ms : Int64 = 1000
 
 ///|
-/// Reads and discards what the client sends after a GOAWAY with NO_ERROR,
-/// until it closes the connection; the watchdog closes it first after
-/// `closing_ms` (`close_after_goaway`).
-async fn[S : @io.Reader] H2Connection::discard(
+/// Reads and discards what the client sends after the GOAWAY that ends the
+/// connection, one with NO_ERROR (`close_after_goaway`) or that of an error
+/// or a defence (`fail`), until the client closes the connection; the
+/// watchdog closes it first, `closing_ms` after the GOAWAY is written
+/// (`expire`). Nothing of it is split into frames, so none is answered,
+/// counted or logged, and all of it goes through the reader's one buffer.
+///
+/// A client that asks to renegotiate TLS 1.2 meanwhile
+/// (`RenegotiationAsked`) makes a connection error of it, after which the
+/// connection must close (RFC 9113, sections 5.4.1 and 9.2.1). smock sends
+/// no second GOAWAY: it closes the connection at once, or, while the GOAWAY
+/// still waits for another task's write, once it is written.
+///
+/// The output that these reads leave, such as the answer to a TLS 1.3 key
+/// update, goes out and is held to the output bound as in `serve`: it is no
+/// frame, so it may follow the GOAWAY, as TLS's close_notify does.
+///
+/// Closing a socket with unread input makes the kernel send a reset, which
+/// can discard the GOAWAY before the client reads it. moonbitlang/async
+/// offers no half-close, so smock does not shut down its sending side first.
+/// A client that still sends once `closing_ms` is over gets that reset.
+async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::discard(
   self : H2Connection,
   stream : S,
+  out : WatchedStream[S],
 ) -> Unit {
-  self.reader.drop_held()
-  while self.reader.read(stream) > 0 {
+  for ;; {
     self.reader.drop_held()
+    if ReadOutput::read_output(out.stream) > 0L {
+      let _ = self.writer.write(out)
+      self.writer.write_down_to(out, output_bound)
+    }
+    let n = self.reader.read(stream) catch {
+      RenegotiationAsked => {
+        self.writer.write_last(out)
+        return
+      }
+      ReadOutputLeft => continue
+      err => raise err
+    }
+    guard n > 0 else { return }
   }
 }
 
@@ -935,11 +1006,13 @@ async fn[S : @io.Reader] H2Connection::discard(
 /// RST_STREAM frames or a GOAWAY, is written to `out` by a task that writes
 /// it, and in the mockoon log format the lines of the streams whose
 /// responses it ended, then ends, so that the watchdog never waits on the
-/// client itself. While smock closes the connection after a GOAWAY, the
-/// time it closes is the only deadline. Once an error or a defence has ended
-/// the connection (`failed`), there is none: nothing may follow its GOAWAY,
-/// and the write timeout bounds the writes that are left, that GOAWAY's
-/// among them.
+/// client itself. While smock closes the connection after a GOAWAY, one with
+/// NO_ERROR (`closing`) or that of an error or a defence (`failed`), the time
+/// it closes is the only deadline, since no frame may follow that GOAWAY.
+/// There is none until the GOAWAY is written: the write timeout bounds the
+/// writes that are left, that GOAWAY's among them. When the client has not
+/// taken by then what a read left meanwhile (`discard`), the connection
+/// closes as after a write that timed out.
 ///
 /// - The read timeout of each stream runs from the read that brought the
 ///   first frame of its request to its end. Past it, smock resets the
@@ -973,11 +1046,11 @@ fn[S : @io.Writer + ReadOutput] H2Connection::expire(
   now : Int64,
   out : WatchedStream[S],
 ) -> Int64 {
-  if self.closing {
+  if self.closing || self.failed {
+    if self.close_at <= now && self.writer.busy {
+      self.watchdog.time_out_writing(now)
+    }
     return self.close_at
-  }
-  if self.failed {
-    return forever
   }
   self.watch_windows(now)
   if self.window_deadline <= now {
@@ -1103,14 +1176,11 @@ fn[S : @io.Writer + ReadOutput] H2Connection::go_away(
 
 ///|
 /// Closes the connection, after the GOAWAY with NO_ERROR the `Conn` has
-/// queued, once the client has read it. A task writes it to `out`, and in
-/// the mockoon log format the lines of the streams whose responses it
-/// ended; from then on, smock reads and discards what the client sends
-/// (`discard`), until the client closes the connection, or for `closing_ms`
-/// at most after the GOAWAY is written. Closing a socket with unread input
-/// makes the kernel send a reset, which can discard the GOAWAY before the
-/// client reads it. moonbitlang/async offers no half-close, so smock does
-/// not shut down its sending side first.
+/// queued, once the client has read it. A task writes it to `out`
+/// (`write_goaway`); the loop's task reads and discards what the client
+/// sends (`discard`), until the client closes the connection, or for
+/// `closing_ms` at most after the GOAWAY is written. The GOAWAY of an error
+/// or a defence closes the connection alike, from the loop's task (`fail`).
 fn[S : @io.Writer + ReadOutput] H2Connection::close_after_goaway(
   self : H2Connection,
   out : WatchedStream[S],
@@ -1119,13 +1189,24 @@ fn[S : @io.Writer + ReadOutput] H2Connection::close_after_goaway(
     return
   }
   self.closing = true
-  self.group.spawn_bg(no_wait=true, () => {
-    self.writer.write_last(out)
-    let now = @async.now()
-    self.close_at = now + closing_ms
-    self.watchdog.read_by(self.close_at, now)
-    self.write_ended()
-  })
+  self.group.spawn_bg(no_wait=true, () => self.write_goaway(out))
+}
+
+///|
+/// Writes to `out` the GOAWAY that ends the connection, which is queued,
+/// once no other task is writing (`H2Writer::write_last`). The client then
+/// has `closing_ms` to close the connection before the watchdog does
+/// (`expire`). In the mockoon log format, it then writes the lines of the
+/// streams whose responses the GOAWAY ended.
+async fn[S : @io.Writer + ReadOutput] H2Connection::write_goaway(
+  self : H2Connection,
+  out : WatchedStream[S],
+) -> Unit {
+  self.writer.write_last(out)
+  let now = @async.now()
+  self.close_at = now + closing_ms
+  self.watchdog.read_by(self.close_at, now)
+  self.write_ended()
 }
 
 ///|

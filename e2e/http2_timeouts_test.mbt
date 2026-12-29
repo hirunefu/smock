@@ -15,10 +15,14 @@ let slow_uploads : String =
 
 ///|
 async test "h2c: a stream whose request does not arrive within the read timeout is reset with CANCEL, alone: the other streams are answered, and a stream that began later has the read timeout from its own first frame" {
+  // The fast response has a second to come before the stalled stream's read
+  // timeout, and the rest of the later body, sent once that stream is reset,
+  // has a second before its own stream's, so that a busy machine that holds
+  // the test or smock up there does not change what comes (#293).
   with_definitions([("m.json", slow_uploads)], dir => {
     let _ = with_smock(
       [
-        "--dir", dir, "--port", "0", "--read-timeout-ms", "800", "--idle-timeout-ms",
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "2000", "--idle-timeout-ms",
         "10000",
       ],
       smock => {
@@ -34,8 +38,8 @@ async test "h2c: a stream whose request does not arrive within the read timeout 
           body=b"01234",
           end=false,
         )
-        @async.sleep(400)
-        // Half a body, and the rest 400 to 800 ms later: past the stalled
+        @async.sleep(1000)
+        // Half a body, and the rest 1000 to 2000 ms later: past the stalled
         // stream's deadline, within its own.
         let later = client.send(
           "POST",
@@ -59,15 +63,15 @@ async test "h2c: a stream whose request does not arrive within the read timeout 
         inspect(
           [
             "fast, during the stalled upload: \{fast.brief()}, before its reset: \{fast_first}",
-            "stalled: \{reset.brief()}, after at least 800 ms: \{reset_ms >= 800}",
-            "later: \{completed.brief()}, after the stalled stream's deadline: \{completed_ms >= 800}",
+            "stalled: \{reset.brief()}, after at least 2000 ms: \{reset_ms >= 2000}",
+            "later: \{completed.brief()}, after the stalled stream's deadline: \{completed_ms >= 2000}",
             "after: \{after.brief()}",
             "Journal:",
             ..smock.journal_once(3, within=0),
           ].join("\n"),
           content=(
             #|fast, during the stalled upload: 200 fast (end), before its reset: true
-            #|stalled: no response (reset CANCEL), after at least 800 ms: true
+            #|stalled: no response (reset CANCEL), after at least 2000 ms: true
             #|later: 200 uploaded (end), after the stalled stream's deadline: true
             #|after: 200 fast (end)
             #|Journal:
@@ -145,7 +149,7 @@ async test "h2c: a field block still open at the read timeout, after HEADERS and
             "---",
             ..goaway.shown,
             "GOAWAY after at least 600 ms: \{goaway.end_ms >= read}, within 3 times the read timeout: \{goaway.end_ms < 3 * read}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=read)}",
           ].join("\n"),
           content=(
             #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
@@ -169,7 +173,7 @@ async test "h2c: trailers whose field block is still open at the read timeout of
   with_definitions([("m.json", slow_uploads)], dir => {
     let stopped = with_smock(
       [
-        "--dir", dir, "--port", "0", "--read-timeout-ms", "1600", "--idle-timeout-ms",
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "2000", "--idle-timeout-ms",
         "10000",
       ],
       smock => {
@@ -177,8 +181,11 @@ async test "h2c: trailers whose field block is still open at the read timeout of
         // frame of its request to its end", and with a header block "still
         // open by then", "the connection gets GOAWAY NO_ERROR and closes
         // instead". The trailers begin halfway through it, so a GOAWAY less
-        // than a read timeout after them counts from the HEADERS.
-        let read = 1600L
+        // than a read timeout after them counts from the HEADERS. Each half
+        // is a second, which leaves a busy machine that long to get the
+        // trailers to smock before the timeout, and the GOAWAY to the test
+        // before that limit (#293).
+        let read = 2000L
         let raw = smock.raw_h2()
         defer raw.close()
         let start = @async.now()
@@ -189,7 +196,7 @@ async test "h2c: trailers whose field block is still open at the read timeout of
             end_stream=false,
           ),
         ])
-        @async.sleep(800)
+        @async.sleep(1000)
         let trailers = @async.now() - start
         raw.send([
           Headers(
@@ -206,15 +213,15 @@ async test "h2c: trailers whose field block is still open at the read timeout of
         inspect(
           [
             ..goaway.shown,
-            "GOAWAY after at least 1600 ms: \{goaway.end_ms >= read}, less than a read timeout after the trailers began: \{goaway.end_ms - trailers < read}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "GOAWAY after at least 2000 ms: \{goaway.end_ms >= read}, less than a read timeout after the trailers began: \{goaway.end_ms - trailers < read}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=read)}",
             "Journal: \{smock.journal_once(1, within=0).length()} entries",
           ].join("\n"),
           content=(
             #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
             #|SETTINGS ACK
             #|GOAWAY last=1 NO_ERROR
-            #|GOAWAY after at least 1600 ms: true, less than a read timeout after the trailers began: true
+            #|GOAWAY after at least 2000 ms: true, less than a read timeout after the trailers began: true
             #|then: 0 frames, a FIN, about a second after the GOAWAY: true
             #|Journal: 0 entries
           ),
@@ -294,14 +301,15 @@ async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle ti
     let stopped = with_smock(
       [
         "--dir", dir, "--port", "0", "--read-timeout-ms", "10000", "--idle-timeout-ms",
-        "1000",
+        "1500",
       ],
       smock => {
         // PING, SETTINGS and WINDOW_UPDATE do not restart the idle timeout
         // (docs/http2.md, Timeouts), so the GOAWAY comes at it, which the
         // test allows up to 3 times. Timed from before smock can have
-        // started its idle timeout.
-        let idle = 1000L
+        // started its idle timeout. The third round is due 400 ms into it,
+        // which leaves a busy machine about a second to answer it (#293).
+        let idle = 1500L
         let start = @async.now()
         let raw = smock.raw_h2()
         defer raw.close()
@@ -321,6 +329,14 @@ async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle ti
             break frames
           }
           rounds += 1
+          // A smock whose idle timeout these frames restart would answer
+          // them for ever. A GOAWAY that comes after this would be too late
+          // for the check below as well.
+          guard frames.end_ms < 3 * idle else {
+            fail(
+              "no GOAWAY within 3 times the idle timeout, after \{rounds} rounds",
+            )
+          }
           @async.sleep(200)
         }
         raw.send([Ping(payload=ping, ack=false)])
@@ -329,12 +345,12 @@ async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle ti
         inspect(
           [
             "rounds answered before it: \{rounds >= 3}",
-            "\{shown}, after at least 1000 ms: \{goaway.end_ms >= idle}, within 3 times the idle timeout: \{goaway.end_ms < 3 * idle}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "\{shown}, after at least 1500 ms: \{goaway.end_ms >= idle}, within 3 times the idle timeout: \{goaway.end_ms < 3 * idle}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=idle)}",
           ].join("\n"),
           content=(
             #|rounds answered before it: true
-            #|GOAWAY last=0 NO_ERROR, after at least 1000 ms: true, within 3 times the idle timeout: true
+            #|GOAWAY last=0 NO_ERROR, after at least 1500 ms: true, within 3 times the idle timeout: true
             #|then: 0 frames, a FIN, about a second after the GOAWAY: true
           ),
         )
@@ -350,14 +366,17 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
     let _ = with_smock(
       [
         "--dir", dir, "--port", "0", "--read-timeout-ms", "10000", "--idle-timeout-ms",
-        "1000",
+        "1500",
       ],
       smock => {
+        let idle = 1500L
         let start = @async.now()
         let raw = smock.raw_h2()
         defer raw.close()
-        @async.sleep(600)
+        @async.sleep(500)
         // An upload that begins before the idle deadline and ends after it.
+        // It has a second to begin in, so that a busy machine that holds the
+        // test or smock up there does not end the connection (#293).
         raw.send([
           headers_frame(
             1,
@@ -365,10 +384,18 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             end_stream=false,
           ),
         ])
-        @async.sleep(700)
+        @async.sleep(1300)
+        // The idle timeout "runs again from the response that ends the last
+        // stream in progress" (docs/http2.md, Timeouts), and that response
+        // comes no sooner than the end of its request. So the GOAWAY comes
+        // no sooner than the idle timeout after that end, timed from before
+        // it was sent, so that a busy machine that reads the response late
+        // does not make the timeout look short (#293). One that ran from the
+        // connection's opening or from the stream's first frame would come
+        // 1300 ms or more before that.
+        let ending_ms = @async.now() - start
         raw.send([Data(stream_id=1, data=b"body", end_stream=true, padding=0)])
         let answered = raw.frames_until_stream_ends(1)
-        let answered_ms = @async.now() - start
         let goaway = raw.frames_until(start, is_goaway)
         let after = raw.frames_until(start, _ => false)
         inspect(
@@ -376,7 +403,7 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             answered,
             "---",
             ..goaway.shown,
-            "a second after the response, not after the connection opened: \{goaway.end_ms >= 2300 && goaway.end_ms - answered_ms >= 900}",
+            "no sooner than the idle timeout after the request ended, so not after the connection opened: \{goaway.end_ms >= ending_ms + idle}",
             "then \{after.how}",
           ].join("\n"),
           content=(
@@ -386,7 +413,7 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
             #|DATA 1 END_STREAM 8 octets
             #|---
             #|GOAWAY last=1 NO_ERROR
-            #|a second after the response, not after the connection opened: true
+            #|no sooner than the idle timeout after the request ended, so not after the connection opened: true
             #|then a FIN
           ),
         )
@@ -397,11 +424,15 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
 
 ///|
 async test "h2c: a field block that has begun holds off the idle timeout, so a read timeout longer than it gives the block the whole read timeout to arrive" {
+  // The idle timeout runs until the preface comes, then until the HEADERS
+  // frame, and the read timeout from that frame until the block ends. Each
+  // leaves the client about a second, so that a busy machine that holds the
+  // test or smock up there does not end the connection (#293).
   with_definitions([("m.json", slow_uploads)], dir => {
     let _ = with_smock(
       [
-        "--dir", dir, "--port", "0", "--read-timeout-ms", "1500", "--idle-timeout-ms",
-        "300",
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "2500", "--idle-timeout-ms",
+        "1000",
       ],
       smock => {
         let raw = smock.raw_h2()
@@ -418,7 +449,8 @@ async test "h2c: a field block that has begun holds off the idle timeout, so a r
             padding=0,
           ),
         ])
-        @async.sleep(800)
+        // Past the idle timeout, within the read timeout.
+        @async.sleep(1500)
         raw.send([
           Continuation(
             stream_id=1,
@@ -442,20 +474,34 @@ async test "h2c: a field block that has begun holds off the idle timeout, so a r
 
 ///|
 async test "h2c: smock's own waits do not count: neither timeout runs while a delayed response waits, and the idle timeout runs from that response" {
-  with_definitions([("m.json", delays)], dir => {
+  // The delay is longer than either timeout. The idle timeout runs until the
+  // preface comes, then until the request. It is a second, so that a busy
+  // machine that holds the test or smock up there does not end the
+  // connection (#293). The request comes whole in one frame, so the client
+  // has no read timeout to beat.
+  let slow =
+    #|{ "mocks": [{ "name": "m" }],
+    #|  "stubs": [
+    #|    { "id": "slow", "mock": "m", "request": { "path": "/slow" },
+    #|      "response": { "status": 200, "body": "slow" },
+    #|      "fault": { "delay": { "fixed": 1500 } } } ] }
+  with_definitions([("m.json", slow)], dir => {
     let _ = with_smock(
       [
         "--dir", dir, "--port", "0", "--read-timeout-ms", "300", "--idle-timeout-ms",
-        "500",
+        "1000",
       ],
       smock => {
         // The idle timeout "runs again from the response that ends the last
-        // stream in progress" (docs/http2.md, Timeouts), which the test
-        // allows up to 3 times.
-        let idle = 500L
-        let start = @async.now()
+        // stream in progress" (docs/http2.md, Timeouts). So the GOAWAY comes
+        // no sooner than the delay and the idle timeout after the request,
+        // timed from before it was sent, so that a busy machine that reads
+        // the response late does not make the timeout look short (#293). The
+        // test allows it up to 3 times the idle timeout after the response.
+        let idle = 1000L
         let raw = smock.raw_h2()
         defer raw.close()
+        let start = @async.now()
         raw.send([
           headers_frame(
             1,
@@ -470,7 +516,7 @@ async test "h2c: smock's own waits do not count: neither timeout runs while a de
             answered,
             "---",
             ..goaway.shown,
-            "answered after the delay: \{answered_ms >= 1000}, GOAWAY about the idle timeout after it: \{goaway.end_ms - answered_ms >= 400 && goaway.end_ms - answered_ms < 3 * idle}",
+            "answered after the delay: \{answered_ms >= 1500}, GOAWAY no sooner than the idle timeout after it: \{goaway.end_ms >= 1500 + idle}, within 3 times it: \{goaway.end_ms - answered_ms < 3 * idle}",
           ].join("\n"),
           content=(
             #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
@@ -479,7 +525,7 @@ async test "h2c: smock's own waits do not count: neither timeout runs while a de
             #|DATA 1 END_STREAM 4 octets
             #|---
             #|GOAWAY last=1 NO_ERROR
-            #|answered after the delay: true, GOAWAY about the idle timeout after it: true
+            #|answered after the delay: true, GOAWAY no sooner than the idle timeout after it: true, within 3 times it: true
           ),
         )
       },

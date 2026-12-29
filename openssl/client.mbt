@@ -29,6 +29,10 @@ extern "C" fn ssl_update_keys_ffi(ssl : Ssl) -> Bool = "smock_openssl_ssl_update
 
 ///|
 #borrow(ssl)
+extern "C" fn ssl_renegotiate_ffi(ssl : Ssl) -> Bool = "smock_openssl_ssl_renegotiate"
+
+///|
+#borrow(ssl)
 extern "C" fn ssl_alert_ffi(ssl : Ssl) -> Int32 = "smock_openssl_ssl_alert"
 
 ///|
@@ -114,10 +118,24 @@ pub fn Connection::alert_received(self : Connection) -> Int32? {
 ///|
 /// Updates the keys this side sends with, and asks the peer to update the
 /// keys it sends with too, by a TLS 1.3 KeyUpdate message; send
-/// `take_output` afterwards. The peer's KeyUpdate comes back as output of
-/// one of its reads, which this side's next read takes in.
+/// `take_output` afterwards. OpenSSL keeps the peer's answer, a KeyUpdate of
+/// its own, until the peer next writes data, which it goes before, or reads
+/// another KeyUpdate that asks for one: that read leaves it as output. This
+/// side's next read takes it in.
 pub fn Connection::update_keys(self : Connection) -> Unit raise TlsError {
   if !ssl_update_keys_ffi(self.ssl) {
     raise Failed("cannot update the keys: \{take_error()}")
+  }
+}
+
+///|
+/// Asks the server to renegotiate this client side's connection, by a second
+/// ClientHello; send `take_output` afterwards. It raises `Failed` over TLS
+/// 1.3, which has no renegotiation. OpenSSL's client gives the connection up
+/// when the server refuses: a read after that fails, with the alert
+/// `no_renegotiation`, 100, in `alert_received`.
+pub fn Connection::renegotiate(self : Connection) -> Unit raise TlsError {
+  if !ssl_renegotiate_ffi(self.ssl) {
+    raise Failed("cannot renegotiate: \{take_error()}")
   }
 }

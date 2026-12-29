@@ -119,6 +119,24 @@ static void smock_keep_alert(const SSL *ssl, int where, int value) {
   }
 }
 
+// The ex_data index where a server connection keeps that its client has asked
+// to renegotiate it, or -1 if not registered yet.
+static int smock_renegotiation_index = -1;
+
+// The info callback of server connections: keeps that the client has asked to
+// renegotiate the connection (smock_openssl_ssl_take_renegotiation). With
+// SSL_OP_NO_RENEGOTIATION, OpenSSL refuses such a request by itself, and the
+// read that brings it only asks for more input. It answers with a warning,
+// no_renegotiation (RFC 5246, section 7.2.2), which a server sends for
+// nothing else. TLS 1.3 has neither the alert nor renegotiation.
+static void smock_keep_renegotiation(const SSL *ssl, int where, int value) {
+  if (where == SSL_CB_WRITE_ALERT &&
+      value == ((SSL3_AL_WARNING << 8) | SSL_AD_NO_RENEGOTIATION) &&
+      smock_renegotiation_index >= 0) {
+    SSL_set_ex_data((SSL *)ssl, smock_renegotiation_index, (void *)1);
+  }
+}
+
 // A context for TLS 1.2 and 1.3. `server` is 1 for a server and 0 for a
 // client. Its `ctx` is NULL when OpenSSL could not create it.
 MOONBIT_FFI_EXPORT smock_ctx *smock_openssl_ctx_new(int32_t server) {
@@ -141,6 +159,11 @@ MOONBIT_FFI_EXPORT smock_ctx *smock_openssl_ctx_new(int32_t server) {
       // Resumption uses stateless session tickets only, so memory does not
       // grow with the number of clients.
       SSL_CTX_set_session_cache_mode(ctx, SSL_SESS_CACHE_OFF);
+      if (smock_renegotiation_index < 0) {
+        smock_renegotiation_index =
+            SSL_get_ex_new_index(0, NULL, NULL, NULL, NULL);
+      }
+      SSL_CTX_set_info_callback(ctx, smock_keep_renegotiation);
     } else {
       SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
       // A client keeps the last alert its peer sent; a server keeps none.
@@ -471,14 +494,19 @@ MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_receive(smock_ssl *self,
   return BIO_write(SSL_get_rbio(self->ssl), data + offset, length);
 }
 
+// How many bytes the connection has written for the peer that
+// smock_openssl_ssl_take_output has not taken yet.
+MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_pending_output(smock_ssl *self) {
+  size_t pending = BIO_ctrl_pending(SSL_get_wbio(self->ssl));
+  return pending > INT_MAX ? INT_MAX : (int32_t)pending;
+}
+
 // Takes every byte the connection has written for the peer.
 MOONBIT_FFI_EXPORT moonbit_bytes_t smock_openssl_ssl_take_output(
     smock_ssl *self) {
-  BIO *output = SSL_get_wbio(self->ssl);
-  size_t pending = BIO_ctrl_pending(output);
-  int32_t length = pending > INT_MAX ? INT_MAX : (int32_t)pending;
+  int32_t length = smock_openssl_ssl_pending_output(self);
   moonbit_bytes_t out = moonbit_make_bytes(length, 0);
-  if (length > 0 && BIO_read(output, out, length) != length) {
+  if (length > 0 && BIO_read(SSL_get_wbio(self->ssl), out, length) != length) {
     // A memory BIO hands out everything it holds; this does not happen.
     abort();
   }
@@ -520,6 +548,18 @@ MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_read(smock_ssl *self,
   return smock_result(self->ssl, SSL_read(self->ssl, buf + offset, length));
 }
 
+// Whether the client of a server connection has asked to renegotiate it since
+// the last call: 1 or 0.
+MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_take_renegotiation(
+    smock_ssl *self) {
+  if (smock_renegotiation_index < 0 ||
+      SSL_get_ex_data(self->ssl, smock_renegotiation_index) == NULL) {
+    return 0;
+  }
+  SSL_set_ex_data(self->ssl, smock_renegotiation_index, NULL);
+  return 1;
+}
+
 // Encrypts `length` bytes of `data` from `offset` for the peer: how many
 // (all of them, since the output BIO grows), or see smock_result.
 MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_write(smock_ssl *self,
@@ -550,6 +590,17 @@ MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_update_keys(smock_ssl *self) {
   ERR_clear_error();
   return SSL_key_update(self->ssl, SSL_KEY_UPDATE_REQUESTED) == 1 &&
          SSL_do_handshake(self->ssl) == 1;
+}
+
+// Asks the server to renegotiate a client connection over TLS 1.2, and writes
+// the ClientHello that asks at once. Returns 1, or 0 on failure (see
+// smock_openssl_take_error). Only the bindings' tests ask (see client.mbt).
+MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_renegotiate(smock_ssl *self) {
+  ERR_clear_error();
+  // The option that every context sets keeps a client from asking too.
+  SSL_clear_options(self->ssl, SSL_OP_NO_RENEGOTIATION);
+  return SSL_renegotiate(self->ssl) == 1 &&
+         smock_result(self->ssl, SSL_do_handshake(self->ssl)) == -1;
 }
 
 // The protocol ALPN selected, or empty when none was. smock's server asks it

@@ -707,7 +707,7 @@ class OutlineTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         (tmp / "outline.txt").write_text(text)
         worker = types.SimpleNamespace(moon=["sh", "-c", 'cat "$0"', str(tmp / "outline.txt")], tree=tmp,
-                                         target=tmp / "target")
+                                         target=tmp / "target", backend="wasm-gc")
         return matrix.outline(worker, ["p/q"], self.Problem)
 
     def test_a_name_is_read_as_the_tests_file_writes_it(self):

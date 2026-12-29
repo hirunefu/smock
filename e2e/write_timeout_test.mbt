@@ -80,16 +80,31 @@ async test "write timeout: an Admin API client that stops reading is closed too,
           ),
         )
         defer conn.close()
-        // The metrics, asked for again and again: each response is a few
-        // KiB, so that they fill the socket buffers. The write timeout runs
-        // "on every port and for every write", an Admin API reply included
-        // (docs/running.md, The write timeout); the test allows up to 6
-        // times it, as it always has.
+        // The rendering of Stub `big`, whose body is the large body file:
+        // one reply larger than the socket buffers of both ends
+        // (`big_size`), so that smock waits on the client from its first
+        // reply on. The time below also holds what smock does before it
+        // waits. While the test asked for the metrics, a few KiB a reply,
+        // that was every reply it took to fill the buffers, and on a busy
+        // machine the whole took longer than the test allows (#484).
+        let request = raw_request(
+          "POST",
+          "/v1/stubs/big/render",
+          host="localhost",
+          headers=[("Authorization", "Bearer \{test_token}")],
+          body="{\"path\":\"/big\"}",
+        )
+        // The write timeout runs "on every port and for every write", an
+        // Admin API reply included (docs/running.md, The write timeout);
+        // the test allows up to 6 times it, as it always has.
         let write = 500L
         let since = @async.now()
-        let elapsed = send_until_closed(
-          conn, "GET /metrics HTTP/1.1\r\nHost: localhost\r\n\r\n", since,
-        )
+        conn.write(request)
+        // The client reads the reply's head, which shows that smock renders
+        // the Stub ("The rendered response", openapi/admin.json), and
+        // nothing after it.
+        inspect(status_line(read_head(conn)), content="HTTP/1.1 200 OK")
+        let elapsed = send_until_closed(conn, request, since)
         inspect(
           "closed after at least 500 ms: \{elapsed >= write}, within 6 times the write timeout: \{elapsed < 6 * write}",
           content="closed after at least 500 ms: true, within 6 times the write timeout: true",
@@ -118,16 +133,19 @@ async test "write timeout: an Admin API client that stops reading is closed too,
 async test "write timeout: a client that reads slowly but steadily gets the whole response, though smock's write waits on it for well over the write timeout in all" {
   let stopped = on_both_ports(
     files=big_files(),
-    args=["--write-timeout-ms", "500"],
+    args=["--write-timeout-ms", "1300"],
     (smock, over) => {
+      let write = 1300L
       let conn = smock.connect(over~)
       defer conn.close()
       let since = @async.now()
       conn.write("GET /big HTTP/1.1\r\nHost: localhost\r\n\r\n")
       let head = read_head(conn)
-      // 256 KiB every 25 ms, about 10 MiB a second: the body takes at least
-      // 1.6 s. The socket buffers hold a few MiB of it, so smock's write
-      // waits for most of that time, but never 500 ms without progress.
+      // 256 KiB every 65 ms, about 4 MiB a second: the body takes at least
+      // 4.1 s. The socket buffers hold a few MiB of it, so smock's write
+      // waits for most of that time, but never 1300 ms without progress: it
+      // goes on after every few of these reads, which leaves a busy machine
+      // that holds the test or smock up about a second (#293).
       let chunk = 256 * 1024
       let expected = @utf8.encode(big_line.repeat(chunk / big_line.length()))
       let mut whole = true
@@ -139,14 +157,14 @@ async test "write timeout: a client that reads slowly but steadily gets the whol
         guard bytes is Some(bytes) else { fail("no more of the body in time") }
         whole = whole && bytes == expected
         received += bytes.length()
-        @async.sleep(25)
+        @async.sleep(65)
       }
       let elapsed = @async.now() - since
       inspect(
         (
           $|\{status_line(head)}
           $|the whole body: \{whole}
-          $|in at least three times the write timeout: \{elapsed >= 1500}
+          $|in at least three times the write timeout: \{elapsed >= 3 * write}
         ),
         content=(
           #|HTTP/1.1 200 OK
@@ -164,7 +182,7 @@ async test "write timeout: smock's own waits do not count, so a delay Fault and 
   // `outlasting`: `/slow` answers after 1000 ms, and `/events` streams three
   // events 400 ms apart.
   let stopped = on_both_ports(
-    files=[("users.json", outlasting)],
+    files=[("users.json", outlasting(delay=1000, apart=400))],
     args=["--write-timeout-ms", "300"],
     (smock, over) => {
       let delayed = smock.connect(over~)

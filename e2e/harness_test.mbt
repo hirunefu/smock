@@ -70,12 +70,26 @@ let counters_begin : String = "----- BEGIN MOONBIT COVERAGE -----"
 let counters_end : String = "----- END MOONBIT COVERAGE -----"
 
 ///|
-/// `env`, the environment of a smock process, with `SMOCK_COVERAGE_DUMP`
-/// set when the tests collect coverage or `dump` asks for the counters.
-fn coverage_env(env : Map[String, String], dump~ : Bool) -> Map[String, String] {
+/// The environment variable that says which mutant is on in a schema build
+/// of smock (`scripts/mutation/schema.py`). No other build reads it.
+let mutant_variable : String = "SMOCK_MUTANT"
+
+///|
+/// `env`, the environment of a smock process, with what the harness gives
+/// every smock it starts: `SMOCK_COVERAGE_DUMP`, when the tests collect
+/// coverage or `dump` asks for the counters, and `SMOCK_MUTANT`, when
+/// `mutant`, its value in the tests' own environment, is not empty.
+fn smock_variables(
+  env : Map[String, String],
+  dump~ : Bool,
+  mutant~ : String? = @env.get_env_var(mutant_variable),
+) -> Map[String, String] {
   let out = Map::from_iter(env.iter())
   if dump || coverage_logs is Some(_) {
     out[coverage_variable] = "1"
+  }
+  if mutant is Some(number) && number != "" {
+    out[mutant_variable] = number
   }
   out
 }
@@ -135,8 +149,22 @@ fn split_counters(stdout : String) -> (String, String?) {
 }
 
 ///|
-/// How long a test waits for smock to start listening or to exit.
-let patience_ms : Int32 = 20_000
+/// The milliseconds that `given`, the value of `SMOCK_E2E_PATIENCE_MS` in
+/// the tests' environment, stands for: 20,000 when it is unset or empty.
+fn patience(given : String?) -> Int32 {
+  guard given is Some(text) && text != "" else { return 20_000 }
+  let ms = @string.parse_int(text) catch { _ => 0 }
+  guard ms > 0 else {
+    abort("SMOCK_E2E_PATIENCE_MS is \{text}, not a number of milliseconds")
+  }
+  ms
+}
+
+///|
+/// How long a test waits for what smock has to do, such as to start
+/// listening or to exit, before it fails. A wait for a reload has its own
+/// bound (`reload_patience_ms`).
+let patience_ms : Int32 = patience(@env.get_env_var("SMOCK_E2E_PATIENCE_MS"))
 
 ///|
 /// Creates a temporary definitions directory holding `files`, given as
@@ -637,7 +665,7 @@ async fn[X] Serving::start(
     group,
     command[0],
     command[1:],
-    extra_env=coverage_env(smock_env(env), dump~),
+    extra_env=smock_variables(smock_env(env), dump~),
     inherit_env=false,
     stdout=stdout_end,
     stderr=stderr_end,
@@ -908,7 +936,7 @@ async fn smock_output(
 ) -> (Int32, String, String) {
   build.wait()
   let command = [..under, @fs.realpath(binary), ..args]
-  let env = coverage_env(env, dump~)
+  let env = smock_variables(env, dump~)
   let result = @async.with_timeout_opt(patience_ms, () => {
     @process.collect_output(
       command[0],
@@ -1048,13 +1076,23 @@ async fn read_admin_response(conn : Conn) -> AdminResponse {
     fail("the connection closed without a response")
   }
   let lines = head.split("\r\n").collect()
-  let status = @string.parse_int(lines[0].split(" ").nth(1).unwrap())
+  let status = status_code(lines[0])
   let headers = []
   for line in lines[1:] {
     guard line.find(":") is Some(colon) else { continue }
     headers.push((line[:colon].to_owned(), line[colon + 1:].trim().to_owned()))
   }
   AdminResponse::{ status, headers, body: @utf8.decode(body), }
+}
+
+///|
+/// The status code in `line`, the status line of a response. Fails when it
+/// has none.
+fn status_code(line : StringView) -> Int32 raise {
+  guard line.split(" ").nth(1) is Some(code) else {
+    fail("no status code in the status line \{line.escape()}")
+  }
+  @string.parse_int(code)
 }
 
 ///|
@@ -1099,6 +1137,7 @@ async fn read_framed(conn : Conn) -> (String, Bytes)? {
         length = @string.parse_int(line["content-length:".length():].trim())
       }
     }
+    guard length >= 0 else { fail("a negative Content-Length:\n\{head}") }
     Some((head, conn.read_exactly(length)))
   })
   guard result is Some(response) else { fail("no response in time") }
@@ -1357,21 +1396,24 @@ async fn ended(conn : Conn, since : Int64) -> (Int64, String) {
 }
 
 ///|
-/// A Mock whose `/slow` answers after a delay of 1000 ms and whose
-/// `/events` streams three events over 1200 ms: both outlast the timeouts
-/// that the tests which use it set.
-let outlasting : String =
-  #|{ "mocks": [{ "name": "users" }],
-  #|  "stubs": [
-  #|    { "id": "slow", "mock": "users", "request": { "path": "/slow" },
-  #|      "response": { "status": 200, "body": "slow" },
-  #|      "fault": { "delay": { "fixed": 1000 } } },
-  #|    { "id": "stream", "mock": "users", "request": { "path": "/events" },
-  #|      "response": { "status": 200,
-  #|        "events": [
-  #|          { "delay": 400, "data": "first" },
-  #|          { "delay": 400, "data": "second" },
-  #|          { "delay": 400, "data": "last" } ] } } ] }
+/// A Mock whose `/slow` answers after a delay of `delay` ms and whose
+/// `/events` streams three events, each after a delay of `apart` ms. A test
+/// that uses it has both outlast the timeouts that it sets.
+fn outlasting(delay~ : Int32, apart~ : Int32) -> String {
+  (
+    $|{ "mocks": [{ "name": "users" }],
+    $|  "stubs": [
+    $|    { "id": "slow", "mock": "users", "request": { "path": "/slow" },
+    $|      "response": { "status": 200, "body": "slow" },
+    $|      "fault": { "delay": { "fixed": \{delay} } } },
+    $|    { "id": "stream", "mock": "users", "request": { "path": "/events" },
+    $|      "response": { "status": 200,
+    $|        "events": [
+    $|          { "delay": \{apart}, "data": "first" },
+    $|          { "delay": \{apart}, "data": "second" },
+    $|          { "delay": \{apart}, "data": "last" } ] } } ] }
+  )
+}
 
 ///|
 /// The ticket's example: the Mock `shop` with the bucket `orders`, keyed by
@@ -2481,20 +2523,23 @@ fn traffic(text : String, samples : Array[Sample]) -> String {
 }
 
 ///|
-/// A Mock whose `/delayed` answers after a delay of 1 s, whose `/quick`
-/// answers at once, and whose `/stream` sends one event at once and the
-/// last one 1 s later.
-let slow : String =
-  #|{ "mocks": [{ "name": "slow" }],
-  #|  "stubs": [
-  #|    { "id": "delayed", "mock": "slow", "request": { "path": "/delayed" },
-  #|      "fault": { "delay": { "fixed": 1000 } },
-  #|      "response": { "status": 200, "body": "late" } },
-  #|    { "id": "quick", "mock": "slow", "request": { "path": "/quick" },
-  #|      "response": { "status": 200, "body": "quick" } },
-  #|    { "id": "stream", "mock": "slow", "request": { "path": "/stream" },
-  #|      "response": { "status": 200,
-  #|        "events": [{ "data": "first" }, { "delay": 1000, "data": "last" }] } } ] }
+/// A Mock whose `/delayed` answers after a delay of `wait` ms, whose
+/// `/quick` answers at once, and whose `/stream` sends one event at once
+/// and the last one `wait` ms later.
+fn slow(wait~ : Int32) -> String {
+  (
+    $|{ "mocks": [{ "name": "slow" }],
+    $|  "stubs": [
+    $|    { "id": "delayed", "mock": "slow", "request": { "path": "/delayed" },
+    $|      "fault": { "delay": { "fixed": \{wait} } },
+    $|      "response": { "status": 200, "body": "late" } },
+    $|    { "id": "quick", "mock": "slow", "request": { "path": "/quick" },
+    $|      "response": { "status": 200, "body": "quick" } },
+    $|    { "id": "stream", "mock": "slow", "request": { "path": "/stream" },
+    $|      "response": { "status": 200,
+    $|        "events": [{ "data": "first" }, { "delay": \{wait}, "data": "last" }] } } ] }
+  )
+}
 
 ///|
 /// The example of ticket #87: `POST /login` stores the user it is sent and

@@ -21,6 +21,7 @@ import json
 import os
 import platform
 import re
+import resource
 import shutil
 import stat
 import subprocess
@@ -349,6 +350,23 @@ class NativeTest(unittest.TestCase):
         dumps = [p for p in (self.tmp / "work").rglob("core*") if p.is_file() and re.fullmatch(r"core(\.\d+)?", p.name)]
         self.assertEqual(dumps, [])
         self.assertIn("#### `host/host.mbt,is_system,ROR,<,<=,0`", self.report)
+
+
+class CoreDumpTest(unittest.TestCase):
+    """The limit on core dumps that the runner gives what it starts."""
+
+    def test_an_abort_starts_no_program_that_takes_core_dumps(self):
+        # Linux starts the program that kernel.core_pattern names for an
+        # abort under a limit of 0 too, and leaves it out only under one of
+        # a single byte (fs/coredump.c), so that is what a process that the
+        # runner starts has.
+        limits = "import resource; print(*resource.getrlimit(resource.RLIMIT_CORE))"
+        runner = ("import subprocess, sys; import native; native.dump_no_core();"
+                  f" sys.exit(subprocess.run([sys.executable, '-c', {limits!r}]).returncode)")
+        _, hard = resource.getrlimit(resource.RLIMIT_CORE)
+        result = subprocess.run([sys.executable, "-B", "-c", runner], cwd=HERE, capture_output=True, text=True,
+                                check=True)
+        self.assertEqual(result.stdout.split(), ["0" if hard == 0 else "1", str(hard)])
 
 
 class NativeShardsTest(unittest.TestCase):

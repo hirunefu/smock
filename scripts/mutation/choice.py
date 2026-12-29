@@ -132,8 +132,9 @@ def running(directories, chosen, mine, selected, shard_index):
 def selection(args):
     """What chose a run's mutants, as its summary gives it: the set, the
     packages given, the ids, the operators, the list (by its digest), the
-    sample and the shard. Shards whose
-    selections differ only in their shard are of one run."""
+    sample, the shard and, for a run through e2e, its program and how long
+    its tests wait for it. Shards whose selections differ only in their
+    shard are of one run."""
     return {
         "set": args.set,
         "packages": list(args.packages),
@@ -142,6 +143,8 @@ def selection(args):
         "list": list_digest(args.list) if args.list else None,
         "sample": None if args.sample is None else {"size": args.sample, "seed": args.seed},
         "shard": None if args.shard is None else {"index": args.shard[0], "count": args.shard[1]},
+        **({"through_e2e": {"program": args.through_e2e, "patience_ms": args.patience_ms}} if args.through_e2e
+           else {}),
     }
 
 

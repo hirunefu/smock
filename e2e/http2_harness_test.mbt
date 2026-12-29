@@ -17,6 +17,9 @@ struct TlsClient {
   tls : @openssl.Connection
   /// What each socket read reads into.
   input : FixedArray[Byte]
+  /// How smock ended the TCP connection, as `Frames::how` says it: `open`
+  /// until a read finds its end.
+  mut ended : String
 }
 
 ///|
@@ -48,7 +51,12 @@ async fn Smock::tls(
     @socket.Addr::parse("127.0.0.1:\{self.tls_port}"),
   )
   errdefer tcp.close()
-  let client = { tcp, tls, input: FixedArray::make(16 * 1024, b'\x00'), }
+  let client = {
+    tcp,
+    tls,
+    input: FixedArray::make(16 * 1024, b'\x00'),
+    ended: "open",
+  }
   let handshake = @async.with_timeout_opt(patience_ms, () => {
     for ;; {
       let done = tls.handshake() catch {
@@ -108,7 +116,7 @@ async fn TlsClient::read(self : TlsClient, buf : FixedArray[Byte]) -> Int32 {
       Closed => return 0
       NeedInput => {
         self.flush()
-        let n = self.tcp.read(self.input) catch { _ => 0 }
+        let n = self.read_tcp()
         if n == 0 {
           return 0
         }
@@ -116,6 +124,37 @@ async fn TlsClient::read(self : TlsClient, buf : FixedArray[Byte]) -> Int32 {
       }
     }
   }
+}
+
+///|
+/// Reads what comes over TCP into `input`, and returns how many octets
+/// came: 0 once smock has ended the TCP connection, with a FIN or a reset,
+/// which `ended` then says.
+async fn TlsClient::read_tcp(self : TlsClient) -> Int32 {
+  let n = self.tcp.read(self.input) catch {
+    err => {
+      self.ended = ended_by(err)
+      return 0
+    }
+  }
+  if n == 0 {
+    self.ended = "a FIN"
+  }
+  n
+}
+
+///|
+/// How smock ends the TCP connection under TLS, `a FIN` or `an RST`, which
+/// `read` does not show, since it stops at smock's close_notify: drops what
+/// still comes until then.
+async fn TlsClient::tcp_end(self : TlsClient) -> String {
+  let result = @async.with_timeout_opt(patience_ms, () => {
+    while self.ended == "open" {
+      let _ = self.read_tcp()
+    }
+  })
+  guard result is Some(_) else { fail("the TCP connection stayed open") }
+  self.ended
 }
 
 ///|
@@ -561,6 +600,10 @@ struct RawH2 {
   buf : FixedArray[Byte]
   /// The octets received and not yet read as frames.
   mut received : Bytes
+  /// How smock ended the connection, as `Frames::how` says it: `open` until
+  /// `read_frame` finds its end. It tells a reset from a FIN over TCP only,
+  /// as `frames_until` does.
+  mut ended : String
 }
 
 ///|
@@ -592,6 +635,7 @@ async fn Smock::raw_h2(
     decoder: @hpack.Decoder::new(),
     buf: FixedArray::make(16 * 1024, b'\x00'),
     received: b"",
+    ended: "open",
   }
   if !preface {
     return raw
@@ -649,14 +693,22 @@ fn RawH2::fields(self : RawH2, block : Bytes) -> Array[(String, String)] raise {
 
 ///|
 /// The next frame from smock, or `None` once smock has ended the
-/// connection, by a FIN or a reset alike.
+/// connection, by a FIN or a reset alike, which `ended` then says.
 async fn RawH2::read_frame(self : RawH2) -> @http2.Frame? {
   let result = @async.with_timeout_opt(patience_ms, () => {
     for ;; {
       let (frame, used) = @http2.decode(self.received) catch {
         Incomplete => {
-          let n = self.wire.read(self.buf) catch { _ => 0 }
-          guard n > 0 else { break None }
+          let n = self.wire.read(self.buf) catch {
+            err => {
+              self.ended = ended_by(err)
+              break None
+            }
+          }
+          guard n > 0 else {
+            self.ended = "a FIN"
+            break None
+          }
           self.received = self.received +
             self.buf.unsafe_reinterpret_as_bytes()[:n].to_owned()
           continue
@@ -1657,7 +1709,7 @@ async fn http1_status_and_body(conn : Conn) -> (Int32, Bytes) {
     fail("the connection closed without a response")
   }
   let status_line = head[:head.find("\r\n").unwrap_or(head.length())]
-  (@string.parse_int(status_line.split(" ").nth(1).unwrap()), body)
+  (status_code(status_line), body)
 }
 
 ///|
@@ -1868,10 +1920,7 @@ async fn RawH2::frames_until(
     for ;; {
       let (frame, used) = @http2.decode(self.received) catch {
         Incomplete => {
-          let n = self.wire.read(self.buf) catch {
-            @os_error.OSError(_, ..) as err if is_reset(err) => break "an RST"
-            err => break "an error: \{err}"
-          }
+          let n = self.wire.read(self.buf) catch { err => break ended_by(err) }
           guard n > 0 else { break "a FIN" }
           self.received = self.received +
             self.buf.unsafe_reinterpret_as_bytes()[:n].to_owned()
@@ -1891,20 +1940,36 @@ async fn RawH2::frames_until(
 }
 
 ///|
+/// How the connection ended, when a read of it failed with `err`: `an RST`
+/// for a reset.
+fn ended_by(err : Error) -> String {
+  match err {
+    @os_error.OSError(_, ..) as err if is_reset(err) => "an RST"
+    err => "an error: \{err}"
+  }
+}
+
+///|
 /// Whether `frame` is a GOAWAY.
 fn is_goaway(frame : @http2.Frame) -> Bool {
   frame is GoAway(..)
 }
 
 ///|
-/// Whether `ms`, the time from one of smock's steps to the next that comes
-/// "a second" after it, is about a second: at least 800 ms, which allows for
-/// a first step read late, and less than 3 seconds. After a GOAWAY with
-/// `NO_ERROR`, smock reads what the client sends "until the client closes
-/// the connection, or for one second at most, and then closes"
-/// (docs/http2.md, Timeouts), and in a drain it sends the final GOAWAY "a
-/// second after the first" when the client does not answer its PING
-/// (docs/http2.md, The drain).
-fn about_a_second(ms : Int64) -> Bool {
-  ms >= 800 && ms < 3 * 1000
+/// Whether one of smock's steps, which the test read at `end`, came about a
+/// second after the step before it, which the test read at `begin`: less
+/// than 3 seconds after `begin`, and no sooner than a second after
+/// `earliest`, a time before which smock cannot have taken the step before,
+/// such as when the client sent what brought it. All three are in
+/// milliseconds after the same time. The lower limit runs from `earliest`,
+/// not from `begin`: a busy machine can hold the test up before it reads the
+/// step before, which would make the second look short (#293).
+///
+/// After a GOAWAY that ends a connection, smock reads what the client sends
+/// "until the client closes the connection, or for one second at most, and
+/// then closes" (docs/http2.md, The close after a GOAWAY), and in a drain it
+/// sends the final GOAWAY "a second after the first" when the client does
+/// not answer its PING (docs/http2.md, The drain).
+fn about_a_second(begin : Int64, end : Int64, earliest~ : Int64) -> Bool {
+  end >= earliest + 1000 && end < begin + 3 * 1000
 }
