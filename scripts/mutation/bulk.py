@@ -221,11 +221,12 @@ BUDGET_S = 5 * 3600
 # run natively, in 6,990 s, 15.19 s each: 16 s. A run added to the record
 # that gives more raises it.
 SECONDS_PER_MUTANT = 16
-# The planned time of a mutant through e2e: a run of all e2e tests took 41
-# to 44 s on an amd64 runner (runs 52413435152 and 52422067654), and a kill
-# or a time-out takes three, the first two of which may last up to the time
-# limit of about 59 s: at most about 160 s, which leaves room to spare.
-SECONDS_PER_MUTANT_THROUGH_E2E = 180
+# The planned time of a mutant through e2e: a run of all e2e tests took 46
+# to 51 s on an amd64 runner in the trial runs of eight mutants (runs
+# 52445683094, 52451482716 and 52451492017), and a kill or a time-out takes
+# three, the first two of which may last up to the time limit of up to 68 s:
+# 186 s for the slowest time-out there.
+SECONDS_PER_MUTANT_THROUGH_E2E = 190
 # The mutants at once that the mode timing compares.
 TIMING_WORKERS = (1, 2, 4)
 # How many mutants a shard builds and tests at once unless given: one. In

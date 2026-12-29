@@ -48,12 +48,15 @@ TESTS = "e2e"
 # "Build and test").
 BINARY = "SMOCK_E2E_BINARY"
 PATIENCE = "SMOCK_E2E_PATIENCE_MS"
-# The patience of every run, half of the harness's own. The time limit of a
-# run leaves about 14 s beside a run of smock's e2e tests of about 42 s
+# The patience of every run, a quarter of the harness's own. The time limit
+# of a run leaves about 16 s beside a run of smock's e2e tests of 46 to 51 s
 # (1.25 times the run and 4 s), so a test that waits the harness's 20 s for
 # what a mutant took away would mostly be cut off, and the time-out names
-# no test.
-PATIENCE_MS = 10_000
+# no test. In trial runs of eight mutants, no test failed without a mutant
+# at 5,000 ms (run 52451482716). At 3,000 one did in 3 of 11 runs (run
+# 52451492017): smock answers it after 2 s, and closes its connection after
+# that.
+PATIENCE_MS = 5_000
 # The most address space that a process of a run may map, in bytes.
 MEMORY_LIMIT = 4 * 1024**3
 # What a test that skips prints, a line that starts so and names the test.

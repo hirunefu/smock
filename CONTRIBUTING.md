@@ -2632,15 +2632,21 @@ one mutant at a time:
   "Confirmation").
 
 Every run gives the e2e tests the same patience, in
-`SMOCK_E2E_PATIENCE_MS`: `--patience-ms`, 10,000 unless given. It is
+`SMOCK_E2E_PATIENCE_MS`: `--patience-ms`, 5,000 unless given. It is
 shorter than the harness's own 20,000 because the time limit leaves only
-about 14 s beside a run of about 42 s. A test that waits longer for what a
+about 16 s beside a run of about 50 s. A test that waits longer for what a
 mutant took away is cut off with its run, and a time-out names no test. A
-mutant that breaks most of smock still times out. No process of a run may
-map more than 4 GiB of memory, so that no single process of a mutant that
-loops while it keeps what it reads takes the machine's. The e2e tests run
-ten at a time, so several such processes together still could: the least
-memory in the report shows how near a run came.
+mutant that makes most tests wait still times out. In trial runs of eight
+mutants, no test failed without a mutant at 5,000
+([run 52451482716](https://github.com/hirunefu/smock/actions/runs/52451482716)).
+At 3,000, a test that smock answers after 2 s failed in 3 of 11 runs
+([run 52451492017](https://github.com/hirunefu/smock/actions/runs/52451492017)).
+
+No process of a run may map more than 4 GiB of memory, so that no single
+process of a mutant that loops while it keeps what it reads takes the
+machine's. The e2e tests run ten at a time, so several such processes
+together still could: the least memory in the report shows how near a run
+came.
 
 A test that skips prints a line that starts with `skipped "`, and passes.
 It kills nothing, so the mutants that it alone would kill look like
@@ -2865,7 +2871,7 @@ jobs, and `scripts/mutation/bulk.py` holds the steps they take:
   runners stops after 6 hours; a shard's mutants may take 5 of them, at
   the planned time of a mutant, 16 s (below; `bulk.py plan
   --seconds-per-mutant` overrides it), so a shard holds at most 1,125
-  mutants. A mutant of the BODY audit is planned at 180 s. The sixth hour
+  mutants. A mutant of the BODY audit is planned at 190 s. The sixth hour
   is for the checkout and the setup, under a minute in the baseline, and
   is room to spare. More shards than the width run in waves, as jobs come
   free, so their count is then a multiple of the width, which fills each
@@ -2984,10 +2990,8 @@ tests as the artifact `mutation-flakes-e2e` for 90 days, and the next
 audit reads those of the latest audit on `main`. The first audit has none,
 and its report says so.
 
-A run of all e2e tests took 41 and 44 s on an amd64 runner
-([run 52413435152](https://github.com/hirunefu/smock/actions/runs/52413435152)
-and [run 52422067654](https://github.com/hirunefu/smock/actions/runs/52422067654)),
-and a killed mutant takes three runs. If nine in ten of the 292 mutants
+A run of all e2e tests took 46 to 51 s on an amd64 runner in the trial
+runs of eight mutants, and a killed mutant takes three runs. If nine in ten of the 292 mutants
 are killed, the audit takes about 40 minutes on 20 jobs, and about 13
 hours of runner time (*estimate*). Do not add its shards to
 `mutation/shard-times.jsonl` (below): the planned time that the record

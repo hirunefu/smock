@@ -144,9 +144,9 @@ class PlanTest(unittest.TestCase):
                   for directory in plan["packages"]}
         self.assertEqual({d: p["mutants"] for d, p in plan["per_package"].items()}, counts)
         self.assertEqual((out["mode"], out["width"]), ("body-e2e", "20"))
-        # A mutant through e2e is planned at 180 s, not at the wasm-gc pace
+        # A mutant through e2e is planned at 190 s, not at the wasm-gc pace
         # (CONTRIBUTING.md, "Bulk runs on Actions").
-        self.assertEqual(plan["seconds_per_mutant"], 180)
+        self.assertEqual(plan["seconds_per_mutant"], 190)
         self.assertIn("The BODY mutant of every function over 2 packages, through e2e: ",
                       (self.tmp / "audit" / "plan.md").read_text())
 
