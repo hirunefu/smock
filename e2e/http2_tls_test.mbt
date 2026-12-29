@@ -106,6 +106,10 @@ async test "h2 on the TLS port: part of the preface, then a stall, gets GOAWAY N
 
 ///|
 async test "h2 on the TLS port: a preface that has begun holds off the idle timeout, so the rest of it may come within the read timeout, and a request after it is answered" {
+  // The idle timeout runs while the client owes smock the handshake, then
+  // the preface's first octets, and, once the preface is whole, the request.
+  // It is a second, so that a busy machine that holds the test or smock up
+  // there does not end the connection (#293).
   with_definitions([("m.json", delays)], dir => {
     with_certificates(certs => {
       let _ = with_smock(
@@ -117,7 +121,7 @@ async test "h2 on the TLS port: a preface that has begun holds off the idle time
           "--read-timeout-ms",
           "3000",
           "--idle-timeout-ms",
-          "300",
+          "1000",
           ..certs.args(),
         ],
         smock => {
@@ -126,13 +130,13 @@ async test "h2 on the TLS port: a preface that has begun holds off the idle time
           let since = @async.now()
           raw.send_bytes(@http2.preface[0:8].to_owned())
           // Past the idle timeout, within the read timeout.
-          @async.sleep(700)
+          @async.sleep(1500)
           raw.send_bytes(@http2.preface[8:].to_owned())
           raw.send([Settings(params=[], ack=false), raw.get(1, "/fast")])
           let frames = raw.frames_until_stream_ends(1)
           let elapsed = @async.now() - since
           inspect(
-            "\{frames}\nanswered past the idle timeout: \{elapsed >= 700}",
+            "\{frames}\nanswered past the idle timeout: \{elapsed >= 1500}",
             content=(
               #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
               #|SETTINGS ACK
