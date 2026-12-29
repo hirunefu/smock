@@ -648,8 +648,8 @@ async test "h2c: the drain sends no GOAWAY and no PING after the GOAWAY of an er
   // Where they take it all, or smock is slow, GOAWAYs of the drain go out
   // before that of the error or the defence. That is as right, so they are
   // left out of what the test shows when they come before it. Nothing comes
-  // after it, no more of the body either: "The connection then closes at
-  // once. Its streams in progress end with it" (Defences, #561).
+  // after it, no more of the body either: "The connection's streams in
+  // progress end with that GOAWAY" (Defences, #561).
   with_definitions(huge_definitions([]), dir => {
     let stopped = with_smock(
       ["--dir", dir, "--port", "0", "--drain-timeout-ms", "10000"],

@@ -35,6 +35,7 @@ how these limits meet gRPC's channels
   - [Request bodies](#request-bodies)
   - [Header lists](#header-lists)
   - [Timeouts](#timeouts)
+  - [The close after a GOAWAY](#the-close-after-a-goaway)
   - [Defences](#defences)
   - [Frames that do no work](#frames-that-do-no-work)
 - [The drain](#the-drain)
@@ -602,9 +603,11 @@ stream's response has ended, with the time then:
 - A `reset` Fault logs `"fault":"reset"` and a `close` Fault
   `"fault":"close"`, with no `responseStatus`, once the RST_STREAM or the
   GOAWAY is written. A `partial` Fault logs its status.
-- A stream whose response waits when the client resets it, or when a
-  `close` Fault on another stream ends the connection, logs its planned
-  status at once, as the Journal records it.
+- A stream whose response waits when the client resets it logs its planned
+  status at once, as the Journal records it. One whose response waits when a
+  GOAWAY ends the connection, as for a `close` Fault on another stream, a
+  connection error or a defence, logs its planned status once that GOAWAY
+  is written.
 - The write timeout: a stream it resets logs when the RST_STREAM is
   written, and the streams of a connection it closes log when the
   connection ends, each with its planned status.
@@ -828,13 +831,26 @@ connection.
   clients make.
 - smock's own waits, such as a delay, count toward none of them.
 
-After a GOAWAY with `NO_ERROR`, smock reads what the client still sends and
-discards it, until the client closes the connection, or for one second at
-most, and then closes. Closing a connection with unread input would make
-the kernel send a reset, which can discard the GOAWAY before the client
-reads it.
+After a timeout's GOAWAY, the connection closes as after any other
+([The close after a GOAWAY](#the-close-after-a-goaway)).
 
 No timeout is logged, and none has a metric.
+
+### The close after a GOAWAY
+
+A GOAWAY for a timeout, a `close` Fault, a defence or a connection error
+ends the connection: smock sends nothing after it. In
+[the drain](#the-drain), the connection ends once no stream is in progress
+after the second GOAWAY. smock then reads what the client still sends and
+discards it, until the client closes the connection, or for one second at
+most, and then closes. The second runs from when the last of what smock
+sends, such as that GOAWAY, is written. What smock discards gets no answer,
+and is neither counted nor logged.
+
+Closing a connection with unread input would make the kernel send a reset,
+which can discard the GOAWAY before the client reads it. So a client that
+still sends once that second is over, in a long upload or a flood, still
+gets a reset, and may not see the GOAWAY.
 
 ### Defences
 
@@ -857,11 +873,12 @@ A defence that closes a connection with GOAWAY uses `ENHANCE_YOUR_CALM`,
 and names the pattern in the GOAWAY's debug data. A header block over the
 bound is the exception: moonhttp keeps that bound and sends the GOAWAY,
 whose debug data gives its own reason, `a field block past
-SETTINGS_MAX_HEADER_LIST_SIZE`. The connection then closes at once. Its
-streams in progress end with it. A response still waiting, for its delay
-or for the client's windows, goes no further, and its request's Journal
-entry is committed then. A request still arriving never reaches the Mocks.
-The client opens a new connection for the rest.
+SETTINGS_MAX_HEADER_LIST_SIZE`. The connection's streams in progress end
+with that GOAWAY, and the connection then closes ([The close after a
+GOAWAY](#the-close-after-a-goaway)). A response still waiting, for its
+delay or for the client's windows, goes no further, and its request's
+Journal entry is committed then. A request still arriving never reaches
+the Mocks. The client opens a new connection for the rest.
 
 Unlike a timeout, such a close is logged: one line per connection, at
 level `warn`, that names the pattern and the kind of frame that passed the
@@ -903,7 +920,7 @@ These frames count:
 - DATA, WINDOW_UPDATE and RST_STREAM frames on a stream that has closed
   (`DATA on a closed stream`, and so on), and HEADERS on a stream that smock
   reset, which are ignored (`HEADERS on a stream smock reset`). HEADERS on
-  another stream that has closed end the connection at once ([Connection
+  another stream that has closed are a connection error ([Connection
   errors](#connection-errors)). The first RST_STREAM on a gRPC call that
   smock ended at its deadline with DEADLINE_EXCEEDED does not count: the
   client resets the call at its own deadline ([Resets and the connection's
@@ -937,10 +954,10 @@ suggests (section 6.8), so that no request the client has sent is lost.
 3. The streams up to that ID finish, delays and event streams among them.
    The streams above it never reach the Mocks: the client sends them again
    on a new connection.
-4. Once no stream is in progress, the connection closes, as after any
-   GOAWAY with `NO_ERROR` ([Timeouts](#timeouts)). So a connection with no
-   stream in progress closes about two seconds after SIGTERM at the latest,
-   and sooner when its client answers the PING or closes the connection.
+4. Once no stream is in progress, the connection closes ([The close after
+   a GOAWAY](#the-close-after-a-goaway)). So a connection with no stream in
+   progress closes about two seconds after SIGTERM at the latest, and
+   sooner when its client answers the PING or closes the connection.
 
 At the drain timeout (`--drain-timeout-ms`), what is still open is cut and
 counted in `connectionsCut`, as over HTTP/1.1. See
@@ -953,8 +970,9 @@ that turns it on says NOT_SERVING from the moment SIGTERM arrives
 
 Some errors end the whole connection, not just one stream. smock then
 sends GOAWAY with the error code RFC 9113 gives, and closes the
-connection. The streams answered before it stay answered, and the client
-opens a new connection for the rest.
+connection ([The close after a GOAWAY](#the-close-after-a-goaway)). The
+streams answered before it stay answered, and the client opens a new
+connection for the rest.
 
 - A frame larger than 16,384 octets, the frame size smock advertises,
   gets `FRAME_SIZE_ERROR`.
@@ -976,7 +994,13 @@ opens a new connection for the rest.
   smock remembers the last 256 streams it reset on a connection. HEADERS
   on one it reset before those end the connection.
 - The other connection errors of RFC 9113, such as a frame that does not
-  decode, get the code it gives them.
+  decode, get the code it gives them, with one exception: a DATA or
+  HEADERS frame too short for a field that its flags announce gets
+  `PROTOCOL_ERROR`, where section 4.2 asks for `FRAME_SIZE_ERROR`. Such
+  a frame has the PADDED flag and an empty payload, or is a HEADERS
+  frame with the PRIORITY flag and fewer than five octets left for the
+  priority fields. Padding as long as the payload or longer is no such
+  case: sections 6.1 and 6.2 themselves ask for `PROTOCOL_ERROR`.
 
 A GOAWAY from the client is no such error: smock still answers the streams
 that the client has opened.

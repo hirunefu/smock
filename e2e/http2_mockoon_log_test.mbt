@@ -411,12 +411,18 @@ async test "h2c: a stream whose client closes the connection during its delay lo
 }
 
 ///|
-async test "h2c: a stream whose response waits when a defence, or a header block still open at the read timeout, ends its connection logs its planned status once, when the connection ends, as the Journal records it" {
-  // docs/http2.md, Logs: "The streams of a connection that ends while they
-  // wait [...] log when it ends". A flood of frames that do no work ends it
-  // (Defences), and so does a header block still open at the read timeout
-  // (Timeouts). The delay of 60 s is longer than the test waits for the
-  // lines, so they come before it is over.
+async test "h2c: a stream whose response waits when a defence, or a header block still open at the read timeout, ends its connection logs its planned status once, when the GOAWAY is written and before the connection closes, as the Journal records it" {
+  // docs/http2.md, Logs, of a stream: "One whose response waits when a
+  // GOAWAY ends the connection, as for a `close` Fault on another stream, a
+  // connection error or a defence, logs its planned status once that GOAWAY
+  // is written". A flood of frames that do no work ends it so (Defences),
+  // and so does a header block still open at the read timeout (Timeouts).
+  // The delay of 60 s is longer than the test waits for the lines, so they
+  // come before it is over. They come before the connection closes too: each
+  // client stays open, so smock keeps its connection for a second after the
+  // GOAWAY (The close after a GOAWAY). So the flood's connection closes
+  // 1000 ms after the flood is sent at the earliest, and the other, whose
+  // read timeout is 500 ms, 1500 ms after its header block is sent.
   with_definitions([("m.json", drain_defs)], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let stopped = with_smock(
@@ -425,10 +431,13 @@ async test "h2c: a stream whose response waits when a defence, or a header block
       smock => {
         let flooding = smock.raw_h2()
         defer flooding.close()
+        let flooded_at = @async.now()
         flooding.send([flooding.get(1, "/stalled"), ..times(ping, 101)])
         let first = smock.transaction_lines(1)
+        let first_ms = written_at(first[0]) - flooded_at
         let stalling = smock.raw_h2()
         defer stalling.close()
+        let stalled_at = @async.now()
         stalling.send([
           stalling.get(1, "/stalled"),
           Headers(
@@ -441,21 +450,26 @@ async test "h2c: a stream whose response waits when a defence, or a header block
           ),
         ])
         let both = smock.transaction_lines(2)
+        let second_ms = written_at(both[1]) - stalled_at
         inspect(
           [
             "after the flood:",
             masked_lines(first),
+            "written before the second after the GOAWAY is over: \{first_ms < 1000}",
             "after the read timeout too:",
             masked_lines(both),
+            "written before the second after that GOAWAY is over: \{second_ms < 1500}",
             "the Journal:",
             smock.journal_endings(),
           ].join("\n"),
           content=(
             #|after the flood:
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|written before the second after the GOAWAY is over: true
             #|after the read timeout too:
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
             #|{"app":"smock","environmentName":"m","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stalled","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
+            #|written before the second after that GOAWAY is over: true
             #|the Journal:
             #|GET /stalled: 200
             #|GET /stalled: 200
