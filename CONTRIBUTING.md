@@ -1228,9 +1228,12 @@ one process took 39.0 s on an amd64 runner, so a mutant of `server`
 takes about 45 s through e2e, the run at operator level about 1.7 hours on
 20 jobs, and the BODY audit about 17 minutes
 ([Test costs on CI's runners](#test-costs-on-cis-runners)). That estimate
-confirmed a kill with the failed test alone. The audit as built runs every
-e2e test again, and its first run took 44 minutes
-([Bulk runs on Actions](#bulk-runs-on-actions)). Native
+confirmed a kill with the failed test alone. The runner as built runs every
+e2e test again, so a killed mutant takes about 144 s, and the audit's first
+run took 44 minutes ([Bulk runs on Actions](#bulk-runs-on-actions)). The
+run at operator level would take about 6 hours that way (*estimate*); how
+it runs is for [#346](https://github.com/hirunefu/smock/issues/346) to
+settle. Native
 mutation, e2e coverage and `server` through e2e run on amd64, whose native
 builds are about six times faster than arm64's: a rebuild of `cmd/smock`
 after one mutant in `engine` took 5.4 s there, against 42.0 s.
