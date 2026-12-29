@@ -752,11 +752,11 @@ async fn Smock::sent_past_goaway(
 async test "h2c and h2 over TLS: smock reads and discards what a client still sends after the GOAWAY of a connection error or a defence, and closes the connection with a FIN, not a reset, a second later: after the whole of a frame that is too large, a flood far past its bound, and a request and more frames behind a WINDOW_UPDATE of 0 (#563)" {
   // docs/http2.md, The close after a GOAWAY: "A GOAWAY for a timeout, a
   // `close` Fault, a defence or a connection error ends the connection:
-  // smock sends nothing after it. [...] smock then reads what the client
+  // smock sends no frame after it. [...] smock then reads what the client
   // still sends and discards it, until the client closes the connection, or
   // for one second at most, and then closes. The second runs from when the
-  // last of what smock sends, such as that GOAWAY, is written. What smock
-  // discards gets no answer, and is neither counted nor logged." A
+  // last of the frames smock sends, such as that GOAWAY, is written. What
+  // smock discards gets no answer, and is neither counted nor logged." A
   // connection closed with unread input would end with a reset instead.
   //
   // The codes are from the same document, Connection errors: "A frame larger

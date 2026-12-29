@@ -517,6 +517,50 @@ test "a key update the client asks for is answered with the server's next write,
 }
 
 ///|
+test "of two key updates with no write between them, the read that takes in the second leaves the answer to the first as output, which pending_output counts until take_output takes it, and both sides go on" {
+  // RFC 8446, section 4.6.3: a receiver of a KeyUpdate that asks for one
+  // "MUST send a KeyUpdate of its own [...] prior to sending its next
+  // Application Data record", so it may answer before that. pending_output's
+  // doc: it is how many bytes take_output would return, and takes none.
+  //
+  // A KeyUpdate is a handshake message of 5 octets: 4 of its header and 1 of
+  // its own (sections 4 and 4.6.3). In a record it has a header of 5 octets
+  // before it, and its content type, 1, and the tag of the AEAD, 16, after it
+  // (sections 5.1 to 5.3): 27 octets.
+  let (client, server) = connected()
+  let buf = FixedArray::make(16, b'\x00')
+  let out = []
+  for _ in 0..<2 {
+    client.update_keys()
+    server.receive(client.take_output())
+    let read = server.read(buf, offset=0, max_len=16)
+    out.push(
+      "needs input: \{read is NeedInput}, pending: \{server.pending_output()}",
+    )
+  }
+  let answer = server.take_output()
+  let after = server.pending_output()
+  client.receive(answer)
+  let client_read = client.read(buf, offset=0, max_len=16)
+  inspect(
+    (
+      $|after the first: \{out[0]}
+      $|after the second: \{out[1]}
+      $|taken: \{answer.length()}, then pending: \{after}
+      $|the client reads data: \{!(client_read is NeedInput)}
+      $|then: \{send(server, client, "pong")} \{send(client, server, "ping")}
+    ),
+    content=(
+      #|after the first: needs input: true, pending: 0
+      #|after the second: needs input: true, pending: 27
+      #|taken: 27, then pending: 0
+      #|the client reads data: false
+      #|then: pong ping
+    ),
+  )
+}
+
+///|
 test "a close_notify from the peer reads as Closed" {
   let server = server_config(@testcerts.rsa_chain, @testcerts.rsa_key).accept()
   let client = client()

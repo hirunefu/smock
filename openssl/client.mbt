@@ -118,8 +118,10 @@ pub fn Connection::alert_received(self : Connection) -> Int32? {
 ///|
 /// Updates the keys this side sends with, and asks the peer to update the
 /// keys it sends with too, by a TLS 1.3 KeyUpdate message; send
-/// `take_output` afterwards. The peer's KeyUpdate comes back as output of
-/// one of its reads, which this side's next read takes in.
+/// `take_output` afterwards. OpenSSL keeps the peer's answer, a KeyUpdate of
+/// its own, until the peer next writes data, which it goes before, or reads
+/// another KeyUpdate that asks for one: that read leaves it as output. This
+/// side's next read takes it in.
 pub fn Connection::update_keys(self : Connection) -> Unit raise TlsError {
   if !ssl_update_keys_ffi(self.ssl) {
     raise Failed("cannot update the keys: \{take_error()}")
