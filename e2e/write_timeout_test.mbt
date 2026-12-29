@@ -179,7 +179,7 @@ async test "write timeout: smock's own waits do not count, so a delay Fault and 
   // `outlasting`: `/slow` answers after 1000 ms, and `/events` streams three
   // events 400 ms apart.
   let stopped = on_both_ports(
-    files=[("users.json", outlasting)],
+    files=[("users.json", outlasting(delay=1000, apart=400))],
     args=["--write-timeout-ms", "300"],
     (smock, over) => {
       let delayed = smock.connect(over~)
