@@ -732,8 +732,8 @@ async fn Smock::sent_past_goaway(
 ) -> String {
   let raw = self.raw_h2(tls~)
   defer raw.close()
-  raw.send(sent(raw))
   let start = @async.now()
+  raw.send(sent(raw))
   let goaway = raw.frames_until(start, is_goaway)
   raw.send(times(ping, 100))
   let rest = raw.frames_until(start, _ => false)
@@ -744,7 +744,7 @@ async fn Smock::sent_past_goaway(
   [
     "\{label}:",
     ..goaway.shown,
-    "then \{rest.shown.length()} frames, and \{ended}, about a second after the GOAWAY: \{about_a_second(rest.end_ms - goaway.end_ms)}",
+    "then \{rest.shown.length()} frames, and \{ended}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, rest.end_ms, earliest=0)}",
   ].join("\n")
 }
 

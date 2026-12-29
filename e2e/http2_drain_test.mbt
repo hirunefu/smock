@@ -35,10 +35,13 @@ async test "h2c: on SIGTERM, a connection with no stream in progress gets GOAWAY
         // docs/http2.md, The drain: the first GOAWAY and the PING come
         // first, as the frames show; the final GOAWAY comes once the client
         // answers the PING, so before the second after the first GOAWAY in
-        // which smock waits for that answer (less 200 ms, as
-        // `about_a_second` allows); the connection closes "about two
-        // seconds after SIGTERM at the latest", which the test allows up to
-        // 3 times; and smock exits before the drain timeout.
+        // which smock waits for that answer (less 200 ms, in case the test
+        // reads the PING late); the connection closes "about two seconds
+        // after SIGTERM at the latest", which the test allows up to 3 times;
+        // and smock exits before the drain timeout. No step comes sooner
+        // than its second either: that of the final GOAWAY runs from SIGTERM
+        // at the earliest, and that of the close from the acknowledgement,
+        // sent once the PING is read, or from the end of the first second.
         let drain = 10000L
         let start = @async.now()
         smock.terminate()
@@ -52,7 +55,7 @@ async test "h2c: on SIGTERM, a connection with no stream in progress gets GOAWAY
               ..warned.shown,
               ..told.shown,
               "at once after the acknowledgement, before the second's wait is over: \{told.end_ms - warned.end_ms < 800}",
-              "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(after.end_ms - told.end_ms)}",
+              "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=warned.end_ms)}",
               "closed within 3 times the two seconds: \{after.end_ms < 3 * 2000}",
             ]
           })
@@ -64,8 +67,8 @@ async test "h2c: on SIGTERM, a connection with no stream in progress gets GOAWAY
               "a client that does not:",
               ..warned.shown,
               ..told.shown,
-              "about a second after the PING: \{about_a_second(told.end_ms - warned.end_ms)}",
-              "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(after.end_ms - told.end_ms)}",
+              "about a second after the PING: \{about_a_second(warned.end_ms, told.end_ms, earliest=0)}",
+              "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=1000)}",
               "closed within 3 times the two seconds: \{after.end_ms < 3 * 2000}",
             ]
           })
@@ -212,7 +215,8 @@ async test "h2c: an event stream goes on through the drain until it ends, after 
         defer raw.close()
         // The connection closes a second after the stream ends, "as after
         // any GOAWAY with NO_ERROR" (docs/http2.md, The drain, step 4), and
-        // smock exits before the drain timeout.
+        // the stream ends no sooner than its ten delays of 100 ms after the
+        // request. smock exits before the drain timeout.
         let drain = 10000L
         let start = @async.now()
         // Ten events, one every 100 ms.
@@ -240,7 +244,7 @@ async test "h2c: an event stream goes on through the drain until it ends, after 
             ..told.besides_data(),
             ..rest.besides_data(),
             "events: \{events}, the last ending the stream: \{rest.shown is [.., "DATA 1 END_STREAM 12 octets"]}, about a second after the request: \{rest.end_ms >= 900}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the stream ended: \{about_a_second(after.end_ms - rest.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the stream ended: \{about_a_second(rest.end_ms, after.end_ms, earliest=1000)}",
             "exit status \{status}, before the drain timeout: \{exited < drain}",
           ].join("\n"),
           content=(
@@ -411,7 +415,7 @@ async test "h2c: a connection whose preface is still arriving when SIGTERM comes
             ..frames.filter(shown => !on_stream(shown)),
             "the stream:",
             ..frames.filter(on_stream),
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(after.end_ms - told.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=warned.end_ms)}",
             "exit status \{smock.exited()}",
           ].join("\n"),
           content=(
@@ -464,7 +468,7 @@ async test "h2c: SIGTERM while a connection closes after the GOAWAY of a close F
         inspect(
           [
             ..goaway.shown,
-            "SIGTERM, then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "SIGTERM, then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=0)}",
             "exit status \{smock.exited()}",
           ].join("\n"),
           content=(
@@ -779,7 +783,7 @@ async test "h2c: a close Fault on a request that ends after the final GOAWAY of 
             ..told.shown,
             "--- the request ends",
             ..fault.shown,
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after that GOAWAY: \{about_a_second(after.end_ms - fault.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after that GOAWAY: \{about_a_second(fault.end_ms, after.end_ms, earliest=told.end_ms)}",
             "exit status \{smock.exited()}",
           ].join("\n"),
           content=(
@@ -849,8 +853,8 @@ async test "h2c: a request that reaches its read timeout between the drain's PIN
             ..frames.filter(shown => shown != reset),
             "the stream, before the final GOAWAY:",
             ..frames.filter(shown => shown == reset),
-            "the final GOAWAY about a second after the PING: \{about_a_second(told.end_ms - warned.end_ms)}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(after.end_ms - told.end_ms)}",
+            "the final GOAWAY about a second after the PING: \{about_a_second(warned.end_ms, told.end_ms, earliest=0)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the final GOAWAY: \{about_a_second(told.end_ms, after.end_ms, earliest=1000)}",
             "exit status \{smock.exited()}",
           ].join("\n"),
           content=(

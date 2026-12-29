@@ -149,7 +149,7 @@ async test "h2c: a field block still open at the read timeout, after HEADERS and
             "---",
             ..goaway.shown,
             "GOAWAY after at least 600 ms: \{goaway.end_ms >= read}, within 3 times the read timeout: \{goaway.end_ms < 3 * read}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=read)}",
           ].join("\n"),
           content=(
             #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
@@ -214,7 +214,7 @@ async test "h2c: trailers whose field block is still open at the read timeout of
           [
             ..goaway.shown,
             "GOAWAY after at least 2000 ms: \{goaway.end_ms >= read}, less than a read timeout after the trailers began: \{goaway.end_ms - trailers < read}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=read)}",
             "Journal: \{smock.journal_once(1, within=0).length()} entries",
           ].join("\n"),
           content=(
@@ -338,7 +338,7 @@ async test "h2c: a connection with no stream gets GOAWAY NO_ERROR at the idle ti
           [
             "rounds answered before it: \{rounds >= 3}",
             "\{shown}, after at least 1500 ms: \{goaway.end_ms >= idle}, within 3 times the idle timeout: \{goaway.end_ms < 3 * idle}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=idle)}",
           ].join("\n"),
           content=(
             #|rounds answered before it: true

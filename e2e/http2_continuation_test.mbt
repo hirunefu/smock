@@ -291,7 +291,7 @@ async test "h2c: a header block whose small CONTINUATION frames keep coming, und
             ..goaway.shown,
             "GOAWAY after at least 1500 ms: \{goaway.end_ms >= read}, within 3 times the read timeout: \{goaway.end_ms < 3 * read}",
             "CONTINUATION frames until then, at least 5: \{before >= 5}, and the block under the bound: \{1 + 100 * sent.val <= 32768}",
-            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(after.end_ms - goaway.end_ms)}",
+            "then: \{after.shown.length()} frames, \{after.how}, about a second after the GOAWAY: \{about_a_second(goaway.end_ms, after.end_ms, earliest=read)}",
             smock.fresh(),
           ].join("\n"),
           content=(

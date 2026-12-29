@@ -1956,14 +1956,20 @@ fn is_goaway(frame : @http2.Frame) -> Bool {
 }
 
 ///|
-/// Whether `ms`, the time from one of smock's steps to the next that comes
-/// "a second" after it, is about a second: at least 800 ms, which allows for
-/// a first step read late, and less than 3 seconds. After a GOAWAY that ends
-/// a connection, smock reads what the client sends "until the client closes
-/// the connection, or for one second at most, and then closes"
-/// (docs/http2.md, The close after a GOAWAY), and in a drain it sends the
-/// final GOAWAY "a second after the first" when the client does not answer
-/// its PING (docs/http2.md, The drain).
-fn about_a_second(ms : Int64) -> Bool {
-  ms >= 800 && ms < 3 * 1000
+/// Whether one of smock's steps, which the test read at `end`, came about a
+/// second after the step before it, which the test read at `begin`: less
+/// than 3 seconds after `begin`, and no sooner than a second after
+/// `earliest`, a time before which smock cannot have taken the step before,
+/// such as when the client sent what brought it. All three are in
+/// milliseconds after the same time. The lower limit runs from `earliest`,
+/// not from `begin`: a busy machine can hold the test up before it reads the
+/// step before, which would make the second look short (#293).
+///
+/// After a GOAWAY that ends a connection, smock reads what the client sends
+/// "until the client closes the connection, or for one second at most, and
+/// then closes" (docs/http2.md, The close after a GOAWAY), and in a drain it
+/// sends the final GOAWAY "a second after the first" when the client does
+/// not answer its PING (docs/http2.md, The drain).
+fn about_a_second(begin : Int64, end : Int64, earliest~ : Int64) -> Bool {
+  end >= earliest + 1000 && end < begin + 3 * 1000
 }
