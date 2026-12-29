@@ -845,7 +845,9 @@ after the second GOAWAY. smock then reads what the client still sends and
 discards it, until the client closes the connection, or for one second at
 most, and then closes. The second runs from when the last of what smock
 sends, such as that GOAWAY, is written. What smock discards gets no answer,
-and is neither counted nor logged.
+and is neither counted nor logged. A client that asks to renegotiate
+TLS 1.2 meanwhile ends the wait: smock then closes the connection at once
+([Connection errors](#connection-errors)).
 
 Closing a connection with unread input would make the kernel send a reset,
 which can discard the GOAWAY before the client reads it. So a client that
@@ -993,6 +995,9 @@ connection for the rest.
   client may have sent them before it learnt of the reset (section 5.1).
   smock remembers the last 256 streams it reset on a connection. HEADERS
   on one it reset before those end the connection.
+- A client that asks to renegotiate its TLS 1.2 connection gets
+  `PROTOCOL_ERROR` (RFC 9113, section 9.2.1), after the
+  `no_renegotiation` alert that refuses it (RFC 5246, section 7.2.2).
 - The other connection errors of RFC 9113, such as a frame that does not
   decode, get the code it gives them, with one exception: a DATA or
   HEADERS frame too short for a field that its flags announce gets

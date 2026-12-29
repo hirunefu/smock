@@ -68,7 +68,9 @@ priv struct TlsStream {
   /// it reads to the connection's writer (`ReadOutput`), as on an HTTP/2
   /// connection, rather than send them itself.
   mut holds_read_output : Bool
-  /// Whether a read may have left output that nothing has sent since.
+  /// Whether a read may have left output that nothing has sent since. The
+  /// alert left by a read that raised `RenegotiationAsked` is not counted: it
+  /// goes out before what is written next.
   mut read_output_left : Bool
 }
 
@@ -201,11 +203,28 @@ impl @io.Reader for TlsStream with fn _get_internal_buffer(self) {
 }
 
 ///|
+/// Raised by a read of an HTTP/2 connection (`TlsStream`) whose client asks
+/// to renegotiate TLS 1.2, which is a connection error of type
+/// PROTOCOL_ERROR (RFC 9113, section 9.2.1). The connection can still be
+/// written to and read from.
+priv suberror RenegotiationAsked
+
+///|
 /// Reads plaintext. It returns 0 at the end of the stream: when the client
 /// sends close_notify, or closes the TCP connection without it.
+///
+/// Over HTTP/2, it raises `RenegotiationAsked` as soon as it has read a
+/// request of the client's to renegotiate, and drops what it has decrypted
+/// after it: what came before, earlier reads have returned. OpenSSL's
+/// answer, the alert `no_renegotiation`, goes out before what is written
+/// next. Over HTTP/1.1, that alert is all the client gets, at once.
 impl @io.Reader for TlsStream with fn _direct_read(self, buf, offset~, max_len~) {
   for ;; {
-    match self.tls.read(buf, offset~, max_len~) {
+    let result = self.tls.read(buf, offset~, max_len~)
+    if self.tls.take_renegotiation() && self.is_http2() {
+      raise RenegotiationAsked
+    }
+    match result {
       Data(n) => {
         // A read can make OpenSSL write for the client, such as an alert.
         self.after_read()
@@ -240,7 +259,8 @@ impl ReadOutput for TlsStream with fn hold_read_output(self) {
 }
 
 ///|
-/// Whether a read has left records that nothing has sent since.
+/// Whether a read has left records that nothing has sent since, as
+/// `read_output_left` counts them.
 impl ReadOutput for TlsStream with fn has_read_output(self) {
   self.read_output_left
 }
