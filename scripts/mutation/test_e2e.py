@@ -198,7 +198,7 @@ class ThroughE2eTest(unittest.TestCase):
         # The command of CONTRIBUTING.md, "Mutants through e2e".
         ended = {}
         for value in ("", "4", "2"):
-            result = subprocess.run(["moon", "test", "--target", "native", "e2e"], cwd=self.root, text=True,
+            result = subprocess.run(["moon", "test", "--target", "native", "-p", TESTS], cwd=self.root, text=True,
                                     capture_output=True,
                                     env=dict(os.environ, SMOCK_MUTANT=value, SMOCK_E2E_BINARY=str(self.binary)))
             ended[value] = result.returncode, re.findall(r"^Total tests: .*$", result.stdout, re.MULTILINE)
