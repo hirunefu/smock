@@ -9,6 +9,7 @@ usage: python3 scripts/mutation/run.py [--root <dir>] [--work <dir>] [--out <dir
            [--sites-only] [--workers <n>]
            [--list <file> [--totals-only]] [--sample <n> [--seed <s>]] [--shard <k>/<n>]
            [--changed [--base <ref>]] [--self-test-only] [--matrix]
+           [--through-e2e <program> [--patience-ms <n>] [--no-skips]]
            [--flakes <file>] [--moon <moon>] [--finder <command>]
            [<package directory>...]
 
@@ -133,6 +134,21 @@ that kills it, with its package and layer. Its summary then counts, in
 place of the runs with the package's own tests alone and with its
 importers' tests, the tests that kill some mutant and those that alone
 kill one, and the runner writes the matrix per package.
+
+With --through-e2e <program>, a program's directory such as cmd/smock,
+the BODY mutants of the packages given, or those that --mutant or --list
+chooses, run through the program's e2e tests alone (e2e.py), whether or
+not their packages have tests: for server and cmd/smock, which only e2e
+reaches. One build of the program, the schema (schema.py), holds the BODY
+mutant of every function of the packages given, and the listed ones; the
+compiler has checked them all, and those it refused are unviable. The
+runner builds the schema and the e2e tests once, runs the tests twice
+with no mutant on, and stops if one fails both times or, with --no-skips,
+if one skips. It runs them once with every mutated function aborting, the
+self-test, and stops unless a test sees that. Then it switches on one
+mutant after another by its number, which its record gives, confirms each
+kill and time-out as above, and writes the kill matrix. A test waits at
+most --patience-ms for the program.
 
 Before the tests run, compare.py compares the compiler's output for the
 mutated package with the output without a mutant and with the earlier
@@ -277,6 +293,7 @@ import changed
 import choice
 import compare
 import confirm
+import e2e
 import exclusions
 import importers
 import matrix
@@ -365,11 +382,12 @@ def sync(root, tree, files):
     manifest.write_text("".join(f"{n}\n" for n in files), encoding="utf-8")
 
 
-def run(command, cwd, limit):
-    """Runs a command in its own process group, and stops the group after
-    limit seconds: (exit status, output, seconds, whether it timed out)."""
+def run(command, cwd, limit, env=None):
+    """Runs a command in its own process group, with the runner's
+    environment unless another is given, and stops the group after limit
+    seconds: (exit status, output, seconds, whether it timed out)."""
     start = time.monotonic()
-    process = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                start_new_session=True)
     try:
         output, _ = process.communicate(timeout=limit)
@@ -416,6 +434,15 @@ class Worker:
         # The run's Judge (scripts/mutation/confirm.py), which confirms
         # kills and time-outs.
         self.judge = None
+        # The environment of the moon it runs, when it is not the runner's.
+        self.env = None
+
+    def place(self, site, path, text, mutated):
+        """Where a mutant goes to run, and what the runner writes there to
+        switch it off and on: its file, without and with the change. A
+        worker that builds all its mutants at once has another place
+        (e2e.Suite)."""
+        return path, text, mutated
 
     def moon_test(self, package, limit, build_only):
         """Builds the tests of a package, or of a list of packages, or runs
@@ -424,7 +451,7 @@ class Worker:
         selected = [option for name in packages for option in ("-p", name)]
         command = [*self.moon, "test", "--target", self.backend, *selected, "--target-dir", str(self.target)]
         command += ["--build-only", "--output-json"] if build_only else ["--test-failure-json"]
-        return run(command, self.tree, limit)
+        return run(command, self.tree, limit, self.env)
 
     def build(self, package, limit=FIRST_RUN_LIMIT_S):
         """Builds the package's tests: (exit status, output, seconds)."""
@@ -646,7 +673,60 @@ def run_package(root, directory, sites, mutants, workers, log, self_test_only=Fa
     return records, summary
 
 
-def run_tests(workers, what, packages, mutants, log, header, own=None, with_self_test=False):
+def run_through_e2e(root, files, directories, found, whole, chosen, worker, args, log):
+    """Runs the chosen mutants of the packages through the e2e tests
+    (e2e.py), with one schema of the whole run's mutants, whichever shard
+    this is: each package's records and its summary's counts, by its
+    directory. All the packages' mutants run after the same runs without a
+    mutant."""
+    tests = package_name(root, e2e.TESTS)
+    work = worker.tree.parent
+    sync(root, work / "schema-tree", files)
+    try:
+        built = schema.Schema(work / "schema-tree", package_name(root, "."), schema.numbered(
+            directories, found, [site for directory in directories for site in whole[directory]]))
+        built.check(worker.moon, work / "schema-target")
+        binary = built.build(worker.moon, work / "schema-target", args.through_e2e)
+    except schema.SchemaError as error:
+        raise RunnerError(str(error)) from error
+    counts = built.summary()
+    log(f"{args.through_e2e}: a schema of {counts['mutants']} mutants, {counts['unviable']} of them unviable,"
+        f" {counts['digest']}, in {binary}")
+    suite = e2e.Suite(worker, binary, built.number, args.patience_ms)
+    outline = matrix.outline(suite, [tests], RunnerError)
+
+    def before(baseline, limit):
+        suite.check(tests, baseline, args.no_skips, RunnerError)
+        record = suite.self_test(tests, outline, limit, RunnerError)
+        log(f"  self-test killed, by {record['failed_tests']} tests ({len(record['passed'])} passed)")
+        return record
+
+    held = [site for directory in directories for site in chosen[directory]
+            if built.number(site) not in built.unviable]
+    records, baseline, limit, self_test = run_tests(
+        [suite], tests, [tests], held, log, f"{', '.join(directories)} through {tests}", before=before)
+    matrix.listed(records, baseline, outline, [tests], RunnerError)
+    through = {"program": args.through_e2e, "schema": counts, "self_test": self_test, **suite.summary()}
+    ran = {site["id"]: record for site, record in zip(held, records)}
+    out = {}
+    for directory in directories:
+        package = package_name(root, directory)
+        mine = built.records(package, chosen[directory], lambda sites: [ran[site["id"]] for site in sites])
+        for record in mine:
+            record.update(package=package, importers=[])
+        out[directory] = mine, {
+            "backend": suite.backend,
+            "baseline": baseline,
+            "limit_s": round(limit, 3),
+            **outcome_counts(mine),
+            **compare.counts(mine),
+            "matrix": matrix.counts({"packages": [tests], "native_only": [], "tests": outline}, mine),
+            "through_e2e": through,
+        }
+    return out
+
+
+def run_tests(workers, what, packages, mutants, log, header, own=None, with_self_test=False, before=None):
     """Builds the tests of packages without a mutant in each worker's tree,
     and runs them twice in the first; then runs each mutant with them. It
     stops if they do not build, or if a run without a mutant fails without
@@ -654,7 +734,9 @@ def run_tests(workers, what, packages, mutants, log, header, own=None, with_self
     kill credit in this run. With own, the directory of the one package,
     this is the package's own pass: each mutant's compiler output is
     compared before its tests run (compare.py), and, with with_self_test,
-    the self-test runs before any mutant (selftest.py). It logs the runs
+    the self-test runs before any mutant (selftest.py). With before, a
+    function, it runs in the self-test's place, given the baseline and the
+    time limit, and gives the self-test's record. It logs the runs
     without a mutant after header, and each outcome. It gives the records,
     the baseline (the longer run's seconds, both runs' seconds, the number
     of tests and the tests that failed), the time limit, which the longer
@@ -690,6 +772,8 @@ def run_tests(workers, what, packages, mutants, log, header, own=None, with_self
     # native run compares nothing: the output compared is wasm-gc's.
     comparison =compare.Comparison(packages[0], own, workers, log) if own and first.backend == BACKEND else None
     self_test = run_self_test(first, packages[0], own, limit, log) if own and with_self_test else None
+    if before is not None:
+        self_test = before(baseline, limit)
 
     # A record names its package; the records of the importers' run are
     # only read for what they found.
@@ -769,9 +853,10 @@ def run_mutant(worker, package, site, limit, comparison=None):
     path = worker.tree / site["file"]
     text = path.read_text(encoding="utf-8")
     mutated = apply(text, site)
+    place, off, on = worker.place(site, path, text, mutated)
     record = dict(site, package=package, backend=worker.backend)
     try:
-        path.write_text(mutated, encoding="utf-8")
+        place.write_text(on, encoding="utf-8")
         status, output, build_s = worker.build(package)
         timings = {"build_s": round(build_s, 3), "run_s": 0.0, "limit_s": round(limit, 3)}
         if status != 0:
@@ -794,8 +879,8 @@ def run_mutant(worker, package, site, limit, comparison=None):
                 if not record["killing_tests"]:
                     record["message"] = output[-2000:]
     finally:
-        path.write_text(text, encoding="utf-8")
-    worker.judge.confirm(worker, package, path, text, mutated, record, limit)
+        place.write_text(off, encoding="utf-8")
+    worker.judge.confirm(worker, package, place, off, on, record, limit)
     if record["outcome"] in ("survived", "unconfirmed"):
         record["diff"] = definition_diff(site, text, mutated)
     return record
@@ -840,6 +925,7 @@ def report(operator_set, chosen, summaries, records):
         out += compare.report(mine)
         out += importers.report_lines(summary)
         out += matrix.report_lines(summary)
+        out += e2e.report_lines(summary, mine)
         out += native.report_lines(summary, mine)
         out += confirm.Judge.baseline_lines(summary)
         timed_out = [r for r in mine if r["outcome"] == "timed out"]
@@ -921,6 +1007,14 @@ def main():
     parser.add_argument("--matrix", action="store_true",
                         help="run each mutant with its package's and its importers' tests at once, and write the"
                              " kill matrix")
+    parser.add_argument("--through-e2e", metavar="PROGRAM",
+                        help="run BODY mutants through the e2e tests of the program in this directory, from one"
+                             " build that holds them all, and write the kill matrix")
+    parser.add_argument("--patience-ms", type=int, default=e2e.PATIENCE_MS, metavar="N",
+                        help="with --through-e2e, how long a test waits for the program"
+                             f" ({e2e.PATIENCE_MS} ms unless given)")
+    parser.add_argument("--no-skips", action="store_true",
+                        help="with --through-e2e, stop when an e2e test skips")
     parser.add_argument("--workers", type=int, default=1, help="how many mutants build and run at once")
     parser.add_argument("--flakes", help="the flake records of an earlier run (its flakes.json)")
     parser.add_argument("--moon", default="moon", help="the moon command")
@@ -951,6 +1045,14 @@ def main():
                      " --changed or --sites-only")
     if args.matrix and (args.totals_only or args.self_test_only):
         parser.error("--matrix takes no --totals-only or --self-test-only")
+    if args.through_e2e and (args.workers > 1 or args.matrix or args.totals_only or args.self_test_only
+                             or args.changed):
+        parser.error("--through-e2e runs one mutant at a time and writes the kill matrix, so it takes no --workers"
+                     " over 1, --matrix, --totals-only, --self-test-only or --changed")
+    if args.through_e2e and args.operator != ["BODY"] and not args.mutant and not args.list:
+        parser.error("--through-e2e runs BODY mutants: give --operator BODY, or choose them with --mutant or --list")
+    if args.patience_ms < 1:
+        parser.error("--patience-ms must be at least 1")
     root = Path(args.root).resolve()
     work = Path(args.work).resolve() if args.work else root / "_build" / "mutation"
     out = Path(args.out).resolve() if args.out else work / "out"
@@ -1005,6 +1107,9 @@ def main():
             for worker in workers:
                 worker.judge = judge
                 sync(root, worker.tree, files)
+        through_e2e = {}
+        if args.through_e2e and not args.sites_only and runs:
+            through_e2e = run_through_e2e(root, files, args.packages, found, whole, chosen, workers[0], args, log)
         for directory in args.packages:
             if directory not in runs:
                 continue
@@ -1012,9 +1117,9 @@ def main():
                                       operator_set)
             summary["set"] = run_set
             if not args.sites_only:
-                package_records, counts = run_package(root, directory, sites[directory], chosen[directory],
-                                                      workers, log, self_test_only=args.self_test_only,
-                                                      kill_matrix=args.matrix)
+                package_records, counts = through_e2e.get(directory) or run_package(
+                    root, directory, sites[directory], chosen[directory], workers, log,
+                    self_test_only=args.self_test_only, kill_matrix=args.matrix)
                 for record in package_records:
                     record.update(set=run_set)
                 summary.update(counts)
@@ -1068,7 +1173,8 @@ def main():
     (out / "summary.json").write_text(
         json.dumps({"operator_set": operator_set, "set": run_set, "selection": choice.selection(args),
                     **({"changed": changes} if changes is not None else {}),
-                    **({"kill_matrix": True} if args.matrix else {}), "packages": summaries, **flakes},
+                    **({"kill_matrix": True} if args.matrix or args.through_e2e else {}), "packages": summaries,
+                    **flakes},
                    indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     text = report(operator_set, run_set, summaries, records)
     if entries is not None and not args.sites_only:
