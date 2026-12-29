@@ -494,14 +494,19 @@ MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_receive(smock_ssl *self,
   return BIO_write(SSL_get_rbio(self->ssl), data + offset, length);
 }
 
+// How many bytes the connection has written for the peer that
+// smock_openssl_ssl_take_output has not taken yet.
+MOONBIT_FFI_EXPORT int32_t smock_openssl_ssl_pending_output(smock_ssl *self) {
+  size_t pending = BIO_ctrl_pending(SSL_get_wbio(self->ssl));
+  return pending > INT_MAX ? INT_MAX : (int32_t)pending;
+}
+
 // Takes every byte the connection has written for the peer.
 MOONBIT_FFI_EXPORT moonbit_bytes_t smock_openssl_ssl_take_output(
     smock_ssl *self) {
-  BIO *output = SSL_get_wbio(self->ssl);
-  size_t pending = BIO_ctrl_pending(output);
-  int32_t length = pending > INT_MAX ? INT_MAX : (int32_t)pending;
+  int32_t length = smock_openssl_ssl_pending_output(self);
   moonbit_bytes_t out = moonbit_make_bytes(length, 0);
-  if (length > 0 && BIO_read(output, out, length) != length) {
+  if (length > 0 && BIO_read(SSL_get_wbio(self->ssl), out, length) != length) {
     // A memory BIO hands out everything it holds; this does not happen.
     abort();
   }

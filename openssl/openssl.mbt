@@ -97,6 +97,10 @@ extern "C" fn ssl_receive_ffi(
 
 ///|
 #borrow(ssl)
+extern "C" fn ssl_pending_output_ffi(ssl : Ssl) -> Int32 = "smock_openssl_ssl_pending_output"
+
+///|
+#borrow(ssl)
 extern "C" fn ssl_take_output_ffi(ssl : Ssl) -> Bytes = "smock_openssl_ssl_take_output"
 
 ///|
@@ -315,6 +319,14 @@ pub fn Connection::receive(self : Connection, data : BytesView) -> Unit {
 /// call; they are empty when there are none.
 pub fn Connection::take_output(self : Connection) -> Bytes {
   ssl_take_output_ffi(self.ssl)
+}
+
+///|
+/// How many bytes `take_output` would return now. It takes none of them, so
+/// that a caller that reads can learn whether the read has written anything
+/// for the peer, and leave it to the task that writes.
+pub fn Connection::pending_output(self : Connection) -> Int32 {
+  ssl_pending_output_ffi(self.ssl)
 }
 
 ///|
