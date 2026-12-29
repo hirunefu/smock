@@ -323,6 +323,49 @@ async test "with --tls-http2 off, or SMOCK_TLS_HTTP2=off, ALPN offers http/1.1 a
 }
 
 ///|
+async test "over TLS 1.2, a client that asks to renegotiate its idle HTTP/1.1 connection gets the no_renegotiation alert at once, long before the idle timeout" {
+  // docs/running.md, HTTPS: "smock never renegotiates a TLS 1.2 connection.
+  // Over HTTP/1.1, a client that asks for it gets the `no_renegotiation`
+  // alert (RFC 5246, section 7.2.2)." By that section, the server sends it
+  // "in response to a client hello after initial handshaking", and it "is
+  // always a warning": the octets 1 (warning) and 100 (no_renegotiation),
+  // 01 64 in hexadecimal (section 7.2). A client waits for the answer
+  // before it sends anything more, so nothing else would bring the alert
+  // out. The idle timeout is a minute, by default. The other client offers
+  // no ALPN either, so it gets HTTP/1.1 (HTTPS), and the 200 of its Stub.
+  with_definitions([("users.json", users)], dir => {
+    with_certificates(certs => {
+      let _ = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {
+        // s_client asks to renegotiate when it reads a line that starts
+        // with R, once its handshake is done, and `-msg` shows each message
+        // it sends or receives, with its octets. It offers no ALPN.
+        write(certs.dir, "renegotiate.txt", "R\n")
+        let (_, messages) = run_openssl(
+          [
+            "s_client",
+            "-connect",
+            "127.0.0.1:\{smock.tls_port}",
+            "-tls1_2",
+            "-msg",
+          ],
+          stdin="\{certs.dir}/renegotiate.txt",
+        )
+        inspect(
+          (
+            $|the first alert from smock: \{line_following(messages, "<<< TLS 1.2, Alert")}
+            $|another client: \{status_line(smock.exchange(Tls(certs), get_user))}
+          ),
+          content=(
+            #|the first alert from smock: 01 64
+            #|another client: HTTP/1.1 200 OK
+          ),
+        )
+      })
+    })
+  })
+}
+
+///|
 async test "SNI never chooses the Mock: a request whose SNI names one Mock's Host and whose Host header names another's is answered by the Mock of its Host header" {
   with_definitions(users_and_orders, dir => {
     with_certificates(certs => {

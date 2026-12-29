@@ -123,7 +123,7 @@
 {"file":"server/http2.mbt","definition":"header_list_bound","text":"b37e130d4078dd3d","pinned":{"BODY":1,"ROR":1,"IFC":1,"AOR":1,"INT":4},"full":{"BODY":1,"ROR":1,"IFC":2,"AOR":1,"INT":9}}
 {"file":"server/http2.mbt","definition":"MockPorts::serve_http2","text":"70541f7f1d433f3d","pinned":{"BODY":1,"IFC":3,"NOT":1,"DEL":8,"BOOL":8,"AOR":1,"INT":10},"full":{"BODY":1,"IFC":5,"NOT":1,"DEL":8,"BOOL":8,"AOR":1,"INT":21}}
 {"file":"server/http2.mbt","definition":"H2Connection::serve","text":"01526bee20a40674","pinned":{"BODY":1,"IFC":6,"LCR":1,"NOT":3,"DEL":11,"AOR":2},"full":{"BODY":1,"IFC":12,"LCR":1,"NOT":3,"DEL":11,"AOR":2}}
-{"file":"server/http2.mbt","definition":"H2Connection::fail","text":"b3d6eb9a1699b210","pinned":{"BODY":1,"DEL":4,"BOOL":1},"full":{"BODY":1,"DEL":4,"BOOL":1}}
+{"file":"server/http2.mbt","definition":"H2Connection::fail","text":"78d7eef30aef7e2d","pinned":{"BODY":1,"DEL":4,"BOOL":1},"full":{"BODY":1,"DEL":4,"BOOL":1}}
 {"file":"server/http2.mbt","definition":"H2Connection::judge","text":"6bc6cb5e8e5e4016","pinned":{"BODY":1,"IFC":3,"LCR":1,"NOT":2,"DEL":4,"BOOL":3,"AOR":1,"STR":1},"full":{"BODY":1,"IFC":5,"LCR":1,"NOT":2,"DEL":4,"BOOL":3,"AOR":1,"STR":2}}
 {"file":"server/http2.mbt","definition":"H2Connection::hand","text":"3b670e86b539f56d","pinned":{"BODY":1,"ROR":4,"IFC":36,"LCR":5,"NOT":1,"DEL":40,"BOOL":11,"AOR":2,"INT":30,"STR":1},"full":{"BODY":1,"ROR":4,"IFC":65,"LCR":5,"NOT":1,"DEL":40,"BOOL":11,"AOR":2,"INT":51,"STR":2}}
 {"file":"server/http2.mbt","definition":"H2Connection::stop_waiting","text":"ee861c30c8416c5d","pinned":{"BODY":1,"IFC":3,"NOT":1,"DEL":5},"full":{"BODY":1,"IFC":4,"NOT":1,"DEL":5}}
@@ -131,9 +131,9 @@
 {"file":"server/http2.mbt","definition":"H2Connection::output_written","text":"a376cdc20724b1a6","pinned":{"BODY":1,"DEL":2,"INT":1},"full":{"BODY":1,"DEL":2,"INT":2}}
 {"file":"server/http2.mbt","definition":"H2Connection::end_stream","text":"79729fc33980dd4d","pinned":{"BODY":1,"IFC":1,"LCR":1,"DEL":1,"BOOL":1},"full":{"BODY":1,"IFC":2,"LCR":1,"DEL":1,"BOOL":1}}
 {"file":"server/http2.mbt","definition":"H2Connection::idle","text":"30d817e7408b8e0d","pinned":{"BODY":1,"LCR":2,"NOT":1},"full":{"BODY":1,"LCR":2,"NOT":1}}
-{"file":"server/http2.mbt","definition":"H2Connection::read_more","text":"44bd62f6aafc31c9","pinned":{"BODY":1,"ROR":1,"IFC":6,"LCR":2,"DEL":13,"BOOL":7,"AOR":1,"INT":2},"full":{"BODY":1,"ROR":1,"IFC":12,"LCR":2,"DEL":13,"BOOL":7,"AOR":1,"INT":2}}
+{"file":"server/http2.mbt","definition":"H2Connection::read_more","text":"960bf1522f0e7722","pinned":{"BODY":1,"ROR":1,"IFC":7,"LCR":2,"DEL":14,"BOOL":9,"AOR":1,"INT":2},"full":{"BODY":1,"ROR":1,"IFC":14,"LCR":2,"DEL":14,"BOOL":9,"AOR":1,"INT":2}}
 {"file":"server/http2.mbt","definition":"closing_ms","text":"90e2318d95d5bd3a","pinned":{"INT":1},"full":{"INT":3}}
-{"file":"server/http2.mbt","definition":"H2Connection::discard","text":"aa82614dbaeb1700","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":2,"INT":2},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":2,"INT":2}}
+{"file":"server/http2.mbt","definition":"H2Connection::discard","text":"a8fdb055dd4a05f9","pinned":{"BODY":1,"ROR":1,"IFC":1,"DEL":2,"INT":2},"full":{"BODY":1,"ROR":1,"IFC":2,"DEL":2,"INT":2}}
 {"file":"server/http2.mbt","definition":"H2Connection::expire","text":"01b8544b9863dcbb","pinned":{"BODY":1,"ROR":9,"IFC":9,"LCR":4,"DEL":10,"BOOL":1,"INT":5},"full":{"BODY":1,"ROR":9,"IFC":18,"LCR":4,"DEL":10,"BOOL":1,"INT":6}}
 {"file":"server/http2.mbt","definition":"H2Connection::next_deadline","text":"0460aab393a994b0","pinned":{"BODY":1,"ROR":6,"IFC":6,"DEL":6},"full":{"BODY":1,"ROR":6,"IFC":12,"DEL":6}}
 {"file":"server/http2.mbt","definition":"H2Connection::idle_until","text":"d8f1174f5cb98007","pinned":{"BODY":1,"ROR":1,"IFC":1,"LCR":1},"full":{"BODY":1,"ROR":1,"IFC":2,"LCR":1}}
@@ -337,7 +337,7 @@
 {"file":"server/tls.mbt","definition":"TlsStream::try_flush","text":"01e6ec66d2d5076b","pinned":{"BODY":1},"full":{"BODY":1}}
 {"file":"server/tls.mbt","definition":"TlsStream::fill","text":"4735a28031234ffe","pinned":{"BODY":1,"IFC":1,"DEL":1,"BOOL":2,"INT":2},"full":{"BODY":1,"IFC":2,"DEL":1,"BOOL":2,"INT":2}}
 {"file":"server/tls.mbt","definition":"TlsStream::shutdown","text":"fed686bf00c401a0","pinned":{"BODY":1,"DEL":2},"full":{"BODY":1,"DEL":2}}
-{"file":"server/tls.mbt","definition":"impl @io.Reader for TlsStream with _direct_read","text":"d8cf4cc0e633eb2b","pinned":{"IFC":1,"NOT":1,"DEL":2,"INT":2},"full":{"IFC":2,"NOT":1,"DEL":2,"INT":4}}
+{"file":"server/tls.mbt","definition":"impl @io.Reader for TlsStream with _direct_read","text":"980252b2dcaa2eeb","pinned":{"IFC":2,"LCR":1,"NOT":1,"DEL":2,"INT":2},"full":{"IFC":4,"LCR":1,"NOT":1,"DEL":2,"INT":4}}
 {"file":"server/tls.mbt","definition":"impl @io.Writer for TlsStream with write_once","text":"85a49f093817c8ec","pinned":{"ROR":1,"IFC":1,"DEL":2,"AOR":1},"full":{"ROR":1,"IFC":2,"DEL":2,"AOR":1}}
 {"file":"server/tls.mbt","definition":"impl ReadOutput for TlsStream with hold_read_output","text":"68da5b52bd5ff36a","pinned":{"BOOL":1},"full":{"BOOL":1}}
 {"file":"server/tls.mbt","definition":"impl ReadOutput for TlsStream with write_read_output","text":"82dd2b268f3aed32","pinned":{"DEL":2},"full":{"DEL":2}}
