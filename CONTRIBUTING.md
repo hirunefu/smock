@@ -686,7 +686,8 @@ one-shot commands alike. It says which mutant is on in a build that holds
 them all (`scripts/mutation/schema.py`), and no other build of smock reads
 it. `SMOCK_E2E_PATIENCE_MS` is how many milliseconds a test waits for what
 smock has to do, such as to start listening or to exit, before it fails:
-20,000 when the variable is unset or empty.
+20,000 when the variable is unset or empty. The waits for a reload keep
+their own bound, 5,000.
 
 CI runs all of these but `moon bench` and the tests of
 `scripts/gke-bench.sh` on each push to a branch and on each pull request

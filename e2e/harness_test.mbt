@@ -162,7 +162,8 @@ fn patience(given : String?) -> Int32 {
 
 ///|
 /// How long a test waits for what smock has to do, such as to start
-/// listening or to exit, before it fails.
+/// listening or to exit, before it fails. A wait for a reload has its own
+/// bound (`reload_patience_ms`).
 let patience_ms : Int32 = patience(@env.get_env_var("SMOCK_E2E_PATIENCE_MS"))
 
 ///|
