@@ -1302,6 +1302,16 @@ reviewer = "the maintainer, 2026-12-28, who approved this argument on a reading 
 
 [[exclusion]]
 file = "server/http2.mbt"
+definition = "H2Connection::read_more"
+position = "31:16"
+text = "960bf1522f0e7722"
+category = "UNREACHABLE"
+reason = "The arm `_ => ()` of the `catch` around Conn::goaway in read_more, for a client that asks to renegotiate TLS 1.2: it would go on to end the connection without the GOAWAY PROTOCOL_ERROR. No input reaches it: the Conn has not failed there."
+argument = "Conn::goaway raises only when the Conn has failed. moonhttp's Conn refuses to send anything once it has failed (Conn::alive reads `dead`). Conn::fail alone sets `dead`, and only on the way of Conn::next, which only H2Connection::hand calls; hand's one caller is H2Connection::serve. When next raises, hand returns false, and serve hands the Conn nothing more: with no wait between, it calls H2Connection::fail, which sets `failed` and, before its first wait, has stop_streams take every stream out of `waiting`. Only serve calls read_more, in its loop: when a GOAWAY already closes the connection, in which case read_more returns before this read, and when it needs more input for the next frame. The loop comes to either only when hand returned true for every frame before, so no next has raised yet. Whatever runs while the read waits, a stream's task or a timeout, does not call next. So goaway does not raise here. The arm stays because Conn::goaway raises, so the compiler asks for a `catch`. If it ever ran, it would be right: the Conn would have queued the GOAWAY of its own failure (Conn::fail), and H2Connection::fail, called next, writes what is queued and ends the connection."
+reviewer = "the maintainer, 2026-12-29, who approved this argument"
+
+[[exclusion]]
+file = "server/http2.mbt"
 definition = "H2Connection::hand"
 position = "7:10"
 text = "3b670e86b539f56d"

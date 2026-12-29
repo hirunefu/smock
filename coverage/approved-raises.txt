@@ -31,3 +31,7 @@ server 10 the wait for window begun as a body is held back (#381), in queue, que
 cmd/smock 8 the cut of a temporary file's name at 248 bytes, in temporary_stem and its call (#555): no in-process test runs cmd/smock, and the e2e tests of long output names reach every one of them; e2e's coverage counts it (#342)
 cmd/smock 4 the usage that smock -- prints (#451): no in-process test runs cmd/smock, and the e2e test of smock -- reaches every one of them; e2e's coverage counts it (#342)
 cmd/smock 12 the refusal of a document whose place under --ref-dir is unknown (#556) and that of an output that may be the imported document (#559): 13 points, of which 12 raise the floor, since another point of cmd/smock, the call in main.mbt that ends the process, has an entry in exclusions.toml since (#451); no in-process test runs cmd/smock, and the e2e tests of both refusals reach every one of the 13; e2e's coverage counts it (#342)
+
+# Step 5 of the test review (#345). The maintainer acknowledged the raise
+# below, from 2409 to 2414, on 2026-12-29.
+server 5 the end of an HTTP/2 connection whose client asks to renegotiate TLS 1.2 (#345), in read_more, discard and TlsStream's _direct_read: 6 points more, of which 5 raise the floor, since the sixth has an entry in exclusions.toml; the tests over in-process pipes read no TLS and see no other read error, and the e2e tests of the request reach TlsStream's; e2e's coverage counts it (#342)
