@@ -232,7 +232,7 @@ fn latency(samples : Array[Sample], stub : String) -> String {
 
 ///|
 async test "the latency histogram runs from the request to the last byte of its response, so an injected delay and an SSE stream count, and a request is counted only once its response is written" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let out = []
       let conn = smock.connect()
@@ -278,7 +278,7 @@ async test "the latency histogram runs from the request to the last byte of its 
 
 ///|
 async test "the latency of a request pipelined behind a slow response runs from when it was read, so its wait behind that response counts" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let conn = smock.connect()
       defer conn.close()

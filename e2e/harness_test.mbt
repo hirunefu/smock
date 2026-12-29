@@ -2523,20 +2523,23 @@ fn traffic(text : String, samples : Array[Sample]) -> String {
 }
 
 ///|
-/// A Mock whose `/delayed` answers after a delay of 1 s, whose `/quick`
-/// answers at once, and whose `/stream` sends one event at once and the
-/// last one 1 s later.
-let slow : String =
-  #|{ "mocks": [{ "name": "slow" }],
-  #|  "stubs": [
-  #|    { "id": "delayed", "mock": "slow", "request": { "path": "/delayed" },
-  #|      "fault": { "delay": { "fixed": 1000 } },
-  #|      "response": { "status": 200, "body": "late" } },
-  #|    { "id": "quick", "mock": "slow", "request": { "path": "/quick" },
-  #|      "response": { "status": 200, "body": "quick" } },
-  #|    { "id": "stream", "mock": "slow", "request": { "path": "/stream" },
-  #|      "response": { "status": 200,
-  #|        "events": [{ "data": "first" }, { "delay": 1000, "data": "last" }] } } ] }
+/// A Mock whose `/delayed` answers after a delay of `wait` ms, whose
+/// `/quick` answers at once, and whose `/stream` sends one event at once
+/// and the last one `wait` ms later.
+fn slow(wait~ : Int32) -> String {
+  (
+    $|{ "mocks": [{ "name": "slow" }],
+    $|  "stubs": [
+    $|    { "id": "delayed", "mock": "slow", "request": { "path": "/delayed" },
+    $|      "fault": { "delay": { "fixed": \{wait} } },
+    $|      "response": { "status": 200, "body": "late" } },
+    $|    { "id": "quick", "mock": "slow", "request": { "path": "/quick" },
+    $|      "response": { "status": 200, "body": "quick" } },
+    $|    { "id": "stream", "mock": "slow", "request": { "path": "/stream" },
+    $|      "response": { "status": 200,
+    $|        "events": [{ "data": "first" }, { "delay": \{wait}, "data": "last" }] } } ] }
+  )
+}
 
 ///|
 /// The example of ticket #87: `POST /login` stores the user it is sent and

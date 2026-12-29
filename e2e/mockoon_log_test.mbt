@@ -428,7 +428,7 @@ async test "a reset or a close Fault logs fault and no responseStatus, and a par
 
 ///|
 async test "a delayed response logs after its delay, and a Server-Sent Event stream logs once, after its last event, with the time each line is written" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
@@ -486,7 +486,7 @@ async test "a delayed response logs after its delay, and a Server-Sent Event str
 
 ///|
 async test "a request whose client goes away during its delay logs the planned status, as the Journal records it, once the delay is over" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let conn = smock.connect()
@@ -596,7 +596,7 @@ async test "a stream and a delayed response that the drain timeout cuts each log
 
 ///|
 async test "three pipelined requests log three lines, in the order they are answered" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let conn = smock.connect()

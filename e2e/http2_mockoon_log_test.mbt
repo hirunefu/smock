@@ -72,7 +72,7 @@ async fn Smock::received_at(self : Smock, path : String) -> Int64 {
 
 ///|
 async test "h2c: a delayed response logs after its delay, while a fast stream on the connection logs at once, and a Server-Sent Event stream logs once, after its last event" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
@@ -202,7 +202,7 @@ async test "h2c: a reset Fault (RST_STREAM) or a close Fault (GOAWAY) logs fault
 
 ///|
 async test "h2c: a stream the client resets while its response waits, for a delay or for its next event, logs its planned status once, when the reset comes, as the Journal records it" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
@@ -380,14 +380,16 @@ async test "h2c: a response the write timeout cuts logs its planned status when 
 
 ///|
 async test "h2c: a stream whose client closes the connection during its delay logs its planned status when the connection ends, as the Journal records it" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1500))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
       let client = smock.h2c()
       // The streams of a connection that ends while they wait log when it
-      // ends (docs/http2.md, Logs): before the delay of 1000 ms would have
-      // ended, timed from before the request.
+      // ends (docs/http2.md, Logs): before the delay of 1500 ms would have
+      // ended, timed from before the request. The client closes 200 ms into
+      // it, which leaves a busy machine that holds the test or smock up more
+      // than a second until the line is written (#293).
       let sent_at = @async.now()
       let _ = client.send("GET", "/delayed", authority="localhost")
       @async.sleep(200)
@@ -395,9 +397,9 @@ async test "h2c: a stream whose client closes the connection during its delay lo
       let line = smock.transaction_lines(1)[0]
       out.push(mask_timestamp(line))
       out.push(
-        "written when the connection ended, before the delay is over: \{written_at(line) - sent_at < 1000}",
+        "written when the connection ended, before the delay is over: \{written_at(line) - sent_at < 1500}",
       )
-      @async.sleep(1000)
+      @async.sleep(1500)
       out.push("lines in all: \{transactions(smock.stdout).length()}")
       out.push(smock.journal_endings())
       inspect(
@@ -599,7 +601,7 @@ async test "h2c: a template failure and a data write failure write the error lin
 
 ///|
 async test "h2c: a stream smock refuses before it reaches a Mock (431, 413, 400, REFUSED_STREAM) or that the client resets before its request ends gets no Transaction recorded line" {
-  with_definitions([("slow.json", slow)], dir => {
+  with_definitions([("slow.json", slow(wait=1000))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let args = [
       "--dir", dir, "--port", "0", "--http2-max-concurrent-streams", "1", "--header-size-limit",
