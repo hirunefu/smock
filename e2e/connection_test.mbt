@@ -2,10 +2,11 @@
 // to the smock binary over raw connections, on the plain port and on the
 // TLS port.
 //
-// Where a test shows that a request that arrives in time is answered, the
-// timeout that the client has to beat leaves it about a second, so that a
-// busy machine that holds the test or smock up there does not end the
-// connection, as it did once with 300 ms (#293).
+// Where a test sends a request in parts and shows that it is answered when
+// the rest comes in time, each timeout that the client has to beat leaves
+// it about a second or more, so that a busy machine that holds the test or
+// smock up there does not end the connection, as it did once with 300 ms
+// (#293).
 
 ///|
 async test "keep-alive: HTTP/1.1 keeps the connection open unless the request says Connection: close; HTTP/1.0 closes it unless the request says Connection: keep-alive" {
