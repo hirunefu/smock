@@ -133,6 +133,7 @@ async test "every line of a run with a reload, a failed reload, an Admin API cha
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let mut digests = []
     let mut port = 0
+    let mut came = false
     let stopped = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       port = smock.port
       let before = smock.status()
@@ -159,6 +160,14 @@ async test "every line of a run with a reload, a failed reload, an Admin API cha
         ("<served at startup>", before.get("digest")),
         ("<served after the fix>", fixed.get("digest")),
       ]
+      // docs/running.md, Logs: "Each line is written whole, by one write,
+      // also to a pipe, and no buffer holds it back." So the reload's line
+      // comes while smock runs, though no request follows it, whose own line
+      // would bring it out.
+      let reloaded = wait_for(patience_ms, () => {
+        with_messages(smock.stdout, ["definitions reloaded"]).get(0)
+      })
+      came = reloaded is Some(_)
     })
     let replace = []
     for digest in digests {
@@ -187,6 +196,7 @@ async test "every line of a run with a reload, a failed reload, an Admin API cha
       ]) {
       out.push(masked_line(line, replace~))
     }
+    out.push("the reload's line came while smock ran: \{came}")
     out.push("stderr: \{stopped.logs.length()} lines")
     inspect(
       out.join("\n"),
@@ -213,6 +223,7 @@ async test "every line of a run with a reload, a failed reload, an Admin API cha
         #|{"app":"smock","level":"info","message":"Variable set","mock":"users","session":"run-42","timestamp":"<timestamp>","variable":"count"}
         #|{"app":"smock","digest":"<served at startup>","errors":[{"file":"users.json","message":"is not a known field","pointer":"/stubs/0/respons"}],"level":"error","message":"definitions reload failed","result":"failed","timestamp":"<timestamp>"}
         #|{"app":"smock","dataBucketsReset":0,"level":"info","message":"definitions reloaded","newDigest":"<served after the fix>","oldDigest":"<served at startup>","result":"swapped","scenarioStatesReset":0,"timestamp":"<timestamp>"}
+        #|the reload's line came while smock ran: true
         #|stderr: 0 lines
       ),
     )

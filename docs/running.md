@@ -164,6 +164,11 @@ format, and neither does a read or an idle timeout. A write timeout is not
 logged either, but in the `mockoon` format the request whose response it
 cut short still gets its `Transaction recorded` line.
 
+Of the requests it has answered, an open connection keeps the header fields
+of the last one alone, so `--header-size-limit` bounds what it holds of them,
+whatever longer requests came before. Over HTTP/2, the table that HPACK
+compresses header fields with, of at most 4,096 octets, comes on top.
+
 Over HTTP/1.1, neither the read nor the idle timeout runs while smock
 waits before a response, as for a delay, or writes one, however long that
 takes: the idle timeout runs from the end of the last response. A request

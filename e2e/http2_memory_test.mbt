@@ -4,7 +4,8 @@
 // memory after it closed would make smock's RSS grow with every connection
 // a client opens, until a memory limit kills it. The fields a client sends
 // with every request are decoded once per connection, as over HTTP/1.1, so
-// the Journal entries of its requests share them.
+// the Journal entries of its requests share them. Over either protocol, an
+// open connection keeps the fields of its last request alone.
 
 ///|
 /// Opens `count` HTTP/2 connections to smock with `open`, one after
@@ -191,6 +192,109 @@ async test "h2c: the Journal entries of requests that send the same fields again
         content="at most 1 KiB each: true",
       )
     })
+  })
+}
+
+///|
+/// How many long requests each connection sends in the test of the fields a
+/// connection keeps (`shrinking`).
+let long_requests : Int32 = 90
+
+///|
+/// The header fields of `long_requests` requests, each one field shorter
+/// than the one before: `long_requests` empty `a` fields, one fewer in each
+/// request, down to 1, then a `b` field of 12,000 octets. So the `b` of each
+/// request comes at a place of its own, one that no later request reaches.
+/// The longest counts about 12,500 octets over HTTP/1.1, and about 15,200
+/// over HTTP/2, which counts 32 more for each field (docs/http2.md, Header
+/// lists): each is within the default `--header-size-limit`, 16,384, and
+/// `--header-count-limit`, 100.
+fn shrinking() -> Array[Array[(String, String)]] {
+  let long = ("b", "x".repeat(12_000))
+  Array::makei(long_requests, i => {
+    let fields = Array::make(long_requests - i, ("a", ""))
+    fields.push(long)
+    fields
+  })
+}
+
+///|
+/// Opens `count` connections to smock's plain port, HTTP/2 ones with `h2c`,
+/// else HTTP/1.1 ones. Each sends requests for `/small`, one after another:
+/// those that `requests` gives the header fields of, then one with none.
+/// Returns what closes each connection.
+async fn Smock::connections_that_shrink(
+  self : Smock,
+  count : Int32,
+  requests : Array[Array[(String, String)]],
+  h2c~ : Bool,
+) -> Array[() -> Unit] {
+  let close = []
+  for _ in 0..<count {
+    let ask : async (Array[(String, String)]) -> String = if h2c {
+      let client = self.h2c()
+      close.push(() => client.close())
+      headers => {
+        client.request("GET", "/small", authority="localhost", headers~).brief()
+      }
+    } else {
+      let conn = self.connect()
+      close.push(() => conn.close())
+      headers => {
+        conn.write(raw_request("GET", "/small", host="localhost", headers~))
+        status_line(read_response(conn))
+      }
+    }
+    for headers in [..requests, []] {
+      let answer = ask(headers)
+      if !answer.contains("200") {
+        fail("a request with \{headers.length()} fields got \{answer}")
+      }
+    }
+  }
+  close
+}
+
+///|
+async test "an open connection keeps the header fields of its last request alone, over HTTP/1.1 and h2c: 90 longer requests before it, with 12,000 octets of fields each, leave at most 1 MiB" {
+  // docs/running.md, Limits and timeouts: "Of the requests it has answered,
+  // an open connection keeps the header fields of the last one alone, so
+  // `--header-size-limit` bounds what it holds of them, whatever longer
+  // requests came before."
+  //
+  // The margins: smock holds a field as received and as text, of two octets
+  // a character, so a connection that kept the `b` of its 90 longer requests
+  // would hold 90 x 12,000 x 3 octets, about 3,160 KiB, three times the
+  // bound. One that keeps its last request's fields alone holds what an open
+  // connection costs, at most 48 KiB (the first test of this file), and
+  // what the allocator does not give back, spread over 4 connections. The
+  // first connections of each protocol are not counted, since they take the
+  // memory that smock then uses again. The Journal, whose entries keep the
+  // fields too, is off.
+  with_definitions(output_definitions(), dir => {
+    let requests = shrinking()
+    let out = []
+    for protocol in [("HTTP/1.1", false), ("h2c", true)] {
+      let (name, h2c) = protocol
+      let _ = with_smock(["--dir", dir, "--port", "0", "--journal", "off"], smock => {
+        let first = smock.connections_that_shrink(4, requests, h2c~)
+        let warm = resident_set(smock.pid)
+        let more = smock.connections_that_shrink(4, requests, h2c~)
+        let after = resident_set(smock.pid)
+        for close in [..first, ..more] {
+          close()
+        }
+        let each = (after - warm) / 1024.0 / 4.0
+        out.push("\{name}: at most 1 MiB each: \{at_most(each, 1024.0)}")
+      })
+    }
+    inspect(
+      out.join("\n"),
+      content=(
+        #|HTTP/1.1: at most 1 MiB each: true
+        #|h2c: at most 1 MiB each: true
+      ),
+    )
   })
 }
 
