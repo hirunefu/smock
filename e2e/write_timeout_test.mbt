@@ -80,16 +80,31 @@ async test "write timeout: an Admin API client that stops reading is closed too,
           ),
         )
         defer conn.close()
-        // The metrics, asked for again and again: each response is a few
-        // KiB, so that they fill the socket buffers. The write timeout runs
-        // "on every port and for every write", an Admin API reply included
-        // (docs/running.md, The write timeout); the test allows up to 6
-        // times it, as it always has.
+        // The rendering of Stub `big`, whose body is the large body file:
+        // one reply larger than the socket buffers of both ends
+        // (`big_size`), so that smock waits on the client from its first
+        // reply on. The time below also holds what smock does before it
+        // waits. While the test asked for the metrics, a few KiB a reply,
+        // that was every reply it took to fill the buffers, and on a busy
+        // machine the whole took longer than the test allows (#484).
+        let request = raw_request(
+          "POST",
+          "/v1/stubs/big/render",
+          host="localhost",
+          headers=[("Authorization", "Bearer \{test_token}")],
+          body="{\"path\":\"/big\"}",
+        )
+        // The write timeout runs "on every port and for every write", an
+        // Admin API reply included (docs/running.md, The write timeout);
+        // the test allows up to 6 times it, as it always has.
         let write = 500L
         let since = @async.now()
-        let elapsed = send_until_closed(
-          conn, "GET /metrics HTTP/1.1\r\nHost: localhost\r\n\r\n", since,
-        )
+        conn.write(request)
+        // The client reads the reply's head, which shows that smock renders
+        // the Stub ("The rendered response", openapi/admin.json), and
+        // nothing after it.
+        inspect(status_line(read_head(conn)), content="HTTP/1.1 200 OK")
+        let elapsed = send_until_closed(conn, request, since)
         inspect(
           "closed after at least 500 ms: \{elapsed >= write}, within 6 times the write timeout: \{elapsed < 6 * write}",
           content="closed after at least 500 ms: true, within 6 times the write timeout: true",
