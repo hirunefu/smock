@@ -78,6 +78,10 @@ of each GitHub release include its section
   open for up to a second longer ([The close after a
   GOAWAY](docs/http2.md#the-close-after-a-goaway),
   [smock#563](https://github.com/hirunefu/smock/issues/563)).
+- smock ends an HTTP/2 connection whose client asks to renegotiate TLS 1.2,
+  with GOAWAY `PROTOCOL_ERROR`, as RFC 9113, section 9.2.1, requires. It
+  refused the request and went on with the connection
+  ([Connection errors](docs/http2.md#connection-errors)).
 
 ## [0.5.1] - 2026-12-28
 

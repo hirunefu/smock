@@ -30,7 +30,8 @@ priv trait ReadOutput {
   /// From now on, a read leaves the output it produces for the writer,
   /// rather than send it itself.
   fn hold_read_output(Self) -> Unit
-  /// Whether reads may have left output that nothing has sent since.
+  /// Whether reads may have left output that nothing has sent since, apart
+  /// from a read that raised an error.
   fn has_read_output(Self) -> Bool
   /// Sends the output reads left, with the write timeout of `watchdog`.
   async fn write_read_output(Self, Watchdog) -> Unit

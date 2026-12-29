@@ -316,6 +316,10 @@ smock serve --dir defs --tls-cert-file /etc/smock/tls/tls.crt --tls-key-file /et
   TLS 1.2 and 1.3 are accepted. Over TLS 1.2, `h2` is left out when the
   suite is one HTTP/2 prohibits, such as a CBC suite
   ([TLS 1.2](http2.md#tls-12)).
+- smock never renegotiates a TLS 1.2 connection. Over HTTP/1.1, a client
+  that asks for it gets the `no_renegotiation` alert (RFC 5246, section
+  7.2.2). Over HTTP/2, smock also ends the connection, with GOAWAY
+  `PROTOCOL_ERROR` ([Connection errors](http2.md#connection-errors)).
 - The Host header, or `:authority` over HTTP/2, chooses the Mock, as on the
   plain port; SNI does not.
 - The `listening` log entry of the TLS port names the certificate and key

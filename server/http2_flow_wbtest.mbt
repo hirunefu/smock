@@ -20,6 +20,11 @@ priv struct PipeEnd {
 }
 
 ///|
+/// What a client sends, in one write of its own, for a request to
+/// renegotiate TLS 1.2: smock's read of it fails as one over TLS does.
+let renegotiation : Bytes = b"renegotiate"
+
+///|
 /// smock reads what the client sends through `input`, as it would read a
 /// socket.
 impl @io.Reader for PipeEnd with fn _get_internal_buffer(self) {
@@ -28,11 +33,16 @@ impl @io.Reader for PipeEnd with fn _get_internal_buffer(self) {
 
 ///|
 /// A read of smock's, counted as it begins: it waits until the client
-/// sends.
+/// sends. It raises what a read over TLS raises for a request to renegotiate
+/// (`renegotiation`).
 impl @io.Reader for PipeEnd with fn _direct_read(self, buf, offset~, max_len~) {
   self.reads += 1
   self.changed.broadcast()
-  @io.Reader::_direct_read(self.input, buf, offset~, max_len~)
+  let n = @io.Reader::_direct_read(self.input, buf, offset~, max_len~)
+  if buf.unsafe_reinterpret_as_bytes()[offset:offset + n] == renegotiation[:] {
+    raise RenegotiationAsked
+  }
+  n
 }
 
 ///|
@@ -617,6 +627,7 @@ async test "nothing follows the GOAWAY that ends a connection for an error, a de
       [get_request(9, "/item", end_headers=false)],
       b"",
     ),
+    ("a request to renegotiate TLS 1.2", [], renegotiation),
   ]
   let out = []
   for end in cases {
@@ -659,6 +670,11 @@ async test "nothing follows the GOAWAY that ends a connection for an error, a de
       #|a header block that never ends:
       #|DATA 1: 1 frames, 16375 octets
       #|GOAWAY 0
+      #|closed
+      #|3 entries in the Journal
+      #|a request to renegotiate TLS 1.2:
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 1
       #|closed
       #|3 entries in the Journal
     ),
@@ -778,6 +794,56 @@ async test "a client that closes its side ends a connection that an error ends a
       #|before a second is over: true
       #|DATA 1: 1 frames, 16375 octets
       #|GOAWAY 1
+      #|closed
+      #|before a second is over: true
+    ),
+  )
+}
+
+///|
+async test "a client that asks to renegotiate TLS 1.2 once a GOAWAY ends its connection gets no second one, and the connection closes at once: after that GOAWAY, or once it is written, when another write holds it up" {
+  // docs/http2.md, The close after a GOAWAY: "A client that asks to
+  // renegotiate TLS 1.2 meanwhile ends the wait: smock then closes the
+  // connection at once". The GOAWAY before it is that of a connection error,
+  // PROTOCOL_ERROR, 1, in the first connection. In the second it is that of
+  // a header block still open at the read timeout, NO_ERROR, 0 (Timeouts),
+  // which waits for the write of a DATA frame.
+  let out = []
+  let ended = async fn(client : PipeClient) {
+    let start = @async.now()
+    out.push(client.runs_until(_ => false))
+    out.push("before a second is over: \{@async.now() - start < 800}")
+  }
+  with_pipe_client(flow_ports([]), client => {
+    client.send([
+      Settings(params=[], ack=false),
+      WindowUpdate(stream_id=0, increment=0),
+    ])
+    out.push(client.runs_until(frame => frame is GoAway(..)))
+    client.send([], octets=renegotiation)
+    ended(client)
+  })
+  let ports = flow_ports(["--read-timeout-ms", "300"])
+  with_pipe_client(ports, client => {
+    client.block_waiting()
+    client.send([get_request(9, "/item", end_headers=false)])
+    // The read timeout has passed: the requests that wait have ended.
+    ports.journaled(2)
+    client.send([], octets=renegotiation)
+    @async.sleep(200)
+    out.push(client.runs_until(frame => frame is GoAway(..)))
+    ended(client)
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|SETTINGS
+      #|SETTINGS ACK
+      #|GOAWAY 1
+      #|closed
+      #|before a second is over: true
+      #|DATA 1: 1 frames, 16375 octets
+      #|GOAWAY 0
       #|closed
       #|before a second is over: true
     ),

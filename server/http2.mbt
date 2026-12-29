@@ -375,9 +375,10 @@ priv struct H2Connection {
   /// closed it first; `forever` before (`write_goaway`).
   mut close_at : Int64
   /// Whether an error or a defence ends the connection, its GOAWAY queued:
-  /// `judge` or `hand` refused a frame, or one was too large. `fail` sets
-  /// it, then waits until that GOAWAY is written, which another task's write
-  /// can hold up, and closes the connection as after one with NO_ERROR.
+  /// `judge` or `hand` refused a frame, one was too large, or the client
+  /// asked to renegotiate TLS 1.2 (`read_more`). `fail` sets it, then waits
+  /// until that GOAWAY is written, which another task's write can hold up,
+  /// and closes the connection as after one with NO_ERROR.
   /// Nothing is sent after that GOAWAY, neither by the drain (`start_drain`)
   /// nor at a deadline (`expire`). It is not `closing`: the loop's own task
   /// writes that GOAWAY, and only then reads on.
@@ -399,7 +400,8 @@ priv struct H2Connection {
 /// Splits what the connection reads into the preface and whole frames,
 /// hands each to the `Conn` and handles its events, until the connection
 /// ends. A frame larger than smock advertises, one that `judge` refuses, or
-/// a connection error the `Conn` raises ends it with GOAWAY (`fail`). Before
+/// a connection error the `Conn` raises ends it with GOAWAY (`fail`), and so
+/// does a client that asks to renegotiate TLS 1.2 (`read_more`). Before
 /// each frame, the output queued and not yet written is held to the output
 /// bound (`H2Writer::passes_bound`, `write_down_to`).
 async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
@@ -492,7 +494,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::fail(
   self.failed = true
   self.stop_streams()
   self.write_goaway(out)
-  self.discard(stream)
+  self.discard(stream, out)
 }
 
 ///|
@@ -884,6 +886,12 @@ fn H2Connection::idle(self : H2Connection) -> Bool {
 /// in progress. After the GOAWAY of an error or a defence, `fail` discards
 /// it instead, and this is not called again. The read has no deadline of
 /// its own: the connection's watchdog keeps them all (`expire`).
+///
+/// A client that asks to renegotiate TLS 1.2 (`RenegotiationAsked`) makes a
+/// connection error of it: GOAWAY PROTOCOL_ERROR ends the connection (RFC
+/// 9113, section 9.2.1), as any other does (`fail`). When a GOAWAY with
+/// NO_ERROR was queued while the read waited, that one is the last, and the
+/// connection closes once it is written, as in `discard`.
 async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::read_more(
   self : H2Connection,
   stream : S,
@@ -897,7 +905,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::read_more(
     self.close_after_goaway(out)
   }
   if self.closing {
-    self.discard(stream)
+    self.discard(stream, out)
     return false
   }
   self.watch_windows(self.now)
@@ -907,14 +915,28 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::read_more(
     self.became_idle = false
   }
   self.reading = true
-  let n = self.reader.read(stream)
+  let n = self.reader.read(stream) catch {
+    RenegotiationAsked => {
+      self.reading = false
+      if self.closing {
+        self.writer.write_last(out)
+      } else {
+        self.conn.goaway(code=@http2.error_protocol_error) catch {
+          _ => ()
+        }
+        self.fail(stream, out)
+      }
+      return false
+    }
+    err => raise err
+  }
   self.reading = false
   guard n > 0 else { return false }
   self.last_read = Stopwatch::start()
   self.now = @async.now()
   self.read_at = self.now
   if self.closing {
-    self.discard(stream)
+    self.discard(stream, out)
     return false
   }
   true
@@ -935,17 +957,31 @@ let closing_ms : Int64 = 1000
 /// (`expire`). Nothing of it is split into frames, so none is answered,
 /// counted or logged, and all of it goes through the reader's one buffer.
 ///
+/// A client that asks to renegotiate TLS 1.2 meanwhile
+/// (`RenegotiationAsked`) makes a connection error of it, after which the
+/// connection must close (RFC 9113, sections 5.4.1 and 9.2.1). smock sends
+/// no second GOAWAY: it closes the connection at once, or, while the GOAWAY
+/// still waits for another task's write, once it is written.
+///
 /// Closing a socket with unread input makes the kernel send a reset, which
 /// can discard the GOAWAY before the client reads it. moonbitlang/async
 /// offers no half-close, so smock does not shut down its sending side first.
 /// A client that still sends once `closing_ms` is over gets that reset.
-async fn[S : @io.Reader] H2Connection::discard(
+async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::discard(
   self : H2Connection,
   stream : S,
+  out : WatchedStream[S],
 ) -> Unit {
-  self.reader.drop_held()
-  while self.reader.read(stream) > 0 {
+  for ;; {
     self.reader.drop_held()
+    let n = self.reader.read(stream) catch {
+      RenegotiationAsked => {
+        self.writer.write_last(out)
+        return
+      }
+      err => raise err
+    }
+    guard n > 0 else { return }
   }
 }
 

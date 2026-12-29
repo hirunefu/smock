@@ -1,7 +1,9 @@
 // Seam 2 tests of HTTP/2 on the TLS port by ALPN (h2): which protocol a
 // connection gets, what each port says it serves, and requests over h2,
 // which go through the connection's one writer like every TLS record. The
-// clients are the OpenSSL bindings' client side, which offers ALPN.
+// clients are the OpenSSL bindings' client side, which offers ALPN, and,
+// for a client that asks to renegotiate, `openssl s_client` through a relay
+// that keeps what smock answers (`Relay`).
 
 ///|
 async test "each listening entry names the protocols its port serves: http/1.1 and h2c on the plain port, h2 and http/1.1 on the TLS port, http/1.1 on the admin port" {
@@ -399,6 +401,473 @@ async test "h2 on the TLS port: delayed responses queued at once, while the clie
           ),
         )
       })
+    })
+  })
+}
+
+///|
+/// A relay on a port of its own (`Smock::relay`), which passes the octets of
+/// one client's TLS connection on to smock's TLS port, and smock's back to
+/// the client, whole TLS records at a time. It keeps what smock sends from
+/// its first alert on, since OpenSSL's clients give a connection up at the
+/// alert that answers a request to renegotiate, and read nothing after it.
+struct Relay {
+  port : Int32
+  /// How many octets of the client's it has passed on.
+  mut passed_on : Int32
+  /// How many octets of smock's it has read.
+  mut read : Int32
+  /// How many octets of smock's it reads, or a few more, to the end of a
+  /// record, before it reads no more of them, as a client that has stopped
+  /// reading; all of them when `None` (`Relay::read_on`).
+  mut stop_after : Int32?
+  /// Signalled when `stop_after` changes.
+  resumed : @async.CondVar
+  /// Whether it still passes what smock sends on to the client.
+  mut passes : Bool
+  /// smock's first record, without its header: its ServerHello.
+  mut hello : Bytes
+  /// How many records of application data smock has sent.
+  mut data_records : Int32
+  /// smock's records from its first alert on: the content type of each, and
+  /// what follows its header.
+  last : Array[(Int32, Bytes)]
+  /// How smock ended the connection, as `Frames` says it, once it has.
+  mut ended : String?
+}
+
+///|
+/// The content type of a TLS record that holds an alert (RFC 5246, section
+/// 6.2.1).
+const TLS_ALERT : Int32 = 21
+
+///|
+/// The content type of a TLS record that holds application data (RFC 5246,
+/// section 6.2.1).
+const TLS_DATA : Int32 = 23
+
+///|
+/// Starts a relay in `group`, which stops reading what smock sends after
+/// `stop_after` octets, when given. It passes on what the client sends all
+/// the while.
+async fn[X] Smock::relay(
+  self : Smock,
+  group : @async.TaskGroup[X],
+  stop_after? : Int32,
+) -> Relay {
+  let listener = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let relay = {
+    port: listener.addr.port(),
+    passed_on: 0,
+    read: 0,
+    stop_after,
+    resumed: @async.CondVar::Cond(),
+    passes: true,
+    hello: b"",
+    data_records: 0,
+    last: [],
+    ended: None,
+  }
+  group.spawn_bg(no_wait=true, () => {
+    defer listener.close()
+    let (client, _) = listener.accept()
+    defer client.close()
+    let smock = @socket.Tcp::connect(
+      @socket.Addr::parse("127.0.0.1:\{self.tls_port}"),
+    )
+    defer smock.close()
+    @async.with_task_group(directions => {
+      directions.spawn_bg(() => {
+        while client.read_some() is Some(octets) {
+          relay.passed_on += octets.length()
+          smock.write(octets)
+        }
+      })
+      for ;; {
+        while relay.stop_after is Some(octets) && relay.read >= octets {
+          relay.resumed.wait()
+        }
+        // A record's header is its type, its version and its length in two
+        // octets (RFC 5246, section 6.2.1).
+        let (header, content) = try {
+          let header = smock.read_exactly(5)
+          let length = (header[3].to_int() << 8) | header[4].to_int()
+          (header, smock.read_exactly(length))
+        } catch {
+          err => {
+            relay.ended = Some(
+              if err is @io.ReaderClosed {
+                "a FIN"
+              } else {
+                ended_by(err)
+              },
+            )
+            break
+          }
+        }
+        if relay.read == 0 {
+          relay.hello = content
+        }
+        relay.read += header.length() + content.length()
+        let content_type = header[0].to_int()
+        if content_type == TLS_DATA {
+          relay.data_records += 1
+        }
+        if content_type == TLS_ALERT || !relay.last.is_empty() {
+          relay.last.push((content_type, content))
+        }
+        if relay.passes {
+          client.write(header)
+          client.write(content)
+        }
+      }
+    })
+  })
+  relay
+}
+
+///|
+/// Has the relay read all that smock sends, from now on.
+fn Relay::read_on(self : Relay) -> Unit {
+  self.stop_after = None
+  self.resumed.broadcast()
+}
+
+///|
+/// Runs `steps` in `group` with what is typed to `openssl s_client`, which
+/// connects through `relay` over TLS 1.2, with h2 by ALPN, and writes the
+/// connection's secrets to the file `keys`. Its suite is the one that every
+/// HTTP/2 deployment over TLS 1.2 must support (RFC 9113, section 9.2.2),
+/// and that `shown_from_alert` decrypts.
+///
+/// s_client sends what is typed at once as it is, but for a line that starts
+/// with one of its commands: at `R`, it asks to renegotiate.
+async fn[X] Relay::with_s_client(
+  self : Relay,
+  group : @async.TaskGroup[X],
+  keys : String,
+  steps : async (@process.WriteToProcess) -> Unit,
+) -> Unit {
+  let (stdin, typed) = @process.write_to_process()
+  defer typed.close()
+  let (printed, output) = @process.read_from_process()
+  let _ = @process.spawn(
+    group,
+    "openssl",
+    [
+      "s_client",
+      "-connect",
+      "127.0.0.1:\{self.port}",
+      "-tls1_2",
+      "-alpn",
+      "h2",
+      "-cipher",
+      "ECDHE-RSA-AES128-GCM-SHA256",
+      "-keylogfile",
+      keys,
+    ],
+    stdin~,
+    stdout=output,
+    stderr=output,
+    no_wait=true,
+  )
+  group.spawn_bg(no_wait=true, () => {
+    defer printed.close()
+    while printed.read_some() is Some(_) {
+
+    }
+  })
+  steps(typed)
+}
+
+///|
+/// Waits until `reached` holds, and fails when `what` does not come in time.
+async fn until(what : String, reached : () -> Bool) -> Unit {
+  let done = wait_for(patience_ms, () => if reached() { Some(()) } else { None })
+  guard done is Some(_) else { fail("\{what} did not come in time") }
+}
+
+///|
+/// Has s_client ask once to renegotiate, and waits until its ClientHello has
+/// been passed on to smock. From then on the client gets nothing more: it
+/// would give the connection up at smock's alert, and this way smock alone
+/// ends the connection.
+async fn Relay::ask_to_renegotiate(
+  self : Relay,
+  typed : @process.WriteToProcess,
+) -> Unit {
+  self.passes = false
+  let before = self.passed_on
+  typed.write("R\n")
+  until("the second ClientHello", () => self.passed_on > before)
+}
+
+///|
+/// What smock sent from its first alert on, a record a line, decrypted, then
+/// how it ended the connection: an alert as its two octets in hexadecimal,
+/// its level and its description (RFC 5246, section 7.2), and application
+/// data as the HTTP/2 frames in it. `keys` is the file to which s_client
+/// wrote the connection's secrets, and `dir` a directory for the records.
+///
+/// The suite is AES-128-GCM with the PRF of SHA-256. smock's keys come from
+/// the master secret and the two randoms (RFC 5246, section 6.3): 16 octets
+/// of the client's key, 16 of the server's, then 4 of the client's IV and 4
+/// of the server's. A record holds 8 octets of its nonce, the ciphertext
+/// and a tag of 16 octets (RFC 5288, section 3). GCM encrypts in counter
+/// mode, and its first block of plaintext has the counter 2 (NIST SP
+/// 800-38D, section 7.1), so `openssl enc` decrypts it in that mode.
+async fn Relay::shown_from_alert(
+  self : Relay,
+  keys : String,
+  dir : String,
+) -> String {
+  // `CLIENT_RANDOM <the client's random> <the master secret>`, in
+  // hexadecimal.
+  let secrets = line_after(@fs.read_file(keys).text(), "CLIENT_RANDOM ")
+  guard secrets.split(" ").collect() is [client_random, master_secret] else {
+    fail("s_client logged no master secret")
+  }
+  // A ServerHello has the type and length of its message in 4 octets and
+  // its version in 2 before its random of 32 (RFC 5246, section 7.4.1.3).
+  guard self.hello.length() >= 38 else { fail("smock sent no ServerHello") }
+  let server_random = hex(self.hello[6:38].to_owned())
+  let label = hex(b"key expansion")
+  let (_, printed) = run_openssl([
+    "kdf",
+    "-keylen",
+    "40",
+    "-kdfopt",
+    "digest:SHA256",
+    "-kdfopt",
+    "hexsecret:\{master_secret}",
+    "-kdfopt",
+    "hexseed:\{label}\{server_random}\{client_random}",
+    "TLS1-PRF",
+  ])
+  let block = printed.trim().replace_all(old=":", new="")
+  guard block.length() == 80 else { fail("openssl kdf gave no 40 octets") }
+  let key = block[32:64]
+  let salt = block[72:80]
+  let out = []
+  for record in self.last {
+    let (content_type, content) = record
+    guard content.length() >= 24 else { fail("a record is too short") }
+    let nonce = hex(content[:8].to_owned())
+    let file = "\{dir}/record"
+    @fs.write_file(
+      file,
+      content[8:content.length() - 16].to_owned(),
+      create_mode=CreateOrTruncate,
+    )
+    let (_, plain) = run_openssl([
+      "enc",
+      "-aes-128-ctr",
+      "-K",
+      "\{key}",
+      "-iv",
+      "\{salt}\{nonce}00000002",
+      "-a",
+      "-A",
+      "-in",
+      file,
+    ])
+    let octets = @base64.decode(plain.trim())
+    if content_type == TLS_ALERT {
+      out.push("alert \{hex(octets)}")
+      continue
+    }
+    let mut rest = octets
+    while !rest.is_empty() {
+      let (frame, used) = @http2.decode(rest) catch {
+        err => fail("smock sent no whole frame: \{err}")
+      }
+      rest = rest[used:].to_owned()
+      out.push(
+        match frame {
+          GoAway(last_stream_id~, error_code~, ..) =>
+            "GOAWAY last=\{last_stream_id} \{error_name(error_code)}"
+          Data(data~, ..) => "DATA of \{data.length()} octets"
+          _ => "another frame"
+        },
+      )
+    }
+  }
+  out.push(self.ended.unwrap_or("open"))
+  out.join("\n")
+}
+
+///|
+/// The connection preface, then `frames`, as s_client gets them typed.
+fn preface_and(frames : Array[@http2.Frame]) -> Bytes {
+  let out = @buffer.Buffer()
+  out.write_bytes(@http2.preface)
+  for frame in frames {
+    out.write_bytes(frame.encode())
+  }
+  out.to_bytes()
+}
+
+///|
+async test "h2 over TLS 1.2: a client that asks to renegotiate an idle connection gets the alert no_renegotiation, then GOAWAY PROTOCOL_ERROR, and smock ends the connection, long before the idle timeout; smock then exits with status 0 on SIGTERM" {
+  // docs/http2.md, Connection errors: "A client that asks to renegotiate its
+  // TLS 1.2 connection gets `PROTOCOL_ERROR` (RFC 9113, section 9.2.1),
+  // after the `no_renegotiation` alert that refuses it (RFC 5246, section
+  // 7.2.2)." That alert is a warning, 01, with the description 100, 64 in
+  // hexadecimal (RFC 5246, section 7.2). The
+  // GOAWAY names stream 0, as no stream was opened (RFC 9113, section 6.8).
+  // smock then closes the connection (The close after a GOAWAY): with
+  // close_notify, a warning, 01, with the description 0, which each side
+  // sends before it closes (RFC 5246, section 7.2.1), and a FIN, as it has
+  // read all the client sent. The idle timeout is a minute, by default, and
+  // ends a connection with NO_ERROR instead (Timeouts).
+  //
+  // A connection error ends the connection it occurs on: "After sending the
+  // GOAWAY frame for an error condition, the endpoint MUST close the TCP
+  // connection" (RFC 9113, section 5.4.1). So the other client, on a
+  // connection of its own, gets the 200 of its Stub. On SIGTERM, "smock
+  // exits with status 0 as soon as nothing is in flight" (docs/running.md,
+  // The drain).
+  with_definitions([("users.json", users)], dir => {
+    with_certificates(certs => {
+      let keys = "\{certs.dir}/keys.txt"
+      let mut asking = ""
+      let mut other = ""
+      let stopped = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {
+        @async.with_task_group(group => {
+          let relay = smock.relay(group)
+          relay.with_s_client(group, keys, typed => {
+            // smock's SETTINGS come first, once the handshake is done.
+            until("smock's SETTINGS", () => relay.data_records > 0)
+            let before = relay.passed_on
+            typed.write(preface_and([Settings(params=[], ack=false)]))
+            // s_client looks for a command only at the start of what it
+            // reads at once, so R is typed once it has sent this.
+            until("the preface", () => relay.passed_on > before)
+            relay.ask_to_renegotiate(typed)
+            until("the end of the connection", () => relay.ended is Some(_))
+          })
+          asking = relay.shown_from_alert(keys, certs.dir)
+          other = status_line(smock.exchange(Tls(certs), get_user))
+        })
+      })
+      inspect(
+        (
+          $|\{asking}
+          $|another client: \{other}
+          $|exit status: \{stopped.status}
+        ),
+        content=(
+          #|alert 0164
+          #|GOAWAY last=0 PROTOCOL_ERROR
+          #|alert 0100
+          #|a FIN
+          #|another client: HTTP/1.1 200 OK
+          #|exit status: 0
+        ),
+      )
+    })
+  })
+}
+
+///|
+/// Mock `m` with a Stub that answers `GET /late` with the large body file
+/// after a delay of 100 ms, and one that answers `GET /small` at once.
+fn late_and_small() -> Array[(String, String)] {
+  [
+    (
+      "m.json",
+      (
+        #|{ "mocks": [{ "name": "m" }],
+        #|  "stubs": [
+        #|    { "id": "late", "mock": "m", "request": { "path": "/late" },
+        #|      "response": { "status": 200, "bodyFile": "big.txt" },
+        #|      "fault": { "delay": { "fixed": 100 } } },
+        #|    { "id": "small", "mock": "m", "request": { "path": "/small" },
+        #|      "response": { "status": 200, "body": "hello" } } ] }
+      ),
+    ),
+    ("files/big.txt", big_text),
+  ]
+}
+
+///|
+async test "h2 over TLS 1.2: a client that asks to renegotiate while it reads nothing of a response smock is writing gets GOAWAY PROTOCOL_ERROR and no more of the response, and smock ends the connection; smock then exits with status 0 on SIGTERM" {
+  // The expected values come from where the test above takes them, and the
+  // GOAWAY names stream 1, the last the client opened (RFC 9113, section
+  // 6.8). docs/http2.md, The close after a GOAWAY: a GOAWAY for "a
+  // connection error ends the connection: smock sends nothing after it", so
+  // no DATA follows.
+  //
+  // The response waits for a delay, so a task of its own writes it, while
+  // the connection's reader reads on and gets the ClientHello that asks to
+  // renegotiate. The task's write waits by then: the client's windows are
+  // wide open, and `big_size` octets are more than the sockets hold. Were
+  // the sockets still taking octets when the ClientHello comes, as on a
+  // machine that is held up, the test would pass without that wait.
+  with_definitions(late_and_small(), dir => {
+    with_certificates(certs => {
+      let keys = "\{certs.dir}/keys.txt"
+      let mut asking = ""
+      let mut other = ""
+      let stopped = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {
+        @async.with_task_group(group => {
+          // The handshake, smock's SETTINGS and the first of the response
+          // take less.
+          let before_stall = 65_536
+          let relay = smock.relay(group, stop_after=before_stall)
+          relay.with_s_client(group, keys, typed => {
+            typed.write(
+              preface_and([
+                Settings(params=[(0x4, 0x7fffffff)], ack=false),
+                WindowUpdate(stream_id=0, increment=0x7fffffff - 65535),
+                Headers(
+                  stream_id=1,
+                  fragment=@hpack.Encoder::new().encode(
+                    [
+                      @header.Header::of(":method", "GET"),
+                      @header.Header::of(":scheme", "https"),
+                      @header.Header::of(":path", "/late"),
+                      @header.Header::of(":authority", "localhost"),
+                    ][:],
+                  ),
+                  end_stream=true,
+                  end_headers=true,
+                  priority=None,
+                  padding=0,
+                ),
+              ]),
+            )
+            until("the response", () => relay.read >= before_stall)
+            // smock's write fills the sockets, and then waits.
+            @async.sleep(settle_ms)
+            relay.ask_to_renegotiate(typed)
+            other = status_line(
+              smock.exchange(
+                Tls(certs),
+                "GET /small HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+              ),
+            )
+            relay.read_on()
+            until("the end of the connection", () => relay.ended is Some(_))
+          })
+          asking = relay.shown_from_alert(keys, certs.dir)
+        })
+      })
+      inspect(
+        (
+          $|\{asking}
+          $|another client: \{other}
+          $|exit status: \{stopped.status}
+        ),
+        content=(
+          #|alert 0164
+          #|GOAWAY last=1 PROTOCOL_ERROR
+          #|alert 0100
+          #|a FIN
+          #|another client: HTTP/1.1 200 OK
+          #|exit status: 0
+        ),
+      )
     })
   })
 }
