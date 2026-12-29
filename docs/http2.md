@@ -995,9 +995,9 @@ connection for the rest.
   on one it reset before those end the connection.
 - The other connection errors of RFC 9113, such as a frame that does not
   decode, get the code it gives them, with one exception: a DATA or
-  HEADERS frame too short to hold the Pad Length field or the priority
-  fields that its flags announce gets `PROTOCOL_ERROR`, where section 4.2
-  asks for `FRAME_SIZE_ERROR`.
+  HEADERS frame whose flags announce a Pad Length field or priority
+  fields that it has no room for beside its padding gets
+  `PROTOCOL_ERROR`, where section 4.2 asks for `FRAME_SIZE_ERROR`.
 
 A GOAWAY from the client is no such error: smock still answers the streams
 that the client has opened.
