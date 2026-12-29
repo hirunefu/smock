@@ -330,7 +330,10 @@ async test "h2c: a response the write timeout cuts logs its planned status when 
           WindowUpdate(stream_id=3, increment=5),
         ])
         let frames = raw.frames_until(start, frame => frame is RstStream(..))
-        out.push("stream 1 ended by \{frames.shown[frames.shown.length() - 1]}")
+        guard frames.shown.last() is Some(last) else {
+          fail("no RST_STREAM and no other frame, then \{frames.how}")
+        }
+        out.push("stream 1 ended by \{last}")
         let lines = smock.transaction_lines(2)
         out.push(masked_lines(lines))
         let reset_ms = written_at(lines[1]) - start

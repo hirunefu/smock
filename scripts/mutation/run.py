@@ -199,7 +199,9 @@ It writes into <out> (<work>/out unless it is given):
                  failed then, and for a survivor whose run named no test
                  and passed when run again, its first outcome), the
                  tests that failed but give no kill credit, the
-                 compiler's message for an unviable one, the
+                 compiler's message for an unviable one, the end of
+                 moon's output for one whose run failed without naming a
+                 test, after how the test program ended and where, the
                  diff of a survivor or of an unconfirmed one, and a
                  survivor's status after the exclusion list (exclusion,
                  below);
@@ -877,7 +879,7 @@ def run_mutant(worker, package, site, limit, comparison=None):
             else:
                 record.update(outcome="killed", killing_tests=failed, timings=timings, ended=ended)
                 if not record["killing_tests"]:
-                    record["message"] = output[-2000:]
+                    record["message"] = confirm.message(output, worker.tree)
     finally:
         place.write_text(off, encoding="utf-8")
     worker.judge.confirm(worker, package, place, off, on, record, limit)

@@ -449,7 +449,10 @@ async test "health: a gRPC Stub on a health method answers in the service's plac
         authority="probed.svc",
         body=framed(b""),
       )
-      out.push("probed, List: \{hex(list.data[0])}")
+      guard list.data is [listed, ..] else {
+        fail("no DATA in the reply to List:\n\{list.render()}")
+      }
+      out.push("probed, List: \{hex(listed)}")
       let added = smock.call(
         "POST",
         "/v1/mocks/other/stubs",

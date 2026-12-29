@@ -820,6 +820,14 @@ API's contract checker, the Prometheus reader, the TLS tests and the
 other file uses, so that removing it breaks no other.
 `scripts/check-e2e-helpers.py` checks this with the compiler: it checks
 the harness files with each test file alone.
+
+All e2e tests run in one process, so an abort in one of them, such as an
+index past the end of an array or `unwrap()` on `None`, ends them all, and
+`moon` names no test that failed. So a test or a helper that reads what
+came from smock never uses an index, a map's `[key]`, `unwrap()` or
+`abort` where a wrong answer would make it abort: a pattern, or a `guard`
+whose `else` calls `fail`, fails the test instead, and says what came.
+
 The tests of the generated certificate (`e2e/self_signed_test.mbt`) read it
 from the handshake with `openssl s_client` and then trust only it.
 The tests of the byte bounds under a memory limit

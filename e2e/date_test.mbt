@@ -133,7 +133,7 @@ async test "every Admin API response carries one Date, the current time, errors 
     defer conn.close()
     conn.write("GET /v1/status HTTP/1.1\r\nHost : localhost\r\n\r\n")
     let rejected = read_response(conn)
-    out.push(rejected[:rejected.find("\n").unwrap()].to_owned())
+    out.push(status_line(rejected))
     for line in rejected.split("\n") {
       if line.to_lower().has_prefix("date") {
         out.push(line.to_owned())

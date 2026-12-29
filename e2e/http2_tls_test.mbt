@@ -177,11 +177,11 @@ async test "h2 on the TLS port: requests on one connection are answered, a delay
         out.push(fast_response.render())
         out.push(slow_response.render())
         let (status, journal) = smock.journal()
-        guard journal is Object({ "entries": Array(entries), .. }) else {
+        guard journal is Object({ "entries": Array([.., last] as entries), .. }) else {
           fail("no entries: \{journal.stringify()}")
         }
         out.push("journal: \{status}, \{entries.length()} entries")
-        out.push(journal_shown(entries[entries.length() - 1]).stringify())
+        out.push(journal_shown(last).stringify())
         inspect(
           out.join("\n---\n"),
           content=(

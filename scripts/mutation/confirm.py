@@ -40,6 +40,7 @@ flakes.json.
 """
 
 import json
+import re
 import sys
 import threading
 import tomllib
@@ -50,6 +51,13 @@ HERE = Path(__file__).resolve().parent
 POLICY = HERE.parent.parent / "mutation" / "flakes.toml"
 # The version of the flake records' format.
 VERSION = 1
+# What moon says of a test program that stopped before its tests ended; a
+# place in a test file, in the stack trace of an abort that moon prints
+# first, natively; and how many characters of a run's output, from its end,
+# a record keeps.
+STOPPED = re.compile(r"The test executable exited with .*")
+PLACE = re.compile(r"^ +at .* \((?![^()]*/__generated_)([^()]+_(?:wb)?test\.mbt:\d+)\)$", re.MULTILINE)
+KEPT = 2000
 
 
 def load_policy(path=POLICY):
@@ -81,6 +89,31 @@ def ended(status, timed_out, failed):
     status, whether the time limit stopped it, and how many failed tests
     it named."""
     return {"exit_status": status, "timed_out": timed_out, "failed_tests": len(failed)}
+
+
+def message(output, tree):
+    """What a record keeps of the output of a run in tree that failed
+    without naming a test: its end, after a line of how the test program
+    ended, if moon says so, with the innermost place of an abort's stack
+    trace that lies in a test file, relative to the tree. Both can come
+    before that end: moon prints the trace first, and after how the program
+    ended it lists the tests that were running, by names that can be longer
+    than what is kept."""
+    end = output[-KEPT:]
+    said = STOPPED.findall(output)
+    if not said:
+        return end
+    place = PLACE.search(output)
+    where = f", at {place.group(1).removeprefix(f'{tree}/')}" if place else ""
+    return f"{said[-1]}{where}\n\n{end}"
+
+
+def stopped(record):
+    """How the test program ended in a record's run that named no failed
+    test, and where in the tests, from the record's message, or None when
+    moon did not say."""
+    said = STOPPED.search(record.get("message", ""))
+    return said.group(0) if said else None
 
 
 class Judge:
@@ -327,14 +360,15 @@ def kind(run):
     return "named" if run["failed_tests"] else "unnamed"
 
 
-def described(run, seconds):
-    """How a run of tests ended, for the report, from ended() and its
-    seconds."""
+def described(run, seconds, how=None):
+    """How a run of tests ended, for the report, from ended(), its seconds
+    and, for one that named no failed test, moon's words on it (stopped),
+    if they are known."""
     found = kind(run)
     if found == "stopped":
         return f"was stopped at the time limit after {seconds:.2f} s"
     if found == "unnamed":
-        return f"failed without naming a test, with exit status {run['exit_status']}"
+        return f"failed without naming a test, with exit status {run['exit_status']}" + (f" ({how})" if how else "")
     if found == "named":
         return f"failed naming {run['failed_tests']} test" + ("" if run["failed_tests"] == 1 else "s")
     return "passed"
@@ -360,7 +394,7 @@ def repeated_lines(records):
         if (record["outcome"] in ("killed", "timed out") and record.get("confirmation") == "confirmed"
                 and "run" in runs and "again" in runs and kind(runs["run"]) != kind(runs["again"])):
             found.append(f"- `{record['id']}` ({record['outcome']}): its run"
-                         f" {described(runs['run'], timings.get('run_s', 0))}; its run again"
+                         f" {described(runs['run'], timings.get('run_s', 0), stopped(record))}; its run again"
                          f" {described(runs['again'], timings.get('again_s', 0))}.")
     if not found:
         return []
@@ -372,11 +406,13 @@ def repeated_lines(records):
 def survivor_line(record):
     """The report's line on a survivor whose run failed without naming a
     test, or was stopped by the time limit, and passed when run again: why
-    that was no kill. None for any other survivor."""
+    that was no kill, and moon's words on how the test program ended, if it
+    said so. None for any other survivor."""
     if "first_outcome" not in record:
         return None
     where = "with its importers' tests, " if "again" in record.get("ended", {}).get("importers", {}) else ""
-    return f"Not a kill: {where}{record['confirmation']}."
+    how = stopped(record)
+    return f"Not a kill: {where}{record['confirmation']}." + (f"\n\nmoon said of that run: {how}." if how else "")
 
 
 def summary_lines(summary):
