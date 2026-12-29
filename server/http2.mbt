@@ -118,9 +118,6 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
   connection : Connection,
   read : Bytes,
 ) -> Bool {
-  // Its streams' tasks write while it reads, so every write goes through
-  // its writer, even what a read writes.
-  ReadOutput::hold_read_output(stream)
   // A drain does not close it as an idle connection: it drains itself,
   // from when its loop starts.
   connection.idle = false
@@ -412,7 +409,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
   for ;; {
     // What the frames before queued is written first, past the output
     // bound. The frames handed after such a wait arrive when it ends.
-    if self.writer.passes_bound() {
+    if self.writer.passes_bound(out) {
       self.writer.write_down_to(out, output_bound)
       self.now = @async.now()
       self.read_at = self.now
@@ -473,7 +470,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::serve(
 ///|
 /// Ends the connection for an error or a defence, whose GOAWAY is queued:
 /// the streams in progress end with it (`stop_streams`), then that GOAWAY is
-/// written to `out` (`write_goaway`), after which nothing goes out. Once it
+/// written to `out` (`write_goaway`), after which no frame goes out. Once it
 /// is written, smock reads and discards what the client still sends from
 /// `stream` (`discard`), until the client closes the connection, or for
 /// `closing_ms` at most, as after a GOAWAY with NO_ERROR.
@@ -881,7 +878,10 @@ fn H2Connection::idle(self : H2Connection) -> Bool {
 /// of the streams whose responses have ended (`write_output`), then reads
 /// more from `stream`, and returns whether the connection goes on: not once
 /// the client has closed it, nor after a GOAWAY with NO_ERROR, once what
-/// the client sends after it has been read and discarded (`discard`). After
+/// the client sends after it has been read and discarded (`discard`). It
+/// also goes on after a read that has only left output (`ReadOutputLeft`),
+/// such as the answer to a TLS 1.3 key update: called again, this writes it.
+/// Such a read brings nothing, so it moves none of the timeouts. After
 /// the final GOAWAY of a drain, that close begins as soon as no stream is
 /// in progress. After the GOAWAY of an error or a defence, `fail` discards
 /// it instead, and this is not called again. The read has no deadline of
@@ -928,6 +928,11 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::read_more(
       }
       return false
     }
+    ReadOutputLeft => {
+      self.reading = false
+      self.now = @async.now()
+      return true
+    }
     err => raise err
   }
   self.reading = false
@@ -963,6 +968,10 @@ let closing_ms : Int64 = 1000
 /// no second GOAWAY: it closes the connection at once, or, while the GOAWAY
 /// still waits for another task's write, once it is written.
 ///
+/// The output that these reads leave, such as the answer to a TLS 1.3 key
+/// update, goes out and is held to the output bound as in `serve`: it is no
+/// frame, so it may follow the GOAWAY, as TLS's close_notify does.
+///
 /// Closing a socket with unread input makes the kernel send a reset, which
 /// can discard the GOAWAY before the client reads it. moonbitlang/async
 /// offers no half-close, so smock does not shut down its sending side first.
@@ -974,11 +983,16 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::discard(
 ) -> Unit {
   for ;; {
     self.reader.drop_held()
+    if ReadOutput::read_output(out.stream) > 0L {
+      let _ = self.writer.write(out)
+      self.writer.write_down_to(out, output_bound)
+    }
     let n = self.reader.read(stream) catch {
       RenegotiationAsked => {
         self.writer.write_last(out)
         return
       }
+      ReadOutputLeft => continue
       err => raise err
     }
     guard n > 0 else { return }
@@ -994,9 +1008,11 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] H2Connection::discard(
 /// responses it ended, then ends, so that the watchdog never waits on the
 /// client itself. While smock closes the connection after a GOAWAY, one with
 /// NO_ERROR (`closing`) or that of an error or a defence (`failed`), the time
-/// it closes is the only deadline, since nothing may follow that GOAWAY.
+/// it closes is the only deadline, since no frame may follow that GOAWAY.
 /// There is none until the GOAWAY is written: the write timeout bounds the
-/// writes that are left, that GOAWAY's among them.
+/// writes that are left, that GOAWAY's among them. When the client has not
+/// taken by then what a read left meanwhile (`discard`), the connection
+/// closes as after a write that timed out.
 ///
 /// - The read timeout of each stream runs from the read that brought the
 ///   first frame of its request to its end. Past it, smock resets the
@@ -1031,6 +1047,9 @@ fn[S : @io.Writer + ReadOutput] H2Connection::expire(
   out : WatchedStream[S],
 ) -> Int64 {
   if self.closing || self.failed {
+    if self.close_at <= now && self.writer.busy {
+      self.watchdog.time_out_writing(now)
+    }
     return self.close_at
   }
   self.watch_windows(now)

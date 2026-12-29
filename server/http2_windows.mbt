@@ -377,7 +377,8 @@ async fn[S : @io.Writer + ReadOutput] H2Connection::trickle(
       self.blocked.remove(stream)
     }
     let window = self.room(stream, own=claim)
-    let bound = self.writer.frame_room()
+    // While the task waited for window, a read may have left output.
+    let bound = self.writer.frame_room(left=ReadOutput::read_output(out.stream))
     let room = if window < bound { window } else { bound }
     let last = room >= rest.length()
     let n = if last { rest.length() } else { room }

@@ -795,7 +795,7 @@ async test "h2 over TLS 1.2: a client that asks to renegotiate while it reads no
   // The expected values come from where the test above takes them, and the
   // GOAWAY names stream 1, the last the client opened (RFC 9113, section
   // 6.8). docs/http2.md, The close after a GOAWAY: a GOAWAY for "a
-  // connection error ends the connection: smock sends nothing after it", so
+  // connection error ends the connection: smock sends no frame after it", so
   // no DATA follows.
   //
   // The response waits for a delay, so a task of its own writes it, while
@@ -868,6 +868,145 @@ async test "h2 over TLS 1.2: a client that asks to renegotiate while it reads no
           #|exit status: 0
         ),
       )
+    })
+  })
+}
+
+///|
+/// Asks smock to update the keys it sends with, by updating the client's own
+/// (`Connection::update_keys`), `times` times, each in a write of its own.
+async fn TlsClient::update_keys(self : TlsClient, times~ : Int32) -> Unit {
+  for _ in 0..<times {
+    self.tls.update_keys()
+    self.flush()
+  }
+}
+
+///|
+/// Waits for what smock sends next, and shows it: the length of its first TLS
+/// record, without the record's header, and whether it brought any plaintext,
+/// or how smock ended the connection.
+async fn TlsClient::next_record(self : TlsClient) -> String {
+  let read = @async.with_timeout_opt(patience_ms, () => self.read_tcp())
+  guard read is Some(n) else { return "nothing in time" }
+  guard n >= 5 else { return self.ended }
+  // A record's header is its type, its version and its length in two octets
+  // (RFC 8446, section 5.1).
+  let length = (self.input[3].to_int() << 8) | self.input[4].to_int()
+  self.tls.receive(self.input.unsafe_reinterpret_as_bytes()[:n])
+  let buf = FixedArray::make(1024, b'\x00')
+  let plaintext = match self.tls.read(buf, offset=0, max_len=buf.length()) {
+    NeedInput => "no plaintext"
+    Data(n) => "\{n} octets of plaintext"
+    Closed => "close_notify"
+  }
+  "a record of \{length} octets, \{plaintext}"
+}
+
+///|
+async test "h2 over TLS 1.3: a client that updates its keys twice on an idle connection gets smock's answer, with no request and no other frame sent, long before the idle timeout, and the connection goes on" {
+  // docs/running.md, HTTPS: "When OpenSSL has an answer to a client's TLS 1.3
+  // key update (RFC 8446, section 4.6.3), smock sends it without waiting for
+  // anything else from the client, even on an idle connection." OpenSSL has
+  // the answer to the first once it reads the second (the bindings' test of
+  // two key updates).
+  //
+  // The answer is a KeyUpdate of 5 octets, a handshake message (sections 4
+  // and 4.6.3), in a record with its content type, 1 octet, and the tag of
+  // the AEAD, 16 (section 5.2): 22 octets, which hold no HTTP/2 frame, whose
+  // header alone has 9 (RFC 9113, section 4.1). The idle timeout is a minute,
+  // by default, and this test waits for less (`patience_ms`).
+  with_certificates(certs => {
+    let stopped = with_smock(["--port", "0", ..certs.args()], smock => {
+      let raw = smock.raw_h2(tls=true)
+      defer raw.close()
+      guard raw.wire is Encrypted(tls) else { fail("not over TLS") }
+      let opening = raw.runs_until(frame => frame is Settings(ack=true, ..))
+      tls.update_keys(times=2)
+      let answer = tls.next_record()
+      raw.send([fence])
+      let after = raw.runs_until(frame => frame is Ping(..))
+      inspect(
+        (
+          $|\{opening}
+          $|two key updates: \{answer}
+          $|\{after}
+        ),
+        content=(
+          #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+          #|SETTINGS ACK
+          #|two key updates: a record of 22 octets, no plaintext
+          #|PING ACK
+        ),
+      )
+    })
+    inspect("exit status: \{stopped.status}", content="exit status: 0")
+  })
+}
+
+///|
+async test "h2 over TLS 1.3: a client that updates its keys twice while it reads nothing of a response smock is writing gets that response whole once it reads, and the connection goes on; smock then exits with status 0 on SIGTERM" {
+  // docs/http2.md, The output bound: "A client that pauses and then reads
+  // again gets every response." RFC 8446, section 4.6.3: a KeyUpdate changes
+  // the keys of a connection, and nothing of its data. On SIGTERM, "smock
+  // exits with status 0 as soon as nothing is in flight" (docs/running.md,
+  // The drain).
+  //
+  // The response waits for a delay, so a task of its own writes it, while the
+  // connection's reader reads on and gets the key updates. The task's write
+  // waits by then: the client's windows are wide open, and `big_size` octets
+  // are more than the sockets hold.
+  with_definitions(late_and_small(), dir => {
+    with_certificates(certs => {
+      let stopped = with_smock(["--dir", dir, "--port", "0", ..certs.args()], smock => {
+        let raw = smock.raw_h2(settings=false, tls=true)
+        defer raw.close()
+        guard raw.wire is Encrypted(tls) else { fail("not over TLS") }
+        raw.send([
+          Settings(params=[(0x4, 0x7fffffff)], ack=false),
+          WindowUpdate(stream_id=0, increment=0x7fffffff - 65535),
+          raw.get(1, "/late"),
+        ])
+        // smock writes the response from its HEADERS on.
+        let opening = raw.runs_until(frame => frame is Headers(stream_id=1, ..))
+        @async.sleep(settle_ms)
+        tls.update_keys(times=2)
+        @async.sleep(settle_ms)
+        let body = @buffer.Buffer(size_hint=big_size)
+        let others = []
+        for ;; {
+          guard raw.read_frame() is Some(frame) else {
+            others.push("closed")
+            break
+          }
+          if frame is Data(stream_id=1, data~, ..) {
+            body.write_bytes(data)
+          } else {
+            others.push(raw.render_frame(frame))
+          }
+          if ends_stream(frame, 1) {
+            break
+          }
+        }
+        let whole = body.to_bytes() == @utf8.encode(big_text)
+        raw.send([raw.get(3, "/small")])
+        inspect(
+          (
+            $|\{opening}
+            $|the response is whole: \{whole}, with other frames: [\{others.join(", ")}]
+            $|\{raw.frames_until_stream_ends(3)}
+          ),
+          content=(
+            #|SETTINGS [MAX_CONCURRENT_STREAMS=100, MAX_HEADER_LIST_SIZE=32768]
+            #|SETTINGS ACK
+            #|HEADERS 1 END_HEADERS [:status: 200, accept-ranges: bytes, smock-mock: m; via=default, date: <now>, content-length: 16777216]
+            #|the response is whole: true, with other frames: []
+            #|HEADERS 3 END_HEADERS [:status: 200, smock-mock: m; via=default, date: <now>, content-length: 5]
+            #|DATA 3 END_STREAM 5 octets
+          ),
+        )
+      })
+      inspect("exit status: \{stopped.status}", content="exit status: 0")
     })
   })
 }

@@ -82,6 +82,10 @@ of each GitHub release include its section
   with GOAWAY `PROTOCOL_ERROR`, as RFC 9113, section 9.2.1, requires. It
   refused the request and went on with the connection
   ([Connection errors](docs/http2.md#connection-errors)).
+- smock sends its answer to a TLS 1.3 key update of an HTTP/2 client as soon
+  as OpenSSL has it. The answer waited until the client sent something else,
+  or until smock had something else to send
+  ([HTTPS](docs/running.md#https)).
 
 ## [0.5.1] - 2026-12-28
 

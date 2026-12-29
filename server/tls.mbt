@@ -64,14 +64,15 @@ priv struct TlsStream {
   // create, so this one uses the buffer of a pipe that is never read.
   buffer : @io.PipeRead
   input : FixedArray[Byte]
-  /// Whether a read leaves the records OpenSSL writes for the client while
-  /// it reads to the connection's writer (`ReadOutput`), as on an HTTP/2
-  /// connection, rather than send them itself.
-  mut holds_read_output : Bool
-  /// Whether a read may have left output that nothing has sent since. The
-  /// alert left by a read that raised `RenegotiationAsked` is not counted: it
-  /// goes out before what is written next.
-  mut read_output_left : Bool
+  /// Whether ALPN selected HTTP/2, once the handshake is done. A read then
+  /// leaves the records OpenSSL writes for the client while it reads to the
+  /// connection's writer (`ReadOutput`), rather than send them itself.
+  mut http2 : Bool
+  /// How many octets of such records OpenSSL holds, which no write has taken
+  /// since.
+  mut left : Int32
+  /// How many octets of such records the write in progress has taken.
+  mut sending : Int32
 }
 
 ///|
@@ -115,8 +116,9 @@ async fn TlsStream::accept(
     tls: select(server_name).accept(),
     buffer,
     input,
-    holds_read_output: false,
-    read_output_left: false,
+    http2: false,
+    left: 0,
+    sending: 0,
   }
   self.tls.receive(hello.to_bytes()[:])
   // A failed handshake still sends its alert, even if a cancellation comes
@@ -131,6 +133,7 @@ async fn TlsStream::accept(
     let done = self.tls.handshake()
     self.flush()
     if done {
+      self.http2 = self.tls.alpn_protocol() is Some("h2")
       return Some(self)
     }
     if !self.fill() {
@@ -144,28 +147,34 @@ async fn TlsStream::accept(
 /// and otherwise as HTTP/1.1, which never looks for the HTTP/2 preface
 /// (RFC 9113, section 3.3).
 fn TlsStream::is_http2(self : TlsStream) -> Bool {
-  self.tls.alpn_protocol() is Some("h2")
+  self.http2
 }
 
 ///|
-/// Sends what OpenSSL has written for the client.
+/// Sends what OpenSSL has written for the client, what reads have left among
+/// it.
 async fn TlsStream::flush(self : TlsStream) -> Unit {
   let output = self.tls.take_output()
-  self.read_output_left = false
+  self.sending = self.left
+  self.left = 0
   if output.length() > 0 {
     self.tcp.write(output)
   }
+  self.sending = 0
 }
 
 ///|
-/// After a read: sends what OpenSSL wrote for the client while it read, or
-/// leaves it for the connection's writer.
-async fn TlsStream::after_read(self : TlsStream) -> Unit {
-  if self.holds_read_output {
-    self.read_output_left = true
-  } else {
+/// After a read: sends what OpenSSL wrote for the client while it read; or,
+/// over HTTP/2, leaves it for the connection's writer, and returns whether
+/// this read left any.
+async fn TlsStream::after_read(self : TlsStream) -> Bool {
+  if !self.http2 {
     self.flush()
+    return false
   }
+  let before = self.left
+  self.left = self.tls.pending_output()
+  self.left > before
 }
 
 ///|
@@ -218,21 +227,28 @@ priv suberror RenegotiationAsked
 /// after it: what came before, earlier reads have returned. OpenSSL's
 /// answer, the alert `no_renegotiation`, goes out before what is written
 /// next. Over HTTP/1.1, that alert is all the client gets, at once.
+///
+/// Over HTTP/2, it raises `ReadOutputLeft` when OpenSSL has written for the
+/// client and no plaintext has come, as for a TLS 1.3 key update. It then
+/// waits for nothing, and has dropped nothing.
 impl @io.Reader for TlsStream with fn _direct_read(self, buf, offset~, max_len~) {
   for ;; {
     let result = self.tls.read(buf, offset~, max_len~)
-    if self.tls.take_renegotiation() && self.is_http2() {
+    if self.tls.take_renegotiation() && self.http2 {
+      let _ = self.after_read()
       raise RenegotiationAsked
     }
     match result {
       Data(n) => {
         // A read can make OpenSSL write for the client, such as an alert.
-        self.after_read()
+        let _ = self.after_read()
         return n
       }
       Closed => return 0
       NeedInput => {
-        self.after_read()
+        if self.after_read() {
+          raise ReadOutputLeft
+        }
         if !self.fill() {
           return 0
         }
@@ -243,7 +259,8 @@ impl @io.Reader for TlsStream with fn _direct_read(self, buf, offset~, max_len~)
 
 ///|
 /// Each write sends what OpenSSL holds for the client, in the order it
-/// wrote it: what reads left first, then the record of `data`.
+/// wrote it: what reads left first, then the record of `data`. A write of no
+/// octets sends what reads left alone.
 impl @io.Writer for TlsStream with fn write_once(self, data, offset~, len~) {
   let len = if len > MAX_WRITE { MAX_WRITE } else { len }
   self.tls.write(data[offset:offset + len])
@@ -252,24 +269,8 @@ impl @io.Writer for TlsStream with fn write_once(self, data, offset~, len~) {
 }
 
 ///|
-/// From now on, a read leaves the records OpenSSL writes for the client to
-/// the connection's writer (`after_read`).
-impl ReadOutput for TlsStream with fn hold_read_output(self) {
-  self.holds_read_output = true
-}
-
-///|
-/// Whether a read has left records that nothing has sent since, as
-/// `read_output_left` counts them.
-impl ReadOutput for TlsStream with fn has_read_output(self) {
-  self.read_output_left
-}
-
-///|
-/// Sends what OpenSSL holds for the client, the records reads left among
-/// it, with the write timeout of `watchdog`.
-impl ReadOutput for TlsStream with fn write_read_output(self, watchdog) {
-  watchdog.writing(@async.now())
-  self.flush()
-  watchdog.stop_writing()
+/// The octets of the records reads have left that are not yet written: those
+/// that OpenSSL holds, and those of the write in progress.
+impl ReadOutput for TlsStream with fn read_output(self) {
+  (self.left + self.sending).to_int64()
 }

@@ -17,12 +17,32 @@ priv struct PipeEnd {
   mut writes : Int32
   /// Signalled when smock begins a read or a write.
   changed : @async.CondVar
+  /// The answers to key updates (`key_update`) that reads have left, and no
+  /// write has taken yet.
+  mut left : Bytes
+  /// How many octets of them the write in progress has taken.
+  mut sending : Int32
+  /// Whether the connection could still be written to once it had been
+  /// served, as `MockPorts::serve_http2` says; `None` before.
+  mut writable : Bool?
 }
 
 ///|
 /// What a client sends, in one write of its own, for a request to
 /// renegotiate TLS 1.2: smock's read of it fails as one over TLS does.
 let renegotiation : Bytes = b"renegotiate"
+
+///|
+/// What a client sends, in one write of its own, for a TLS 1.3 key update
+/// that OpenSSL answers as it reads it: smock's read of it leaves `answer`,
+/// and brings no data, as one over TLS does.
+let key_update : Bytes = b"key update"
+
+///|
+/// The answer to a key update, in place of the TLS record that carries it: a
+/// frame, for the client to find among smock's others, and one that smock
+/// sends only in a drain, a PING that asks for an acknowledgement.
+let answer : Bytes = @http2.Frame::Ping(payload=b"answered", ack=false).encode()
 
 ///|
 /// smock reads what the client sends through `input`, as it would read a
@@ -34,42 +54,46 @@ impl @io.Reader for PipeEnd with fn _get_internal_buffer(self) {
 ///|
 /// A read of smock's, counted as it begins: it waits until the client
 /// sends. It raises what a read over TLS raises for a request to renegotiate
-/// (`renegotiation`).
+/// (`renegotiation`) and for a key update (`key_update`).
 impl @io.Reader for PipeEnd with fn _direct_read(self, buf, offset~, max_len~) {
   self.reads += 1
   self.changed.broadcast()
   let n = @io.Reader::_direct_read(self.input, buf, offset~, max_len~)
-  if buf.unsafe_reinterpret_as_bytes()[offset:offset + n] == renegotiation[:] {
+  let read = buf.unsafe_reinterpret_as_bytes()[offset:offset + n]
+  if read == renegotiation[:] {
     raise RenegotiationAsked
+  }
+  if read == key_update[:] {
+    self.left = self.left + answer
+    raise ReadOutputLeft
   }
   n
 }
 
 ///|
 /// A write of smock's, counted as it begins: it waits until the client
-/// reads, and returns what the client read of it.
+/// reads, and returns what the client read of it. What reads have left goes
+/// out first, and alone when there is nothing else to write, as over TLS.
 impl @io.Writer for PipeEnd with fn write_once(self, data, offset~, len~) {
   self.writes += 1
   self.changed.broadcast()
+  if self.left.length() > 0 {
+    let left = self.left
+    self.left = b""
+    self.sending = left.length()
+    self.output.write(left)
+    self.sending = 0
+  }
+  if len == 0 {
+    return 0
+  }
   self.output.write_once(data, offset~, len~)
 }
 
 ///|
-/// A read of the pipe writes nothing, as a read of plain TCP does not.
-impl ReadOutput for PipeEnd with fn hold_read_output(_) {
-
-}
-
-///|
-/// A read of the pipe never leaves output.
-impl ReadOutput for PipeEnd with fn has_read_output(_) {
-  false
-}
-
-///|
-/// A read of the pipe leaves no output to send.
-impl ReadOutput for PipeEnd with fn write_read_output(_, _) {
-
+/// The octets of the answers to key updates that the client has not read.
+impl ReadOutput for PipeEnd with fn read_output(self) {
+  (self.left.length() + self.sending).to_int64()
 }
 
 ///|
@@ -137,6 +161,9 @@ async fn with_pipe_client(
     reads: 0,
     writes: 0,
     changed: @async.CondVar::Cond(),
+    left: b"",
+    sending: 0,
+    writable: None,
   }
   let client = {
     to_smock,
@@ -154,9 +181,10 @@ async fn with_pipe_client(
     group.spawn_bg(no_wait=true, () => {
       // Once the connection is served, smock closes its end.
       defer output.close()
-      let _ = ports.serve_http2(smock, connection, b"") catch {
+      let writable = ports.serve_http2(smock, connection, b"") catch {
         error => if over { false } else { raise error }
       }
+      smock.writable = Some(writable)
     })
     group.spawn_bg(no_wait=true, () => {
       for ;; {
@@ -711,8 +739,8 @@ async test "after the GOAWAY of a connection error, smock reads and discards wha
   // docs/http2.md, The close after a GOAWAY: smock "reads what the client
   // still sends and discards it, until the client closes the connection, or
   // for one second at most, and then closes. The second runs from when the
-  // last of what smock sends, such as that GOAWAY, is written. What smock
-  // discards gets no answer, and is neither counted nor logged." About a
+  // last of the frames smock sends, such as that GOAWAY, is written. What
+  // smock discards gets no answer, and is neither counted nor logged." About a
   // second is what e2e's tests take it for: at least 800 ms, and less than 3
   // seconds.
   let ports = flow_ports([])
@@ -846,6 +874,207 @@ async test "a client that asks to renegotiate TLS 1.2 once a GOAWAY ends its con
       #|GOAWAY 0
       #|closed
       #|before a second is over: true
+    ),
+  )
+}
+
+///|
+async test "the answer to a key update that a read leaves while another write waits for the client goes out after that write, and counts as queued output: within 16 KiB smock reads on, and past it smock reads no more until that write is done; a stream that gets window meanwhile sends no more than the two leave of the 16 KiB, so smock reads on" {
+  // docs/running.md, HTTPS: smock sends the answer "without waiting for
+  // anything else from the client". docs/http2.md, The output bound: "Once
+  // the output smock has queued for the connection, and not yet written,
+  // passes 16 KiB, smock writes it before it reads the client's next frame.
+  // That output is everything smock sends". Of the 16,384 octets, a DATA frame
+  // of 509 and the answer, 17, leave the stream in the second connection a
+  // DATA frame of 15,858, its header of 9 included ("at most 16 KiB at a time,
+  // its DATA frame's header included").
+  let out = []
+  with_pipe_client(flow_ports([]), client => {
+    // Stream 1 takes all of the connection window, and waits.
+    client.send([
+      Settings(
+        params=[(@http2.settings_initial_window_size, 1_000_000)],
+        ack=false,
+      ),
+      get_request(1, "/big"),
+    ])
+    let _ = client.runs_until(data_total(65_535))
+    // A DATA frame of 9 + 500 octets, which the client does not read yet.
+    let writes = client.smock.writes
+    client.send([WindowUpdate(stream_id=0, increment=500)])
+    client.smock.writes_past(writes)
+    let reads = client.smock.reads
+    client.send([], octets=key_update)
+    client.smock.reads_past(reads)
+    out.push("while 509 octets wait, smock reads on, then:")
+    out.push(client.runs_until(frame => frame is Ping(ack=false, ..)))
+    // A DATA frame as large as the bound, 16,384 octets.
+    let writes = client.smock.writes
+    client.send([WindowUpdate(stream_id=0, increment=1_000_000)])
+    client.smock.writes_past(writes)
+    let reads = client.smock.reads
+    client.send([], octets=key_update)
+    client.send([Ping(payload=b"\x00\x00\x00\x00\x00\x00\x00\x01", ack=false)])
+    @async.sleep(200)
+    out.push(
+      "while 16384 octets wait, smock reads on: \{client.smock.reads > reads}, then:",
+    )
+    out.push(client.runs_until(frame => frame is Ping(ack=false, ..)))
+    // How many DATA frames come before it depends on when smock reads the
+    // PING.
+    let rest = client.runs_until(frame => frame is Ping(ack=true, ..))
+    out.push("then the PING is acknowledged: \{rest.has_suffix("PING ACK")}")
+  })
+  with_pipe_client(flow_ports([]), client => {
+    // Stream 1 takes all of the connection window, and waits; stream 3 waits
+    // behind it, once its HEADERS are read.
+    client.send([
+      Settings(
+        params=[(@http2.settings_initial_window_size, 1_000_000)],
+        ack=false,
+      ),
+      get_request(1, "/big"),
+    ])
+    let _ = client.runs_until(data_total(65_535))
+    client.send([get_request(3, "/big")])
+    let _ = client.runs_until(frame => frame is Headers(stream_id=3, ..))
+    @async.sleep(200)
+    // Stream 1's DATA frame of 9 + 500 octets, which the client does not read
+    // yet, then the answer. Stream 1 waits again, behind stream 3.
+    let writes = client.smock.writes
+    client.send([WindowUpdate(stream_id=0, increment=500)])
+    client.smock.writes_past(writes)
+    let reads = client.smock.reads
+    client.send([], octets=key_update)
+    client.smock.reads_past(reads)
+    // Stream 3 is woken, and queues its DATA behind both. A frame that smock
+    // does not reply to then shows whether it reads on.
+    let reads = client.smock.reads
+    client.send([WindowUpdate(stream_id=0, increment=1_000_000)])
+    client.smock.reads_past(reads)
+    let reads = client.smock.reads
+    client.send([WindowUpdate(stream_id=3, increment=1)])
+    client.smock.reads_past(reads)
+    out.push("while stream 3's DATA waits behind both, smock reads on, then:")
+    out.push(client.runs_until(frame => frame is Data(stream_id=3, ..)))
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|while 509 octets wait, smock reads on, then:
+      #|DATA 1: 1 frames, 500 octets
+      #|PING
+      #|while 16384 octets wait, smock reads on: false, then:
+      #|DATA 1: 1 frames, 16375 octets
+      #|PING
+      #|then the PING is acknowledged: true
+      #|while stream 3's DATA waits behind both, smock reads on, then:
+      #|DATA 1: 1 frames, 500 octets
+      #|PING
+      #|DATA 3: 1 frames, 15849 octets
+    ),
+  )
+}
+
+///|
+async test "the answer to a key update on an idle connection goes out at once, and the key update does not restart the idle timeout" {
+  // docs/running.md, HTTPS: "smock sends it without waiting for anything else
+  // from the client, even on an idle connection". docs/http2.md, Timeouts: the
+  // idle timeout "applies to a connection with no stream in progress. [...] A
+  // new stream restarts it", and a key update is none. Past it, "the
+  // connection gets GOAWAY `NO_ERROR`", which is 0. Were it to run again from
+  // the key update, it would pass at 6 seconds, not at 4.
+  with_pipe_client(flow_ports(["--idle-timeout-ms", "4000"]), client => {
+    let start = @async.now()
+    client.send([Settings(params=[], ack=false)])
+    let opening = client.runs_until(frame => frame is Settings(ack=true, ..))
+    @async.sleep(2000)
+    client.send([], octets=key_update)
+    let answered = client.runs_until(frame => frame is Ping(..))
+    let answered_ms = @async.now() - start
+    let rest = client.runs_until(frame => frame is GoAway(..))
+    let ms = @async.now() - start
+    inspect(
+      (
+        $|\{opening}
+        $|\{answered}
+        $|before the idle timeout: \{answered_ms < 3800}
+        $|\{rest}
+        $|at the idle timeout: \{ms >= 3800 && ms < 5800}
+      ),
+      content=(
+        #|SETTINGS
+        #|SETTINGS ACK
+        #|PING
+        #|before the idle timeout: true
+        #|GOAWAY 0
+        #|at the idle timeout: true
+      ),
+    )
+  })
+}
+
+///|
+async test "the answer to a key update once a GOAWAY ends the connection goes out too: before that GOAWAY when another write holds it up, and after it; one that the client does not read keeps the connection open no longer than a second" {
+  // docs/running.md, HTTPS: smock sends the answer "without waiting for
+  // anything else from the client". Over TLS it is no HTTP/2 frame, of which
+  // none follows that GOAWAY. docs/http2.md, The close after a GOAWAY: smock
+  // reads what the client still sends "until the client closes the
+  // connection, or for one second at most, and then closes".
+  //
+  // The GOAWAY is that of a header block still open at the read timeout,
+  // NO_ERROR, 0 (Timeouts), in the first connection, and that of a connection
+  // error, PROTOCOL_ERROR, 1, in the second. serve_http2's doc: a connection
+  // whose write timed out cannot be written to.
+  let out = []
+  let ports = flow_ports(["--read-timeout-ms", "300"])
+  with_pipe_client(ports, client => {
+    client.block_waiting()
+    client.send([get_request(9, "/item", end_headers=false)])
+    // The read timeout has passed: the requests that wait have ended.
+    ports.journaled(2)
+    client.send([], octets=key_update)
+    @async.sleep(200)
+    out.push(client.runs_until(frame => frame is GoAway(..)))
+  })
+  with_pipe_client(flow_ports([]), client => {
+    client.send([
+      Settings(params=[], ack=false),
+      WindowUpdate(stream_id=0, increment=0),
+    ])
+    out.push(client.runs_until(frame => frame is GoAway(..)))
+    let written = @async.now()
+    client.send([], octets=key_update)
+    out.push(client.runs_until(frame => frame is Ping(..)))
+    let writes = client.smock.writes
+    client.send([], octets=key_update)
+    client.smock.writes_past(writes)
+    let ended = @async.with_timeout_opt(patience_ms, () => {
+      while client.smock.writable is None {
+        @async.sleep(5)
+      }
+    })
+    guard ended is Some(_) else { fail("smock did not end the connection") }
+    let ms = @async.now() - written
+    out.push("about a second after the GOAWAY: \{ms >= 800 && ms < 3000}")
+    out.push(
+      "can still be written to: \{client.smock.writable.unwrap_or(true)}",
+    )
+    out.push(client.runs_until(_ => false))
+  })
+  inspect(
+    out.join("\n"),
+    content=(
+      #|DATA 1: 1 frames, 16375 octets
+      #|PING
+      #|GOAWAY 0
+      #|SETTINGS
+      #|SETTINGS ACK
+      #|GOAWAY 1
+      #|PING
+      #|about a second after the GOAWAY: true
+      #|can still be written to: false
+      #|closed
     ),
   )
 }
