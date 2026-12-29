@@ -2,11 +2,13 @@
 // to the smock binary over raw connections, on the plain port and on the
 // TLS port.
 //
-// Where a test sends a request in parts and shows that it is answered when
-// the rest comes in time, each timeout that the client has to beat leaves
-// it about a second or more, so that a busy machine that holds the test or
-// smock up there does not end the connection, as it did once with 300 ms
-// (#293).
+// Where a test shows that a request that arrives in time is answered, each
+// timeout that the client has to beat leaves it about a second or more, so
+// that a busy machine that holds the test or smock up there does not end
+// the connection, as it did once with 300 ms (#293). These are the idle
+// timeout, during the TLS handshake and then until a request's first byte,
+// and the read timeout of a request sent in parts. A request sent in one
+// write arrives whole, so the read timeout may be short there.
 
 ///|
 async test "keep-alive: HTTP/1.1 keeps the connection open unless the request says Connection: close; HTTP/1.0 closes it unless the request says Connection: keep-alive" {
@@ -646,8 +648,8 @@ async test "timeouts: neither timeout runs while smock writes a response, howeve
   // from the end of the last response." The maintainer confirmed it on
   // 2026-11-17 (#275).
   let stopped = on_both_ports(
-    files=[("users.json", outlasting)],
-    args=["--read-timeout-ms", "300", "--idle-timeout-ms", "500"],
+    files=[("users.json", outlasting(delay=1500, apart=500))],
+    args=["--read-timeout-ms", "300", "--idle-timeout-ms", "1000"],
     (smock, over) => {
       let out = []
       // A response delayed past both timeouts, on a connection that then
@@ -655,10 +657,10 @@ async test "timeouts: neither timeout runs while smock writes a response, howeve
       // the end of the response (the maintainer, 2026-11-17, which the
       // running guide's Limits and timeouts states), and no other timeout
       // runs on an idle connection. So the connection ends no sooner than
-      // the delay of 1000 ms and the idle timeout after the request, timed
+      // the delay of 1500 ms and the idle timeout after the request, timed
       // from before it, and within the 4 times the idle timeout after the
       // response that the test has always allowed.
-      let idle = 500L
+      let idle = 1000L
       let delayed = smock.connect(over~)
       defer delayed.close()
       let sent = @async.now()
@@ -667,7 +669,7 @@ async test "timeouts: neither timeout runs while smock writes a response, howeve
       let answered = @async.now() - sent
       let (end, rest) = ended(delayed, sent)
       out.push(
-        "delayed: \{response.escape()}, then \{rest.escape()}, ended about the idle timeout after it, within 4 times it: \{end >= 1000 + idle && end - answered < 4 * idle}",
+        "delayed: \{response.escape()}, then \{rest.escape()}, ended about the idle timeout after it, within 4 times it: \{end >= 1500 + idle && end - answered < 4 * idle}",
       )
       // A stream longer than both timeouts.
       let stream = smock.connect(over~)

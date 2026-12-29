@@ -1396,21 +1396,24 @@ async fn ended(conn : Conn, since : Int64) -> (Int64, String) {
 }
 
 ///|
-/// A Mock whose `/slow` answers after a delay of 1000 ms and whose
-/// `/events` streams three events over 1200 ms: both outlast the timeouts
-/// that the tests which use it set.
-let outlasting : String =
-  #|{ "mocks": [{ "name": "users" }],
-  #|  "stubs": [
-  #|    { "id": "slow", "mock": "users", "request": { "path": "/slow" },
-  #|      "response": { "status": 200, "body": "slow" },
-  #|      "fault": { "delay": { "fixed": 1000 } } },
-  #|    { "id": "stream", "mock": "users", "request": { "path": "/events" },
-  #|      "response": { "status": 200,
-  #|        "events": [
-  #|          { "delay": 400, "data": "first" },
-  #|          { "delay": 400, "data": "second" },
-  #|          { "delay": 400, "data": "last" } ] } } ] }
+/// A Mock whose `/slow` answers after a delay of `delay` ms and whose
+/// `/events` streams three events, each after a delay of `apart` ms. A test
+/// that uses it has both outlast the timeouts that it sets.
+fn outlasting(delay~ : Int32, apart~ : Int32) -> String {
+  (
+    $|{ "mocks": [{ "name": "users" }],
+    $|  "stubs": [
+    $|    { "id": "slow", "mock": "users", "request": { "path": "/slow" },
+    $|      "response": { "status": 200, "body": "slow" },
+    $|      "fault": { "delay": { "fixed": \{delay} } } },
+    $|    { "id": "stream", "mock": "users", "request": { "path": "/events" },
+    $|      "response": { "status": 200,
+    $|        "events": [
+    $|          { "delay": \{apart}, "data": "first" },
+    $|          { "delay": \{apart}, "data": "second" },
+    $|          { "delay": \{apart}, "data": "last" } ] } } ] }
+  )
+}
 
 ///|
 /// The ticket's example: the Mock `shop` with the bucket `orders`, keyed by
