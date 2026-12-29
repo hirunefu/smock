@@ -320,6 +320,9 @@ smock serve --dir defs --tls-cert-file /etc/smock/tls/tls.crt --tls-key-file /et
   that asks for it gets the `no_renegotiation` alert (RFC 5246, section
   7.2.2). Over HTTP/2, smock also ends the connection, with GOAWAY
   `PROTOCOL_ERROR` ([Connection errors](http2.md#connection-errors)).
+- When OpenSSL has an answer to a client's TLS 1.3 key update (RFC 8446,
+  section 4.6.3), smock sends it without waiting for anything else from the
+  client, even on an idle connection.
 - The Host header, or `:authority` over HTTP/2, chooses the Mock, as on the
   plain port; SNI does not.
 - The `listening` log entry of the TLS port names the certificate and key

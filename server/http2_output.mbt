@@ -9,8 +9,9 @@
 // The output is bounded: whenever what is queued and not yet written passes
 // `output_bound`, the reader has it written before it hands the `Conn`
 // another frame, and a stream's task queues no more DATA until what it
-// queued is written. So a client that stops reading makes smock stop
-// reading too, holding no more than about one frame's replies and
+// queued is written. The output that the connection's reads leave
+// (`ReadOutput`) counts as queued. So a client that stops reading makes
+// smock stop reading too, holding no more than about one frame's replies and
 // responses past the bound, and the write timeout closes the connection.
 
 ///|
@@ -21,39 +22,33 @@ let output_bound : Int64 = 16_384
 ///|
 /// What a read of a connection's byte stream may write besides what it
 /// reads: on the TLS port, the records OpenSSL writes for the client while
-/// it reads, such as an alert. Plain TCP has none. An HTTP/2 connection's
-/// reader reads while its streams' tasks write, so its reads leave that
-/// output to the connection's one writer (`H2Writer`), as every other
-/// write. OpenSSL keeps it in order with what is written after it: each
-/// later write sends it first.
+/// it reads, such as an alert or the answer to a TLS 1.3 key update. Plain
+/// TCP has none. An HTTP/2 connection's reader reads while its streams'
+/// tasks write, so its reads leave that output to the connection's one
+/// writer (`H2Writer`), as every other write. A read that leaves output and
+/// brings no data raises `ReadOutputLeft`, so that the output does not wait
+/// for the client's next data. OpenSSL keeps it in order with what is
+/// written after it: each later write sends it first, and a write of no
+/// octets sends it alone.
 priv trait ReadOutput {
-  /// From now on, a read leaves the output it produces for the writer,
-  /// rather than send it itself.
-  fn hold_read_output(Self) -> Unit
-  /// Whether reads may have left output that nothing has sent since, apart
-  /// from a read that raised an error.
-  fn has_read_output(Self) -> Bool
-  /// Sends the output reads left, with the write timeout of `watchdog`.
-  async fn write_read_output(Self, Watchdog) -> Unit
-}
-
-///|
-/// A read of plain TCP produces no output, so there is none to hold.
-impl ReadOutput for @socket.Tcp with fn hold_read_output(_) {
-
+  /// How many octets of output reads have left that are not yet written,
+  /// those of a write in progress among them. What a read leaves that finds
+  /// the end of the stream, or that TLS fails, is not counted: the
+  /// connection ends then.
+  fn read_output(Self) -> Int64
 }
 
 ///|
 /// A read of plain TCP never leaves output.
-impl ReadOutput for @socket.Tcp with fn has_read_output(_) {
-  false
+impl ReadOutput for @socket.Tcp with fn read_output(_) {
+  0
 }
 
 ///|
-/// A read of plain TCP leaves no output to send.
-impl ReadOutput for @socket.Tcp with fn write_read_output(_, _) {
-
-}
+/// Raised by a read of an HTTP/2 connection that has left output for the
+/// writer (`ReadOutput`) and has no data to return. Nothing is lost by it:
+/// the reader has that output written, then reads again.
+priv suberror ReadOutputLeft
 
 ///|
 /// The one writer of an HTTP/2 connection: every octet written to its
@@ -81,8 +76,8 @@ priv struct H2Writer {
   taken : Array[Bytes]
   /// The octets taken from the `Conn` so far.
   mut queued : Int64
-  /// The octets written so far: `queued` less these are the output not yet
-  /// written, which the output bound holds to.
+  /// The octets written so far: `queued` less these are what was taken and
+  /// is not yet written.
   mut written : Int64
   /// Whether a task is writing.
   mut busy : Bool
@@ -131,10 +126,15 @@ fn H2Writer::take(self : H2Writer) -> Unit {
 }
 
 ///|
-/// The octets taken from the `Conn` and not yet written: those in `taken`,
-/// and those of the write in progress.
-fn H2Writer::unwritten(self : H2Writer) -> Int64 {
-  self.queued - self.written
+/// The octets taken from the `Conn` and not yet written, those in `taken`
+/// and those of the write in progress, and the output that reads of `out`'s
+/// stream have left and that is not yet written: what the output bound holds
+/// to.
+fn[S : ReadOutput] H2Writer::unwritten(
+  self : H2Writer,
+  out : WatchedStream[S],
+) -> Int64 {
+  self.queued - self.written + ReadOutput::read_output(out.stream)
 }
 
 ///|
@@ -180,7 +180,7 @@ async fn[S : @io.Writer + ReadOutput] H2Writer::write(
     return false
   }
   self.take()
-  if self.taken.is_empty() && !ReadOutput::has_read_output(out.stream) {
+  if self.unwritten(out) == 0L {
     return false
   }
   self.busy = true
@@ -201,31 +201,35 @@ async fn[S : @io.Writer + ReadOutput] H2Writer::write(
 
 ///|
 /// Takes what the `Conn` has queued since, and returns whether the output
-/// not yet written passes `output_bound`. The reader asks before it hands
-/// the `Conn` each frame, and then has it written (`write_down_to`), so
-/// that a client that does not read the replies and responses smock queues
-/// makes it stop reading. Within the bound, as almost always, nothing waits.
-fn H2Writer::passes_bound(self : H2Writer) -> Bool {
+/// not yet written to `out` passes `output_bound`. The reader asks before it
+/// hands the `Conn` each frame, and before it reads more, and then has it
+/// written (`write_down_to`), so that a client that does not read the replies
+/// and responses smock queues makes it stop reading. Within the bound, as
+/// almost always, nothing waits.
+fn[S : ReadOutput] H2Writer::passes_bound(
+  self : H2Writer,
+  out : WatchedStream[S],
+) -> Bool {
   self.take()
-  self.unwritten() > output_bound
+  self.unwritten(out) > output_bound
 }
 
 ///|
-/// While the output taken and not yet written passes `bound` octets, has it
-/// written to `out` before the caller goes on: the caller writes it itself,
-/// as the task of `stream` (`write_for`), or as the reader with 0, or,
-/// while another task writes, waits until that task stops, having written
-/// it too. The reader has the output brought down to `output_bound` before
-/// it hands the `Conn` another frame, once it passes it (`passes_bound`),
-/// and a stream's task has it all written before it queues more
-/// (`H2Connection::output_written`).
+/// While the output not yet written to `out` (`unwritten`) passes `bound`
+/// octets, has it written before the caller goes on: the caller writes it
+/// itself, as the task of `stream` (`write_for`), or as the reader with 0,
+/// or, while another task writes, waits until that task stops, having
+/// written it too. The reader has the output brought down to `output_bound`
+/// before it hands the `Conn` another frame, once it passes it
+/// (`passes_bound`), and a stream's task has it all written before it queues
+/// more (`H2Connection::output_written`).
 async fn[S : @io.Writer + ReadOutput] H2Writer::write_down_to(
   self : H2Writer,
   out : WatchedStream[S],
   bound : Int64,
   stream~ : Int32 = 0,
 ) -> Unit {
-  while self.unwritten() > bound {
+  while self.unwritten(out) > bound {
     if self.busy {
       self.done.wait()
     } else {
@@ -239,10 +243,13 @@ async fn[S : @io.Writer + ReadOutput] H2Writer::write_down_to(
 /// frame: what the output bound leaves, once what the `Conn` has queued is
 /// taken, less the frame's header; 0 when it leaves none. A task queues no
 /// more than this, so that its output alone never passes the bound, and
-/// the reader goes on reading while it is written.
-fn H2Writer::frame_room(self : H2Writer) -> Int32 {
+/// the reader goes on reading while it is written. `left` is the output that
+/// reads have left (`ReadOutput`), which takes room as what is queued does.
+/// There is none when the task has waited for nothing since all output was
+/// written (`H2Connection::output_written`).
+fn H2Writer::frame_room(self : H2Writer, left~ : Int64 = 0) -> Int32 {
   self.take()
-  let room = output_bound - 9 - self.unwritten()
+  let room = output_bound - 9 - (self.queued - self.written) - left
   if room > 0 {
     room.to_int()
   } else {
@@ -273,7 +280,7 @@ fn H2Writer::sends(self : H2Writer, queued : Bytes) -> Unit {
 
 ///|
 /// Writes `queued` to `out`, then the output reads left that the write
-/// did not send.
+/// did not send, by a write of no octets (`ReadOutput`).
 async fn[S : @io.Writer + ReadOutput] write_queued(
   out : WatchedStream[S],
   queued : Bytes,
@@ -281,8 +288,8 @@ async fn[S : @io.Writer + ReadOutput] write_queued(
   if queued.length() > 0 {
     @io.Writer::write(out, queued)
   }
-  if ReadOutput::has_read_output(out.stream) {
-    ReadOutput::write_read_output(out.stream, out.watchdog)
+  if ReadOutput::read_output(out.stream) > 0L {
+    let _ = @io.Writer::write_once(out, b"", offset=0, len=0)
   }
 }
 
