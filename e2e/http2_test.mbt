@@ -16,10 +16,10 @@ async test "h2c: a request is answered by the Stub of the Mock its :authority na
         out.push(response.render())
         let (status, journal) = smock.journal()
         out.push("journal: \{status}")
-        guard journal is Object({ "entries": Array(entries), .. }) else {
+        guard journal is Object({ "entries": Array([.., last]), .. }) else {
           fail("no entries: \{journal.stringify()}")
         }
-        out.push(journal_shown(entries[entries.length() - 1]).stringify())
+        out.push(journal_shown(last).stringify())
       }
       inspect(
         out.join("\n"),
@@ -62,7 +62,14 @@ async test "h2c: a request body larger than the initial windows arrives in full,
         is Object(
           {
             "entries": [
-              Object({ "request": Object({ "body": Object(body), .. }), .. }),
+              Object(
+                {
+                  "request": Object(
+                    { "body": Object({ "size": size, .. }), .. }
+                  ),
+                  ..
+                }
+              ),
             ],
             ..
           }
@@ -70,7 +77,7 @@ async test "h2c: a request body larger than the initial windows arrives in full,
         fail("not one entry: \{journal.stringify()}")
       }
       inspect(
-        "\{response.render()}\nsize in the Journal: \{body.get("size").unwrap().stringify()}",
+        "\{response.render()}\nsize in the Journal: \{size.stringify()}",
         content=(
           #|201
           #|smock-mock: files; via=default
@@ -159,7 +166,9 @@ async test "h2c: a near-preface, any other first octets and Upgrade: h2c stay HT
         @http2.preface + @http2.Frame::Settings(params=[], ack=false).encode(),
       )
       let response = read_response(admin)
-      let body = response[response.find("\n\n").unwrap() + 2:]
+      guard response.split_once("\n\n") is Some((_, body)) else {
+        fail("no response to the preface on the admin port: \{response}")
+      }
       out.push(
         "the preface on the admin port: \{status_line(response)}, \{body}",
       )
@@ -378,10 +387,13 @@ async test "h2c: a stream the client resets after HEADERS and part of its body n
         fail("no entries: \{journal.stringify()}")
       }
       let shown = entries.map(entry => {
-        guard entry is Object({ "request": Object(request), .. }) else {
+        guard entry
+          is Object(
+            { "request": Object({ "method": meth, "target": target, .. }), .. }
+          ) else {
           return entry.stringify()
         }
-        "\{request.get("method").unwrap().stringify()} \{request.get("target").unwrap().stringify()}"
+        "\{meth.stringify()} \{target.stringify()}"
       })
       inspect(
         "\{order.render()}\nJournal: \{shown.join(", ")}",

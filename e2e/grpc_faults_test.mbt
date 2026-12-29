@@ -648,7 +648,10 @@ async test "the half of a framed message that a partial Fault sends, larger than
         }
         // The prefix, flag 0 and the length 150,004, then the message's
         // field 1, its tag and its length, 150,000, as a varint.
-        let first = hex(reply.data[0][0:9].to_owned())
+        guard reply.data is [data, ..] else {
+          fail("no DATA in the reply:\n\{reply.render()}")
+        }
+        let first = hex(data[0:9].to_owned())
         out.push(
           "\{when}: \{octets} octets, from \{first}, more than the initial window: \{reply.data.length() > 1}, then (\{reply.ended}): the client sees \{derived_status(reply)}",
         )

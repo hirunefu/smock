@@ -1076,13 +1076,23 @@ async fn read_admin_response(conn : Conn) -> AdminResponse {
     fail("the connection closed without a response")
   }
   let lines = head.split("\r\n").collect()
-  let status = @string.parse_int(lines[0].split(" ").nth(1).unwrap())
+  let status = status_code(lines[0])
   let headers = []
   for line in lines[1:] {
     guard line.find(":") is Some(colon) else { continue }
     headers.push((line[:colon].to_owned(), line[colon + 1:].trim().to_owned()))
   }
   AdminResponse::{ status, headers, body: @utf8.decode(body), }
+}
+
+///|
+/// The status code in `line`, the status line of a response. Fails when it
+/// has none.
+fn status_code(line : StringView) -> Int32 raise {
+  guard line.split(" ").nth(1) is Some(code) else {
+    fail("no status code in the status line \{line.escape()}")
+  }
+  @string.parse_int(code)
 }
 
 ///|
@@ -1127,6 +1137,7 @@ async fn read_framed(conn : Conn) -> (String, Bytes)? {
         length = @string.parse_int(line["content-length:".length():].trim())
       }
     }
+    guard length >= 0 else { fail("a negative Content-Length:\n\{head}") }
     Some((head, conn.read_exactly(length)))
   })
   guard result is Some(response) else { fail("no response in time") }

@@ -1709,7 +1709,7 @@ async fn http1_status_and_body(conn : Conn) -> (Int32, Bytes) {
     fail("the connection closed without a response")
   }
   let status_line = head[:head.find("\r\n").unwrap_or(head.length())]
-  (@string.parse_int(status_line.split(" ").nth(1).unwrap()), body)
+  (status_code(status_line), body)
 }
 
 ///|

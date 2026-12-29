@@ -382,10 +382,13 @@ async test "weighted responses pick a reply for each gRPC call, an error's inclu
           fail("no responseIndex: \{entry.stringify()}")
         }
         let index = index.to_int()
+        guard picked.get(index) is Some(expected) &&
+          replies.get(i) is Some(reply) else {
+          fail("no response \{index} or no call \{i}: \{entry.stringify()}")
+        }
         counts[index] += 1
-        let expected = picked[index]
-        guard replies[i].has_prefix(expected) else {
-          fail("call \{i}: \{replies[i]}, but its entry picked \{expected}")
+        guard reply.has_prefix(expected) else {
+          fail("call \{i}: \{reply}, but its entry picked \{expected}")
         }
       }
       // Each response is picked, the first about twice as often as each
