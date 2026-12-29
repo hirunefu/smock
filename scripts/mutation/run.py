@@ -283,6 +283,7 @@ import matrix
 import native
 import operators
 import rates
+import schema
 import selftest
 
 HERE = Path(__file__).resolve().parent
@@ -384,17 +385,7 @@ def run(command, cwd, limit):
 def diagnostics(output, tree):
     """The error messages of moon's JSON diagnostics in an output, with
     paths relative to the tree."""
-    prefix = f"{tree}/"
-    messages = []
-    for line in output.split("\n"):
-        try:
-            item = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(item, dict) and item.get("$message_type") == "diagnostic" and item.get("level") == "error":
-            path = str(item.get("path", "")).removeprefix(prefix)
-            messages.append(f"{path}:{item.get('loc', '')}: {item.get('message', '')}")
-    return messages
+    return [f"{path}:{loc}: {message}" for path, loc, message in schema.errors(output, tree)]
 
 
 def failed_tests(output):

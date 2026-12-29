@@ -1,0 +1,9 @@
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "mutation/fixture/clock",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")
