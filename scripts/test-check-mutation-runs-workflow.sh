@@ -127,11 +127,15 @@ refuses a-run-name-that-swaps-the-modes \
 
 refuses a-mode-missing \
   '.on.workflow_dispatch.inputs.mode.options |= map(select(. != "body"))' \
-  "its input mode should offer the modes body, list, matrix, monthly, packages, sample, timing, weekly, not: list, matrix, monthly, packages, sample, timing, weekly"
+  "its input mode should offer the modes body, body-e2e, list, matrix, monthly, packages, sample, timing, weekly, not: body-e2e, list, matrix, monthly, packages, sample, timing, weekly"
 
 refuses no-monthly-run-by-hand \
   '.on.workflow_dispatch.inputs.mode.options |= map(select(. != "monthly"))' \
-  "its input mode should offer the modes body, list, matrix, monthly, packages, sample, timing, weekly, not: body, list, matrix, packages, sample, timing, weekly"
+  "its input mode should offer the modes body, body-e2e, list, matrix, monthly, packages, sample, timing, weekly, not: body, body-e2e, list, matrix, packages, sample, timing, weekly"
+
+refuses no-body-audit-through-e2e \
+  '.on.workflow_dispatch.inputs.mode.options |= map(select(. != "body-e2e"))' \
+  "its input mode should offer the modes body, body-e2e, list, matrix, monthly, packages, sample, timing, weekly, not: body, list, matrix, monthly, packages, sample, timing, weekly"
 
 refuses no-width \
   'del(.on.workflow_dispatch.inputs.width)' \
@@ -153,6 +157,10 @@ refuses an-input-left-out \
   '(.jobs.plan.steps[] | select(.id == "plan") | .run) |= sub("--seed [^ ]+ "; "")' \
   "the plan should pass the input seed to scripts/mutation/bulk.py plan as --seed"
 
+refuses no-patience \
+  '(.jobs.plan.steps[] | select(.id == "plan") | .run) |= sub("--patience [^ ]+ "; "")' \
+  "the plan should pass the input patience to scripts/mutation/bulk.py plan as --patience"
+
 refuses the-schedule-left-out \
   'del(.jobs.plan.steps[] | select(.id == "plan") | .env.SCHEDULE)' \
   "the plan should pass the schedule that started the run to scripts/mutation/bulk.py plan as --schedule"
@@ -160,6 +168,14 @@ refuses the-schedule-left-out \
 refuses no-flake-records \
   'del(.jobs.plan.steps[] | select((.run // "") | test("gh run download")))' \
   "job plan should download the flake records of the latest weekly run (the artifact mutation-flakes) before the plan, and pass them as --flakes"
+
+refuses no-flake-records-of-the-audit \
+  '(.jobs.plan.steps[] | select((.run // "") | test("gh run download")) | .run) |= sub("name=mutation-flakes-e2e"; "name=mutation-flakes")' \
+  "job plan should download the flake records of the latest BODY audit through e2e (the artifact mutation-flakes-e2e) in its place when the mode is body-e2e"
+
+refuses the-audits-flake-records-without-the-mode \
+  'del(.jobs.plan.steps[] | select((.run // "") | test("gh run download")) | .env.MODE)' \
+  "job plan should download the flake records of the latest BODY audit through e2e (the artifact mutation-flakes-e2e) in its place when the mode is body-e2e"
 
 # --- Read-only but for one job's issues, and no secrets ----------------------------
 
@@ -259,6 +275,20 @@ refuses a-shard-not-kept-when-it-fails \
   'del(.jobs.shard.steps[] | select(.uses == "actions/upload-artifact@v7") | .if)' \
   "job shard should keep its output as an artifact with if: always()"
 
+userns_message="job shard should allow unprivileged user namespaces before it runs the shard, in the BODY audit through e2e, whose tests would skip without them: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, with if: needs.plan.outputs.mode == 'body-e2e'"
+
+refuses no-user-namespaces \
+  'del(.jobs.shard.steps[] | select((.run // "") | test("apparmor_restrict_unprivileged_userns")))' \
+  "$userns_message"
+
+refuses user-namespaces-in-every-run \
+  'del(.jobs.shard.steps[] | select((.run // "") | test("apparmor_restrict_unprivileged_userns")) | .if)' \
+  "$userns_message"
+
+refuses user-namespaces-after-the-shard \
+  '.jobs.shard.steps |= [.[] | select((.run // "") | test("apparmor_restrict_unprivileged_userns") | not)] + [.[] | select((.run // "") | test("apparmor_restrict_unprivileged_userns"))]' \
+  "$userns_message"
+
 refuses a-shard-without-the-plan \
   'del(.jobs.shard.needs)' \
   "job shard should need the plan"
@@ -312,6 +342,14 @@ refuses no-stale-entries-listed \
 refuses no-flake-records-kept \
   'del(.jobs.finish.steps[] | select(.with.name == "mutation-flakes"))' \
   "job finish should keep the weekly run's flake records as the artifact mutation-flakes"
+
+refuses no-flake-records-of-the-audit-kept \
+  'del(.jobs.finish.steps[] | select(.with.name == "mutation-flakes-e2e"))' \
+  "job finish should keep the flake records of the BODY audit through e2e as the artifact mutation-flakes-e2e"
+
+refuses the-audits-flake-records-kept-in-every-run \
+  'del(.jobs.finish.steps[] | select(.with.name == "mutation-flakes-e2e") | .if)' \
+  "job finish should keep the flake records of the BODY audit through e2e as the artifact mutation-flakes-e2e"
 
 # --- The finish ------------------------------------------------------------------
 

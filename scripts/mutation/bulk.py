@@ -8,7 +8,7 @@ shards' outputs into one report.
 usage: python3 scripts/mutation/bulk.py plan --out <dir> [--root <dir>] [--mode <mode>]
            [--schedule <cron>] [--packages "<package directory>..."] [--set pinned|full]
            [--seed <s>] [--size <n>] [--list <file>] [--width <n>] [--workers <n>]
-           [--seconds-per-mutant <s>] [--flakes <file>]
+           [--patience <ms>] [--seconds-per-mutant <s>] [--flakes <file>]
        python3 scripts/mutation/bulk.py shard --plan <plan.json> --name <shard> --out <dir>
            [--root <dir>] [--work <dir>] [--moon <moon>]
        python3 scripts/mutation/bulk.py finish --plan <plan.json> --out <dir> [--jobs <file>]
@@ -24,25 +24,28 @@ that have sites unless given (with a list, those of the listed files): a
 pure package is one whose code builds on wasm-gc (changed.py), and one
 with no site, such as testcerts, which is data, has nothing to mutate.
 The weekly run is the pinned set over them, which L4 is defined over; the
-monthly run, the full set, report-only. A scheduled run takes its mode
+monthly run, the full set, report-only. The mode body-e2e runs the BODY
+mutants of server and cmd/smock (THROUGH_E2E) through e2e (run.py
+--through-e2e), or those of them that a list names, each e2e test
+waiting at most --patience ms for smock. A scheduled run takes its mode
 from its schedule (SCHEDULES), and an option given as empty, as GitHub
 gives a scheduled run's inputs, takes its default.
 
 plan   runs the runner with --sites-only on the mode's selection, which
        runs no mutant, and cuts the mutants into shards: as many as the
        width, or as many as it takes for each shard's mutants, at the
-       planned time a mutant (--seconds-per-mutant), to take at most
-       BUDGET_S of a job's six hours, and never more shards than mutants
-       or than a matrix of jobs holds (MAX_JOBS). The mode timing has one
-       shard, the whole selection, run three times, with 1, 2 and 4
-       mutants built and tested at once. It writes plan.json, which the
-       shards and the finish read, and plan.md, and prints the outputs
-       that the workflow's matrix reads, as name=value lines for
+       planned time a mutant (--seconds-per-mutant, or the mode's), to
+       take at most BUDGET_S of a job's six hours, and never more shards
+       than mutants or than a matrix of jobs holds (MAX_JOBS). The mode
+       timing has one shard, the whole selection, run three times, with 1,
+       2 and 4 mutants built and tested at once. It writes plan.json,
+       which the shards and the finish read, and plan.md, and prints the
+       outputs that the workflow's matrix reads, as name=value lines for
        $GITHUB_OUTPUT: shards (a JSON list of each shard's name, index,
        count and mutants at once), width (how many run at once) and mode.
        A weekly run copies --flakes, the flake records of the latest weekly
-       run, into the plan, for each shard to read; the first weekly run has
-       none.
+       run, into the plan, for each shard to read, and a body-e2e run those
+       of the latest one of its mode; the first has none.
 
 shard  runs one shard of the plan's run, named as the plan names it,
        with run.py, writing its output into <out>, and bulk.json beside
@@ -69,7 +72,9 @@ pace   gives the planned time of a mutant that the record of earlier
        the mutants it ran, how long its run took and how it exited; a run
        already recorded is refused. It prints the slowest shard, and
        slowest_s and seconds_per_mutant as name=value lines.
-       SECONDS_PER_MUTANT is what it prints for the committed record.
+       SECONDS_PER_MUTANT is what it prints for the committed record. The
+       shards of a body-e2e run, whose mutants each take minutes, never go
+       into the record.
 
 stale  lists the stale entries of the exclusion list (exclusions.py) into
        <out>, for their re-triage in a batch, and prints stale=<count>.
@@ -127,6 +132,7 @@ SHARD_TIMES = HERE.parent.parent / "mutation" / "shard-times.jsonl"
 MODES = {
     "sample": "a seeded sample",
     "body": "a BODY pass",
+    "body-e2e": "the BODY audit through e2e",
     "packages": "chosen packages",
     "list": "a listed set",
     "matrix": "a kill matrix",
@@ -134,6 +140,9 @@ MODES = {
     "weekly": "the weekly run",
     "monthly": "the monthly run",
 }
+# The modes whose runs each read the flake records of the latest run of the
+# same mode and keep their own for the next, and what one is called.
+KEEPING_FLAKES = {"weekly": "weekly run", "body-e2e": "BODY audit through e2e"}
 # The schedules of .github/workflows/mutation-runs.yml, and the run each
 # starts: at a quiet hour, away from the weekly run with the latest MoonBit
 # (Mondays, 03:17 UTC), and the monthly run hours after the weekly one when
@@ -147,6 +156,10 @@ SCHEDULES = {
 # protobuf-conformance, which the runner runs wholly natively, and a job of
 # its own for server and cmd/smock through e2e.
 MONTHLY_NATIVE_ONLY = ()
+# The BODY audit through e2e (#344): the program that the e2e tests run, and
+# the packages whose functions they reach and no in-process test does.
+E2E_PROGRAM = "cmd/smock"
+THROUGH_E2E = ("server", "cmd/smock")
 # Stage 1's closing tickets, each with its packages (decision 1).
 STAGE_1 = (
     (323, ("yaml",)),
@@ -208,6 +221,11 @@ BUDGET_S = 5 * 3600
 # run natively, in 6,990 s, 15.19 s each: 16 s. A run added to the record
 # that gives more raises it.
 SECONDS_PER_MUTANT = 16
+# The planned time of a mutant through e2e: a run of all e2e tests took 41
+# to 44 s on an amd64 runner (runs 52413435152 and 52422067654), and a kill
+# or a time-out takes three, the first two of which may last up to the time
+# limit of about 59 s: at most about 160 s, which leaves room to spare.
+SECONDS_PER_MUTANT_THROUGH_E2E = 180
 # The mutants at once that the mode timing compares.
 TIMING_WORKERS = (1, 2, 4)
 # How many mutants a shard builds and tests at once unless given: one. In
@@ -278,6 +296,13 @@ def selection_args(args, packages):
         return [*common, "--sample", str(args.size), "--seed", args.seed, *packages]
     if args.mode == "body":
         return [*common, "--operator", "BODY", *packages]
+    if args.mode == "body-e2e":
+        # A test that skips kills nothing, so its mutants would pass for
+        # survivors: a bulk run stops.
+        through = ["--through-e2e", E2E_PROGRAM, "--no-skips"]
+        if args.patience is not None:
+            through += ["--patience-ms", str(args.patience)]
+        return [*through, *(["--list", args.list] if args.list else [*common, "--operator", "BODY"]), *packages]
     if args.mode == "matrix":
         return ["--matrix", *common, *packages]
     if args.mode == "list":
@@ -323,6 +348,9 @@ def describe(plan):
         return f"a seeded sample of {plan['size']} mutants (seed {plan['seed']}) of {the_set} {over}"
     if plan["mode"] == "body":
         return f"the BODY mutant of every function of {the_set} {over}"
+    if plan["mode"] == "body-e2e":
+        what = f"the mutants that {plan['list']} lists" if plan["list"] else "the BODY mutant of every function"
+        return f"{what} {over}, through e2e"
     if plan["mode"] == "matrix":
         return f"a kill matrix of {the_set} {over}"
     if plan["mode"] == "list":
@@ -352,9 +380,15 @@ def plan_run(args):
         args.mode = SCHEDULES[args.schedule]
     if args.mode == "list" and not args.list:
         raise BulkError("--mode list needs --list")
+    if args.mode == "body-e2e" and args.workers > 1:
+        raise BulkError("--mode body-e2e runs one mutant at a time on each runner: the e2e tests run side by side as"
+                        " it is")
     if args.mode in ("weekly", "monthly"):
         args.set = "pinned" if args.mode == "weekly" else "full"
-    given = args.packages.replace(",", " ").split()
+    given = args.packages.replace(",", " ").split() or (list(THROUGH_E2E) if args.mode == "body-e2e" else [])
+    if args.seconds_per_mutant is None:
+        args.seconds_per_mutant = (SECONDS_PER_MUTANT_THROUGH_E2E if args.mode == "body-e2e" else
+                                   SECONDS_PER_MUTANT)
     packages = given
     if not given and args.mode != "list":
         candidates = pure_packages(root)
@@ -384,7 +418,7 @@ def plan_run(args):
                                   "unchecked_access": sum(1 for s in mine if s.get("unchecked_access"))}
     plan = {
         "mode": args.mode,
-        "set": "listed" if args.mode == "list" else args.set,
+        "set": "listed" if args.mode == "list" or args.mode == "body-e2e" and args.list else args.set,
         "size": args.size,
         "seed": args.seed,
         "list": args.list,
@@ -398,7 +432,7 @@ def plan_run(args):
         "budget_s": BUDGET_S,
         "flakes": None,
     }
-    if args.mode == "weekly" and args.flakes and Path(args.flakes).is_file():
+    if args.mode in KEEPING_FLAKES and args.flakes and Path(args.flakes).is_file():
         shutil.copyfile(args.flakes, out / "flakes.json")
         plan["flakes"] = "flakes.json"
     (out / "plan.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -408,9 +442,10 @@ def plan_run(args):
              f"run.py {shlex.join(options)}", "",
              "| package | mutants | at an unchecked access |", "|---|---:|---:|"]
     lines += [f"| {d} | {p['mutants']} | {p['unchecked_access']} |" for d, p in per_package.items()]
-    if args.mode == "weekly":
-        lines += ["", "Each shard reads the flake records of the latest weekly run." if plan["flakes"] else
-                  "No flake records of an earlier weekly run: each shard starts with none."]
+    if args.mode in KEEPING_FLAKES:
+        kind = KEEPING_FLAKES[args.mode]
+        lines += ["", f"Each shard reads the flake records of the latest {kind}." if plan["flakes"] else
+                  f"No flake records of an earlier {kind}: each shard starts with none."]
     (out / "plan.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"shards={json.dumps(shards, separators=(',', ':'))}")
     print(f"width={width}")
@@ -603,7 +638,7 @@ def finish_run(args):
                                       " pseudo-tested functions.", ""]
     if plan["set"] == "full":
         lines += alternative_rows(summary, read_records(out / "mutants.jsonl")) + [""]
-    if plan["mode"] == "weekly" and "flakes" in summary:
+    if plan["mode"] in KEEPING_FLAKES and "flakes" in summary:
         read = summary["flakes"].get("runs_read", 0)
         lines += [f"This run read the flake records of {read} earlier run{'s' if read != 1 else ''}." if read else
                   "This run read no flake records of an earlier run.", ""]
@@ -916,14 +951,18 @@ def main():
                           help="the pinned or the full set")
     planning.add_argument("--seed", default="0", type=or_default("0"), help="the seed of a sample")
     planning.add_argument("--size", type=positive_or(SAMPLE_SIZE), default=SAMPLE_SIZE, help="the sample's size")
-    planning.add_argument("--list", help="with --mode list, the list of mutants")
+    planning.add_argument("--list", help="with --mode list or body-e2e, the list of mutants")
     planning.add_argument("--width", type=width_spec, default=MAX_WIDTH,
                           help=f"how many shards run at once, from 1 to {MAX_WIDTH}")
     planning.add_argument("--workers", type=positive_or(WORKERS), default=WORKERS,
                           help="how many mutants each shard builds and tests at once")
-    planning.add_argument("--seconds-per-mutant", type=positive, default=SECONDS_PER_MUTANT,
-                          help="the planned time of a mutant, which sizes the shards")
-    planning.add_argument("--flakes", help="the flake records of the latest weekly run, which a weekly run reads")
+    planning.add_argument("--patience", type=positive_or(None),
+                          help="with --mode body-e2e, how many milliseconds an e2e test waits for smock; the"
+                               " runner's default unless given")
+    planning.add_argument("--seconds-per-mutant", type=positive,
+                          help="the planned time of a mutant, which sizes the shards; the mode's unless given")
+    planning.add_argument("--flakes", help="the flake records of the latest run of the mode, which a weekly or a"
+                                           " body-e2e run reads")
     sharding = steps.add_parser("shard", help="run one shard of a plan")
     sharding.add_argument("--plan", required=True, help="the plan's plan.json")
     sharding.add_argument("--name", required=True, help="the shard, as the plan names it")

@@ -12,12 +12,13 @@
 #   the release check (scripts/check-weekly-run.py) finds the weekly runs
 #   by their names;
 # - it takes the mode (each of bulk.py's, the weekly and the monthly run
-#   among them), the packages, the set, the seed, the size, the list, the
-#   width, whose default is the account's 20 concurrent jobs, and the
-#   mutants at once, whose default is 1, as the baseline's timing measured
-#   (CONTRIBUTING.md, "Bulk runs on Actions"), and passes each to the plan,
-#   with the schedule that started the run and the flake records of the
-#   latest weekly run, which it downloads before the plan;
+#   and the BODY audit through e2e among them), the packages, the set, the
+#   seed, the size, the list, the width, whose default is the account's 20
+#   concurrent jobs, the mutants at once, whose default is 1, as the
+#   baseline's timing measured (CONTRIBUTING.md, "Bulk runs on Actions"),
+#   and the patience of the e2e tests, and passes each to the plan, with
+#   the schedule that started the run and the flake records of the latest
+#   weekly run, or of the latest audit, which it downloads before the plan;
 # - its permissions are read-only but in one job, which opens or comments
 #   on the issue of the stale entries: it may write issues and nothing
 #   else, checks out nothing, runs no script of the repository's, and runs
@@ -32,6 +33,8 @@
 #   end when one fails, runs on an amd64 runner set up for x86_64, where
 #   native verdicts decide, stops within a job's 6 hours, keeps each
 #   shard's output, also when the shard fails, and writes no random seed;
+#   in the BODY audit through e2e, it first allows the user namespaces
+#   that some e2e tests need;
 # - in the weekly run, a job replays the canary (mutation-canary.yml), one
 #   of its own runs the properties with random seeds (bulk.py seeds) and
 #   keeps their seeds and results, and one reports the coverage from the
@@ -39,8 +42,9 @@
 # - one job merges the shards (bulk.py finish): it needs the shards, the
 #   canary and the properties with random seeds, runs also when one of
 #   them failed, keeps the report as the artifact mutation-report, and, in
-#   the weekly run, the flake records as the artifact mutation-flakes; it
-#   does not wait for the coverage from the e2e tests, which reports only.
+#   the weekly run, the flake records as the artifact mutation-flakes, and
+#   in the BODY audit through e2e as mutation-flakes-e2e; it does not wait
+#   for the coverage from the e2e tests, which reports only.
 #
 # It needs yq (mikefarah/yq v4, on GitHub's Ubuntu runners) and jq.
 #
@@ -101,6 +105,7 @@ problems=$(printf '%s\n' "$json" | jq -r '
   def always: . == "always()" or . == "${{ always() }}";
   def not_cancelled: test("!cancelled\\(\\)") or always;
   def weekly($plan): (. // "" | tostring) | contains("needs.\($plan).outputs.mode == '"'"'weekly'"'"'");
+  def audit($plan): (. // "" | tostring) | contains("needs.\($plan).outputs.mode == '"'"'body-e2e'"'"'");
   def step_weekly: (. // "" | tostring) | contains("steps.plan.outputs.mode == '"'"'weekly'"'"'");
   def uploads($name): any(.steps[]; (.uses // "" | startswith("actions/upload-artifact@")) and .with.name == $name);
   def one($jobs; $what):
@@ -119,8 +124,8 @@ problems=$(printf '%s\n' "$json" | jq -r '
 
   # The inputs.
   | ([$inputs.mode.options[]?] | sort | join(", ")) as $modes
-  | (if $modes == "body, list, matrix, monthly, packages, sample, timing, weekly" then empty
-     else "its input mode should offer the modes body, list, matrix, monthly, packages, sample, timing, weekly, not: \($modes)" end),
+  | (if $modes == "body, body-e2e, list, matrix, monthly, packages, sample, timing, weekly" then empty
+     else "its input mode should offer the modes body, body-e2e, list, matrix, monthly, packages, sample, timing, weekly, not: \($modes)" end),
     (if ($inputs.width.default | tostring) == "20" then empty
      else "it should take the width as an input whose default is 20, the account'"'"'s concurrent jobs" end),
     (if ($inputs.workers.default | tostring) == "1" then empty
@@ -135,7 +140,7 @@ problems=$(printf '%s\n' "$json" | jq -r '
     ($plans[] | .key as $job | .value
      | ([.steps | to_entries[] | select(.value | command | test("scripts/mutation/bulk\\.py plan"))][0]) as $at
      | $at.value as $step
-     | (("mode packages set seed size list width workers" | split(" ")[]) as $input
+     | (("mode packages set seed size list width workers patience" | split(" ")[]) as $input
         | ($input | ascii_upcase) as $variable
         | if (($step.run | tostring) | contains("--\($input) \"$\($variable)\""))
              and (($step.env // {})[$variable] == "${{ inputs.\($input) }}") then empty
@@ -146,6 +151,9 @@ problems=$(printf '%s\n' "$json" | jq -r '
        (if any(.steps[:$at.key][]; command | test("gh run download") and test("mutation-flakes"))
            and (($step.run | tostring) | contains("--flakes ")) then empty
         else "job \($job) should download the flake records of the latest weekly run (the artifact mutation-flakes) before the plan, and pass them as --flakes" end),
+       (if any(.steps[:$at.key][]; (command | test("gh run download") and test("\\$MODE\"? = body-e2e .*mutation-flakes-e2e"))
+                                   and .env.MODE == "${{ inputs.mode }}") then empty
+        else "job \($job) should download the flake records of the latest BODY audit through e2e (the artifact mutation-flakes-e2e) in its place when the mode is body-e2e" end),
        (if uploads("mutation-plan") then empty else "job \($job) should keep the plan as the artifact mutation-plan" end),
        ($step.id) as $id
        | (if $id != null and .outputs.shards == "${{ steps.\($id).outputs.shards }}"
@@ -177,6 +185,10 @@ problems=$(printf '%s\n' "$json" | jq -r '
           else "job \($job) should stop within the 360 minutes a job may run (timeout-minutes), not after: \($limit // "none")" end),
        (if any(.steps[]; (.uses // "" | startswith("actions/upload-artifact@")) and (.if // "" | always)) then empty
         else "job \($job) should keep its output as an artifact with if: always()" end),
+       ([.steps | to_entries[] | select(.value | command | test("scripts/mutation/bulk\\.py shard")) | .key][0]) as $at
+       | (if any(.steps[:$at][]; .run == "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+                                 and (.if | audit($plan))) then empty
+          else "job \($job) should allow unprivileged user namespaces before it runs the shard, in the BODY audit through e2e, whose tests would skip without them: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, with if: needs.\($plan).outputs.mode == '"'"'body-e2e'"'"'" end),
        (if any(.steps[]; command | test("random-seeds\\.py|bulk\\.py seeds")) then
           "job \($job) writes random seeds, but the shards and their kill confirmations run the properties with their committed seeds"
         else empty end)),
@@ -222,7 +234,10 @@ problems=$(printf '%s\n' "$json" | jq -r '
         else "job \($job) should keep the report as the artifact mutation-report, also when the merge fails" end),
        (if any(.steps[]; (.uses // "" | startswith("actions/upload-artifact@")) and .with.name == "mutation-flakes"
                          and (.if | weekly($plan))) then empty
-        else "job \($job) should keep the weekly run'"'"'s flake records as the artifact mutation-flakes" end))
+        else "job \($job) should keep the weekly run'"'"'s flake records as the artifact mutation-flakes" end),
+       (if any(.steps[]; (.uses // "" | startswith("actions/upload-artifact@")) and .with.name == "mutation-flakes-e2e"
+                         and (.if | audit($plan))) then empty
+        else "job \($job) should keep the flake records of the BODY audit through e2e as the artifact mutation-flakes-e2e" end))
 ')
 if [ -n "$problems" ]; then
   printf '%s\n' "$problems" | while IFS= read -r problem; do

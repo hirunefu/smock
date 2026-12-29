@@ -130,6 +130,44 @@ class PlanTest(unittest.TestCase):
         self.assertIsNone(other["flakes"])
         self.assertFalse((self.tmp / "sample-flakes" / "flakes.json").exists())
 
+    def test_the_audit_through_e2e_takes_the_body_mutants_of_server_and_cmd_smock(self):
+        # #344: "the bulk workflow ... has a mode that runs it". The numbers
+        # of its mutants are those of the committed site counts.
+        plan, out = self.plan("audit", "--mode", "body-e2e", "--patience", "", "--list", "", root=REPO)
+        self.assertEqual(plan["packages"], ["server", "cmd/smock"])
+        self.assertEqual(plan["args"], ["--through-e2e", "cmd/smock", "--no-skips", "--set", "pinned", "--operator",
+                                        "BODY", "server", "cmd/smock"])
+        counts = {directory: sum(line["pinned"].get("BODY", 0) for line in
+                                 read_lines(REPO / "mutation" / "site-counts" / f"{directory}.jsonl"))
+                  for directory in plan["packages"]}
+        self.assertEqual({d: p["mutants"] for d, p in plan["per_package"].items()}, counts)
+        self.assertEqual((out["mode"], out["width"]), ("body-e2e", "20"))
+        # A mutant through e2e is planned at 180 s, not at the wasm-gc pace
+        # (CONTRIBUTING.md, "Bulk runs on Actions").
+        self.assertEqual(plan["seconds_per_mutant"], 180)
+        self.assertIn("The BODY mutant of every function over 2 packages, through e2e: ",
+                      (self.tmp / "audit" / "plan.md").read_text())
+
+    def test_the_audit_through_e2e_takes_a_list_a_patience_and_the_flake_records_of_the_last_audit(self):
+        # CONTRIBUTING.md, "Bulk runs on Actions".
+        listed = self.tmp / "audit.jsonl"
+        listed.write_text(json.dumps({"file": "clock/clock.mbt", "definition": "is_hour", "operator": "BODY",
+                                      "original": "{…}", "replacement": "{ false }", "ordinal": 0}) + "\n")
+        records = self.tmp / "audit-flakes.json"
+        records.write_text('{"version": 1, "runs": []}\n')
+        plan, _ = self.plan("audit-list", "--mode", "body-e2e", "--packages", "clock cmd/tell", "--list", listed,
+                            "--patience", "5000", "--flakes", records)
+        self.assertEqual(plan["args"], ["--through-e2e", "cmd/smock", "--no-skips", "--patience-ms", "5000", "--list",
+                                        str(listed), "clock", "cmd/tell"])
+        self.assertEqual((plan["set"], plan["mutants"], plan["flakes"]), ("listed", 1, "flakes.json"))
+        text = (self.tmp / "audit-list" / "plan.md").read_text()
+        self.assertIn(f"The mutants that {listed} lists over 2 packages, through e2e: 1 mutant,", text)
+        self.assertIn("Each shard reads the flake records of the latest BODY audit through e2e.", text)
+        # The e2e tests of one mutant already run side by side.
+        result = self.plan("audit-workers", "--mode", "body-e2e", "--packages", "clock", "--workers", "2", ok=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("--mode body-e2e runs one mutant at a time on each runner", result.stderr)
+
     def test_smocks_pure_packages_are_those_of_contributings_terms(self):
         plan, _ = self.plan("smock", "--mode", "packages", root=REPO)
         self.assertEqual(plan["packages"], PURE)
@@ -639,6 +677,58 @@ class WeeklyTest(unittest.TestCase):
         self.assertIn("Stale-covered survivors, and those that a DEFERRED entry covers, count as unexplained,"
                       " as L4 counts them.", report)
         self.assertIn("This run read the flake records of 1 earlier run.", report)
+
+
+class AuditTest(unittest.TestCase):
+    """A BODY audit through e2e of three listed mutants, in two shards. The
+    fixture's program is cmd/tell, so the plan's runs take that in place of
+    cmd/smock."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="test-bulk-audit-"))
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
+        cls.root = cls.tmp / "root"
+        shutil.copytree(FIXTURE, cls.root, ignore=shutil.ignore_patterns("_build", "target", ".mooncakes"))
+        listed = cls.tmp / "listed.jsonl"
+        listed.write_text("".join(json.dumps({"file": file, "definition": definition, "operator": "BODY",
+                                              "original": "{…}", "replacement": replacement, "ordinal": 0}) + "\n"
+                                  for file, definition, replacement in (
+                                      ("clock/clock.mbt", "is_hour", "{ false }"),
+                                      ("clock/clock.mbt", "Hour::words", '{ "" }'),
+                                      ("cmd/tell/main.mbt", "usage", "{ 0 }"))))
+        flakes = cls.tmp / "flakes.json"
+        flakes.write_text(json.dumps({"version": 1, "runs": [{"suites": {"mutation/fixture/e2e": 5}, "tests": []}]}))
+        plan = cls.tmp / "plan" / "plan.json"
+        result = bulk("plan", "--root", cls.root, "--out", plan.parent, "--mode", "body-e2e", "--packages",
+                      "clock cmd/tell", "--list", listed, "--width", "2", "--flakes", flakes)
+        if result.returncode != 0:
+            raise AssertionError(f"plan failed:\n{result.stderr}")
+        planned = json.loads(plan.read_text())
+        planned["args"][planned["args"].index("cmd/smock")] = "cmd/tell"
+        plan.write_text(json.dumps(planned))
+        shards = [cls.tmp / shard["name"] for shard in planned["shards"]]
+        for shard in shards:
+            result = bulk("shard", "--plan", plan, "--name", shard.name, "--root", cls.root, "--work",
+                          cls.tmp / "work", "--out", shard)
+            if result.returncode != 0:
+                raise AssertionError(f"shard {shard.name} failed:\n{result.stderr}")
+        cls.finished = cls.tmp / "finished"
+        cls.result = bulk("finish", "--plan", plan, "--out", cls.finished, *shards)
+
+    def test_the_shards_merge_into_one_report_of_the_audit(self):
+        self.assertEqual(self.result.returncode, 0, self.result.stderr)
+        # The outcomes that the fixture's comments give.
+        self.assertEqual({r["definition"]: r["outcome"] for r in read_lines(self.finished / "mutants.jsonl")},
+                         {"is_hour": "killed", "Hour::words": "survived", "usage": "killed"})
+        report = (self.finished / "report.md").read_text()
+        self.assertTrue(report.startswith("# Mutation run: the BODY audit through e2e\n\n"), report[:200])
+        self.assertIn("lists over 2 packages, through e2e, in 2 shards, at most 2 at once", report)
+        self.assertIn("This run read the flake records of 1 earlier run.", report)
+        self.assertIn("- `Hour::words` (clock/clock.mbt): Unexplained.", report)
+
+    def test_the_audit_keeps_its_flake_records_for_the_next_one(self):
+        self.assertEqual(len(json.loads((self.finished / "flakes.json").read_text())["runs"]), 2)
 
 
 class MonthlyTest(unittest.TestCase):
