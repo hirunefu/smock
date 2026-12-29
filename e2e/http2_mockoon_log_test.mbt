@@ -202,15 +202,18 @@ async test "h2c: a reset Fault (RST_STREAM) or a close Fault (GOAWAY) logs fault
 
 ///|
 async test "h2c: a stream the client resets while its response waits, for a delay or for its next event, logs its planned status once, when the reset comes, as the Journal records it" {
-  with_definitions([("slow.json", slow(wait=1000))], dir => {
+  with_definitions([("slow.json", slow(wait=1500))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
       let client = smock.h2c()
       defer client.close()
       // Such a stream "logs its planned status at once" (docs/http2.md,
-      // Logs): before its delay, or its last event, 1000 ms after the
-      // request, would have come. Timed from before each request.
+      // Logs): before its delay, or its last event, 1500 ms after the
+      // request, would have come. Timed from before each request. The first
+      // reset comes 200 ms into the delay, which leaves a busy machine that
+      // holds the test or smock up more than a second until the line is
+      // written (#293).
       let sent_at = @async.now()
       let delayed = client.send("GET", "/delayed", authority="localhost")
       @async.sleep(200)
@@ -219,7 +222,7 @@ async test "h2c: a stream the client resets while its response waits, for a dela
       let line = smock.transaction_lines(1)[0]
       out.push(mask_timestamp(line))
       out.push(
-        "written at the reset, before the delay is over: \{written_at(line) - sent_at < 1000}",
+        "written at the reset, before the delay is over: \{written_at(line) - sent_at < 1500}",
       )
       let sent_at = @async.now()
       let stream = client.send("GET", "/stream", authority="localhost")
@@ -234,10 +237,10 @@ async test "h2c: a stream the client resets while its response waits, for a dela
       let line = smock.transaction_lines(2)[1]
       out.push(mask_timestamp(line))
       out.push(
-        "written at the reset, before the last event: \{written_at(line) - sent_at < 1000}",
+        "written at the reset, before the last event: \{written_at(line) - sent_at < 1500}",
       )
       // Each was one request: no more lines come once their waits are over.
-      @async.sleep(1200)
+      @async.sleep(1700)
       out.push("lines in all: \{transactions(smock.stdout).length()}")
       out.push(smock.journal_endings())
       inspect(

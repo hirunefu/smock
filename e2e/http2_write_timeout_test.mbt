@@ -67,12 +67,12 @@ async test "h2c: a client that keeps the connection window at zero is closed at 
 async test "h2c: a stream whose own window stays at zero for the write timeout while another stream completes is reset with CANCEL, alone: its entry is committed, and the connection goes on" {
   with_definitions(flow_definitions(), dir => {
     let stopped = with_smock(
-      ["--dir", dir, "--port", "0", "--write-timeout-ms", "500"],
+      ["--dir", dir, "--port", "0", "--write-timeout-ms", "1500"],
       smock => {
         // "When only a stream's own window does, that stream gets RST_STREAM
         // CANCEL" (docs/running.md, The write timeout), which the test
         // allows up to 4 times the write timeout.
-        let write = 500L
+        let write = 1500L
         let raw = smock.raw_h2(settings=false)
         defer raw.close()
         let out = []
@@ -87,14 +87,16 @@ async test "h2c: a stream whose own window stays at zero for the write timeout w
         ])
         out.push(raw.frames_until_ping_ack())
         // Stream 3's window widens a while later, and its body goes out,
-        // while stream 1's stays at zero.
-        @async.sleep(250)
+        // while stream 1's stays at zero. The client has a second left to
+        // widen it, so that a busy machine that holds the test or smock up
+        // there does not have stream 3 reset too (#293).
+        @async.sleep(500)
         out.push("--- stream 3's window widened by 5")
         raw.send([WindowUpdate(stream_id=3, increment=5)])
         let frames = raw.frames_until(start, frame => frame is RstStream(..))
         out.append(frames.shown)
         out.push(
-          "stream 1 reset after at least 500 ms: \{frames.end_ms >= write}, within 4 times the write timeout: \{frames.end_ms < 4 * write}",
+          "stream 1 reset after at least 1500 ms: \{frames.end_ms >= write}, within 4 times the write timeout: \{frames.end_ms < 4 * write}",
         )
         out.push("--- stream 5 sent, and its window widened by 5")
         raw.send([raw.get(5, "/item"), WindowUpdate(stream_id=5, increment=5)])
@@ -111,7 +113,7 @@ async test "h2c: a stream whose own window stays at zero for the write timeout w
             #|--- stream 3's window widened by 5
             #|DATA 3 END_STREAM 5 octets
             #|RST_STREAM 1 CANCEL
-            #|stream 1 reset after at least 500 ms: true, within 4 times the write timeout: true
+            #|stream 1 reset after at least 1500 ms: true, within 4 times the write timeout: true
             #|--- stream 5 sent, and its window widened by 5
             #|HEADERS 5 END_HEADERS [:status: 200, date: <now>, content-length: 5]
             #|DATA 5 END_STREAM 5 octets
