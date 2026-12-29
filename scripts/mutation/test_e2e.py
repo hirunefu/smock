@@ -38,9 +38,9 @@ from test_native import logging_moon
 from test_schema import BODIES, FINDER, MORNING, PACKAGES, WRONG_CLOCK, WRONG_TELL, entry
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
 RUN = HERE / "run.py"
 MERGE = HERE / "merge.py"
-REPO = HERE.parent.parent
 TESTS = "mutation/fixture/e2e"
 # The e2e tests of the fixture, in moon's order.
 ALSO = "the machine lets the test do what TELL_ALSO asks for"
@@ -50,10 +50,10 @@ NO_HOUR = "24 is no hour of the day"
 NOON = "9 comes before noon"
 TURNS = "it takes 3 turns to count down from 3"
 WRONG_CALL = "a command that tell does not have is a wrong call"
-# What the comments of the fixture's functions say of each mutant: its
-# number, its outcome, and the tests that kill it. The last two do not
 # What the first of them says when it skips.
 SKIP = '"what TELL_ALSO asks for" (e2e/tell_test.mbt): this machine lacks it'
+# What the comments of the fixture's functions say of each mutant: its
+# number, its outcome, and the tests that kill it. The last two do not
 # check, so they never run.
 OUTCOMES = {
     BODIES[0]: (1, "killed", [HOUR]),
@@ -215,10 +215,6 @@ class ThroughE2eTest(unittest.TestCase):
                                         " and named no failed test that gives kill credit")
         self.assertFalse(out.exists())
 
-    def test_the_run_stops_when_a_test_fails_in_both_runs_without_a_mutant(self):
-        result, _ = self.another("both", TELL_ALSO="exit 1")
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn(f"run: tests of {TESTS} failed in both runs without a mutant", result.stderr)
     def test_the_run_stops_when_only_a_test_without_kill_credit_sees_the_self_test(self):
         # CONTRIBUTING.md, "Mutants through e2e": "The run stops unless a
         # test that gives kill credit fails." The program never sees the
@@ -230,6 +226,10 @@ class ThroughE2eTest(unittest.TestCase):
         self.assertRegex(result.stderr, "run: the self-test failed: with SMOCK_MUTANT=any, .* ended with exit status"
                                         " [1-9][0-9]*, and named no failed test that gives kill credit")
 
+    def test_the_run_stops_when_a_test_fails_in_both_runs_without_a_mutant(self):
+        result, _ = self.another("both", TELL_ALSO="exit 1")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"run: tests of {TESTS} failed in both runs without a mutant", result.stderr)
         self.assertIn(f"not set up for them: `{ALSO}` (tell_test.mbt)\n", result.stderr)
 
     def test_a_test_that_fails_in_one_run_without_a_mutant_gives_no_kill_credit(self):
@@ -245,10 +245,6 @@ class ThroughE2eTest(unittest.TestCase):
         self.assertEqual((record["outcome"], [t["name"] for t in record["killing_tests"]],
                           [t["name"] for t in record["no_credit"]]), ("killed", [HOUR], [ALSO]))
 
-    def test_a_kill_that_does_not_repeat_is_unconfirmed_and_told_apart(self):
-        # A test fails in the first run with the mutant of words on, which no
-        # test kills, and in no other run.
-        once = self.tmp / "with"
     def test_a_survivor_that_only_tests_without_kill_credit_saw_is_told_apart(self):
         # The one test that sees the mutant of words fails in the first run
         # too, so it gives no kill credit, and the mutant counts as a
@@ -264,6 +260,10 @@ class ThroughE2eTest(unittest.TestCase):
         self.assertIn("a survivor that made only tests without kill credit fail may be killed in another run: run"
                       " them again, as a list, before the survivors are read.", report)
 
+    def test_a_kill_that_does_not_repeat_is_unconfirmed_and_told_apart(self):
+        # A test fails in the first run with the mutant of words on, which no
+        # test kills, and in no other run.
+        once = self.tmp / "with"
         result, out = self.another("unconfirmed", mutant=BODIES[1], TELL_ALSO=(
             f'[ "$SMOCK_MUTANT" != 2 ] || [ -e "{once}" ] || {{ : >"{once}"; exit 1; }}'))
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -315,10 +315,6 @@ class ThroughE2eTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("merge: the shards built different schemas", result.stderr)
 
-
-class OptionTest(unittest.TestCase):
-    """The options that go with --through-e2e, checked before any run."""
-
     def test_the_shards_of_a_list_merge_into_the_whole_run(self):
         # The mutants outside v1, whose numbers come after v1's, are in the
         # second shard, and a test skips there alone.
@@ -360,6 +356,10 @@ class OptionTest(unittest.TestCase):
         self.assertEqual([json.loads(line) for line in result.stdout.splitlines()],
                          [listed["is_hour"], self.records[MORNING]["listed"]])
         self.assertIn(self.records[MORNING]["listed"], read_lines(self.list))
+
+
+class OptionTest(unittest.TestCase):
+    """The options that go with --through-e2e, checked before any run."""
 
     def refused(self, *args):
         result = subprocess.run([sys.executable, str(RUN), *args], capture_output=True, text=True)
