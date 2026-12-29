@@ -36,6 +36,7 @@ import threading
 import time
 from pathlib import Path
 
+import confirm
 import matrix
 import native
 import schema
@@ -293,12 +294,16 @@ def names(tests):
 
 def killers(record):
     """The report's words on the tests that kill a mutant, or on those that
-    would, if they gave kill credit."""
+    would, if they gave kill credit, or on how the test program ended when
+    it named none."""
     if record["killing_tests"]:
         return f"{len(record['killing_tests'])}: {names(record['killing_tests'])}"
     if uncredited(record):
         return f"none, but without kill credit: {names(uncredited(record))}"
-    return "none named" if record["outcome"] in ("killed", "timed out") else ""
+    if record["outcome"] not in ("killed", "timed out"):
+        return ""
+    how = confirm.stopped(record)
+    return f"none named: {how}" if how else "none named"
 
 
 def report_lines(summary, records):

@@ -32,6 +32,7 @@ import time
 import unittest
 from pathlib import Path
 
+import confirm
 import e2e
 import run
 import schema
@@ -302,6 +303,20 @@ class ThroughE2eTest(unittest.TestCase):
             self.assertIn(f"run: tests of {TESTS} skipped, so what they alone would kill would pass for survivors:"
                           f"\n{SKIP}", result.stderr)
 
+    def test_a_run_whose_test_program_stops_says_how_it_ended(self):
+        # #344: the report lists, for each killed mutant, the e2e tests that
+        # killed it. Where the tests' own process ends, moon names none, and
+        # says how the process ended, which the record and the report give.
+        # The process here ends on SIGABRT, as on an abort in a test.
+        result, out = self.another("stopped", TELL_ALSO='[ "$SMOCK_MUTANT" != 1 ] || kill -ABRT $PPID')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record, = read_lines(out / "mutants.jsonl")
+        self.assertEqual((record["outcome"], record["killing_tests"], record["ended"]["run"]["failed_tests"]),
+                         ("killed", [], 0))
+        how = "The test executable exited with signal: 6 (SIGABRT)"
+        self.assertIn(how, record["message"])
+        self.assertIn(f"| 1 | `{BODIES[0]}` | killed | none named: {how}", (out / "report.md").read_text())
+
     def test_shards_of_one_schema_merge_and_others_do_not(self):
         shards = [self.tmp / f"shard-{n}" for n in (1, 2)]
         for number, shard in enumerate(shards, start=1):
@@ -425,6 +440,30 @@ class ProcessTest(unittest.TestCase):
                 for one in (process, other):
                     one.kill()
                     one.wait()
+
+    def test_how_and_where_the_test_program_ended_is_kept_before_a_long_list_of_tests(self):
+        # What moon prints when a test aborts natively: the stack trace, then
+        # how the test program ended, then each test that was running, here
+        # ten with names as long as those of smock's e2e tests, so that the
+        # output's end holds neither.
+        how = "The test executable exited with signal: 6 (SIGABRT) (core dumped)"
+        trace = ("PanicError\n    at @moonbitlang/core/array.Array::at[Int] (/moon/lib/core/builtin/array.mbt:1059)\n"
+                 "    at @smock/smock/log.pick (/work/tree-1/log/log.mbt:3)\n")
+        test = ("    at @smock/smock/e2e_blackbox_test.last (/work/tree-1/e2e/harness_test.mbt:22)\n"
+                "    at @smock/smock/e2e_blackbox_test.f (/work/tree-1/e2e/a_test.mbt:14)\n")
+        driver = "    at main (/work/tree-1/e2e/__generated_driver_for_blackbox_test.mbt:531)\n    at ??? (???:0)\n"
+        said = (f"Error: failed to run test for target Native\n\nCaused by:\n    Failed to run the test: e2e.exe\n"
+                f"    {how}\n    Active tests at executable exit:\n")
+        said += "".join(f'      - /work/tree-1/e2e/a_test.mbt:{n} "{"a name " * 50}"\n' for n in range(10))
+        killed = {"outcome": "killed", "killing_tests": []}
+        for output, first in ((trace + test + driver + said, f"{how}, at e2e/harness_test.mbt:22"),
+                              (trace + driver + said, how), (said, how)):
+            kept = confirm.message(output, "/work/tree-1")
+            self.assertEqual(kept, f"{first}\n\n{output[-2000:]}")
+            self.assertEqual(e2e.killers(dict(killed, message=kept)), f"none named: {first}")
+        # moon said nothing of how the program ended.
+        self.assertEqual(confirm.message("x" * 3000, "/work/tree-1"), "x" * 2000)
+        self.assertEqual(e2e.killers(dict(killed, message="x" * 2000)), "none named")
 
     def test_the_report_escapes_and_shortens_the_killing_tests(self):
         tests = [{"name": f"a | b {n}", "file": "a.mbt", "index": n} for n in range(4)]

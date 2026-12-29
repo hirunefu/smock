@@ -1410,8 +1410,9 @@ class ConfirmationTest(unittest.TestCase):
         # The report lists it among the survivors, and says what happened.
         report = (out / "report.md").read_text()
         self.assertIn(f"### Survivors (1)\n\n#### `{mutant}`\n\nUnexplained.\n\nNot a kill: with its importers'"
-                      " tests, the run failed without naming a test, and passed when run again with the mutant on.\n",
-                      report)
+                      " tests, the run failed without naming a test, and passed when run again with the mutant on."
+                      "\n\nmoon said of that run: The test executable exited with signal: 11 (SIGSEGV)"
+                      " (core dumped).\n", report)
         self.assertNotIn("### Unconfirmed", report)
 
     def test_a_survivor_whose_importers_tests_fail_once_by_name_is_unconfirmed(self):
@@ -1470,6 +1471,9 @@ class ConfirmationTest(unittest.TestCase):
         self.assertEqual([t["name"] for t in record["killing_tests"]], [LOW[3]])
         flaked = json.loads((out / "flakes.json").read_text())["runs"][-1]
         self.assertEqual(flaked["tests"], [])
+        self.assertIn("(killed): its run failed without naming a test, with exit status 255 (The test executable"
+                      " exited with exit status: 1); its run again failed naming 1 test.\n",
+                      (out / "report.md").read_text())
 
     def test_a_kill_whose_tests_fail_without_the_mutant_is_not_counted(self):
         # `low < n` is killed by LOW, which then fails without it too.
