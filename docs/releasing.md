@@ -187,7 +187,8 @@ gh workflow run mutation-runs.yml -R hirunefu/smock --ref main -f mode=monthly
 
 When it has ended, start the BODY audit through e2e by hand on `main` too,
 and read its report the same way. It replaces the body of each function of
-`server` and `cmd/smock`, one at a time, and runs every e2e test against
+`server` and `cmd/smock` with a default value of its return type, where
+the type has one, one function at a time, and runs every e2e test against
 each. Its report lists the functions whose mutant no e2e test noticed. It
 reports only, as the monthly run does. The run at operator level through
 e2e replaces this step later
