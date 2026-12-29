@@ -428,7 +428,7 @@ async test "a reset or a close Fault logs fault and no responseStatus, and a par
 
 ///|
 async test "a delayed response logs after its delay, and a Server-Sent Event stream logs once, after its last event, with the time each line is written" {
-  with_definitions([("slow.json", slow(wait=1000))], dir => {
+  with_definitions([("slow.json", slow(wait=1500))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
@@ -436,12 +436,16 @@ async test "a delayed response logs after its delay, and a Server-Sent Event str
       defer conn.close()
       let start = @async.now()
       conn.write("GET /delayed HTTP/1.1\r\nHost: localhost\r\n\r\n")
+      // The delay goes on for a second after this, and the last event below
+      // is due more than a second after the test looks for its line, so that
+      // a busy machine that holds the test up there does not have a line
+      // counted that is due (#293).
       @async.sleep(500)
       out.push("during the delay: \{transactions(smock.stdout).length()} lines")
       out.push("/delayed answers: \{status_line(read_response(conn))}")
       let line = smock.transaction_lines(1)[0]
       out.push(mask_timestamp(line))
-      out.push("written after the delay: \{written_at(line) - start >= 1000}")
+      out.push("written after the delay: \{written_at(line) - start >= 1500}")
       let stream = smock.connect()
       defer stream.close()
       let start = @async.now()
@@ -461,7 +465,7 @@ async test "a delayed response logs after its delay, and a Server-Sent Event str
       let line = smock.transaction_lines(2)[1]
       out.push(mask_timestamp(line))
       out.push(
-        "written after the last event: \{written_at(line) - start >= 1000}",
+        "written after the last event: \{written_at(line) - start >= 1500}",
       )
       // The stream is one request: no more lines come.
       @async.sleep(300)

@@ -72,7 +72,7 @@ async fn Smock::received_at(self : Smock, path : String) -> Int64 {
 
 ///|
 async test "h2c: a delayed response logs after its delay, while a fast stream on the connection logs at once, and a Server-Sent Event stream logs once, after its last event" {
-  with_definitions([("slow.json", slow(wait=1000))], dir => {
+  with_definitions([("slow.json", slow(wait=1500))], dir => {
     let env = { "SMOCK_LOG_FORMAT": "mockoon" }
     let _ = with_smock(["--dir", dir, "--port", "0"], env~, smock => {
       let out = []
@@ -87,16 +87,16 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
       out.push("/delayed answers: \{client.response(delayed).status}")
       let line = smock.transaction_lines(2)[1]
       out.push(mask_timestamp(line))
-      out.push("written after the delay: \{written_at(line) - start >= 1000}")
+      out.push("written after the delay: \{written_at(line) - start >= 1500}")
       // A response that waits "holds up no other stream's line"
       // (docs/http2.md, Logs): the fast stream's line is written during the
-      // delayed stream's delay, by smock's own clock. That delay of 1000 ms
+      // delayed stream's delay, by smock's own clock. That delay of 1500 ms
       // began no sooner than smock received the delayed request, at the
-      // `receivedAt` of its Journal entry, so it was not over before 1000 ms
+      // `receivedAt` of its Journal entry, so it was not over before 1500 ms
       // after that.
       let received = smock.received_at("/delayed")
       out.push(
-        "the fast stream's line written during the delay, before the delayed request's receivedAt plus 1000 ms: \{written_at(quick_line) < received + 1000}",
+        "the fast stream's line written during the delay, before the delayed request's receivedAt plus 1500 ms: \{written_at(quick_line) < received + 1500}",
       )
       let start = @async.now()
       let stream = client.send("GET", "/stream", authority="localhost")
@@ -106,6 +106,9 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
       guard client.stream_event(stream) is Data(_) else {
         fail("no first event")
       }
+      // The last event is due more than a second later, so that a busy
+      // machine that holds the test up here does not have its line counted
+      // (#293).
       @async.sleep(300)
       out.push(
         "after the first event: \{transactions(smock.stdout).length() - 2} lines",
@@ -115,7 +118,7 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
       let line = smock.transaction_lines(3)[2]
       out.push(mask_timestamp(line))
       out.push(
-        "written after the last event: \{written_at(line) - start >= 1000}",
+        "written after the last event: \{written_at(line) - start >= 1500}",
       )
       // The stream is one request: no more lines come.
       @async.sleep(300)
@@ -128,7 +131,7 @@ async test "h2c: a delayed response logs after its delay, while a fast stream on
           #|/delayed answers: 200
           #|{"app":"smock","environmentName":"slow","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/delayed","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
           #|written after the delay: true
-          #|the fast stream's line written during the delay, before the delayed request's receivedAt plus 1000 ms: true
+          #|the fast stream's line written during the delay, before the delayed request's receivedAt plus 1500 ms: true
           #|after the first event: 0 lines
           #|/stream ends: end
           #|{"app":"smock","environmentName":"slow","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/stream","requestProxied":false,"responseStatus":200,"timestamp":"<timestamp>"}
