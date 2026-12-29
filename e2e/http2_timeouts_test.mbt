@@ -397,11 +397,15 @@ async test "h2c: a new stream restarts the idle timeout: a request still arrivin
 
 ///|
 async test "h2c: a field block that has begun holds off the idle timeout, so a read timeout longer than it gives the block the whole read timeout to arrive" {
+  // The idle timeout runs until the preface comes, then until the HEADERS
+  // frame, and the read timeout from that frame until the block ends. Each
+  // leaves the client about a second, so that a busy machine that holds the
+  // test or smock up there does not end the connection (#293).
   with_definitions([("m.json", slow_uploads)], dir => {
     let _ = with_smock(
       [
-        "--dir", dir, "--port", "0", "--read-timeout-ms", "1500", "--idle-timeout-ms",
-        "300",
+        "--dir", dir, "--port", "0", "--read-timeout-ms", "2500", "--idle-timeout-ms",
+        "1000",
       ],
       smock => {
         let raw = smock.raw_h2()
@@ -418,7 +422,8 @@ async test "h2c: a field block that has begun holds off the idle timeout, so a r
             padding=0,
           ),
         ])
-        @async.sleep(800)
+        // Past the idle timeout, within the read timeout.
+        @async.sleep(1500)
         raw.send([
           Continuation(
             stream_id=1,
