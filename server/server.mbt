@@ -381,9 +381,12 @@ fn Startup::reloader(
   certificates : Certificates,
 ) -> Reloader {
   let { engine, mockoon, .. } = ports
+  // A reload takes every loading setting, as the first load does: these two
+  // from `engine`.
+  let { body_file_dir, template_env: _, header_size_limit: _, } = self.settings.loading
   {
     dir,
-    body_file_dir: self.settings.loading.body_file_dir,
+    body_file_dir,
     engine,
     logger: self.logger,
     reloads: self.reloads,
