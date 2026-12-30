@@ -1808,3 +1808,79 @@ test "an entry of an HTTP/2 request shows its version, the Host its authority gi
     "evicted": 0,
   })
 }
+
+///|
+test "a query, a verification and the unmatched requests count a Session's HTTP/2 requests like its HTTP/1.1 ones" {
+  // docs/http2.md, The Journal: "Journal queries, verification and the
+  // unmatched requests count both".
+  let h = harness([("orders.json", unmatched_orders)])
+  let send_http2 = (meth : String, authority : String, session : String) => {
+    let outcome = h.engine.handle(
+      { meth, target: "/orders/7", version: "HTTP/2", headers: [], body: b"", },
+      authority~,
+      session=Some(session),
+      now=h.now,
+      rand=h.rand,
+    )
+    if outcome.journal is Some(entry) {
+      h.engine.commit(entry)
+    }
+  }
+  send_http2("GET", "orders.example.com", "s")
+  send_http2("POST", "orders.example.com", "s")
+  send_http2("GET", "nowhere.example.com", "s")
+  let _ = h.record(
+    "GET",
+    "/orders/7",
+    headers=[("Host", "orders.example.com")],
+    session="s",
+  )
+  send_http2("GET", "orders.example.com", "other")
+  let answered = "{ \"mock\": \"orders\", \"method\": \"GET\", \"path\": \"/orders/7\" }"
+  let versions = h.engine.unmatched(session=Some("s")).entries.map(entry => {
+    entry.request.version
+  })
+  inspect(
+    [
+      h.verdicts(Some("s"), ["\"exactly\": 2"], filter=answered),
+      h.listed(Some("s"), query="{ \"filter\": { \"method\": \"GET\" } }"),
+      "unmatched: \{versions.join(", ")}",
+    ].join("\n"),
+    content=(
+      #|"exactly": 2 -> {"ok":true,"count":2,"evicted":0,"reason":null}
+      #|GET /orders/7 (s)
+      #|GET /orders/7 (s)
+      #|GET /orders/7 (s)
+      #|more: false, evicted: 0
+      #|unmatched: HTTP/2, HTTP/2
+    ),
+  )
+  json_inspect(h.unmatched(Some("s")), content={
+    "entries": [
+      {
+        "request": "POST /orders/7",
+        "host": "orders.example.com",
+        "mock": "orders",
+        "stub": Json::null(),
+        "nearMiss": {
+          "stub": "get-order",
+          "stubSource": "file",
+          "failed": [
+            { "condition": "method", "expected": "GET", "actual": ["POST"] },
+          ],
+        },
+        "status": 404,
+      },
+      {
+        "request": "GET /orders/7",
+        "host": "nowhere.example.com",
+        "mock": Json::null(),
+        "stub": Json::null(),
+        "nearMiss": Json::null(),
+        "status": 404,
+      },
+    ],
+    "more": false,
+    "evicted": 0,
+  })
+}
