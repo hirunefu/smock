@@ -423,3 +423,21 @@ test "values: --tls-mock-certs refuses an entry with a member beside its two fil
     ),
   )
 }
+
+///|
+test "values: a flag wins over its variable, even one whose value the setting refuses" {
+  // `ServeSettings` documents it: "The flag wins over the variable, and the
+  // variable over the default".
+  inspect(
+    serve_shows(
+      ["--dir", "defs", "--port", "0"],
+      settings => "\{path(settings.dir)} \{settings.port} \{settings.tls_port}",
+      env={
+        "SMOCK_DIR": "/nonexistent",
+        "SMOCK_PORT": "not a port",
+        "SMOCK_TLS_PORT": "9443",
+      },
+    ),
+    content="defs 0 9443",
+  )
+}

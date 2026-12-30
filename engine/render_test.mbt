@@ -292,6 +292,44 @@ test "rendering a Stub ID that no Stub from the Definition files has fails with 
 }
 
 ///|
+test "after a reload, a Stub renders from the set served now, and a Stub that set lacks is an unknown one" {
+  let h = harness(render_files, body_files=render_body_files)
+  let get_user = () => {
+    let rendering = h.engine.render(
+      "get-user",
+      @engine.SampleRequest::from_json({ "path": "/users/1" }),
+      now=h.now,
+      fresh_seed=() => 7,
+    )
+    guard rendering.body is Bytes(body) else { fail("not a body") }
+    @utf8.decode(body)
+  }
+  let before = get_user()
+  let _ = h.reload(
+    [
+      (
+        "users.json",
+        (
+          #|{ "mocks": [{ "name": "users" }],
+          #|  "stubs": [{ "id": "get-user", "mock": "users",
+          #|    "response": { "status": 200, "bodyFile": "users/1.json" } }] }
+        ),
+      ),
+    ],
+    body_files=[("users/1.json", b"Bob")],
+  )
+  inspect(
+    [before, get_user(), h.render_error("create-user", {})].join("\n"),
+    content=(
+      #|{"id":1,"name":"Alice"}
+      #|
+      #|Bob
+      #|unknown Stub: no Stub from the Definition files has the ID "create-user"
+    ),
+  )
+}
+
+///|
 /// The conditions of the Stub `id` that `sample` fails, one per line, as
 /// `<condition>: expected <expected>, actual <actual>` in JSON.
 fn Harness::failed(self : Harness, id : String, sample : Json) -> String raise {

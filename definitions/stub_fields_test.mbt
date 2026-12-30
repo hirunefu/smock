@@ -183,7 +183,8 @@ test "a pattern that does not compile is a diagnostic at the JSON Pointer of its
   // as the maintainer confirmed them on 2026-11-29 (#326): "missing closing
   // )", at the ( of the group left open; "bad repetition operator", at the
   // first operator; "invalid repetition size", at the {; a non-ASCII group
-  // name, at the group's (; and "unexpected )", at that ).
+  // name, at the group's (; "unexpected )", at that ); and a Unicode class,
+  // at the backslash.
   inspect(
     stub_problems([
       stub_with(
@@ -199,7 +200,11 @@ test "a pattern that does not compile is a diagnostic at the JSON Pointer of its
         "b", "\"request\": { \"path\": { \"pattern\": \"/café/(?P<é>x)\" } }",
       ),
       stub_with(
-        "c", "\"request\": { \"query\": { \"~q\": { \"pattern\": \")\" } } }",
+        "c",
+        (
+          #|"request": { "query": { "~q": { "pattern": ")" } },
+          #|  "headers": { "X-Region": { "pattern": "\\p{Greek}+" } } }
+        ),
       ),
     ]),
     content=(
@@ -209,6 +214,7 @@ test "a pattern that does not compile is a diagnostic at the JSON Pointer of its
       #|a.json: /stubs/0/request/body/pattern: is not a valid pattern: position 1: invalid repetition size {1001}
       #|a.json: /stubs/1/request/path/pattern: is not a valid pattern: position 6: non-ASCII capture group name (?P<é> is not supported in smock's RE2 subset
       #|a.json: /stubs/2/request/query/~0q/pattern: is not a valid pattern: position 0: unexpected )
+      #|a.json: /stubs/2/request/headers/X-Region/pattern: is not a valid pattern: position 0: Unicode class \p{Greek} is not supported in smock's RE2 subset
     ),
   )
 }

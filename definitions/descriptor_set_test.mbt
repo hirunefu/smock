@@ -60,6 +60,40 @@ test "a Mock's grpc.descriptorSet names a Descriptor set in the body-file subdir
 }
 
 ///|
+test "two Mocks whose sets define one package in two versions load, each with its own version" {
+  // g.proto, of package g, whose message R has the string field a, and in
+  // the second version the string field b too.
+  let v1 = b"\x0a\x1c\x0a\x07g.proto\x12\x01g\x22\x0e\x0a\x01R" +
+    b"\x12\x09\x0a\x01a\x18\x01\x20\x01\x28\x09"
+  let v2 = b"\x0a\x27\x0a\x07g.proto\x12\x01g\x22\x19\x0a\x01R" +
+    b"\x12\x09\x0a\x01a\x18\x01\x20\x01\x28\x09" +
+    b"\x12\x09\x0a\x01b\x18\x02\x20\x01\x28\x09"
+  let snapshot = load_mocks(
+    (
+      #|[{ "name": "g-v1", "hosts": ["v1.g.svc"], "grpc": { "descriptorSet": "v1/g.binpb" } },
+      #| { "name": "g-v2", "hosts": ["v2.g.svc"], "grpc": { "descriptorSet": "v2/g.binpb" } }]
+    ),
+    body_files=[("v1/g.binpb", v1), ("v2/g.binpb", v2)],
+  ).unwrap()
+  inspect(
+    snapshot.mocks
+    .iter()
+    .map(mock => {
+      let fields = mock.descriptor_set
+        .bind(set => set.find_message("g.R"))
+        .map(message => message.fields.map(field => field.name).join(", "))
+      "\{mock.name}: g.R has \{fields.unwrap_or("no definition")}"
+    })
+    .collect()
+    .join("\n"),
+    content=(
+      #|g-v1: g.R has a
+      #|g-v2: g.R has a, b
+    ),
+  )
+}
+
+///|
 test "grpc is a closed object whose descriptorSet is a string, and health and reflection booleans" {
   // Its problems `must be an object` and `must be true or false` take
   // forms that many fields share (docs/definition-files.md, "Checking a

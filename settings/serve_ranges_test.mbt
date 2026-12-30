@@ -91,7 +91,7 @@ test "ranges: each port, by its flag or its variable, takes 0 and 65535, and ref
         "--port",
         "SMOCK_PORT",
         [
-          "0", "65535", "-1", "65536", "eighty", "00000008080", "000000000000000000008080",
+          "0", "65535", "-1", "65536", "eighty", "8_080", "", "00000008080", "000000000000000000008080",
         ],
         settings => settings.port.to_string(),
       ),
@@ -114,6 +114,8 @@ test "ranges: each port, by its flag or its variable, takes 0 and 65535, and ref
       #|-1: invalid value "-1" for --port (SMOCK_PORT): must be an integer from 0 to 65535
       #|65536: invalid value "65536" for --port (SMOCK_PORT): must be an integer from 0 to 65535
       #|eighty: invalid value "eighty" for --port (SMOCK_PORT): must be an integer from 0 to 65535
+      #|8_080: invalid value "8_080" for --port (SMOCK_PORT): must be an integer from 0 to 65535
+      #|: invalid value "" for --port (SMOCK_PORT): must be an integer from 0 to 65535
       #|00000008080: 8080
       #|000000000000000000008080: 8080
       #|0: 0

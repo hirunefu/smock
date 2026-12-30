@@ -13,9 +13,9 @@
 ///|
 /// What `smock render <argv>`, with the variables `env`, makes of its
 /// settings, after the Stub ID `get-user`, `--dir defs` and `--request
-/// sample.json` unless `argv` gives them or `without` names them: `show` of
-/// the settings when they are valid, or the message a user sees when they
-/// are not.
+/// sample.json` unless `argv` gives them or `without` names them
+/// (`<stub-id>` for the Stub ID): `show` of the settings when they are
+/// valid, or the message a user sees when they are not.
 fn render_shows(
   argv : Array[String],
   env~ : Map[String, String] = {},
@@ -27,7 +27,11 @@ fn render_shows(
     argv.iter().any(arg => arg == flag || arg.has_prefix("\{flag}="))
   }
   let argv = [
-    "get-user",
+    ..if without.contains("<stub-id>") {
+      []
+    } else {
+      ["get-user"]
+    },
     ..if given("--dir") || env.contains("SMOCK_DIR") {
       []
     } else {
@@ -83,9 +87,9 @@ test "render: the Stub ID is its argument, and --dir, by its flag or SMOCK_DIR, 
 }
 
 ///|
-test "render: without --dir or SMOCK_DIR, or without --request, the command line is refused as missing a required argument" {
+test "render: without --dir or SMOCK_DIR, without --request, or without a Stub ID, the command line is refused as missing a required argument" {
   // smock render --help: "Usage: smock render --dir <dir> --request
-  // <request> [options] <stub-id>", so both are required; SMOCK_DIR is
+  // <request> [options] <stub-id>", so all three are required; SMOCK_DIR is
   // --dir's variable (docs/running.md, Settings), which the test above
   // gives alone. The words are the command-line parser's, which
   // e2e/render_test.mbt "smock render needs the definitions directory, a
@@ -104,10 +108,12 @@ test "render: without --dir or SMOCK_DIR, or without --request, the command line
     [
       first_line(render_shows([], without=["--dir"], shown)),
       first_line(render_shows([], without=["--request"], shown)),
+      first_line(render_shows([], without=["<stub-id>"], shown)),
     ].join("\n"),
     content=(
       #|parse: error: the following required argument was not provided: 'dir'
       #|parse: error: the following required argument was not provided: 'request'
+      #|parse: error: 'stub-id' requires at least 1 values but only 0 were provided
     ),
   )
 }
@@ -287,6 +293,35 @@ test "render: it takes --body-file-dir and --header-size-limit, by their flags o
       #|0: as smock serve
       #|1073741825: as smock serve
       #|16KiB: as smock serve
+    ),
+  )
+}
+
+///|
+test "render: --help names its argument, its inputs and the settings it shares with serve" {
+  // smock render takes --header-size-limit as smock serve does
+  // (docs/commands.md), so its help gives the range docs/running.md's
+  // Settings table gives: from 1 to 1073741824.
+  inspect(
+    subcommand_help("render", @settings.render_command()),
+    content=(
+      #|Usage: smock render --dir <dir> --request <request> [options] <stub-id>
+      #|
+      #|Render a Stub's response for a sample request, as the Admin API render operation does, and print it as JSON: the time and the seed it used, the status, the headers and the body or events, rendered from the Stub's templates when it has them, and the Stub's conditions the sample fails, with expected and actual values. A Stub with responses renders the response the seed picks, or the one --response names, and the output shows its index. The sample may give data, values of the Data buckets of the Stub's Mock, which are read in place of their initial values. The output shows the values the Stub's variables would write, rendered against the sample's vars, and, as dataWrites, the writes the Stub would make; nothing is written. A CRUD Stub renders the answer its operation would give to the sample. Exits with status 1 if the definitions directory is invalid, no Stub has the ID, the Stub has no response at the index given, the sample request is not valid, the sample's data names a Data bucket the Mock does not declare or breaks a keyed bucket's rules, or the sample fits no operation of a CRUD Stub.
+      #|
+      #|Arguments:
+      #|  stub-id  The ID of a Stub from the Definition files.
+      #|
+      #|Options:
+      #|  -h, --help                               Show help information.
+      #|  --dir <dir>                              The definitions directory, read as smock serve reads it. [env: SMOCK_DIR]
+      #|  --body-file-dir <body-file-dir>          The body-file subdirectory of the definitions directory. [env: SMOCK_BODY_FILE_DIR] [default: files]
+      #|  --template-env <template-env>            The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default. [env: SMOCK_TEMPLATE_ENV]
+      #|  --header-size-limit <header-size-limit>  The most bytes a request head (request line and header fields) may take, from 1 to 1073741824. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead. [env: SMOCK_HEADER_SIZE_LIMIT] [default: 16384]
+      #|  --request <request>                      A file that holds the sample request as JSON: {method, path, query, headers, body, session, vars, data}, each optional.
+      #|  --time <time>                            The time the sample request is received at, as an RFC 3339 date-time such as 2026-10-12T14:30:05Z. Default: now.
+      #|  --seed <seed>                            The seed of the random source the rendering draws from, from 0 to 9007199254740991. Default: the Stub's fault.seed, or a fresh seed when it has none.
+      #|  --response <response>                    The index of the response to render among the Stub's responses, from 0. A Stub with response takes 0 only. Default: the response the seed picks.
     ),
   )
 }

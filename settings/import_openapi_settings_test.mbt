@@ -132,7 +132,7 @@ test "import-openapi: --output names a .json, .yaml or .yml file, whose own name
 }
 
 ///|
-test "import-openapi: without --mock or without --output, the command line is refused as missing a required argument" {
+test "import-openapi: without --mock, without --output or without the document, the command line is refused as missing a required argument" {
   // docs/commands.md, smock import-openapi: --mock and --output are each
   // "Required", and the command exits with "2 for a usage error". The
   // words are the command-line parser's, which e2e/import_openapi_test.mbt
@@ -146,14 +146,26 @@ test "import-openapi: without --mock or without --output, the command line is re
   // words.
   let mock = (settings : @settings.ImportOpenapiSettings) => settings.mock
   let first_line = (text : String) => text.split("\n").next().unwrap_or("")
+  let without_document = try
+    @settings.import_openapi_command().parse(
+      argv=["--mock", "m", "--output", "m.json"],
+      env={},
+    )
+  catch {
+    err => "parse: \{err}"
+  } noraise {
+    _ => "parsed"
+  }
   inspect(
     [
       first_line(import_shows([], without=["--mock"], mock)),
       first_line(import_shows([], without=["--output"], mock)),
+      first_line(without_document),
     ].join("\n"),
     content=(
       #|parse: error: the following required argument was not provided: 'mock'
       #|parse: error: the following required argument was not provided: 'output'
+      #|parse: error: 'document' requires at least 1 values but only 0 were provided
     ),
   )
 }
@@ -213,7 +225,9 @@ test "import-openapi: --hosts lists Hosts a Definition file can declare, none th
       import_shows(["--hosts="], hosts),
       import_shows(["--hosts", ":8080"], hosts),
       import_shows(["--hosts", "*.example.com"], hosts),
+      import_shows(["--hosts", "a.test,users:http"], hosts),
       import_shows(["--hosts", "a.test,,b.test"], hosts),
+      import_shows(["--hosts", "a.test, b.test"], hosts),
       import_shows(["--hosts", "pets.test,b.test,PETS.test.:8080"], hosts),
       // docs/definition-files.md, Hosts and the Default Mock: "An IPv6
       // address without a port may also be written without brackets, and
@@ -236,7 +250,9 @@ test "import-openapi: --hosts lists Hosts a Definition file can declare, none th
       #|[]
       #|invalid value ":8080" for --hosts: ":8080" must be a host name or an IP address, optionally with a port, such as users.example.com or [::1]:8080
       #|invalid value "*.example.com" for --hosts: "*.example.com" must be an exact name: Hosts have no wildcards
+      #|invalid value "a.test,users:http" for --hosts: "users:http" must be a host name or an IP address, optionally with a port, such as users.example.com or [::1]:8080
       #|invalid value "a.test,,b.test" for --hosts: "" must be a host name or an IP address, optionally with a port, such as users.example.com or [::1]:8080
+      #|invalid value "a.test, b.test" for --hosts: " b.test" must be a host name or an IP address, optionally with a port, such as users.example.com or [::1]:8080
       #|invalid value "pets.test,b.test,PETS.test.:8080" for --hosts: "PETS.test.:8080" is the same Host as "pets.test": Hosts are compared in lower case, without the port and a trailing dot
       #|invalid value "[::1],::1" for --hosts: "::1" is the same Host as "[::1]": Hosts are compared in lower case, without the port and a trailing dot
       #|[::1:8080,[::1]:8080]
@@ -478,5 +494,32 @@ test "import-openapi: a real path lies under a directory when it is below it, no
     .map(Bool::to_string)
     .join(" "),
     content="true true true false false false",
+  )
+}
+
+///|
+test "import-openapi: --help names its argument and its flags, none of which has a variable" {
+  // docs/importing-openapi.md, the arguments: "The flags belong to one run,
+  // so none has an SMOCK_ variable", so no flag's help names one.
+  inspect(
+    subcommand_help("import-openapi", @settings.import_openapi_command()),
+    content=(
+      #|Usage: smock import-openapi --mock <mock> --output <output> [options] <document>
+      #|
+      #|Convert an OpenAPI 3.0, 3.1 or 3.2 document into a Definition file, once: it declares one Mock, unless --declare-mock is off, with a Stub for each response of each operation, and for each further named example, which matches the operation's method and path. The main response answers by default, and each other one when the request sends Smock-Status with its key as the document writes it, such as Smock-Status: 404. A further named example answers when the request sends Smock-Example with its name too, such as Smock-Example: dog. smock never reads OpenAPI when it serves. Prints every problem, one per line, as smock check does, then a summary line, and exits with status 1 if nothing was written.
+      #|
+      #|Arguments:
+      #|  document  The OpenAPI document: a JSON file, whose name ends in .json, or a YAML file, read as YAML 1.2, whose name ends in .yaml or .yml.
+      #|
+      #|Options:
+      #|  -h, --help                     Show help information.
+      #|  --mock <mock>                  The name of the Mock the Definition file declares. Every Stub ID starts with it.
+      #|  --hosts <hosts>                The Mock's Hosts, separated by commas, such as petstore.test,pets.internal:8080. None by default: the only Mock of a definitions directory is the Default Mock and needs none; with several Mocks, give its Hosts. The document's servers never become Hosts.
+      #|  --declare-mock <declare-mock>  Whether the file declares the Mock: on or off. Off, it holds only the Stubs, for a Mock declared by hand in another file, such as to set default, noMatch or journal; --hosts is then refused. [default: on]
+      #|  --ref-dir <ref-dir>            The directory that references to other files are followed in, by default the document's own. The document must lie under it. A reference that leads outside it, by its path or through a symlink, is an error: so a downloaded document cannot copy a file such as ../../.npmrc into the Definition file. smock never reads URLs.
+      #|  --output <output>              The Definition file to write. Its name picks the format: .yaml or .yml writes YAML, with comments that map each Stub back to the document, and .json writes JSON. Its directory must exist. The file is written to a temporary file whose name starts with ., then renamed, so a smock that watches the directory never reads half a file.
+      #|  --base-path <base-path>        A path to put in front of every path, such as /mock/petstore, to mount the API where the system under test calls it. It replaces the paths of the document's servers, which are then not read: / means no prefix. It must start with / and hold no ? or #. By default, the path of the first server of the operation, else of its Path Item, else of the document, is put in front.
+      #|  --overwrite <overwrite>        Whether an existing --output is replaced: on or off. Off, an existing file is refused before the document is read, and nothing is written. Either way, anything but a regular file is refused, such as a directory or a symlink, and so is the document, a file it refers to, or a file that smock cannot tell from them. [default: off]
+    ),
   )
 }

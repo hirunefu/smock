@@ -213,11 +213,24 @@ test "a Mock's noMatch.headers are sent, untemplated, on its every no-match resp
         #|      "noMatch": { "status": 418,
         #|        "headers": { "Access-Control-Allow-Origin": "*",
         #|          "Vary": ["Origin", "Accept"], "X-Path": "${request.path}" } } },
-        #|    { "name": "plain", "hosts": ["plain.test"] } ],
+        #|    { "name": "plain", "hosts": ["plain.test"] },
+        #|    { "name": "cors", "hosts": ["cors.test"],
+        #|      "noMatch": { "status": 404, "headers": {
+        #|        "Access-Control-Allow-Origin": "*",
+        #|        "Access-Control-Expose-Headers": "Smock-Near-Miss, Smock-Mock" } } } ],
         #|  "stubs": [
         #|    { "id": "get-user", "mock": "web",
         #|      "request": { "method": "GET", "path": "/users/1" },
-        #|      "response": { "status": 200, "body": "user" } } ] }
+        #|      "response": { "status": 200, "body": "user" } },
+        #|    { "id": "get-order", "mock": "cors",
+        #|      "request": { "method": "GET", "path": "/orders/1" },
+        #|      "response": { "status": 200, "json": { "id": 1 } } },
+        #|    { "id": "preflight", "mock": "cors",
+        #|      "request": { "method": "OPTIONS" },
+        #|      "response": { "status": 204, "headers": {
+        #|        "Access-Control-Allow-Origin": "*",
+        #|        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE",
+        #|        "Access-Control-Allow-Headers": "Content-Type, Authorization" } } } ] }
       ),
     ),
   ])
@@ -230,6 +243,12 @@ test "a Mock's noMatch.headers are sent, untemplated, on its every no-match resp
       send("other.test", "GET", "/nothing"),
       send("web.test", "GET", "/users/1"),
       send("plain.test", "GET", "/nothing"),
+      // A browser's requests from another origin: the preflight Stub answers
+      // OPTIONS on any path, and the Mock's headers go on what no Stub
+      // matches only.
+      send("cors.test", "OPTIONS", "/orders/2"),
+      send("cors.test", "GET", "/orders/2"),
+      send("cors.test", "GET", "/orders/1"),
     ].join("\n---\n"),
     content=(
       #|418
@@ -257,6 +276,23 @@ test "a Mock's noMatch.headers are sent, untemplated, on its every no-match resp
       #|404
       #|Content-Type: application/json
       #|{"error":"no Stub matched"}
+      #|---
+      #|204
+      #|Access-Control-Allow-Origin: *
+      #|Access-Control-Allow-Methods: GET, POST, PUT, DELETE
+      #|Access-Control-Allow-Headers: Content-Type, Authorization
+      #|
+      #|---
+      #|404
+      #|Content-Type: application/json
+      #|Access-Control-Allow-Origin: *
+      #|Access-Control-Expose-Headers: Smock-Near-Miss, Smock-Mock
+      #|Smock-Near-Miss: get-order; failed=path
+      #|{"error":"no Stub matched"}
+      #|---
+      #|200
+      #|Content-Type: application/json
+      #|{"id":1}
     ),
   )
 }
