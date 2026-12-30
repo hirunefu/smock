@@ -173,14 +173,8 @@ such as Mock, Stub and Session.
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md) has the contribution policy, and
   describes the modules and packages, the pinned MoonBit toolchain, how
-  to build and test smock, and how its tests are judged: what makes a
-  good test, how mutants measure the suite, and when a test may be
-  removed.
-- [ledgers/](ledgers/use-cases.md) holds two of the four ledgers that
-  judge the tests: the [use-case ledger](ledgers/use-cases.md), each
-  documented feature and message with the tests that check it, and the
-  [boundary ledger](ledgers/boundaries.md), each documented limit with its
-  tests at the limit and just past it.
+  to build and test smock, what CI runs, what makes a good test, and when
+  a test may be removed.
 - [bench/README.md](../bench/README.md) describes the release benchmark:
   how to run it on a machine, on GKE Autopilot and in CI, what a run
   writes, and how to compare runs.
@@ -188,9 +182,11 @@ such as Mock, Stub and Session.
   which reads smock's LLM responses with the vendors' official SDKs in
   CI: what it checks, how to run it, and how to raise a pin.
 - [merging-into-main.md](merging-into-main.md) is the maintainer's
-  checklist before an integration branch is merged into `main`.
+  checklist before an integration branch is merged into `main`, with the
+  local benchmark for a change to the request path.
 - [releasing.md](releasing.md) says how the maintainer makes a release,
-  and how the dependency updates that Dependabot proposes are merged.
+  the benchmark before it included, and how the dependency updates that
+  Dependabot proposes are merged.
 - [adr/](adr/) holds the architecture decisions, one file each:
   - [ADR 0001](adr/0001-moonbit-with-c-only-for-tls.md) writes smock in
     MoonBit, with C only for TLS.
@@ -204,9 +200,12 @@ such as Mock, Stub and Session.
   - [ADR 0005](adr/0005-http2-comes-from-moonhttp.md) takes HTTP/2's
     framing, HPACK and connection state from moonbitstack/moonhttp, a
     MoonBit module with no I/O and no C.
-  - [ADR 0006](adr/0006-tests-are-judged-by-four-ledgers.md) judges the
-    tests by four ledgers that leave nothing unexplained, with mutants as
-    the measure and no percentage as a target or a gate.
+  - [ADR 0006](adr/0006-tests-are-judged-by-four-ledgers.md) judged the
+    tests by four ledgers, with mutants as the measure. ADR 0007
+    supersedes it.
+  - [ADR 0007](adr/0007-no-standing-measure-judges-the-tests.md) holds the
+    tests by review and by the suites, with no standing measure of them,
+    and runs the benchmark before a release.
 - [GLOSSARY.md](../GLOSSARY.md) defines the domain terms, and the words
   to avoid for each.
 - [`schema/v1/fixtures/README.md`](../schema/v1/fixtures/README.md) says
