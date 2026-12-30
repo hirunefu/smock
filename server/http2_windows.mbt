@@ -44,6 +44,19 @@ priv struct WindowWait {
 }
 
 ///|
+/// The wait of a slow write with `rest` octets still to send.
+fn WindowWait::new(rest : Int32) -> WindowWait {
+  {
+    ready: @async.CondVar::Cond(),
+    rest,
+    woken: false,
+    claim: 0,
+    deadline: forever,
+    watched: false,
+  }
+}
+
+///|
 /// The client has widened the window of `stream` with WINDOW_UPDATE, or,
 /// for 0, that of the connection: progress, which restarts the write
 /// timeout of the slow writes that wait for that window. Then the slow
@@ -212,14 +225,29 @@ fn H2Connection::begin_wait(
   stream : Int32,
   rest : Int32,
 ) -> Unit {
-  self.blocked[stream] = {
-    ready: @async.CondVar::Cond(),
-    rest,
-    woken: false,
-    claim: 0,
-    deadline: forever,
-    watched: false,
+  self.blocked[stream] = WindowWait::new(rest)
+}
+
+///|
+/// The task of a slow write, for which `claim` octets of the connection
+/// window were still set aside, has sent `n` of the `window` octets it might
+/// send. Returns how many stay set aside for it: what `n` left of `claim`,
+/// or none when the windows have shrunk since, which leave part of `claim`
+/// unsent. The streams waiting after this one may then send that part.
+fn H2Connection::spend_claim(
+  self : H2Connection,
+  claim : Int32,
+  n : Int32,
+  window~ : Int32,
+) -> Int32 {
+  if window < claim {
+    self.claimed -= claim
+    self.widened(0)
+    return 0
   }
+  let used = if n < claim { n } else { claim }
+  self.claimed -= used
+  claim - used
 }
 
 ///|
@@ -348,17 +376,7 @@ async fn[S : @io.Writer + ReadOutput] H2Connection::trickle(
       }
       rest = rest[n:]
     }
-    if window < claim {
-      // Windows that shrank since leave part of what was set aside: the
-      // streams waiting after this one may send it.
-      self.claimed -= claim
-      claim = 0
-      self.widened(0)
-    } else {
-      let used = if n < claim { n } else { claim }
-      claim -= used
-      self.claimed -= used
-    }
+    claim = self.spend_claim(claim, n, window~)
     if last {
       if end {
         self.streams.ended_by_smock(stream)
@@ -374,14 +392,7 @@ async fn[S : @io.Writer + ReadOutput] H2Connection::trickle(
     let wait = match held {
       Some(wait) => wait
       None => {
-        let wait : WindowWait = {
-          ready: @async.CondVar::Cond(),
-          rest: 0,
-          woken: false,
-          claim: 0,
-          deadline: forever,
-          watched: false,
-        }
+        let wait = WindowWait::new(0)
         held = Some(wait)
         wait
       }
