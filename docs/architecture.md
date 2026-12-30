@@ -1,0 +1,160 @@
+# Architecture
+
+This document is for a person who is about to change smock. It follows a
+request through the code, says what each package may import and which
+rules keep the code simple, and lists [what to touch](#what-to-touch) for
+each common kind of change. The [glossary](../GLOSSARY.md) defines the
+terms, and [Layout](../CONTRIBUTING.md#layout) says what each package and
+directory holds.
+
+smock is a pure core with a thin edge. The core takes a request and gives
+an answer, with no I/O. The edge, which is native only, carries octets,
+files and the time to it:
+
+```text
+cmd/smock -> server       sockets, TLS, HTTP/1.1 and HTTP/2 loops, Admin API
+              -> engine       match, state, render, Journal
+                  -> definitions  Definition files to a Snapshot
+                      -> template, llm, and the protocol modules
+```
+
+## From Definition files to a Snapshot
+
+1. `defdir` reads the definitions directory into a `DefinitionSet`, names
+   and bytes: `load` at the start, for `smock check` and for
+   `smock render`, and `read` for a reload (`Reloader::check`,
+   `server/reload.mbt`).
+2. `validate` (`definitions/definitions.mbt`) parses each file
+   (`parse_file`), notes the Mocks, buckets and Descriptor sets that the
+   files declare, then reads the rest (`Reader::read_file`). A problem is a
+   `Diagnostic`, a file, a JSON Pointer and a message, and reading goes on
+   after it, so one run reports them all.
+3. `File::read_stub` (`definitions/stub.mbt`) reads what every Stub has. The
+   `KindReader` of the Stub's kind reads the rest: `http.mbt`, `grpc.mbt` or
+   `crud.mbt`. HTTP and gRPC Stubs share `OrdinaryReader`: the request
+   conditions (`conditions.mbt`, `json_condition.mbt`), the Scenario clause,
+   the responses (`response.mbt`, `body.mbt`) and the writes.
+4. `TemplateReader` parses every template. A response as written is
+   rendered here, once, and keeps the result.
+5. `ValidSet::snapshot` makes the `Snapshot`: each Mock with its Stubs in
+   matching order, its match index (`match_index.mbt`) and its gRPC Stubs by
+   path. `Snapshot::warnings` (`warnings.mbt`) finds the Stubs that can
+   never match.
+
+`Engine::reload` swaps a new Snapshot in, in one step. An Ephemeral Stub
+goes through the same reader (`definitions/ephemeral.mbt`).
+
+## From the socket to the Journal
+
+Over HTTP/1.1:
+
+1. `MockPorts::accept` (`server/listeners.mbt`) takes the connection. On the
+   TLS port, `MockPorts::serve_tls` does the handshake, and ALPN chooses
+   HTTP/1.1 or HTTP/2.
+2. `serve_connection` (`server/http1.mbt`) reads and feeds `@http1.Parser`.
+   A connection that opens with HTTP/2's preface goes to
+   `MockPorts::serve_http2`.
+3. `H1Connection::respond` makes the engine's request (`to_engine_request`),
+   and `MockPorts::decide` (`server/requests.mbt`) finds the Session and
+   calls `Engine::handle`.
+4. `Engine::answer` (`engine/engine.mbt`) takes the steps of every request:
+   the Mock by its Host; the first Stub that matches, Ephemeral Stubs before
+   the others (`engine/match.mbt`); the Scenario's move; the Near miss, when
+   nothing matched (`engine/near_miss.mbt`); the decision; and the Journal
+   entry, not yet committed (`Journal::entry`).
+5. `decide` (`engine/decide.mbt`) makes the writes, picks a response and
+   plans it (`Reply::plan`, in `engine/http.mbt` and `engine/grpc.mbt`), or
+   runs a CRUD Stub's operation (`engine/crud.mbt`). `with_faults`
+   (`engine/fault.mbt`) adds the delay and the connection Fault.
+   `smock render` calls the same `decide`, over a store made from the sample.
+6. `H1Connection::respond` writes the `ResponsePlan`, or
+   `H1Connection::carry_out` does when it has a delay, a Fault or a stream.
+   `MockPorts::commit` appends the entry to the Journal just before the last
+   bytes, and `MockPorts::done` gives it its duration and counts the request.
+
+Over HTTP/2, `H2Connection::serve` (`server/http2.mbt`) reads frames, and
+moonhttp's `Conn` turns them into events. `H2Connection::hand`
+(`server/http2_received.mbt`) handles each event. `H2Connection::respond`
+(`server/http2_answers.mbt`) takes steps 3 to 6 for one stream, and
+`send_answer` queues the answer as the windows allow.
+
+A gRPC call is an HTTP/2 stream that `answer_call` (`server/grpc.mbt`)
+answers. It checks the framing and takes the message out of it.
+`Engine::handle_call` (`engine/grpc.mbt`) decodes the message with the Mock's
+Descriptor set, goes through the same `Engine::answer`, and gives an answer
+whose message is encoded. `queue_reply` frames it and adds the trailers.
+
+## What each package may import
+
+| Package | Imports, besides core |
+|---|---|
+| `template` | `cookies`, `log`, `prng`, `unicode`, which import nothing of smock |
+| `llm` | `template`, `prng` |
+| `definitions` | `llm`, `template`, the protocol modules |
+| `engine` | the packages above, the protocol modules |
+| `serverparsers`, `importopenapi` | the packages above but `engine`, the protocol modules |
+
+`scripts/check-no-io.sh` holds these packages and the protocol modules free of
+I/O: they import only each other and core, read no environment, bind no C, and
+build for `wasm-gc`. It does not check the direction, but a cycle does not
+compile. The time and the random numbers come in as arguments (`now~`,
+`rand~`). `cmd/smock` and `server` run the engine; `settings` imports it for
+its limits and defaults alone.
+
+## The rules that keep it simple
+
+- **One idea has one place.** A request and `smock render` run the same
+  `decide`, and HTTP and gRPC the same `Engine::answer` and `send_answer`.
+- **A kind is a variant, not a flag.** `Serves` is `Http`, `Grpc` or `Crud`,
+  and each has a file in `definitions` and one in `engine`. A `match` on it
+  has no catch-all, so the compiler points at each place a new kind needs.
+- **A state that cannot happen cannot be written.** What one kind alone has
+  is inside its variant: only a gRPC answer holds trailers (`Body::Grpc`).
+- **A value as written is a template that inserts nothing.** A field has one
+  type and one reader, with `template` on or off (`Content`).
+- **What depends only on the Definition files is done at load**, such as
+  compiling patterns and encoding a reply as written. The path of a request
+  allocates as little as it can: see the comments in `Engine::answer`.
+- **A function is one list of steps.** `Startup::run` (`server/server.mbt`)
+  is the list of the start-up's steps. Split a long function where its steps
+  part, not in the middle of one. A `match` with an arm for each case may be
+  long.
+- **`pub` is for another package**, or for a test of the package from outside.
+
+## What to touch
+
+The files are in the order to edit them. **A place in bold is easy to forget:
+neither the compiler nor a plain test of the new feature points at it.** For
+the others, `moon check --deny-warn --target all` or that test does.
+
+What every row leaves out:
+
+- A change to the format of Definition files also changes
+  `schema/v1/definitions.json`, with a file in `schema/v1/fixtures/valid/` and
+  one in `invalid/`.
+- A user sees most of these changes: add an entry to `CHANGELOG.md`, and a new
+  term to `GLOSSARY.md`.
+- Some tests quote a whole list, such as the operators in a message or the
+  settings in the help. They fail when the list grows, and change with it.
+
+A document named without a directory is in `docs/definition-files/`, and a
+file named without one is in the directory named before it.
+
+| To add | Code | Tests | Documents and contracts |
+|---|---|---|---|
+| A request condition | `definitions/conditions.mbt`: `Conditions`, `no_conditions`, `File::read_conditions`. `engine/match.mbt`: `Incoming::meets`. `engine/near_miss.mbt`: `Condition`, `Failed`, `Incoming::explain`, **`Incoming::failed`**, or the Near miss leaves it out. `definitions/warnings.mbt`: **`request_shadows`**, or `smock check` warns of Stubs that do match. `definitions/grpc.mbt`: **`File::refuse_fields`**, when a gRPC call has no such thing. | `definitions/stub_fields_test.mbt`, `engine/conditions_test.mbt`, `engine/near_miss_test.mbt`, `definitions/warnings_test.mbt` | `matching.md` and, for gRPC Stubs, `grpc.md`; `openapi/admin.json`: the names of a `NearMiss` condition |
+| An operator | `definitions/json_condition.mbt`: `Expected`, `json_operators`, `read_json_operator`, `contains`, and `missing_meets` when a missing key can meet it. `definitions/conditions.mbt`, when it is also for values outside `json`: `ValueTest`, `value_operators`, `read_value_condition`. `definitions/grpc_conditions.mbt`: `unpadded_condition`, **`ConditionCheck::operator_condition`**, or it loads on a gRPC Stub and never matches. `engine`: `near_miss.mbt`, and for values `match.mbt`, `cookies.mbt` and `decide.mbt`. | `definitions/operators_test.mbt`, `json_operators_test.mbt`, `grpc_conditions_test.mbt`; `engine/operators_test.mbt`, `json_operators_test.mbt` | `matching.md` |
+| A kind of response body | `definitions/body.mbt`: `BodyTemplate`, `File::read_body`, `BodyTemplate::render`, **`response_bodies`**, or a second body beside it, or one on a gRPC Stub, loads. When what it sends is neither bytes, events nor an LLM reply: `RenderedBody`, `Body` (`engine/engine.mbt`), `engine/http.mbt`, `server/http1_responses.mbt`, `server/http2_answers.mbt`. | `definitions/stub_fields_test.mbt`, `engine/responses_test.mbt`, `engine/render_test.mbt` | `responses.md`, `grpc.md` |
+| A member of a response | `definitions/response.mbt`: `ResponseFields`. `definitions/http.mbt`: `HttpResponse`, `read_http_response`. `definitions/grpc.mbt`: **`File::refuse_reply`**, or a gRPC Stub takes it and ignores it. `engine/http.mbt`: `plan`, with **`room`** for each header field it adds. A member of `grpc` goes in `definitions/grpc_reply.mbt` and `engine/grpc.mbt`. | `definitions/stub_fields_test.mbt`, `engine/responses_test.mbt` | `responses.md` or `grpc.md` |
+| A template helper | The file of its family, such as `template/strings.mbt`: the enum, its `name`, the list of helpers, the function that gives the value. A new family: `Helper` and `families` in `template/expr.mbt`, `Context::eval` in `template/render.mbt`. | The family's test in `template`, such as `strings_test.mbt` | `template-helpers.md`; `docs/mockoon/mapping-reference.md`, when Mockoon has it |
+| A setting of `smock serve` | `settings/serve.mbt`: a field of `ServeSettings`, its value in `unread`, and its row in `serve_settings`. Then where it is used, most often `Startup::new` or `Startup::mock_ports` in `server/server.mbt`. A setting that changes how files load has its row in `loading_settings`, and **a field in `settings/check.mbt` and `settings/render.mbt`**. | `settings/serve_values_test.mbt` or `serve_ranges_test.mbt`, `e2e/settings_test.mbt` (the help) | `docs/running.md`, `docs/commands.md` when `smock check` takes it; `charts/smock/` only when the chart sets it itself |
+| An LLM API | A new file in `llm` with its `Form`, its JSON body and its stream, such as `llm/chat.mbt`. `llm/api.mbt`: `Api`, `Api::form`, `apis`, or no Definition file can name it. | New files in `llm`, `engine/llm_golden_test.mbt`, `llm-sdks/` | `llm-apis.md`, `llm-errors.md` |
+| A connection Fault | `definitions/faults.mbt`: `ConnectionKind`, `name`, `connection_kind`, **the message in `read_connection_fault`**. `engine/journal.mbt`: **the status in `Journal::entry`**, when the Fault sends none. `server`: `H1Connection::carry_out`, `send_answer`, `MockoonLines::transaction_line`; and, when it sends a part of the answer, **`queue`** (`http2_answers.mbt`), **`open_events`** (`http2_events.mbt`) and **`queue_reply`** (`grpc.mbt`). | `definitions/fault_fields_test.mbt`, `engine/faults_test.mbt`, `e2e/faults_test.mbt`, `http2_faults_test.mbt`, `grpc_faults_test.mbt` | `faults.md`; `openapi/admin.json`: `fault` of a `JournalEntry` |
+| An Admin API operation | `openapi/admin.json` first. `engine`: a method of `Engine` in the file of its subject, such as `engine/data.mbt`; a new way to fail is a variant of `AdminError` (`engine/admin.mbt`), answered in `Admin::refused` (`server/ephemeral.mbt`). `server`: a handler in the file of its subject, and its row in `routes` (`server/admin.mbt`). | `engine/data_admin_test.mbt` and `e2e/data_admin_test.mbt`, or those of its subject; the e2e tests check each reply against the contract | `docs/admin-api.md` |
+| A metric | The struct of its subject in `server`: `Traffic`, `JournalMetrics`, `StateMetrics`, `ProcessMetrics` or `LogMetrics`: a field and its registration in `register`. A value that is read, not counted, also goes in `update`, which `refresh_metrics` (`server/admin.mbt`) calls before a scrape. | `e2e/traffic_test.mbt`, `metrics_test.mbt`, `process_metrics_test.mbt` | `docs/admin-api.md` |
+| A kind of Stub | `definitions/stub.mbt`: `Serves` and `WrittenStub::kind`. A new file in `definitions` with its type and its `KindReader`, and one in `engine` with its answer. Then where the compiler points: `match_index.mbt` and `warnings.mbt` in `definitions`; `match.mbt`, `near_miss.mbt`, `decide.mbt` and `render.mbt` in `engine`. | A new test file in both packages | A new document, listed in `docs/README.md` |
+| A CLI command | A new file in `settings` with its `Command` and `from_matches`. `cmd/smock/main.mbt`: `subcommands`, and the arm of its name, or the command prints the help. | A new settings test and a new e2e test | `docs/commands.md` |
+| A field of the Journal entry | `engine/journal.mbt`: `JournalEntry`, `Journal::entry`, `vacated`, `to_json`, and **`JournalEntry::counted`** when its size varies. A value that the decision gives comes through `Decision` (`engine/decide.mbt`). | `engine/journal_test.mbt`, `engine/journal_wbtest.mbt` | `openapi/admin.json`: `JournalEntry`; `docs/admin-api.md` |
+
+Moving a function to another file of its package changes nothing else: its
+callers do not name the file.
