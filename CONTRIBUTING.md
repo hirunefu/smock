@@ -337,8 +337,9 @@ tested the same tree (`scripts/ci-plan.sh`). Every other job runs.
 
 Some workflows run apart: `bench-tests.yml`, when `bench/` or a script it
 uses changes; `unicode-data.yml`, when the Unicode data or its generator
-changes, and weekly; and `benchmark.yml` and `e2e-repeat.yml`, only when
-started by hand.
+changes, and weekly; `schema-pages.yml`, which publishes the JSON Schema
+when a push to `main` changes it; and `benchmark.yml` and
+`e2e-repeat.yml`, only when started by hand.
 
 ## What makes a good test
 
@@ -405,12 +406,17 @@ Two tests that reach the same code may still show different things. Keep a
 test that is:
 
 - the only one of a feature, a documented limit, a rule of an ADR, a
-  message a user sees, or a closed bug;
+  message a user sees, an Admin API reply's endpoint and status, or a
+  closed bug;
+- of a documented example that nothing else runs;
 - of a constant that a spec or a vendor's published API fixes;
 - of behaviour that a dependency provides, such as the HTTP/2 rules and
   limits that moonhttp enforces, so that an upgrade that drops one fails
   ([ADR 0005](docs/adr/0005-http2-comes-from-moonhttp.md));
-- of smock's own C, or that native, release and wasm-gc builds agree.
+- of smock's own C, or that native, release and wasm-gc builds agree;
+- part of an overlap made on purpose: the goldens, the Admin API contract
+  checker's own tests, the codec tests on protoc's fixtures, the boundary
+  pairs of `settings`, and the reloads of files behind symlinks.
 
 Coverage alone, a similar text, a target count or CI's speed is no reason
 to remove one.
