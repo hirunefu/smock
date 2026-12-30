@@ -327,23 +327,7 @@ async fn[S : @io.Reader + @io.Writer] serve_connection(
     }
     let out : WatchedStream[S] = { stream, watchdog, }
     // Every wait below keeps this one object, rather than each of its parts.
-    let state : ConnectionLoop = {
-      parser: @http1.Parser(
-        header_size_limit=settings.header_size_limit,
-        header_count_limit=settings.header_count_limit,
-        body_limit=settings.body_limit,
-      ),
-      buf: FixedArray::make(16 * 1024, b'\x00'),
-      watchdog,
-      connection,
-      idle_timeout: settings.idle_timeout_ms.to_int64(),
-      read_timeout: settings.read_timeout_ms.to_int64(),
-      now,
-      idle_deadline: now + settings.idle_timeout_ms.to_int64(),
-      read_deadline: None,
-      read_since: now,
-      last_read: Stopwatch::start(),
-    }
+    let state = ConnectionLoop::new(settings, watchdog, connection, now)
     if h2c {
       match state.read_preface(stream) {
         Absent => ()
@@ -371,36 +355,14 @@ async fn[S : @io.Reader + @io.Writer] serve_connection(
           state.now = @async.now()
         }
         NeedMore => {
-          let parser = state.parser
-          let deadline = if parser.in_request() {
-            // The request began with the bytes of the last read, or earlier.
-            let deadline = state.read_deadline.unwrap_or(
-              state.read_since + state.read_timeout,
-            )
-            state.read_deadline = Some(deadline)
-            deadline
-          } else {
-            state.read_deadline = None
-            state.idle_deadline
-          }
-          let remaining = deadline - state.now
-          if remaining <= 0L {
+          let deadline = state.next_deadline()
+          if !state.begin_read(deadline, idle=!state.parser.in_request()) {
             return
           }
-          if state.connection is Some(connection) {
-            connection.idle = !parser.in_request()
-          }
-          // Past the deadline, the watchdog ends the task group, and with
-          // it this read and the connection.
-          state.watchdog.reading(deadline, state.now)
           let n = @io.Reader::read(stream, state.buf)
-          state.watchdog.stop_reading()
-          if state.connection is Some(connection) {
-            connection.idle = false
+          if !state.end_read(n) {
+            return
           }
-          guard n > 0 else { return }
-          state.last_read = Stopwatch::start()
-          state.now = @async.now()
           state.read_since = state.now
           state.parser.feed(state.buf.unsafe_reinterpret_as_bytes()[:n])
         }
@@ -458,4 +420,84 @@ priv struct ConnectionLoop {
   /// Started at the last read, which brought the last byte of every request
   /// the parser holds complete.
   mut last_read : Stopwatch
+}
+
+///|
+/// The state of a connection that opens at `now`. `watchdog` keeps the
+/// timeouts of its waits, and `connection`, when given, is told whether it
+/// is idle.
+fn ConnectionLoop::new(
+  settings : @settings.ServeSettings,
+  watchdog : Watchdog,
+  connection : Connection?,
+  now : Int64,
+) -> ConnectionLoop {
+  let idle_timeout = settings.idle_timeout_ms.to_int64()
+  {
+    parser: @http1.Parser(
+      header_size_limit=settings.header_size_limit,
+      header_count_limit=settings.header_count_limit,
+      body_limit=settings.body_limit,
+    ),
+    buf: FixedArray::make(16 * 1024, b'\x00'),
+    watchdog,
+    connection,
+    idle_timeout,
+    read_timeout: settings.read_timeout_ms.to_int64(),
+    now,
+    idle_deadline: now + idle_timeout,
+    read_deadline: None,
+    read_since: now,
+    last_read: Stopwatch::start(),
+  }
+}
+
+///|
+/// The deadline of the next read of the HTTP/1.1 loop: that of the request
+/// in progress, which began with the bytes of the last read, or earlier, or
+/// else that of an idle connection.
+fn ConnectionLoop::next_deadline(self : ConnectionLoop) -> Int64 {
+  if !self.parser.in_request() {
+    self.read_deadline = None
+    return self.idle_deadline
+  }
+  let deadline = self.read_deadline.unwrap_or(
+    self.read_since + self.read_timeout,
+  )
+  self.read_deadline = Some(deadline)
+  deadline
+}
+
+///|
+/// Makes ready for a read that waits until `deadline` at most, with the
+/// connection `idle` or not meanwhile, or returns false when the deadline
+/// has passed already. Once it passes, the watchdog ends the task group, and
+/// with it the read and the connection.
+fn ConnectionLoop::begin_read(
+  self : ConnectionLoop,
+  deadline : Int64,
+  idle~ : Bool,
+) -> Bool {
+  if deadline - self.now <= 0L {
+    return false
+  }
+  if self.connection is Some(connection) {
+    connection.idle = idle
+  }
+  self.watchdog.reading(deadline, self.now)
+  true
+}
+
+///|
+/// The read that `begin_read` made ready for has brought `n` octets. Returns
+/// false for 0: the client has closed the connection.
+fn ConnectionLoop::end_read(self : ConnectionLoop, n : Int32) -> Bool {
+  self.watchdog.stop_reading()
+  if self.connection is Some(connection) {
+    connection.idle = false
+  }
+  guard n > 0 else { return false }
+  self.last_read = Stopwatch::start()
+  self.now = @async.now()
+  true
 }
