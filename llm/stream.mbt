@@ -1,0 +1,148 @@
+///|
+/// The events of one stream as they are added, with the bytes they take as
+/// they are sent, counted as each one is added.
+priv struct Stream {
+  /// The events so far, in the order they are sent.
+  events : Array[Event]
+  /// The bytes of UTF-8 the events so far take as they are sent.
+  mut bytes : Int32
+}
+
+///|
+/// The events of a new stream, with room for `capacity` of them.
+fn Stream::new(capacity : Int32) -> Stream {
+  { events: Array(capacity~), bytes: 0, }
+}
+
+///|
+/// The room that a capacity or a size hint asks for: `count`, `each` for
+/// each of `more`, and `fixed`, all 0 or more, with `more` 0 and `each` 1
+/// unless given. They are added in Int64, so that the sum never wraps below
+/// 0, where core's Array and StringBuilder abort, and a sum that passes the
+/// largest Int32 is held at it. An array or a builder grows past its room,
+/// so the room only saves growing.
+fn room(
+  count : Int32,
+  more~ : Int32 = 0,
+  each~ : Int32 = 1,
+  fixed~ : Int32,
+) -> Int32 {
+  (count.to_int64() + more.to_int64() * each.to_int64() + fixed.to_int64())
+  .min(0x7FFFFFFFL)
+  .to_int()
+}
+
+///|
+/// Adds the event of type `event`, or of none, whose data is `data`, with
+/// the wait slot `wait`, and counts the bytes it takes as it is sent: its
+/// `event:` line when it has a type, its one `data:` line and the blank
+/// line after them. A type is ASCII.
+fn Stream::push(
+  self : Stream,
+  wait : WaitSlot,
+  event : String?,
+  data : String,
+) -> Unit {
+  // `data: `, the line feed after it and the blank line.
+  let mut bytes = 8 + utf8_length(data)
+  if event is Some(name) {
+    // `event: ` and the line feed after it.
+    bytes += 8 + name.length()
+  }
+  self.bytes += bytes
+  self.events.push({ wait, event, data, })
+}
+
+///|
+/// Whether the events so far take more than `max_reply_bytes`.
+fn Stream::over(self : Stream) -> Bool {
+  self.bytes > max_reply_bytes
+}
+
+///|
+/// Whether events that take `bytes` bytes more as they are sent, counted
+/// before they are written, would take the stream past `max_reply_bytes`.
+/// When they would, the stream is over, as if they had been added, and they
+/// are not to be written: the count is only compared with the bound.
+fn Stream::passes(self : Stream, bytes : Int64) -> Bool {
+  if self.bytes.to_int64() + bytes <= max_reply_bytes.to_int64() {
+    return false
+  }
+  self.bytes = max_reply_bytes + 1
+  true
+}
+
+///|
+/// The reply of the stream, with the request-id header field `request_id`
+/// and the closing event `closing` its waits complete, none by default.
+fn Stream::reply(
+  self : Stream,
+  request_id : (String, String),
+  closing~ : Closing? = None,
+) -> Reply {
+  {
+    content_type: "text/event-stream",
+    request_id,
+    body: Events(self.events),
+    closing,
+    over: self.over(),
+  }
+}
+
+///|
+/// The bytes of UTF-8 that `text` takes, valid UTF-16 as compact JSON
+/// gives it: 1 for a code unit below U+0080, 2 below U+0800, 2 for each
+/// surrogate of a pair, and 3 for any other.
+fn utf8_length(text : String) -> Int32 {
+  let mut length = text.length()
+  for i in 0..<text.length() {
+    let unit = text[i].to_int()
+    if unit >= 0x80 {
+      length += if unit < 0x800 || (unit >= 0xD800 && unit < 0xE000) {
+        1
+      } else {
+        2
+      }
+    }
+  }
+  length
+}
+
+///|
+/// The wait slots of one stream's events, given in the order they are
+/// sent.
+priv struct Pace {
+  /// Whether an event has taken the `first` slot.
+  mut started : Bool
+}
+
+///|
+/// The wait slots of a new stream.
+fn Pace::new() -> Pace {
+  { started: false, }
+}
+
+///|
+/// The slot of an event that carries a piece: `first` for the first one,
+/// `interval` for each later one.
+fn Pace::piece(self : Pace) -> WaitSlot {
+  if self.started {
+    Interval
+  } else {
+    self.started = true
+    First
+  }
+}
+
+///|
+/// The slot of an event that closes the reply: none after a piece, and
+/// `first` for the first closing event of a reply with no piece, so that
+/// such a reply waits once before it ends.
+fn Pace::closing(self : Pace) -> WaitSlot {
+  if self.started {
+    NoWait
+  } else {
+    self.started = true
+    First
+  }
+}
