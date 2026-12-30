@@ -10,6 +10,7 @@
 fn Incoming::cookie_meets(
   self : Incoming,
   condition : (String, @definitions.ValueCondition),
+  failed : Array[Failed]?,
 ) -> Bool {
   let (name, value) = condition
   let wanted = value.value_test()
@@ -22,7 +23,11 @@ fn Incoming::cookie_meets(
       break
     }
   }
-  value.holds(found~)
+  if !value.holds(found~) {
+    guard failed is Some(failed) else { return false }
+    failed.push(Cookie(name, value))
+  }
+  true
 }
 
 ///|
