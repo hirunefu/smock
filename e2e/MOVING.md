@@ -21,6 +21,12 @@ which 1bba168b removed. Gone are the 122 covered and moved tests, and the
 
 No test was cut, and no covered or moved test was kept.
 
+Two tests that stay were extended, since `Smock::admin` compares each reply
+with openapi/admin.json and no other test gets these replies: render 4 has a
+rendering with `variables` and `dataWrites`, one with events and one with a
+template error, for render 15 and 16, templates 4, llm 5 and crud 2, and
+crud 4 has a CRUD Stub's Near miss, for crud 3.
+
 How to read a row:
 
 - **stays**: the reason follows: a socket, a process, TLS, the clock, the
@@ -245,7 +251,8 @@ names it:
   `maps-gaps`, `tagged-counts` and `tagged-tags` in collections/,
   `every-floats`, `every-infinity`, `every-specials` and `order-not-utf8` in
   scalars/, `now` in wellknown/. The messages whose octets a test in the
-  process gives, and names, stay.
+  process gives, and names, stay. The types `TaggedOnTheWire` and `Int32Entry`
+  of collections.proto went with the last two.
 
 ## The files that stay whole
 
