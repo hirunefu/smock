@@ -236,22 +236,24 @@ fn call_answer(plan : @engine.ResponsePlan) -> @engine.CallAnswer {
 /// call's Journal entry just before the block that ends the stream. When the
 /// answer is smock's own INTERNAL in place of a reply that does not fit its
 /// types, the entry first records it, and why. A Stub's reply too large to
-/// send gets INTERNAL instead (`answer_too_large`). With a partial Fault, it
-/// sends the first half of the answer instead (`send_partial`). Returns what
-/// is left of a framed message that does not fit, as `queue_body` does,
-/// with the entry still to commit, and takes `bounded` as it does.
+/// send gets INTERNAL instead (`answer_too_large`). With `partial`, for a
+/// partial Fault, it sends the first half of the answer instead
+/// (`send_partial`). Returns what is left of a framed message that does not
+/// fit, as `queue_body` does, with the entry still to commit, and takes
+/// `bounded` as it does.
 fn H2Connection::queue_reply(
   self : H2Connection,
   stream : Int32,
   outcome : @engine.Outcome,
   date~ : String,
+  partial~ : Bool,
   bounded~ : Bool,
 ) -> Unsent? {
   let answer = call_answer(outcome.plan)
   if answer.kind is Own(unfit=Some(unfit)) && outcome.journal is Some(entry) {
     entry.set_grpc_status(answer.status, template_error=unfit.error)
   }
-  if outcome.plan.fault is Some(Partial) {
+  if partial {
     return self.send_partial(stream, outcome, date~, bounded~)
   }
   guard answer.kind is Reply(message~, ..) else {

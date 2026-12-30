@@ -73,7 +73,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::send_answer(
   bounded~ : Bool = false,
 ) -> Unsent? {
   let { plan, journal: entry, .. } = outcome
-  match plan.fault {
+  let partial = match plan.fault {
     Some(Reset) => {
       self.reset_after(stream, entry)
       return None
@@ -82,13 +82,16 @@ fn[S : @io.Writer + ReadOutput] H2Connection::send_answer(
       self.close_by_fault(stream, entry, out)
       return None
     }
-    Some(Partial) | None => ()
+    Some(Partial) => true
+    None => false
   }
   let date = self.ports.dates.at(now)
   match plan.body {
-    Bytes(body) => self.queue(stream, meth, plan, body, entry, date~, bounded~)
-    Events(events) => self.open_events(stream, meth, plan, events, entry, date~)
-    Grpc(_) => self.queue_reply(stream, outcome, date~, bounded~)
+    Bytes(body) =>
+      self.queue(stream, meth, plan, body, entry, date~, partial~, bounded~)
+    Events(events) =>
+      self.open_events(stream, meth, plan, events, entry, date~, partial~)
+    Grpc(_) => self.queue_reply(stream, outcome, date~, partial~, bounded~)
   }
 }
 
@@ -325,11 +328,11 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answered(
 /// (`headers_only`). Returns what is left of a body that does not fit, with
 /// the entry still to commit, and takes `bounded` as `queue_body` does.
 ///
-/// With a partial Fault, the HEADERS carry the length of the whole `body`,
-/// and the DATA half of it, rounded down, which does not end the stream:
-/// RST_STREAM INTERNAL_ERROR ends it instead. One that has no content to
-/// halve, such as a response to HEAD, sends its HEADERS without ending the
-/// stream, then the reset.
+/// With `partial`, for a partial Fault, the HEADERS carry the length of the
+/// whole `body`, and the DATA half of it, rounded down, which does not end
+/// the stream: RST_STREAM INTERNAL_ERROR ends it instead. One that has no
+/// content to halve, such as a response to HEAD, sends its HEADERS without
+/// ending the stream, then the reset.
 fn H2Connection::queue(
   self : H2Connection,
   stream : Int32,
@@ -338,10 +341,10 @@ fn H2Connection::queue(
   body : BytesView,
   entry : @engine.JournalEntry?,
   date~ : String,
+  partial~ : Bool,
   bounded~ : Bool,
 ) -> Unsent? {
   let connect = meth == "CONNECT"
-  let partial = plan.fault is Some(Partial)
   // HEAD gets the length of the body without the body, as on HTTP/1.1. A
   // 2xx to a CONNECT gets neither: smock opens no tunnel.
   let sent = if !has_content(plan.status, connect~) || meth == "HEAD" {

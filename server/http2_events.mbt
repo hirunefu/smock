@@ -22,10 +22,10 @@
 /// committed just before: no event is waited for, as over HTTP/1.1. So is
 /// a 2xx to a CONNECT, which has no content over HTTP/2 (`has_content`).
 ///
-/// With a partial Fault, the events to follow are half of `events`, rounded
-/// down. When there are none, or the response has no body, its HEADERS do
-/// not end the stream: RST_STREAM INTERNAL_ERROR does, at once, with `entry`
-/// committed just before (`reset_after`).
+/// With `partial`, for a partial Fault, the events to follow are half of
+/// `events`, rounded down. When there are none, or the response has no body,
+/// its HEADERS do not end the stream: RST_STREAM INTERNAL_ERROR does, at
+/// once, with `entry` committed just before (`reset_after`).
 ///
 /// It runs while the event is handled, or in the stream's own task after a
 /// delay, which goes on once it returns: so a reset here leaves the task
@@ -38,8 +38,8 @@ fn H2Connection::open_events(
   events : ReadOnlyArray[@definitions.SseEvent],
   entry : @engine.JournalEntry?,
   date~ : String,
+  partial~ : Bool,
 ) -> Unsent? {
-  let partial = plan.fault is Some(Partial)
   let fields = response_fields(
     plan.status,
     plan.headers,

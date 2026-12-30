@@ -222,7 +222,7 @@ fn Journal::entry(
   let plan = decision.plan
   let status = match plan.fault {
     Some(Close | Reset) => None
-    _ => Some(plan.status)
+    Some(Partial) | None => Some(plan.status)
   }
   let entry = {
     seq: 0L,
