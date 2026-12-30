@@ -59,7 +59,7 @@ fn H2Connection::send_partial(
       entry.set_grpc_status(Internal, template_error?=reply_error(outcome, why))
     }
     message = None
-    head = own_head(headers, date~)
+    head = own_head(smock_mock_of(headers), date~)
   }
   guard message is Some(reply) else {
     self.headers_only(stream, head, entry, partial=true)
@@ -74,24 +74,4 @@ fn H2Connection::send_partial(
     entry,
     bounded~,
   )
-}
-
-///|
-/// The HEADERS that a partial Fault sends in place of a Stub's, too large to
-/// send, which are among `headers`, the plan's: `:status` 200,
-/// `content-type: application/grpc`, `smock-mock` when the Default Mock
-/// answered, and `date` with the value `date`, with none of the Stub's
-/// metadata.
-fn own_head(
-  headers : Array[(String, String)],
-  date~ : String,
-) -> Array[@header.Header] {
-  let fields = Array(capacity=4)
-  fields.push(@header.Header::{ name: b":status", value: b"200", })
-  fields.push({ name: b"content-type", value: grpc_content_type, })
-  if smock_mock_of(headers) is Some(value) {
-    fields.push({ name: b"smock-mock", value: @http1.field_octets(value), })
-  }
-  fields.push({ name: b"date", value: @http1.field_octets(date), })
-  fields
 }

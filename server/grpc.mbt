@@ -554,6 +554,20 @@ fn reply_head(
 }
 
 ///|
+/// The HEADERS of a gRPC reply that carry no metadata of a Stub, as a
+/// built-in service's: those of `reply_head`, with `smock-mock` alone, when
+/// `mock` gives its value.
+fn own_head(mock : String?, date~ : String) -> Array[@header.Header] {
+  reply_head(
+    match mock {
+      Some(value) => [("Smock-Mock", value)]
+      None => []
+    },
+    date~,
+  )
+}
+
+///|
 /// The trailers of a reply that sent HEADERS: `grpc-status` with the code
 /// of `status`, `grpc-message` with `message`, percent-encoded, when the
 /// reply gives one, `grpc-status-details-bin` with `details`, when given,

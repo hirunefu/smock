@@ -329,16 +329,9 @@ fn[S : @io.Writer + ReadOutput] H2Connection::send_built_in(
   out : WatchedStream[S],
   end_early~ : Bool = false,
 ) -> Unit {
-  let head = reply_head(
-    match smock_mock {
-      Some(value) => [("Smock-Mock", value)]
-      None => []
-    },
-    date~,
-  )
   if self.queue_body(
       stream,
-      head,
+      own_head(smock_mock, date~),
       @grpc.frame(message),
       Trailers(status_trailers(@grpc.Ok, None, [])),
       None,
