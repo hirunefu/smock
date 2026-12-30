@@ -106,6 +106,17 @@ fn TemplateReader::text(
 }
 
 ///|
+/// Reads `source`, the string at `pointer`, as a text whose values are
+/// inserted as they are: nothing escapes them.
+fn TemplateReader::plain_text(
+  self : TemplateReader,
+  source : String,
+  pointer : String,
+) -> @template.Text {
+  self.text(source, pointer, Body(Plain))
+}
+
+///|
 /// Reads `source`, the JSON value at `pointer`, which messages name as
 /// `role` says, by default `json`, and reports every problem in it.
 fn TemplateReader::json(

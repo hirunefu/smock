@@ -302,7 +302,7 @@ fn File::read_reply_grpc(
   }
   let read = (reader : TemplateReader) => {
     let message = message.map(text => {
-      reader.text(text, child_pointer(pointer, "message"), Body(Plain))
+      reader.plain_text(text, child_pointer(pointer, "message"))
     })
     let trailers = trailers.map(field => {
       (field.0, reader.text(field.1, field.2, HeaderValue))
@@ -434,15 +434,7 @@ fn File::read_llm(
         }
       "text" => text = self.string(field, value)
       "chunks" => chunks = Some(self.read_chunks(field, value))
-      "chunkSize" =>
-        chunk_size = self
-          .read_integer(
-            field,
-            value,
-            min=1L,
-            max=@llm.max_chunk_size.to_int64(),
-          )
-          .map(n => n.to_int())
+      "chunkSize" => chunk_size = self.read_chunk_size(field, value)
       "toolCalls" => tool_calls = self.read_tool_calls(field, value)
       "id" => id = self.string(field, value)
       "model" => model = self.string(field, value)
@@ -473,27 +465,19 @@ fn File::read_llm(
     stop_reason?,
     error?=error.map(error => error.0),
   )
+  // Nothing escapes its strings here: smock writes what they give into the
+  // JSON it builds.
   reader => {
-    // Never escaped: smock writes what they give into the JSON it builds.
-    let read = (source : String, pointer : String) => {
-      reader.text(source, pointer, Body(Plain))
-    }
-    let id = id.map(id => read(id, child_pointer(pointer, "id")))
-    let model = model.map(model => read(model, child_pointer(pointer, "model")))
-    let text : LlmText = match chunks {
-      Some(chunks) => {
-        let at = child_pointer(pointer, "chunks")
-        let pieces = chunks.mapi((i, chunk) => {
-          read(chunk, child_pointer(at, i.to_string()))
-        })
-        Chunks(ReadOnlyArray::from_array(pieces))
-      }
-      None => Whole(read(text.unwrap_or(""), child_pointer(pointer, "text")))
-    }
+    let id = id.map(id => reader.plain_text(id, child_pointer(pointer, "id")))
+    let model = model.map(model => {
+      reader.plain_text(model, child_pointer(pointer, "model"))
+    })
+    let text = reader.llm_text(pointer, text, chunks)
     let tool_calls = tool_calls.map(call => call(reader))
     self.check_tool_call_ids(reader.stub_pointer, tool_calls)
     let error_message = error.map(error => {
-      read(error.1, child_pointer(child_pointer(pointer, "error"), "message"))
+      let at = child_pointer(child_pointer(pointer, "error"), "message")
+      reader.plain_text(error.1, at)
     })
     Llm(
       {
@@ -510,6 +494,35 @@ fn File::read_llm(
       },
     )
   }
+}
+
+///|
+/// Reads the text of the reply of the `llm` at `pointer`: each of `chunks`,
+/// or, without them, `text`, empty when left out.
+fn TemplateReader::llm_text(
+  self : TemplateReader,
+  pointer : String,
+  text : String?,
+  chunks : Array[String]?,
+) -> LlmText {
+  guard chunks is Some(chunks) else {
+    let at = child_pointer(pointer, "text")
+    return Whole(self.plain_text(text.unwrap_or(""), at))
+  }
+  let at = child_pointer(pointer, "chunks")
+  let pieces = chunks.mapi((i, chunk) => {
+    self.plain_text(chunk, child_pointer(at, i.to_string()))
+  })
+  Chunks(ReadOnlyArray::from_array(pieces))
+}
+
+///|
+/// Reads the `chunkSize` of an `llm`: an integer from 1 to
+/// `@llm.max_chunk_size`.
+fn File::read_chunk_size(self : File, pointer : String, json : Json) -> Int32? {
+  self
+  .read_integer(pointer, json, min=1L, max=@llm.max_chunk_size.to_int64())
+  .map(n => n.to_int())
 }
 
 ///|
@@ -678,7 +691,7 @@ fn File::read_tool_calls(
     if name is Some(name) && arguments is Some(arguments) {
       tool_calls.push(reader => {
         let read = (source : String, key : String) => {
-          reader.text(source, child_pointer(call_pointer, key), Body(Plain))
+          reader.plain_text(source, child_pointer(call_pointer, key))
         }
         let id = id.map(id => read(id, "id"))
         let name = read(name, "name")

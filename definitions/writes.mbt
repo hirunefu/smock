@@ -192,7 +192,7 @@ fn File::read_data_write(
       "bucket" => bucket = self.name(field, field_value)
       "key" =>
         if self.string(field, field_value) is Some(source) {
-          key = Some(reader.text(source, field, Body(Plain)))
+          key = Some(reader.plain_text(source, field))
         }
       "value" =>
         value = Some(
