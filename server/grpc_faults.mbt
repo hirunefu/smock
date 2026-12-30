@@ -26,7 +26,7 @@
 ///|
 /// Sends on `stream`, a gRPC call that the engine decided `outcome` for
 /// with a partial Fault, the first half of the answer it would otherwise
-/// get (`send_answer`), then RST_STREAM INTERNAL_ERROR, and
+/// get (`queue_reply`), then RST_STREAM INTERNAL_ERROR, and
 /// commits the call's Journal entry just before the reset. `date` is the
 /// value of the answer's `date` field.
 ///
@@ -46,7 +46,7 @@ fn H2Connection::send_partial(
   stream : Int32,
   outcome : @engine.Outcome,
   date~ : String,
-  bounded~ : Bool = false,
+  bounded~ : Bool,
 ) -> Unsent? {
   let headers = outcome.plan.headers
   let entry = outcome.journal

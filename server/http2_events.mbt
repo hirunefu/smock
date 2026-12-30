@@ -9,53 +9,13 @@
 // does a delay.
 
 ///|
-/// Answers `stream`, whose request, `request`, the engine decided `outcome`
-/// for, a stream of Server-Sent Events `events` with no delay of its own,
-/// and was a HEAD when `head` is true, or a CONNECT when `connect` is true:
-/// its HEADERS are queued at once, while the event is handled, and its
-/// events go out from a task of its own, which writes to `out`
-/// (`send_events`). A response with no body is its HEADERS alone, and needs
-/// no task (`open_events`): it has ended in place (`ended_in_place`). With
-/// a partial Fault, the task sends half the events, then resets the stream
-/// with RST_STREAM INTERNAL_ERROR (`reset_after`).
-///
-/// The task ends with its stream, as the task of a delay does
-/// (`H2Connection::wait`): when its last event is queued and written, when
-/// a reset cancels it, or when the connection ends. The request is counted
-/// then.
-fn[S : @io.Writer + ReadOutput] H2Connection::start_events(
-  self : H2Connection,
-  stream : Int32,
-  request : H2Request,
-  outcome : @engine.Outcome,
-  events : ReadOnlyArray[@definitions.SseEvent],
-  head~ : Bool,
-  connect~ : Bool,
-  out : WatchedStream[S],
-) -> Unit {
-  match
-    self.open_events(
-      stream,
-      outcome.plan,
-      outcome.journal,
-      events,
-      head~,
-      connect~,
-      now=self.now,
-    ) {
-    Some(unsent) => self.write_slowly(stream, request, unsent, outcome, out)
-    None => self.ended_in_place(request, outcome)
-  }
-}
-
-///|
-/// Queues on `stream`, at `now`, the HEADERS of the stream of Server-Sent
-/// Events `events` that `plan` describes, to a request that was a HEAD
-/// when `head` is true, or a CONNECT when `connect` is true: the plan's
-/// status and headers, among them the `content-type: text/event-stream`
-/// the engine gives every event stream, and no `content-length`, since the
-/// length of the events is not known. Returns the events, which are to
-/// follow (`send_rest`), with the Journal entry `entry` still to commit.
+/// Queues on `stream` the HEADERS of the stream of Server-Sent Events
+/// `events` that `plan` describes, to a request whose method was `meth`: the
+/// plan's status and headers, among them the `content-type:
+/// text/event-stream` the engine gives every event stream, `date` in its
+/// `date` field, and no `content-length`, since the length of the events is
+/// not known. Returns the events, which the stream's task is to send
+/// (`send_rest`), with the Journal entry `entry` still to commit.
 ///
 /// A response with no body, to HEAD, with status 204 or 304, or with no
 /// events, is its HEADERS alone, which end the stream, with `entry`
@@ -63,9 +23,9 @@ fn[S : @io.Writer + ReadOutput] H2Connection::start_events(
 /// a 2xx to a CONNECT, which has no content over HTTP/2 (`has_content`).
 ///
 /// With a partial Fault, the events to follow are half of `events`, rounded
-/// down. When there are none, or the response has no body, its
-/// HEADERS do not end the stream: RST_STREAM INTERNAL_ERROR does, at once,
-/// with `entry` committed just before (`reset_after`).
+/// down. When there are none, or the response has no body, its HEADERS do
+/// not end the stream: RST_STREAM INTERNAL_ERROR does, at once, with `entry`
+/// committed just before (`reset_after`).
 ///
 /// It runs while the event is handled, or in the stream's own task after a
 /// delay, which goes on once it returns: so a reset here leaves the task
@@ -73,24 +33,24 @@ fn[S : @io.Writer + ReadOutput] H2Connection::start_events(
 fn H2Connection::open_events(
   self : H2Connection,
   stream : Int32,
+  meth : String,
   plan : @engine.ResponsePlan,
-  entry : @engine.JournalEntry?,
   events : ReadOnlyArray[@definitions.SseEvent],
-  head~ : Bool,
-  connect~ : Bool,
-  now~ : Int64,
+  entry : @engine.JournalEntry?,
+  date~ : String,
 ) -> Unsent? {
-  let ports = self.ports
   let partial = plan.fault is Some(Partial)
   let fields = response_fields(
     plan.status,
     plan.headers,
     0,
-    date=ports.dates.at(now),
+    date~,
     streamed=true,
   )
   let sent = if partial { events.length() / 2 } else { events.length() }
-  if head || sent == 0 || !has_content(plan.status, connect~) {
+  if meth == "HEAD" ||
+    sent == 0 ||
+    !has_content(plan.status, connect=meth == "CONNECT") {
     self.headers_only(stream, fields, entry, partial~)
     return None
   }

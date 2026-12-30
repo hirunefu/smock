@@ -6,14 +6,9 @@
 
 ///|
 /// Answers the request that has arrived in full on `stream`, through the
-/// steps every request to the Mocks takes. A response with no delay whose
-/// body fits the windows is queued at once, while the event is handled,
-/// with no task, and so is a connection Fault with no delay (`reset_after`,
-/// `close_by_fault`, and `queue` for a partial one). One with a delay waits
-/// in a task of its own (`wait`), and so do the rest of a body larger than
-/// the windows (`write_slowly`) and the events of a stream of Server-Sent
-/// Events, whose HEADERS are queued at once (`start_events`); each writes
-/// to `out`. A gRPC call is answered by the gRPC layer (`answer_call`).
+/// steps every request to the Mocks takes. The engine decides the answer,
+/// which is then sent (`answer`). A gRPC call is first looked up and its
+/// framing checked by the gRPC layer (`answer_call`).
 fn[S : @io.Writer + ReadOutput] H2Connection::respond(
   self : H2Connection,
   stream : Int32,
@@ -24,60 +19,86 @@ fn[S : @io.Writer + ReadOutput] H2Connection::respond(
     self.answer_call(stream, request, out)
     return
   }
-  let ports = self.ports
-  let incoming = request.to_engine()
-  let outcome = ports.decide(
-    incoming,
+  let outcome = self.ports.decide(
+    request.to_engine(),
     authority?=request.authority,
     now=self.now,
   )
-  let head = incoming.meth == "HEAD"
-  let connect = incoming.meth == "CONNECT"
+  self.answer(stream, request, outcome, out)
+}
+
+///|
+/// Answers `stream`, whose request, `request`, an HTTP request or a gRPC
+/// call, the engine decided `outcome` for. An answer with no delay is queued
+/// at once, while the event is handled, with no task, and so is a connection
+/// Fault with no delay (`send_answer`). One with a delay waits in a task of
+/// the stream's own (`wait`), and what is left of a body larger than the
+/// windows, or the events of a stream of Server-Sent Events, are sent from
+/// one (`send_in_task`); each writes to `out`.
+fn[S : @io.Writer + ReadOutput] H2Connection::answer(
+  self : H2Connection,
+  stream : Int32,
+  request : H2Request,
+  outcome : @engine.Outcome,
+  out : WatchedStream[S],
+) -> Unit {
   if outcome.plan.delay_ms > 0 {
-    self.wait(stream, request, outcome, head~, connect~, out)
+    if request.grpc {
+      self.wait_call(stream, request, outcome, out)
+    } else {
+      self.wait(stream, request, outcome, out)
+    }
     return
   }
-  match outcome.plan.fault {
+  match self.send_answer(stream, request.meth, outcome, out, now=self.now) {
+    Some(unsent) => self.send_in_task(stream, request, unsent, outcome, out)
+    None => self.ended_in_place(request, outcome)
+  }
+}
+
+///|
+/// Sends on `stream`, at `now`, the answer the engine decided in `outcome`
+/// to a request whose method was `meth`, or carries out the plan's reset or
+/// close Fault in place of it. The kind of the plan's body says how: an HTTP
+/// body (`queue`), a stream of Server-Sent Events (`open_events`) or a gRPC
+/// reply (`queue_reply`), each with its partial Fault. Returns what is left
+/// for the stream's task to send (`send_rest`), with the Journal entry still
+/// to commit; when nothing is, the entry is committed.
+///
+/// It runs while the event is handled, when the stream has no task, or, with
+/// `bounded`, in the stream's own task once a delay is over (`queue_body`).
+fn[S : @io.Writer + ReadOutput] H2Connection::send_answer(
+  self : H2Connection,
+  stream : Int32,
+  meth : String,
+  outcome : @engine.Outcome,
+  out : WatchedStream[S],
+  now~ : Int64,
+  bounded~ : Bool = false,
+) -> Unsent? {
+  let { plan, journal: entry, .. } = outcome
+  match plan.fault {
     Some(Reset) => {
-      self.reset_after(stream, outcome.journal)
-      self.ended_in_place(request, outcome)
-      return
+      self.reset_after(stream, entry)
+      return None
     }
     Some(Close) => {
-      self.close_by_fault(stream, outcome.journal, out)
-      self.ended_in_place(request, outcome)
-      return
+      self.close_by_fault(stream, entry, out)
+      return None
     }
-    _ => ()
+    Some(Partial) | None => ()
   }
-  match outcome.plan.body {
-    Events(events) => {
-      self.start_events(stream, request, outcome, events, head~, connect~, out)
-      return
-    }
-    Bytes(body) =>
-      if self.queue(
-          stream,
-          outcome.plan,
-          body,
-          outcome.journal,
-          head~,
-          connect~,
-          now=self.now,
-        )
-        is Some(unsent) {
-        self.write_slowly(stream, request, unsent, outcome, out)
-        return
-      }
-    Grpc(_) => abort("an HTTP request gets no gRPC answer")
+  let date = self.ports.dates.at(now)
+  match plan.body {
+    Bytes(body) => self.queue(stream, meth, plan, body, entry, date~, bounded~)
+    Events(events) => self.open_events(stream, meth, plan, events, entry, date~)
+    Grpc(_) => self.queue_reply(stream, outcome, date~, bounded~)
   }
-  self.ended_in_place(request, outcome)
 }
 
 ///|
 /// Answers `stream`, whose request, `request`, the engine decided `outcome`
-/// for, and was a HEAD when `head` is true, or a CONNECT when `connect` is
-/// true, in a task of its own: once the plan's delay is over, the task
+/// for, in a task of its own: once the plan's delay is over, the task
 /// queues the response, or carries out the plan's connection Fault, and
 /// writes it to `out`, while the connection's other streams are answered
 /// meanwhile.
@@ -96,12 +117,12 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait(
   stream : Int32,
   request : H2Request,
   outcome : @engine.Outcome,
-  head~ : Bool,
-  connect~ : Bool,
   out : WatchedStream[S],
 ) -> Unit {
   // The read that brought the request in full.
   let stopwatch = self.last_read
+  // The task holds no more of the request, so that its body is let go.
+  let meth = request.meth
   self.will_wait(stream, request, outcome)
   let task = self.group.spawn(no_wait=true, () => {
     let ports = self.ports
@@ -117,43 +138,15 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait(
     if finished {
       // From here on the response ends the stream, and commits the entry.
       entry = None
-      let now = @async.now()
-      let unsent = match outcome.plan.fault {
-        Some(Reset) => {
-          self.reset_after(stream, outcome.journal)
-          None
-        }
-        Some(Close) => {
-          self.close_by_fault(stream, outcome.journal, out)
-          None
-        }
-        _ =>
-          match outcome.plan.body {
-            Events(events) =>
-              self.open_events(
-                stream,
-                outcome.plan,
-                outcome.journal,
-                events,
-                head~,
-                connect~,
-                now~,
-              )
-            Bytes(body) =>
-              self.queue(
-                stream,
-                outcome.plan,
-                body,
-                outcome.journal,
-                head~,
-                connect~,
-                now~,
-                bounded=true,
-              )
-            Grpc(_) => abort("an HTTP request gets no gRPC answer")
-          }
-      }
-      if unsent is Some(unsent) {
+      if self.send_answer(
+          stream,
+          meth,
+          outcome,
+          out,
+          now=@async.now(),
+          bounded=true,
+        )
+        is Some(unsent) {
         finished = self.send_rest(stream, unsent, outcome.journal, out)
       }
     }
@@ -196,7 +189,7 @@ priv enum StreamEnd {
 /// The task ends with its stream, as the task of a delay does (`wait`):
 /// when all of it is queued and written, when a reset cancels it, or when
 /// the connection ends.
-fn[S : @io.Writer + ReadOutput] H2Connection::write_slowly(
+fn[S : @io.Writer + ReadOutput] H2Connection::send_in_task(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
@@ -305,39 +298,35 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answered(
 }
 
 ///|
-/// Queues on `stream`, at `now`, the response `plan` describes, whose body
-/// is `body`, to a request that was a HEAD when `head` is true, or a
-/// CONNECT when `connect` is true, and commits the Journal entry `entry`
-/// just before the frame that ends the stream. Its HEADERS go first, then
-/// its body as DATA, which ends the stream (`queue_body`). A response to
-/// HEAD, and one that has no content, such as a 2xx to a CONNECT, sends no
-/// DATA: its HEADERS end the stream (`headers_only`). Returns what is left of
-/// a body that does not fit, with the entry still to commit.
+/// Queues on `stream` the response `plan` describes, whose body is `body`,
+/// to a request whose method was `meth`, with `date` in its `date` field, and
+/// commits the Journal entry `entry` just before the frame that ends the
+/// stream. Its HEADERS go first, then its body as DATA, which ends the
+/// stream (`queue_body`). A response to HEAD, and one that has no content,
+/// such as a 2xx to a CONNECT, sends no DATA: its HEADERS end the stream
+/// (`headers_only`). Returns what is left of a body that does not fit, with
+/// the entry still to commit, and takes `bounded` as `queue_body` does.
 ///
 /// With a partial Fault, the HEADERS carry the length of the whole `body`,
 /// and the DATA half of it, rounded down, which does not end the stream:
 /// RST_STREAM INTERNAL_ERROR ends it instead. One that has no content to
 /// halve, such as a response to HEAD, sends its HEADERS without ending the
-/// stream, then the reset. The other Faults, and a stream of Server-Sent
-/// Events, are not queued here.
-///
-/// It runs while the event is handled, when the stream has no task, or, with
-/// `bounded`, in the stream's own task.
+/// stream, then the reset.
 fn H2Connection::queue(
   self : H2Connection,
   stream : Int32,
+  meth : String,
   plan : @engine.ResponsePlan,
   body : BytesView,
   entry : @engine.JournalEntry?,
-  head~ : Bool,
-  connect~ : Bool,
-  now~ : Int64,
-  bounded~ : Bool = false,
+  date~ : String,
+  bounded~ : Bool,
 ) -> Unsent? {
+  let connect = meth == "CONNECT"
   let partial = plan.fault is Some(Partial)
   // HEAD gets the length of the body without the body, as on HTTP/1.1. A
   // 2xx to a CONNECT gets neither: smock opens no tunnel.
-  let sent = if !has_content(plan.status, connect~) || head {
+  let sent = if !has_content(plan.status, connect~) || meth == "HEAD" {
     body[0:0]
   } else if partial {
     body[0:body.length() / 2]
@@ -348,7 +337,7 @@ fn H2Connection::queue(
     plan.status,
     plan.headers,
     body.length(),
-    date=self.ports.dates.at(now),
+    date~,
     connect~,
   )
   if sent.length() == 0 {

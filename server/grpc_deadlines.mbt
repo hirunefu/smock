@@ -72,6 +72,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait_call(
 ) -> Unit {
   // The read that brought the request in full.
   let stopwatch = self.last_read
+  // The task holds no more of the request, so that its body is let go.
+  let meth = request.meth
   let delay = outcome.plan.delay_ms
   let deadline = request.call_deadline
   // Whether the delay would end after the deadline, which `forever` never
@@ -110,21 +112,17 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait_call(
       if cut {
         self.past_deadline.remove(stream)
       }
-      let date = ports.dates.at(@async.now())
+      let now = @async.now()
       if cut {
         self.answer_own(
           stream,
           outcome,
           DeadlineExceeded,
           deadline_message,
-          date~,
+          date=ports.dates.at(now),
         )
         self.ended_at_deadline(stream)
-      } else if outcome.plan.fault is Some(Reset) {
-        self.reset_after(stream, outcome.journal)
-      } else if outcome.plan.fault is Some(Close) {
-        self.close_by_fault(stream, outcome.journal, out)
-      } else if self.send_answer(stream, outcome, date~, bounded=true)
+      } else if self.send_answer(stream, meth, outcome, out, now~, bounded=true)
         is Some(unsent) {
         finished = self.send_rest(stream, unsent, outcome.journal, out)
       }

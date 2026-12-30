@@ -161,11 +161,8 @@ fn H2Connection::end_early(self : H2Connection, stream : Int32) -> Unit {
 /// (`check_end`) or the message does not decode. The call's Mock and its
 /// set are looked up again first, and a call that cannot reach a gRPC Stub
 /// now is answered as from its HEADERS (`answer_unserved`). The engine's
-/// answer is sent at once (`send_answer`), or once the plan's delay is
-/// over, in a task of its own (`wait_call`), which writes to `out`. A reset
-/// or close Fault ends the call in place of the answer (grpc_faults.mbt).
-/// The rest of a reply too large for the windows is sent in a task of its
-/// own too (`write_slowly`), with the trailers after it.
+/// answer is sent as an HTTP response is (`answer`), and what is left to a
+/// task writes to `out`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
   self : H2Connection,
   stream : Int32,
@@ -219,31 +216,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
       return
     }
   }
-  // A delay waits in the stream's task, which the call's deadline can cut
-  // short.
-  if outcome.plan.delay_ms > 0 {
-    self.wait_call(stream, request, outcome, out)
-    return
-  }
-  // A reset or close Fault ends the call in place of its answer
-  // (grpc_faults.mbt).
-  match outcome.plan.fault {
-    Some(Reset) => {
-      self.reset_after(stream, outcome.journal)
-      self.ended_in_place(request, outcome)
-      return
-    }
-    Some(Close) => {
-      self.close_by_fault(stream, outcome.journal, out)
-      self.ended_in_place(request, outcome)
-      return
-    }
-    _ => ()
-  }
-  match self.send_answer(stream, outcome, date=ports.dates.at(self.now)) {
-    Some(unsent) => self.write_slowly(stream, request, unsent, outcome, out)
-    None => self.ended_in_place(request, outcome)
-  }
+  self.answer(stream, request, outcome, out)
 }
 
 ///|
@@ -256,7 +229,7 @@ fn call_answer(plan : @engine.ResponsePlan) -> @engine.CallAnswer {
 }
 
 ///|
-/// Sends on `stream`, a gRPC call, the answer that the engine decided in
+/// Queues on `stream`, a gRPC call, the answer that the engine decided in
 /// `outcome`, with the value `date` in its `date` field, and commits the
 /// call's Journal entry just before the block that ends the stream. When the
 /// answer is smock's own INTERNAL in place of a reply that does not fit its
@@ -265,12 +238,12 @@ fn call_answer(plan : @engine.ResponsePlan) -> @engine.CallAnswer {
 /// sends the first half of the answer instead (`send_partial`). Returns what
 /// is left of a framed message that does not fit, as `queue_body` does,
 /// with the entry still to commit, and takes `bounded` as it does.
-fn H2Connection::send_answer(
+fn H2Connection::queue_reply(
   self : H2Connection,
   stream : Int32,
   outcome : @engine.Outcome,
   date~ : String,
-  bounded~ : Bool = false,
+  bounded~ : Bool,
 ) -> Unsent? {
   let answer = call_answer(outcome.plan)
   if answer.unfit is Some(unfit) && outcome.journal is Some(entry) {

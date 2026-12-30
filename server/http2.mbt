@@ -27,8 +27,8 @@
 //   http2_answers.mbt, and `wait_call` for a gRPC call, which its deadline
 //   can end, grpc_deadlines.mbt), the slow writes of bodies larger than the
 //   client's windows, which resume as the client widens them
-//   (`H2Connection::write_slowly`, http2_answers.mbt), and the streams of
-//   Server-Sent Events (`H2Connection::start_events`, http2_events.mbt);
+//   (`H2Connection::trickle`, http2_windows.mbt), and the streams of
+//   Server-Sent Events (`H2Connection::send_events`, http2_events.mbt);
 // - the HTTP/2 forms of the connection Faults (http2_faults.mbt): RST_STREAM
 //   for `reset`, half the response then RST_STREAM for `partial`, and
 //   GOAWAY for `close`;

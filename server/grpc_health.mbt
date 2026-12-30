@@ -399,7 +399,7 @@ fn H2Connection::answer_built_in_status(
 /// Sends `unsent`, what is left of a built-in service's reply on `stream`,
 /// in a task of its own, which writes to `out` (`send_rest`), and, with
 /// `end_early`, RST_STREAM NO_ERROR after it, for a client that still
-/// sends. The task ends with its stream, as `write_slowly`'s does. It
+/// sends. The task ends with its stream, as `send_in_task`'s does. It
 /// differs from that one in what the engine never saw: there is no Journal
 /// entry and no line, and the answer counts under the Mock named `mock`,
 /// with `stub=""`.
