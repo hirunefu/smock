@@ -21,10 +21,11 @@ impl Default for LogFormat with fn default() {
 /// flag wins over the variable, and the variable over the default. Settings
 /// never live in Definition files.
 ///
-/// A new setting is a field here and a row of a table below, which gives its
-/// name, its help, its default and how it is read into its field. `Default`
-/// gives no setting's default: it is what the first row starts from, with
-/// nothing read.
+/// A new setting is a field here and a row of `serve_settings`, or of
+/// `loading_settings` when smock check and smock render take it too. The row
+/// gives its name, its help, its default and how it is read into its field.
+/// `Default` gives no setting's default: it is what the first row starts
+/// from, with nothing read.
 #derive(Debug, Default)
 pub(all) struct ServeSettings {
   /// The definitions directory, or `None` for no Definition files.
@@ -126,9 +127,9 @@ pub(all) struct TlsFiles {
 }
 
 ///|
-/// The definitions directory, and the ports with their certificates and
-/// token.
-let listener_settings : Array[Setting] = [
+/// The settings of `smock serve`, in the order its help lists them and in
+/// which they are read: of several problems, the first is reported.
+let serve_settings : Array[Setting] = [
   {
     name: "dir",
     about: "The definitions directory. Without it, smock serves one empty Default Mock.",
@@ -199,20 +200,12 @@ let listener_settings : Array[Setting] = [
     default: None,
     read: (s, given) => { ..s, admin_token_file: given.optional(), },
   },
-]
-
-///|
-/// How many replicas the Admin API's replica warning tells of.
-let replicas_setting : Setting = {
-  name: "replicas",
-  about: "How many replicas the deployment runs, from 1 to \{max_replicas}. Above 1, every Admin API response warns that state is per replica.",
-  default: Some("1"),
-  read: (s, given) => { ..s, replicas: given.int(min=1, max=max_replicas), },
-}
-
-///|
-/// How a request names its Session.
-let session_settings : Array[Setting] = [
+  {
+    name: "replicas",
+    about: "How many replicas the deployment runs, from 1 to \{max_replicas}. Above 1, every Admin API response warns that state is per replica.",
+    default: Some("1"),
+    read: (s, given) => { ..s, replicas: given.int(min=1, max=max_replicas), },
+  },
   {
     name: "session-header",
     about: "The request header that carries the Session, as W3C Baggage, on requests and Admin API calls.",
@@ -231,63 +224,13 @@ let session_settings : Array[Setting] = [
       { ..s, session_member: given.token(reason), }
     },
   },
-]
-
-///|
-/// How smock writes its log entries.
-let log_format_setting : Setting = {
-  name: "log-format",
-  about: "The log format: json or mockoon.",
-  default: Some("json"),
-  read: (s, given) => { ..s, log_format: given.log_format(), },
-}
-
-///|
-/// The body-file subdirectory: a setting of smock serve that smock check
-/// and smock render share, as they share `template_env_setting`.
-let body_file_dir_setting : Setting = {
-  name: "body-file-dir",
-  about: "The body-file subdirectory of the definitions directory.",
-  default: Some("files"),
-  read: (s, given) => { ..s, body_file_dir: given.inner_path(), },
-}
-
-///|
-/// The environment variables templates may read: a setting of smock serve
-/// that smock check and smock render share, so that all three load a
-/// directory the same way.
-let template_env_setting : Setting = {
-  name: "template-env",
-  about: "The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default.",
-  default: None,
-  read: (s, given) => { ..s, template_env: given.environment_names(), },
-}
-
-///|
-/// The most bytes a request head may take, and each block of a gRPC
-/// reply's metadata: a setting of smock serve that smock check and smock
-/// render share, since a static reply over it does not load.
-let header_size_limit_setting : Setting = {
-  name: "header-size-limit",
-  about: "The most bytes a request head (request line and header fields) may take, from 1 to \{max_size}. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead.",
-  default: Some("16384"),
-  read: (s, given) => {
-    ..s,
-    header_size_limit: given.int(min=1, max=max_size),
+  {
+    name: "log-format",
+    about: "The log format: json or mockoon.",
+    default: Some("json"),
+    read: (s, given) => { ..s, log_format: given.log_format(), },
   },
-}
-
-///|
-/// The settings of smock serve that decide how the definitions directory is
-/// loaded, which smock check and smock render take too.
-let loading_settings : Array[Setting] = [
-  body_file_dir_setting, template_env_setting, header_size_limit_setting,
-]
-
-///|
-/// What requests, connections, the Journal and the state may take, and the
-/// seed.
-let limit_settings : Array[Setting] = [
+  ..loading_settings,
   {
     name: "header-count-limit",
     about: "The most header fields a request may have, from 1 to \{max_size}. More get 431.",
@@ -393,18 +336,31 @@ let limit_settings : Array[Setting] = [
 ]
 
 ///|
-/// The settings of `smock serve`, in the order of its help.
-let serve_settings : Array[Setting] = [
-  ..listener_settings, replicas_setting, ..session_settings, log_format_setting,
-  ..loading_settings, ..limit_settings,
-]
-
-///|
-/// The settings of `smock serve` in the order they are read. Of several
-/// problems, the first in this order is reported.
-let serve_settings_as_read : Array[Setting] = [
-  ..listener_settings, log_format_setting, body_file_dir_setting, ..session_settings,
-  replicas_setting, template_env_setting, header_size_limit_setting, ..limit_settings,
+/// The settings of smock serve that decide how the definitions directory is
+/// loaded, which smock check and smock render take too, so that all three
+/// load a directory the same way.
+let loading_settings : Array[Setting] = [
+  {
+    name: "body-file-dir",
+    about: "The body-file subdirectory of the definitions directory.",
+    default: Some("files"),
+    read: (s, given) => { ..s, body_file_dir: given.inner_path(), },
+  },
+  {
+    name: "template-env",
+    about: "The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default.",
+    default: None,
+    read: (s, given) => { ..s, template_env: given.environment_names(), },
+  },
+  {
+    name: "header-size-limit",
+    about: "The most bytes a request head (request line and header fields) may take, from 1 to \{max_size}. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead.",
+    default: Some("16384"),
+    read: (s, given) => {
+      ..s,
+      header_size_limit: given.int(min=1, max=max_size),
+    },
+  },
 ]
 
 ///|
@@ -427,7 +383,7 @@ pub fn serve_command() -> @argparse.Command {
 pub fn ServeSettings::from_matches(
   matches : @argparse.Matches,
 ) -> ServeSettings raise InvalidSetting {
-  read_settings(serve_settings_as_read, matches)
+  read_settings(serve_settings, matches)
 }
 
 ///|
