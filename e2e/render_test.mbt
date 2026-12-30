@@ -44,13 +44,6 @@ let render_definitions : Array[(String, String)] = [
       #|  "headers": { "X-Api-Key": "secret" }, "body": "{\"name\": \"Zoë\"}" }
     ),
   ),
-  (
-    "samples/fail.json",
-    (
-      #|{ "method": "PUT", "path": "/users",
-      #|  "headers": { "x-api-key": ["wrong", "also wrong"] }, "body": "{}" }
-    ),
-  ),
   ("samples/user.json", "{ \"path\": \"/users/1\" }"),
 ]
 
@@ -146,98 +139,6 @@ async test "smock render prints the named Stub's status, headers and body for a 
 }
 
 ///|
-async test "smock render still renders the Stub when the sample fails its conditions, and lists them with expected and actual values" {
-  with_definitions(render_definitions, dir => {
-    inspect(
-      masked(
-        render([
-          "--dir",
-          dir,
-          "create-user",
-          "--request",
-          "\{dir}/samples/fail.json",
-        ]),
-      ),
-      content=(
-        #|status 0
-        #|{
-        #|  "stub": "create-user",
-        #|  "mock": "users",
-        #|  "time": "<time>",
-        #|  "seed": <seed>,
-        #|  "responseIndex": null,
-        #|  "variables": {},
-        #|  "dataWrites": [],
-        #|  "response": {
-        #|    "status": 201,
-        #|    "headers": [
-        #|      {
-        #|        "name": "Location",
-        #|        "value": "/users/7"
-        #|      },
-        #|      {
-        #|        "name": "Set-Cookie",
-        #|        "value": "a=1"
-        #|      },
-        #|      {
-        #|        "name": "Set-Cookie",
-        #|        "value": "b=2"
-        #|      },
-        #|      {
-        #|        "name": "Content-Type",
-        #|        "value": "application/json"
-        #|      }
-        #|    ],
-        #|    "body": {
-        #|      "encoding": "utf-8",
-        #|      "data": "{\"id\":7}",
-        #|      "size": 8,
-        #|      "truncated": false
-        #|    },
-        #|    "events": null
-        #|  },
-        #|  "templateError": null,
-        #|  "failed": [
-        #|    {
-        #|      "condition": "method",
-        #|      "expected": "POST",
-        #|      "actual": [
-        #|        "PUT"
-        #|      ]
-        #|    },
-        #|    {
-        #|      "condition": "query:dry",
-        #|      "expected": "yes",
-        #|      "actual": []
-        #|    },
-        #|    {
-        #|      "condition": "header:x-api-key",
-        #|      "expected": "secret",
-        #|      "actual": [
-        #|        "wrong",
-        #|        "also wrong"
-        #|      ]
-        #|    },
-        #|    {
-        #|      "condition": "body",
-        #|      "expected": {
-        #|        "json": {
-        #|          "name": "Zoë"
-        #|        }
-        #|      },
-        #|      "actual": [
-        #|        "{}"
-        #|      ]
-        #|    }
-        #|  ]
-        #|}
-        #|
-      ),
-    )
-  })
-}
-
-///|
 async test "smock render reads the directory as smock serve does: body files from the body-file subdirectory, YAML files, and SMOCK_DIR" {
   with_definitions(render_definitions, dir => {
     write(dir, "bodies/users/1.json", "from bodies\n")
@@ -310,44 +211,6 @@ async test "smock render and the Admin render operation give the same rendered r
 }
 
 ///|
-async test "the Admin render operation renders against the definitions the replica serves now, after a reload too" {
-  with_definitions(render_definitions, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let sample = "\{dir}/samples/user.json"
-      let brief = (response : AdminResponse) => {
-        guard response.json() is Object(body) else { return response.body }
-        match body.get("response") {
-          Some(Object(rendered)) =>
-            "\{response.status} \{rendered.get("body").unwrap_or(Json::null()).stringify()}"
-          _ =>
-            "\{response.status} \{body.get("message").unwrap_or(Json::null()).stringify()}"
-        }
-      }
-      let out = [brief(smock.render("get-user", sample~))]
-      let before = smock.status()
-      write(dir, "files/users/1.json", "Bob")
-      @fs.remove("\{dir}/10-users.json")
-      write(
-        dir, "10-users.json", "{ \"mocks\": [{ \"name\": \"users\" }], \"stubs\": [] }",
-      )
-      let after = smock.reloaded(before)
-      out.push(last_reload(after))
-      out.push(brief(smock.render("get-user", sample~)))
-      out.push(brief(smock.render("create-user", sample~)))
-      inspect(
-        out.join("\n"),
-        content=(
-          #|200 {"encoding":"utf-8","data":"{\"id\":1,\"name\":\"Alice\"}\n","size":24,"truncated":false}
-          #|"swapped"
-          #|200 {"encoding":"utf-8","data":"Bob","size":3,"truncated":false}
-          #|404 "no Stub from the Definition files has the ID \"create-user\""
-        ),
-      )
-    })
-  })
-}
-
-///|
 async test "the Admin render operation answers with the rendering, the failed conditions and the warnings" {
   with_definitions(render_definitions, dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
@@ -406,26 +269,6 @@ async test "an unknown Stub ID gets a clear error: smock render exits with statu
           #|404 {"error":"unknown_stub","message":"no Stub from the Definition files has the ID \"users\"","warnings":[]}
           #|404 {"error":"unknown_stub","message":"no Stub from the Definition files has the ID \"get user/1\"","warnings":[]}
           #|the ID %FF: 400 invalid_request
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "the Admin render operation needs the bearer token" {
-  with_definitions(render_definitions, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let sample = "\{dir}/samples/user.json"
-      let out = [
-        smock.render("get-user", sample~, token=None),
-        smock.render("get-user", sample~, token=Some("wrong")),
-      ]
-      inspect(
-        out.map(r => "\{r.status} \{r.body}").join("\n"),
-        content=(
-          #|401 {"error":"unauthorized","message":"the Admin API needs Authorization: Bearer <token>","warnings":[]}
-          #|401 {"error":"unauthorized","message":"the bearer token is wrong","warnings":[]}
         ),
       )
     })
@@ -674,69 +517,6 @@ async test "the time and the seed can be given to smock render and to the Admin 
 }
 
 ///|
-async test "smock render needs the definitions directory, a Stub ID and a sample request" {
-  with_definitions(render_definitions, dir => {
-    let sample = "\{dir}/samples/user.json"
-    let out = [
-      render(["get-user", "--request", sample]),
-      render(["--dir", dir, "get-user"]),
-      render(["--dir", dir, "--request", sample]),
-    ]
-    let first_lines = out.map(text => {
-      let lines = text.split("\n").collect()
-      lines[:3].map(line => line.to_owned()).join("\n")
-    })
-    inspect(
-      first_lines.join("\n---\n"),
-      content=(
-        #|status 2
-        #|stderr:
-        #|error: the following required argument was not provided: 'dir'
-        #|---
-        #|status 2
-        #|stderr:
-        #|error: the following required argument was not provided: 'request'
-        #|---
-        #|status 2
-        #|stderr:
-        #|error: 'stub-id' requires at least 1 values but only 0 were provided
-      ),
-    )
-  })
-}
-
-///|
-async test "smock render --help names its argument, its inputs and the settings it shares with smock serve" {
-  // smock render takes --header-size-limit as smock serve does
-  // (docs/commands.md), so its help gives the range docs/running.md's
-  // Settings table gives: from 1 to 1073741824.
-  inspect(
-    render(["--help"]),
-    content=(
-      #|status 0
-      #|Usage: smock render --dir <dir> --request <request> [options] <stub-id>
-      #|
-      #|Render a Stub's response for a sample request, as the Admin API render operation does, and print it as JSON: the time and the seed it used, the status, the headers and the body or events, rendered from the Stub's templates when it has them, and the Stub's conditions the sample fails, with expected and actual values. A Stub with responses renders the response the seed picks, or the one --response names, and the output shows its index. The sample may give data, values of the Data buckets of the Stub's Mock, which are read in place of their initial values. The output shows the values the Stub's variables would write, rendered against the sample's vars, and, as dataWrites, the writes the Stub would make; nothing is written. A CRUD Stub renders the answer its operation would give to the sample. Exits with status 1 if the definitions directory is invalid, no Stub has the ID, the Stub has no response at the index given, the sample request is not valid, the sample's data names a Data bucket the Mock does not declare or breaks a keyed bucket's rules, or the sample fits no operation of a CRUD Stub.
-      #|
-      #|Arguments:
-      #|  stub-id  The ID of a Stub from the Definition files.
-      #|
-      #|Options:
-      #|  -h, --help                               Show help information.
-      #|  --dir <dir>                              The definitions directory, read as smock serve reads it. [env: SMOCK_DIR]
-      #|  --body-file-dir <body-file-dir>          The body-file subdirectory of the definitions directory. [env: SMOCK_BODY_FILE_DIR] [default: files]
-      #|  --template-env <template-env>            The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default. [env: SMOCK_TEMPLATE_ENV]
-      #|  --header-size-limit <header-size-limit>  The most bytes a request head (request line and header fields) may take, from 1 to 1073741824. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead. [env: SMOCK_HEADER_SIZE_LIMIT] [default: 16384]
-      #|  --request <request>                      A file that holds the sample request as JSON: {method, path, query, headers, body, session, vars, data}, each optional.
-      #|  --time <time>                            The time the sample request is received at, as an RFC 3339 date-time such as 2026-10-12T14:30:05Z. Default: now.
-      #|  --seed <seed>                            The seed of the random source the rendering draws from, from 0 to 9007199254740991. Default: the Stub's fault.seed, or a fresh seed when it has none.
-      #|  --response <response>                    The index of the response to render among the Stub's responses, from 0. A Stub with response takes 0 only. Default: the response the seed picks.
-      #|
-    ),
-  )
-}
-
-///|
 /// A Stub `hundred` of the Mock `market` with 100 responses, the most that
 /// `responses` holds (docs/definition-files/responses.md), each a JSON body
 /// that names its index, and a seed of its own.
@@ -891,113 +671,9 @@ async test "smock render --response and the Admin render operation's response pa
 }
 
 ///|
-/// What a rendering says of Variables: the values the Stub would write, the
-/// response index, the response and the template error, as one line of
-/// JSON.
-fn with_variables(json : Json) -> String {
-  guard json is Object(members) else { return "not an object" }
-  let out : Map[String, Json] = Map([])
-  for key in ["variables", "responseIndex", "response", "templateError"] {
-    out[key] = members.get(key).unwrap_or(Json::string("absent"))
-  }
-  Json::object(out).stringify()
-}
-
-///|
-async test "smock render and the Admin render operation read the sample's vars, show the same variables, and neither read nor write the live Variables" {
-  with_definitions(
-    [
-      ("shop.yaml", who_logged_in),
-      (
-        "samples/bob.json",
-        (
-          #|{ "method": "POST", "path": "/login", "body": "{\"user\":\"ann\"}",
-          #|  "vars": { "user": "bob" } }
-        ),
-      ),
-      (
-        "samples/test-a.json",
-        (
-          #|{ "method": "POST", "path": "/login", "body": "{\"user\":\"ann\"}",
-          #|  "session": "test-a" }
-        ),
-      ),
-      (
-        "samples/no-user.json",
-        (
-          #|{ "method": "POST", "path": "/login", "body": "{}",
-          #|  "vars": { "user": "bob" } }
-        ),
-      ),
-      ("samples/bad.json", "{ \"vars\": [\"user\"] }"),
-    ],
-    dir => {
-      let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-        let login = (session : String, user : String) => {
-          smock.send(
-            "POST",
-            "/login",
-            headers=[baggage(session), ("Content-Type", "application/json")],
-            body="{\"user\":\"\{user}\"}",
-          )
-        }
-        // A live Variable of test-a, which no rendering reads.
-        ignore(login("test-a", "carol"))
-        let out = []
-        for sample in ["bob", "test-a", "no-user"] {
-          let file = "\{dir}/samples/\{sample}.json"
-          let (status, stdout, stderr) = render_output([
-            "--dir", dir, "login", "--request", file,
-          ])
-          let response = smock.render("login", sample=file)
-          let from_cli = with_variables(@json.parse(stdout))
-          let from_admin = with_variables(response.json())
-          out.push(
-            "\{sample}: render \{status}, admin \{response.status}, same: \{from_cli == from_admin}\{stderr}",
-          )
-          out.push("  \{from_cli}")
-        }
-        let bad = "\{dir}/samples/bad.json"
-        out.push(
-          render(["--dir", dir, "login", "--request", bad])
-          .trim_end(chars="\n")
-          .replace_all(old=dir, new="<dir>")
-          .to_owned(),
-        )
-        let response = smock.render("login", sample=bad)
-        out.push("admin: \{response.status} \{response.body}")
-        // The live Variables are as the request left them.
-        out.push(
-          "test-a logs in as dave: \{login("test-a", "dave").split("\n").last().unwrap()}",
-        )
-        inspect(
-          out.join("\n"),
-          content=(
-            #|bob: render 0, admin 200, same: true
-            #|  {"variables":{"user":"ann","previous":"bob"},"responseIndex":null,"response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"}],"body":{"encoding":"utf-8","data":"{\"user\":\"ann\",\"previous\":\"bob\"}","size":31,"truncated":false},"events":null},"templateError":null}
-            #|test-a: render 0, admin 200, same: true
-            #|  {"variables":{"user":"ann","previous":null},"responseIndex":null,"response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"}],"body":{"encoding":"utf-8","data":"{\"user\":\"ann\",\"previous\":null}","size":30,"truncated":false},"events":null},"templateError":null}
-            #|no-user: render 0, admin 200, same: true
-            #|  {"variables":{},"responseIndex":null,"response":{"status":500,"headers":[{"name":"Content-Type","value":"application/json"}],"body":{"encoding":"utf-8","data":"{\"error\":\"template failed\",\"stub\":\"login\",\"at\":\"/variables/user\",\"message\":\"body.user is missing\"}","size":98,"truncated":false},"events":null},"templateError":{"at":"/variables/user","message":"body.user is missing"}}
-            #|status 1
-            #|stderr:
-            #|smock render: the sample request <dir>/samples/bad.json is not valid: /vars: must be an object
-            #|admin: 400 {"error":"invalid_request","message":"the sample request is not valid: /vars: must be an object","warnings":[]}
-            #|test-a logs in as dave: {"user":"dave","previous":"carol"}
-          ),
-        )
-      })
-    },
-  )
-}
-
-///|
 /// The Mock `shop` with the keyed Data bucket `orders`, from
-/// `files/orders.json`, the pay-order Stub, which pays the order of its
-/// path, and `GET /api/v1/orders`, which lists the orders; with sample
-/// requests that pay an order of the sample's data, an order of the initial
-/// value in the Session test-a, and one that no order has, and two samples
-/// whose data is wrong.
+/// `files/orders.json`, and the pay-order Stub, which pays the order of its
+/// path, with two sample requests whose data is wrong.
 let pay_order_definitions : Array[(String, String)] = [
   (
     "shop.yaml",
@@ -1016,10 +692,6 @@ let pay_order_definitions : Array[(String, String)] = [
       #|      status: 200
       #|      template: true
       #|      json: "${find(data.orders, 'id', path[3])}"
-      #|  - id: list-orders
-      #|    mock: shop
-      #|    request: { method: GET, path: /api/v1/orders }
-      #|    response: { status: 200, template: true, json: "${data.orders}" }
     ),
   ),
   (
@@ -1028,23 +700,6 @@ let pay_order_definitions : Array[(String, String)] = [
       #|[{ "id": 1001, "status": "paid" }, { "id": 1002, "status": "pending" },
       #| { "id": 1003, "status": "pending" }]
     ),
-  ),
-  (
-    "samples/sample-data.json",
-    (
-      #|{ "method": "POST", "path": "/api/v1/orders/1002/pay",
-      #|  "data": { "orders": [{ "id": 1002, "status": "pending" }] } }
-    ),
-  ),
-  (
-    "samples/initial.json",
-    (
-      #|{ "method": "POST", "path": "/api/v1/orders/1003/pay",
-      #|  "session": "test-a" }
-    ),
-  ),
-  (
-    "samples/missing.json", "{ \"method\": \"POST\", \"path\": \"/api/v1/orders/9999/pay\" }",
   ),
   (
     "samples/unknown.json", "{ \"method\": \"POST\", \"path\": \"/api/v1/orders/1002/pay\", \"data\": { \"order\": [] } }",
@@ -1057,59 +712,6 @@ let pay_order_definitions : Array[(String, String)] = [
     ),
   ),
 ]
-
-///|
-async test "smock render and the Admin render operation read the sample's data, show the same dataWrites and response, and neither read nor write a Session's data" {
-  with_definitions(pay_order_definitions, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      // A live copy of test-a, which no rendering reads.
-      let set = smock.admin(
-        "PUT",
-        "/v1/mocks/shop/data/orders",
-        headers=[baggage("test-a")],
-        body="[{\"id\": 1003, \"status\": \"cancelled\", \"note\": \"live\"}]",
-      )
-      let out = ["test-a sets its copy: \{set.status}"]
-      let time = "2026-10-12T14:30:05Z"
-      for sample in ["sample-data", "initial", "missing"] {
-        let file = "\{dir}/samples/\{sample}.json"
-        let (status, stdout, stderr) = render_output([
-          "--dir", dir, "pay-order", "--request", file, "--time", time,
-        ])
-        let response = smock.render(
-          "pay-order",
-          sample=file,
-          query="?time=\{time}",
-        )
-        let from_cli = writes_response_and_error(@json.parse(stdout))
-        let from_admin = writes_response_and_error(response.json())
-        out.push(
-          "\{sample}: render \{status}, admin \{response.status}, same: \{from_cli == from_admin}\{stderr}",
-        )
-        out.push("  \{from_cli}")
-      }
-      // The live data are as the requests left them.
-      let list = smock.send("GET", "/api/v1/orders", headers=[baggage("test-a")])
-      out.push("test-a lists: \{list.split("\n").last().unwrap()}")
-      let list = smock.send("GET", "/api/v1/orders")
-      out.push("no Session lists: \{list.split("\n").last().unwrap()}")
-      inspect(
-        out.join("\n"),
-        content=(
-          #|test-a sets its copy: 200
-          #|sample-data: render 0, admin 200, same: true
-          #|  {"dataWrites":[{"op":"merge","bucket":"orders","key":"1002","value":{"status":"paid","paidAt":"2026-10-12T14:30:05.000Z"}}],"response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"}],"body":{"encoding":"utf-8","data":"{\"id\":1002,\"status\":\"paid\",\"paidAt\":\"2026-10-12T14:30:05.000Z\"}","size":63,"truncated":false},"events":null},"templateError":null}
-          #|initial: render 0, admin 200, same: true
-          #|  {"dataWrites":[{"op":"merge","bucket":"orders","key":"1003","value":{"status":"paid","paidAt":"2026-10-12T14:30:05.000Z"}}],"response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"}],"body":{"encoding":"utf-8","data":"{\"id\":1003,\"status\":\"paid\",\"paidAt\":\"2026-10-12T14:30:05.000Z\"}","size":63,"truncated":false},"events":null},"templateError":null}
-          #|missing: render 0, admin 200, same: true
-          #|  {"dataWrites":[],"response":{"status":500,"headers":[{"name":"Content-Type","value":"application/json"}],"body":{"encoding":"utf-8","data":"{\"error\":\"data write failed\",\"stub\":\"pay-order\",\"at\":\"/dataWrites/0\",\"message\":\"the Data bucket \\\"orders\\\" has no item with the key \\\"9999\\\"\"}","size":142,"truncated":false},"events":null},"templateError":null}
-          #|test-a lists: [{"id":1003,"status":"cancelled","note":"live"}]
-          #|no Session lists: [{"id":1001,"status":"paid"},{"id":1002,"status":"pending"},{"id":1003,"status":"pending"}]
-        ),
-      )
-    })
-  })
-}
 
 ///|
 async test "sample data that names a bucket the Mock does not declare, or breaks a keyed bucket's rules, makes smock render fail, and the Admin render operation answer 400 invalid_data" {

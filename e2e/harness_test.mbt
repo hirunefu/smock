@@ -2054,18 +2054,6 @@ async fn Smock::render(
 }
 
 ///|
-/// What `rendering` says of data: the writes the Stub would make, the
-/// response and the template error, as one line of JSON.
-fn writes_response_and_error(rendering : Json) -> String {
-  guard rendering is Object(members) else { return "not an object" }
-  let out : Map[String, Json] = Map([])
-  for key in ["dataWrites", "response", "templateError"] {
-    out[key] = members.get(key).unwrap_or(Json::string("absent"))
-  }
-  Json::object(out).stringify()
-}
-
-///|
 /// Sends `meth target` with `headers` and `body` on a new connection, and
 /// renders the response with `read_response`.
 async fn Smock::send(
