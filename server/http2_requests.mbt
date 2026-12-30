@@ -312,6 +312,18 @@ fn H2Request::whole_body(self : H2Request) -> Bytes {
 }
 
 ///|
+/// The octets of the message of the request, a gRPC call that has ended,
+/// without their prefix: that of its first message, when it has several.
+/// None when it ended before its first prefix was whole.
+fn H2Request::message(self : H2Request) -> BytesView {
+  let body = self.whole_body()
+  if body.length() < @grpc.prefix_length {
+    return b""
+  }
+  body[@grpc.prefix_length:]
+}
+
+///|
 /// The engine's view of the request, a gRPC call, with `message`, the octets
 /// of its message without their prefix. Without `message`, it is the call as
 /// its HEADERS give it, and the octets received so far: how a call is looked

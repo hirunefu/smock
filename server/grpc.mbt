@@ -174,12 +174,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
   // the HEADERS may have changed the Mock, its set or the method. A method
   // of the Mock's built-in health service that no Stub is on goes to the
   // service.
-  let mock = ports.engine.mock_for_call(
-    request.to_call(),
-    authority?=request.authority,
-  )
+  let call = request.to_call(message=request.message())
+  let mock = ports.engine.mock_for_call(call, authority?=request.authority)
   if mock is Some(found) && self.health_call(found, request) is Some(called) {
-    self.answer_health(stream, request, found, called, out, ended=true)
+    self.answer_health(stream, request, found, called, out)
     return
   }
   if mock is Some(found) && self.reflection_call(found, request) is Some(files) {
@@ -191,18 +189,11 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
     self.answer_unserved(stream, request, ended=true)
     return
   }
-  // Each prefix was checked as it arrived, so the body's one message, if
-  // it has one, is as it is, uncompressed.
-  guard request.deframer is Some(deframer) else {
-    abort("a gRPC call reads its framing")
-  }
-  if check_end(deframer) is Some(refusal) {
-    self.refuse_call(stream, refusal, ended=true)
+  if self.refuse_framing(stream, request) {
     return
   }
-  let message = request.whole_body()[@grpc.prefix_length:]
   let outcome = ports.decide_call(
-    request.to_call(message~),
+    call,
     authority?=request.authority,
     now=self.now,
   ) catch {
@@ -210,13 +201,31 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
     error => {
       self.refuse_call(
         stream,
-        decoding_refusal(error, message.length()),
+        decoding_refusal(error, call.message.length()),
         ended=true,
       )
       return
     }
   }
   self.answer(stream, request, outcome, out)
+}
+
+///|
+/// Refuses the gRPC call that has arrived in full on `stream`, whose request
+/// is `request`, when its body is not one whole message (`check_end`), and
+/// returns whether it did. Each prefix was checked as it arrived, so the one
+/// message of a call that is not refused is as it is, uncompressed.
+fn H2Connection::refuse_framing(
+  self : H2Connection,
+  stream : Int32,
+  request : H2Request,
+) -> Bool {
+  guard request.deframer is Some(deframer) else {
+    abort("a gRPC call reads its framing")
+  }
+  guard check_end(deframer) is Some(refusal) else { return false }
+  self.refuse_call(stream, refusal, ended=true)
+  true
 }
 
 ///|

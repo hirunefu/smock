@@ -137,10 +137,9 @@ let unknown_service_message : String = "unknown service"
 
 ///|
 /// Answers `stream`, a gRPC call to `called`, a method of the built-in
-/// health service of `mock`, whose request is `request`. `Watch` gets Trailers-Only
-/// UNIMPLEMENTED, followed by RST_STREAM NO_ERROR when the request has not
-/// `ended` (`end_early`). `Check` and `List` are answered once the request
-/// has ended: a body that is not one whole message gets the refusal that
+/// health service of `mock`, whose request, `request`, has ended. `Watch`
+/// gets Trailers-Only UNIMPLEMENTED (`answer_watch`). For `Check` and
+/// `List`, a body that is not one whole message gets the refusal that
 /// `refuse_call` sends, and so does a message that does not decode as the
 /// method's input type. Otherwise the reply is sent as any reply is
 /// (`reply_built_in`), or, for a `Check` of a name that is not a service of
@@ -154,17 +153,12 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
   mock : @definitions.Mock,
   called : HealthMethod,
   out : WatchedStream[S],
-  ended~ : Bool,
 ) -> Unit {
   if called is Watch {
-    self.answer_watch(stream, request, mock, ended~)
+    self.answer_watch(stream, request, mock, ended=true)
     return
   }
-  guard request.deframer is Some(deframer) else {
-    abort("a gRPC call reads its framing")
-  }
-  if check_end(deframer) is Some(refusal) {
-    self.refuse_call(stream, refusal, ended=true)
+  if self.refuse_framing(stream, request) {
     return
   }
   let smock_mock = self.ports.engine.default_mock_field(
@@ -178,7 +172,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
   } else {
     types.list_request
   }
-  let message = request.whole_body()[@grpc.prefix_length:]
+  let message = request.message()
   let json = @protobuf.decode_json(
     types.set,
     input,
