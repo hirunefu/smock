@@ -156,7 +156,7 @@ pub let max_responses : Int32 = 100
 ///|
 /// The largest weight of a response in `responses`. With at most
 /// `max_responses` of them, the sum of the weights fits an `Int`.
-pub let max_weight : Int32 = 1_000_000
+let max_weight : Int32 = 1_000_000
 
 ///|
 /// A Stub being read.
