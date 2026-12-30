@@ -30,6 +30,8 @@ priv struct Incoming {
   /// The states of the Session's Scenarios in `mock` that are not in
   /// `Started`, once a Scenario clause needs them.
   mut states : Map[String, String]?
+  /// Whether `states` has been looked up.
+  mut states_known : Bool
 }
 
 ///|
@@ -81,6 +83,7 @@ fn Incoming::new(
     mock,
     scenarios,
     states: None,
+    states_known: false,
   }
 }
 
@@ -88,12 +91,11 @@ fn Incoming::new(
 /// The state that the Scenario `name` of the Mock that answers the request
 /// is in for the request's Session, before the request moves it.
 fn Incoming::scenario_state(self : Incoming, name : String) -> String {
-  if self.states is None {
-    let held = match self.mock {
-      Some(mock) => self.scenarios.of(mock.name, self.session)
-      None => None
+  if !self.states_known {
+    if self.mock is Some(mock) {
+      self.states = self.scenarios.of(mock.name, self.session)
     }
-    self.states = Some(held.unwrap_or(all_started))
+    self.states_known = true
   }
   current_state(self.states, name)
 }
