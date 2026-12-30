@@ -2,7 +2,7 @@
 // Host reaches no Mock, a call to a Mock without a Descriptor set, and a
 // call to a method the set lacks or to a streaming method. The server
 // answers them as soon as their HEADERS arrive, and still hands each to the
-// engine, with an empty body. The engine plans each Trailers-Only
+// engine, which does not read its message. The engine plans each Trailers-Only
 // UNIMPLEMENTED with its own fixed message and the HTTP status 200, never
 // the 404 of an HTTP request that reaches no Mock, and journals it as
 // unmatched, with its Near miss when it has one. The set is gRPC's
@@ -142,4 +142,32 @@ test "a call to a Mock without a set, to a method the set lacks or to a streamin
       ),
     )
   }
+}
+
+///|
+test "the entry of a call to a Mock with no such method has an empty body, with the octets received as its size, even when the call carries a message" {
+  let h = harness(
+    [("mocks.yaml", unserved_mocks)],
+    body_files=greeter_body_files(),
+  )
+  // A helloworld.HelloRequest whose name is Ann: 5 octets, and 5 of its
+  // frame's prefix.
+  let call : @engine.Call = {
+    path: "/helloworld.Greeter/SayGoodbye",
+    metadata: [("content-type", "application/grpc")],
+    message: b"\x0a\x03Ann",
+    octets: 10,
+  }
+  let outcome = h.engine.handle_call(
+    h.engine.find_call(call, authority="greeter.svc"),
+    session=None,
+    now=h.now,
+    rand=h.rand,
+  )
+  json_inspect(entry_body(outcome), content={
+    "encoding": "utf-8",
+    "data": "",
+    "size": 10,
+    "truncated": false,
+  })
 }

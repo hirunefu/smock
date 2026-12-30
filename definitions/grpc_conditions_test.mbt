@@ -568,6 +568,41 @@ fn printed_message(
 }
 
 ///|
+test "a condition inside an Any, by a field's proto name or by a pattern, holds for the message that a call sends, as smock decodes it" {
+  // A filters.Tagged whose held, field 3, is an Any of a Tagged whose tag,
+  // field 1, is `inner`, and then one whose tag is `outer`. The JSON name
+  // of tag is `$tag`.
+  let messages = [
+    b"\x1a\x2d\x0a\x22type.googleapis.com/filters.Tagged\x12\x07\x0a\x05inner", b"\x1a\x2d\x0a\x22type.googleapis.com/filters.Tagged\x12\x07\x0a\x05outer",
+  ].map(octets => {
+    printed_message(filter_set, "filters.Tagged", @hex.encode(octets))
+  })
+  inspect(
+    filter_verdicts(
+      (
+        #|  - id: by-proto-name
+        #|    mock: filters
+        #|    request:
+        #|      path: /filters.Filters/Tag
+        #|      body: { json: { held: { "@type": type.googleapis.com/filters.Tagged, tag: inner } } }
+        #|    response: {}
+        #|  - id: by-pattern
+        #|    mock: filters
+        #|    request:
+        #|      path: /filters.Filters/Tag
+        #|      body: { json: { held: { "@type": type.googleapis.com/filters.Tagged, tag: { pattern: "ou.*" } } } }
+        #|    response: {}
+      ),
+      messages,
+    ),
+    content=(
+      #|by-proto-name: {"held":{"@type":"type.googleapis.com/filters.Tagged","$tag":"inner"}} true false
+      #|by-pattern: {"held":{"@type":"type.googleapis.com/filters.Tagged","$tag":{"pattern":"ou.*"}}} false true
+    ),
+  )
+}
+
+///|
 test "conditions by proto names, enum numbers and aliases, on a map's integer keys and on floats hold for the messages protoc encodes, as smock decodes them" {
   // fixtures/protobuf/users/query.binpb, ratio-9-99.binpb and
   // ratio-16777217.binpb, which protoc encodes from the .txtpb files beside

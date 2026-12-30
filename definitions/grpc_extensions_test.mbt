@@ -240,6 +240,37 @@ test "a [full.name] key that names no extension of the set, or one that extends 
 }
 
 ///|
+test "a [full.name] key that names an extension of another type is a problem in a condition and in a reply, though an extension of the type at its place has its number" {
+  // parcel.proto, proto2, in a FileDescriptorSet: the message parcel.Parcel,
+  // with 100 to 199 for extensions, and the int32 parcel.weight, an
+  // extension of it numbered 100, as shop.priority of shop.Order is. Two
+  // sets after one another are the set of the files of both.
+  let parcel = b"\x0a\x47\x0a\x0cparcel.proto\x12\x06parcel\x22\x0f\x0a\x06Parcel\x2a\x05\x08\x64\x10\xc8\x01\x3a\x1e\x0a\x06weight\x12\x0e.parcel.Parcel\x18\x64\x20\x01\x28\x05"
+  let yaml =
+    #|mocks: [{ name: shop, grpc: { descriptorSet: shop.binpb } }]
+    #|stubs:
+    #|  - id: place
+    #|    mock: shop
+    #|    request: { path: /shop.Orders/Place, body: { json: { "[parcel.weight]": 1 } } }
+    #|    response: { json: { "[parcel.weight]": 1 } }
+  let problems = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("shop.binpb", set_bytes(extensions_set) + parcel)],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+  }
+  inspect(
+    problems,
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/[parcel.weight]: is not an extension of shop.Order: parcel.weight extends parcel.Parcel
+      #|a.yaml: /stubs/0/response/json/[parcel.weight]: is not an extension of shop.Order: parcel.weight extends parcel.Parcel
+    ),
+  )
+}
+
+///|
 test "a method whose types are extended from an editions file is a load error, as a type of an editions file is; one whose types are not loads" {
   // Source of the words: docs/grpc/messages.md, "What is not served": for
   // a type that is neither of an editions file nor a MessageSet, but that
