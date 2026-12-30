@@ -31,8 +31,8 @@ of each GitHub release include its section
 
 - A gRPC Stub no longer loads when its reply's type reaches an editions file
   or a MessageSet through a field that is not repeated and whose type has the
-  option `map_entry`, as it never did for its request's type. No protobuf
-  compiler writes such a field
+  option `map_entry`. smock already refused such a type for its request. No
+  protobuf compiler writes such a field
   ([What is not served](docs/grpc/messages.md#what-is-not-served),
   [smock#564](https://github.com/hirunefu/smock/issues/564)).
 - `smock serve` starts on a system whose host name is not UTF-8. When a

@@ -72,8 +72,8 @@ pub fn Condition::to_string(self : Condition) -> String {
 
 ///|
 /// The two parts of the condition's name: its kind, and the name or the path
-/// it is about, if it has one. That one can be any text, so it is kept
-/// apart: the `Smock-Near-Miss` header escapes it.
+/// it is about, if it has one. The second can be any text, so the
+/// `Smock-Near-Miss` header escapes it.
 fn Condition::parts(self : Condition) -> (String, String?) {
   match self {
     Method => ("method", None)

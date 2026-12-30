@@ -84,8 +84,9 @@ answers. It checks the framing and takes the message out of it.
 `Engine::handle_call` (`engine/grpc.mbt`) decodes the message with the Mock's
 Descriptor set, goes through the same `Engine::answer`, and gives an answer
 whose message is encoded. `queue_reply` frames it and adds the trailers.
-A call that can reach no gRPC Stub goes the same way as soon as its HEADERS
-arrive, without its message (`answer_from_headers`). A call to a Mock's
+A call whose Host reaches no Mock, or whose path names no unary method of its
+Mock's Descriptor set, goes the same way as soon as its HEADERS arrive, without
+its message (`answer_from_headers`). A call to a Mock's
 built-in health or reflection service, on a method that no Stub is on, is
 answered in `server` (`grpc_health.mbt`, `grpc_reflection.mbt`), and reaches
 neither `Engine::answer` nor the Journal.
@@ -181,7 +182,7 @@ Four kinds of change have a list after the table:
   out.
 - `engine/journal.mbt`, when its values come from the body:
   **`NearMiss::counted`, `needs_cut` and `cut`**, or an entry keeps more of
-  them than `--journal-body-limit`.
+  them than `--journal-body-limit`, or counts fewer bytes than it holds.
 - `definitions/warnings.mbt`: **`request_shadows`**, or `smock check` warns of
   Stubs that do match.
 - `definitions/grpc.mbt`, when a gRPC call has no such thing:
@@ -197,12 +198,13 @@ Four kinds of change have a list after the table:
   `read_json_operator`, `contains`, and `missing_meets` when a missing key can
   meet it.
 - `definitions/conditions.mbt`, when it is also for values outside `json`:
-  `ValueTest`, `value_operators` and `read_value_condition`.
+  `ValueCondition`, `ValueTest`, `value_operators` and
+  `read_value_condition`.
 - `definitions/grpc_conditions.mbt`: `unpadded_condition` and
   **`ConditionCheck::operator_condition`**, or it loads on a gRPC Stub and
   never matches.
-- `engine/near_miss.mbt` and, for values, `match.mbt`, `cookies.mbt` and
-  `decide.mbt`.
+- `engine`, when it is also for values outside `json`: `near_miss.mbt`,
+  `match.mbt`, `cookies.mbt` and `decide.mbt`.
 - Tests: `operators_test.mbt` and `json_operators_test.mbt`, in `definitions`
   and in `engine`; `definitions/grpc_conditions_test.mbt`.
 - Documents: `matching.md`.
