@@ -15,6 +15,7 @@ import {
   "moonbitlang/core/encoding/percent",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/int",
+  "moonbitlang/core/int64",
   "moonbitlang/core/json",
   "moonbitlang/core/math",
 }

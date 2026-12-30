@@ -39,7 +39,7 @@ fn grpc_details(
       let lines = []
       for mock in snapshot.mocks {
         for stub in mock.stubs {
-          guard stub.serves is Ordinary(ordinary) else { continue }
+          guard stub.serves is Grpc(ordinary, ..) else { continue }
           let replies = []
           for weighted in ordinary.responses {
             replies.push(
@@ -133,7 +133,7 @@ test "the ticket's example: an error's details as written go out in google.rpc.S
   }
   let mock = snapshot.mocks[0]
   guard mock.descriptor_set is Some(set) &&
-    mock.stubs[0].serves is Ordinary(ordinary) &&
+    mock.stubs[0].serves is Grpc(ordinary, ..) &&
     ordinary.responses[0].response.content
     is Written({ grpc: Some({ encoded_status: Some(status), .. }), .. }) else {
     fail("no status encoded at load")
@@ -407,7 +407,7 @@ test "encoded statuses are equal when they are encoded with the same set into th
       Err(problems) =>
         fail(problems.map(problem => problem.to_string()).join("\n"))
     }
-    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    guard snapshot.mocks[0].stubs[0].serves is Grpc(ordinary, ..) else {
       fail("not an ordinary Stub")
     }
     let out = []
@@ -484,7 +484,7 @@ test "an encoded status's Debug text shows its value, the octets of grpc-status-
     Err(problems) =>
       fail(problems.map(problem => problem.to_string()).join("\n"))
   }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Grpc(ordinary, ..) else {
     fail("not an ordinary Stub")
   }
   guard ordinary.responses[0].response.content

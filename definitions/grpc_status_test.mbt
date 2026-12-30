@@ -23,7 +23,7 @@ fn grpc_replies(stubs : String) -> String raise {
     Ok(snapshot) => {
       let lines = []
       for stub in snapshot.mocks[0].stubs {
-        guard stub.serves is Ordinary(ordinary) else { continue }
+        guard stub.serves is Grpc(ordinary, ..) else { continue }
         let replies = []
         for weighted in ordinary.responses {
           replies.push(
@@ -174,7 +174,7 @@ test "a gRPC reply reads Variables and Data buckets when its templated message, 
   // (docs/definition-files/templates.md, "What is a template with
   // `template: true`"). A response reads Variables, or Data buckets, when
   // one of its templates reads `vars.NAME`, or `data.NAME` (the doc
-  // comments of Response's `reads_variables` and `reads_data`). The set is
+  // comments of GrpcResponse's `reads_variables` and `reads_data`). The set is
   // details.binpb (details_set_test.mbt): helloworld.proto and googleapis'
   // error_details.proto.
   let yaml =
@@ -219,7 +219,7 @@ test "a gRPC reply reads Variables and Data buckets when its templated message, 
     Err(problems) =>
       fail(problems.map(problem => problem.to_string()).join("\n"))
   }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Grpc(ordinary, ..) else {
     fail("not an ordinary Stub")
   }
   let out = []

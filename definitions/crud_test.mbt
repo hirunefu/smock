@@ -30,7 +30,7 @@ fn crud_problems(stubs : String) -> String {
             let fields = headers.iter().map(h => "\{h.0}: \{h.1}").collect()
             "crud \{bucket} at \{path}, headers [\{fields.join(", ")}]"
           }
-          Ordinary(_) => "ordinary"
+          Http(_) | Grpc(_, ..) => "ordinary"
         }
         out.push("\{stub.id}: \{serves}")
       }

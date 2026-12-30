@@ -138,7 +138,7 @@ test "the declaration holds the usage, 0 for a count left out, and the stop reas
     body_files: [],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []
@@ -262,7 +262,7 @@ test "the snapshot holds chunkSize, 4 when left out, and the chunks as written, 
     body_files: [],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []
@@ -314,7 +314,7 @@ fn llm_timings(file : String) -> String {
   match @definitions.load(set) {
     Err(diagnostics) => diagnostics.map(d => d.to_string()).join("\n")
     Ok(snapshot) => {
-      guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+      guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
         return "not an ordinary Stub"
       }
       let out = []
@@ -469,7 +469,7 @@ test "a Stub without stopReason moves from openai-chat to openai-responses by ch
       body_files: [],
     }
     guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
       fail("not an ordinary Stub")
     }
     guard ordinary.responses[0].response.content
@@ -631,7 +631,7 @@ test "the snapshot holds each tool call in the order written, its arguments' obj
       Ok(snapshot) => snapshot
       Err(diagnostics) => return diagnostics.map(d => d.to_string()).join("\n")
     }
-    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
       abort("not an ordinary Stub")
     }
     guard ordinary.responses[0].response.content
@@ -816,7 +816,7 @@ test "the snapshot holds the error's after, 0 when left out, its type or code as
     body_files: [],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []

@@ -397,7 +397,7 @@ test "a Stub keeps its writes in the order written, each with its op, bucket, ke
   }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     out.push("\{stub.id}: writes data \{ordinary.writes_data()}")

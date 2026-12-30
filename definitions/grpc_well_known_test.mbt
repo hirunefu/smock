@@ -27,7 +27,7 @@ fn leases(stubs : String) -> String raise {
     Ok(snapshot) => {
       let lines = []
       for stub in snapshot.mocks[0].stubs {
-        guard stub.serves is Ordinary(ordinary) else { continue }
+        guard stub.serves is Grpc(ordinary, ..) else { continue }
         let condition = match ordinary.request.body {
           Some(Json(condition)) => condition.to_json().stringify()
           _ => "no condition"
@@ -35,9 +35,10 @@ fn leases(stubs : String) -> String raise {
         let messages = []
         for weighted in ordinary.responses {
           messages.push(
-            match weighted.response.encoded {
-              Some(encoded) => "[\{@hex.encode(encoded.message)}]"
-              None => "none"
+            match weighted.response.content {
+              Written({ encoded: Some(encoded), .. }) =>
+                "[\{@hex.encode(encoded.message)}]"
+              _ => "none"
             },
           )
         }
@@ -281,7 +282,7 @@ test "a type named as a wrapper whose field 1 has its own type is a message of f
       }) {
       Ok(snapshot) =>
         match snapshot.mocks[0].stubs[0].serves {
-          Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) =>
+          Grpc({ request: { body: Some(Json(condition)), .. }, .. }, ..) =>
             condition.to_json().stringify()
           _ => "no json condition"
         }

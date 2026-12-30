@@ -1,10 +1,10 @@
 // The per-Session store: the state kept per Mock and per Session, which is
 // the Variables and the copies of Data buckets. Stubs write it at the match
-// decision, in `Engine::handle`, and the Admin API reads and writes it.
-// Both are synchronous and single-threaded, so reading it and writing it
-// needs no lock (ADR 0003). What it holds counts against the bound on
-// per-Session state, which the store keeps up to date as it writes and
-// removes.
+// decision (`decide`), and the Admin API reads and writes it. Both are
+// synchronous and single-threaded, so reading it and writing it needs no
+// lock (ADR 0003). What it holds counts against the bound on per-Session
+// state, which the store keeps up to date as it writes and removes. A
+// rendering makes a store of its own from its sample, without a bound.
 
 ///|
 /// What is kept per Mock and Session: the Variables, and the copies of Data
@@ -19,8 +19,12 @@ priv struct SessionStore {
   variables : Map[String, Map[String?, Map[String, Json]]]
   /// The copies of Data buckets, by Mock, then by Session.
   copies : Map[String, Map[String?, Copies]]
-  /// The engine's bound on per-Session state.
+  /// The bound on per-Session state: the engine's, or, for a sample's store,
+  /// one that nothing reaches.
   state : StateBound
+  /// Whether a Stub's writes to Data buckets are kept to be shown, as in a
+  /// sample's store.
+  shows_writes : Bool
 }
 
 ///|
@@ -40,7 +44,36 @@ priv struct Copies {
 ///|
 /// Nothing stored, counting against `state`.
 fn SessionStore::new(state : StateBound) -> SessionStore {
-  { variables: Map([]), copies: Map([]), state, }
+  { variables: Map([]), copies: Map([]), state, shows_writes: false, }
+}
+
+///|
+/// The store that a rendering for `sample` of a Stub of `mock` reads and
+/// writes: the space of the sample's Session holds the sample's Variables
+/// and data. Writes change copies in place, so it holds copies of these,
+/// and the sample stays as it is.
+fn SessionStore::of_sample(
+  mock : String,
+  sample : SampleRequest,
+) -> SessionStore {
+  let store = {
+    variables: Map([]),
+    copies: Map([]),
+    state: StateBound::new(@int64.MAX_VALUE),
+    shows_writes: true,
+  }
+  if !sample.vars.is_empty() {
+    store.variables[mock] = Map([(sample.session, sample.vars.copy())])
+  }
+  if !sample.data.is_empty() {
+    let values = Map([])
+    for name, value in sample.data {
+      values[name] = deep_copy(value)
+    }
+    // Nothing reads what the copies count, since no bound applies.
+    store.copies[mock] = Map([(sample.session, { values, bytes: Map([]), })])
+  }
+  store
 }
 
 ///|
@@ -196,6 +229,49 @@ fn SessionStore::write_variables(
   for i in 0..<names.length() {
     variables[names[i]] = values[i]
   }
+}
+
+///|
+/// Stores at once what a request writes, if it fits within the bound on
+/// per-Session state: the Variables `names` of `mock` for `session`, each
+/// with the value at the same index of `values`, and the working copies
+/// `working`, when it writes to Data buckets. `before` is what the space's
+/// Variables are now, which only a write of Variables reads. Returns why,
+/// and stores nothing, when the writes do not fit, which the bound counts
+/// as a refusal.
+fn SessionStore::take(
+  self : SessionStore,
+  mock : String,
+  session : String?,
+  names : ReadOnlyArray[String],
+  values : Array[Json],
+  working : WorkingCopies?,
+  before~ : Map[String, Json]?,
+) -> String? {
+  let variable_growth = self.variable_growth(
+    mock, session, before, names, values,
+  )
+  // A space counts once: with the Variables when any is written.
+  let mut space_growth = 0L
+  let mut data_growth = 0L
+  if working is Some(working) {
+    if names.length() == 0 {
+      space_growth = self.space_growth(mock, session)
+    }
+    data_growth = working.growth()
+  }
+  let growth = variable_growth + space_growth + data_growth
+  if !self.state.fits(growth) {
+    if working is Some(working) {
+      working.undo()
+    }
+    return Some(self.state.refuse(growth))
+  }
+  self.write_variables(mock, session, names, values, growth=variable_growth)
+  if working is Some(working) {
+    working.store(self, mock, session, space_growth~)
+  }
+  None
 }
 
 ///|

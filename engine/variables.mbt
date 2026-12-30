@@ -1,6 +1,6 @@
 // Variables: named JSON values, kept per Mock and per Session. A Stub's
-// `variables` write them at the match decision, in `Engine::handle`, and
-// the Admin API lists, sets and deletes them. Both are synchronous and
+// `variables` write them at the match decision (`decide`), and the Admin
+// API lists, sets and deletes them. Both are synchronous and
 // single-threaded, so reading them and writing them needs no lock (ADR
 // 0003). Templates read them as `vars.NAME`.
 

@@ -45,7 +45,7 @@ fn reply_metadata(stubs : String) -> String raise {
     Ok(snapshot) => {
       let lines = []
       for stub in snapshot.mocks[0].stubs {
-        guard stub.serves is Ordinary(ordinary) else { continue }
+        guard stub.serves is Grpc(ordinary, ..) else { continue }
         for weighted in ordinary.responses {
           let (headers, trailers) = match weighted.response.content {
             Written({ headers, grpc, .. }) =>
@@ -312,8 +312,10 @@ fn shown_header_condition(condition : @definitions.ValueCondition) -> String {
 ///|
 /// The `headers` conditions of `stub`, as matching sees them.
 fn header_conditions(stub : @definitions.Stub) -> String {
-  guard stub.serves is Ordinary(ordinary) else { return "not ordinary" }
-  let shown = ordinary.request.headers
+  guard stub.serves is (Http({ request, .. }) | Grpc({ request, .. }, ..)) else {
+    return "not ordinary"
+  }
+  let shown = request.headers
     .iter()
     .map(header => "\{header.0}: \{shown_header_condition(header.1)}")
     .collect()

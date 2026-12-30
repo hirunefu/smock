@@ -23,10 +23,10 @@ pub impl ToJson for DataError with fn to_json(self) {
 ///|
 /// Why a request's writes were not taken: nothing was written.
 priv suberror WriteFailure {
-  /// A value failed to render: the request gets the template failure.
+  /// A value failed to render: the request gets 500 `template failed`.
   ValueFailed(TemplateError)
-  /// A write of `dataWrites` could not be applied: the request gets
-  /// `data_write_failed`.
+  /// A write of `dataWrites` could not be applied: the request gets 500
+  /// `data write failed`.
   ApplyFailed(DataError)
   /// The writes would take the count of per-Session state above its bound,
   /// for the reason given: the request gets 507.
@@ -34,12 +34,19 @@ priv suberror WriteFailure {
 }
 
 ///|
-/// What a request's writes leave: the rendering the response continues
-/// with, which reads the state after them, and the names of the Data
-/// buckets written, in the order first written, each once.
+/// What a request's writes leave.
 priv struct Written {
+  /// The rendering the response continues with, which reads the state after
+  /// the writes.
   context : @template.Context
+  /// The value of each of the Stub's `variables`, in the order written.
+  values : Array[Json]
+  /// The names of the Data buckets written, in the order first written, each
+  /// once.
   buckets : ReadOnlyArray[String]
+  /// The writes of `dataWrites`, in order, when the store keeps them to be
+  /// shown, and else none.
+  shown : Array[RenderedWrite]
 }
 
 ///|
@@ -47,46 +54,52 @@ priv struct Written {
 let no_buckets_written : ReadOnlyArray[String] = ReadOnlyArray::from_array([])
 
 ///|
-/// The writes, a step of the match decision, for `ordinary`, a Stub of the
-/// Mock `mock` that writes Variables or Data buckets, whose Mock declares
-/// the buckets `buckets`:
+/// The writes, a step of the match decision, for a Stub of `mock` with the
+/// `variables` `variables` and the `dataWrites` `writes`, one of them at
+/// least, and the request `incoming`, received at `now`, which took the
+/// draw `draw`:
 ///
-/// - Each of its `dataWrites` is checked against the bucket it names, as
+/// - Each of `writes` is checked against the bucket it names, as
 ///   `check_write_buckets` does, before anything renders.
-/// - The value of each of its `variables` is rendered, in the order
-///   written, then the key and the value of each of its `dataWrites`, all
-///   against the state of `mock` and `session` from before the request.
-///   `first` is the first rendering for the request, which reads that
-///   state; each key and value has a rendering of its own, with its own
-///   bounds, and they draw from the request's helper generator in turn.
-/// - The writes of `dataWrites` are applied in order, as if to working
+/// - The value of each of `variables` is rendered, in the order
+///   written, then the key and the value of each of `writes`, all
+///   against the state from before the request. Each key and value has a
+///   rendering of its own, with its own bounds, and they draw from the
+///   request's helper generator in turn.
+/// - The data writes are applied in order, as if to working
 ///   copies of the buckets. New `uuid` keys draw from the helper generator
 ///   then, in write order.
-/// - The bound on per-Session state is checked.
-/// - The Variables and the copies are stored at once.
+/// - The Variables and the copies are stored at once, if they fit within
+///   the bound on per-Session state (`take`).
 ///
-/// Returns the rendering the response continues with, which reads the
-/// state after the writes, and the buckets written. When a write's bucket
-/// is gone or changed since a reload, a key or a value fails to render, a
-/// write cannot be applied, or the writes do not fit, it raises why and
-/// writes nothing; the bound counts a refusal.
-fn Engine::write_state(
-  self : Engine,
-  mock : String,
-  buckets : ReadOnlyArray[@definitions.DataBucket],
-  ordinary : @definitions.Ordinary,
-  session : String?,
-  first : @template.Context,
+/// When a write's bucket is gone or changed since a reload, a key or a
+/// value fails to render, a write cannot be applied, or the writes do not
+/// fit, it raises why and writes nothing.
+fn SessionStore::write(
+  self : SessionStore,
+  mock : @definitions.Mock,
+  variables : @definitions.VariableWrites,
+  writes : ReadOnlyArray[@definitions.DataWrite],
+  incoming : Incoming,
+  now~ : Int64,
+  draw~ : UInt64,
 ) -> Written raise WriteFailure {
-  let variables = ordinary.variables
-  let writes = ordinary.data_writes
-  check_write_buckets(writes, buckets)
-  let before = self.store.variables_of(mock, session)
+  let session = incoming.session
+  check_write_buckets(writes, mock.buckets)
+  let before = self.variables_of(mock.name, session)
+  let first = first_context(
+    incoming,
+    mock,
+    now~,
+    draw~,
+    vars=before,
+    copies=self.copy_values(mock.name, session),
+  )
   let values = Array(capacity=variables.values.length())
   let write_keys = Array(capacity=writes.length())
   let write_values = Array(capacity=writes.length())
   let last = render_writes(
-    ordinary, first, before, values, write_keys, write_values,
+    variables, writes, first, before, values, write_keys, write_values,
   ) catch {
     RenderError(at~, message~) => raise ValueFailed({ at, message, })
   }
@@ -94,63 +107,36 @@ fn Engine::write_state(
   let working = if writes.length() == 0 {
     None
   } else {
-    Some(
-      apply_writes(
-        self.store.copies_of(mock, session),
-        writes,
-        write_keys,
-        write_values,
-        buckets,
-        last.generator(),
-      ),
+    let working = self.working_copies(mock.name, session)
+    working.apply_all(
+      writes,
+      write_keys,
+      write_values,
+      mock.buckets,
+      last.generator(),
     )
+    Some(working)
   }
-  let variable_growth = self.store.variable_growth(
-    mock,
-    session,
-    before,
-    variables.names,
-    values,
-  )
-  // A space counts once: with the Variables when the Stub writes any.
-  let mut space_growth = 0L
-  let mut data_growth = 0L
-  if working is Some(working) {
-    if variables.names.length() == 0 {
-      space_growth = self.store.space_growth(mock, session)
-    }
-    data_growth = working.growth()
+  if self.take(mock.name, session, variables.names, values, working, before~)
+    is Some(message) {
+    raise StateLimitReached(message)
   }
-  let growth = variable_growth + space_growth + data_growth
-  if !self.state.fits(growth) {
-    if working is Some(working) {
-      working.undo()
-    }
-    raise StateLimitReached(self.state.refuse(growth))
-  }
-  self.store.write_variables(
-    mock,
-    session,
-    variables.names,
-    values,
-    growth=variable_growth,
-  )
+  let vars = self.variables_of(mock.name, session)
   match working {
     None =>
       {
-        context: last.next(vars?=self.store.variables_of(mock, session)),
+        context: last.next(vars?),
+        values,
         buckets: no_buckets_written,
+        shown: no_writes_shown,
       }
-    Some(working) => {
-      working.store(self.store, mock, session, space_growth~)
+    Some(working) =>
       {
-        context: last.next(
-          vars?=self.store.variables_of(mock, session),
-          copies?=self.store.copy_values(mock, session),
-        ),
+        context: last.next(vars?, copies?=self.copy_values(mock.name, session)),
+        values,
         buckets: ReadOnlyArray::from_array(working.names()),
+        shown: working.shown.unwrap_or(no_writes_shown),
       }
-    }
   }
 }
 
@@ -196,29 +182,28 @@ fn check_write_buckets(
 }
 
 ///|
-/// Renders what `ordinary`, a Stub that writes Variables or Data buckets,
-/// writes, as the second step of the match decision does: the value of
-/// each of its `variables`, in the order written, into `values`, then the
-/// key and the value of each of its `dataWrites`, into `keys` and
-/// `write_values`, all against the state from before the request. `first`
-/// is the first rendering for the request, which reads that state, and
-/// `before` the Variables of that state. Each key and value has a rendering
-/// of its own, with its own bounds, and they draw from the request's helper
-/// generator in turn. A write without a key gets `None`, and a `remove`
-/// the value null.
+/// Renders what a Stub writes: the value of each of its `variables`, in the
+/// order written, into `values`, then the key and the value of each of
+/// `writes`, its `dataWrites`, into `keys` and `write_values`, all against
+/// the state from before the request.
+/// `first` is the first rendering for the request, which reads that state,
+/// and `before` the Variables of that state. Each key and value has a
+/// rendering of its own, with its own bounds, and they draw from the
+/// request's helper generator in turn. A write without a key gets `None`,
+/// and a `remove` the value null.
 ///
 /// Returns the last rendering, which the response continues from. Raises
 /// `RenderError` when a value or a key fails to render.
 fn render_writes(
-  ordinary : @definitions.Ordinary,
+  variables : @definitions.VariableWrites,
+  writes : ReadOnlyArray[@definitions.DataWrite],
   first : @template.Context,
   before : Map[String, Json]?,
   values : Array[Json],
   keys : Array[String?],
   write_values : Array[Json],
 ) -> @template.Context raise @template.RenderError {
-  let writes = ordinary.data_writes
-  let mut context = render_values(ordinary.variables, first, before, values)
+  let mut context = render_values(variables, first, before, values)
   // Whether `context` has rendered nothing yet: only `first` may not have,
   // when the Stub writes no Variable.
   let mut fresh = values.length() == 0
@@ -252,25 +237,25 @@ fn render_writes(
 ///|
 /// Applies `writes`, a Stub's `dataWrites`, which `check_write_buckets`
 /// passed against `buckets`, the buckets the Stub's Mock declares now, with
-/// their rendered keys `keys` and values `values`, in order, to working
-/// copies of the buckets, in a space that holds the copies `stored`. New
-/// `uuid` keys draw from `rand`, the request's helper generator. Raises
-/// `ApplyFailed` when a write cannot be applied, and then leaves the copies
-/// as they were.
-fn apply_writes(
-  stored : Copies?,
+/// their rendered keys `keys` and values `values`, in order, to the working
+/// copies. New `uuid` keys draw from `rand`, the request's helper generator.
+/// Raises `ApplyFailed` when a write cannot be applied, and then leaves the
+/// space's copies as they were.
+fn WorkingCopies::apply_all(
+  self : WorkingCopies,
   writes : ReadOnlyArray[@definitions.DataWrite],
   keys : Array[String?],
   values : Array[Json],
   buckets : ReadOnlyArray[@definitions.DataBucket],
   rand : @prng.Generator,
-) -> WorkingCopies raise WriteFailure {
-  let working = WorkingCopies::new(stored)
-  errdefer working.undo()
+) -> Unit raise WriteFailure {
+  errdefer self.undo()
   for i in 0..<writes.length() {
-    working.apply(i, writes[i], keys[i], values[i], buckets, rand)
+    let write = writes[i]
+    let sent = self.sent(write.op, values[i])
+    self.apply(i, write, keys[i], values[i], buckets, rand)
+    self.show(write.op, write.bucket, keys[i], values[i], sent~)
   }
-  working
 }
 
 ///|
@@ -316,6 +301,8 @@ priv struct WorkingCopies {
   reached : Array[Reached]
   /// The changes made in place to the stored copies, in order.
   changes : Array[Undo]
+  /// The writes applied, in order, when they are kept to be shown.
+  shown : Array[RenderedWrite]?
 }
 
 ///|
@@ -336,9 +323,61 @@ priv struct Reached {
 }
 
 ///|
-/// No bucket reached yet, in a space that holds the copies `stored`.
-fn WorkingCopies::new(stored : Copies?) -> WorkingCopies {
-  { stored, reached: [], changes: [], }
+/// The working copies of the space of `mock` and `session`: no bucket is
+/// reached yet.
+fn SessionStore::working_copies(
+  self : SessionStore,
+  mock : String,
+  session : String?,
+) -> WorkingCopies {
+  {
+    stored: self.copies_of(mock, session),
+    reached: [],
+    changes: [],
+    shown: if self.shows_writes {
+      Some([])
+    } else {
+      None
+    },
+  }
+}
+
+///|
+/// `value`, the value of a write of the op `op` that is still to be
+/// applied, as `show` shows it when writes are shown: a copy made now, since
+/// this write and later ones may change the value in place. There is none
+/// for an `append`, which is shown as it was applied, nor for a `remove`,
+/// which has no value.
+fn WorkingCopies::sent(
+  self : WorkingCopies,
+  op : @definitions.DataOp,
+  value : Json,
+) -> Json? {
+  if self.shown is Some(_) && op is (Replace | Merge) {
+    Some(deep_copy(value))
+  } else {
+    None
+  }
+}
+
+///|
+/// Keeps a write that was applied, when writes are shown: the op `op`, to
+/// the bucket named `bucket`, with the rendered key `key`, if it has one. An
+/// `append` is shown with `value` as it is now, with the new key it got, and
+/// any other write with `sent`, so that a `set` with a key is shown without
+/// the key it got.
+fn WorkingCopies::show(
+  self : WorkingCopies,
+  op : @definitions.DataOp,
+  bucket : String,
+  key : String?,
+  value : Json,
+  sent~ : Json?,
+) -> Unit {
+  if self.shown is Some(shown) {
+    let value = if op is Append { Some(deep_copy(value)) } else { sent }
+    shown.push({ op, bucket, key, value, })
+  }
 }
 
 ///|
@@ -665,24 +704,4 @@ fn WorkingCopies::store(
       growth~,
     )
   }
-}
-
-///|
-/// The response to a request whose data write could not be applied: 500,
-/// with the write and what went wrong, or for a gRPC call (`grpc`),
-/// INTERNAL `data write failed` in gRPC's form (`grpc_failure`).
-fn data_write_failed(
-  stub : String,
-  error : DataError,
-  grpc~ : Bool,
-) -> ResponsePlan {
-  if grpc {
-    return grpc_failure(Internal, "data write failed")
-  }
-  json_failure(500, {
-    "error": "data write failed",
-    "stub": Json::string(stub),
-    "at": Json::string(error.at),
-    "message": Json::string(error.message),
-  })
 }

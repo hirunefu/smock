@@ -2,11 +2,14 @@
 // condition matches anything; every given condition must hold.
 
 ///|
-/// A request being matched. The parts that conditions compare are decoded
-/// at most once, whatever the number of Stubs the request is matched
-/// against, and only when a condition needs them.
+/// A request being matched and answered. The parts that conditions compare
+/// are decoded, and the Session's Scenario states looked up, at most once,
+/// whatever the number of Stubs the request is matched against, and only
+/// when a condition or a Scenario clause needs them.
 priv struct Incoming {
   request : Request
+  /// The request's Session, or `None` without one.
+  session : String?
   /// The percent-decoded path, without the query.
   path : String
   /// The decoded query parameters, as (name, value), in request order,
@@ -18,6 +21,17 @@ priv struct Incoming {
   mut form : FormBody
   /// The body parsed as XML, once an `xml` condition needs it.
   mut xml : ParsedXml
+  /// The Mock that answers the request, whose Scenarios the clauses name.
+  /// `None` when none does, or when no Scenario clause is asked.
+  mock : @definitions.Mock?
+  /// The states of every Scenario, where those that clauses compare are
+  /// looked up.
+  scenarios : ScenarioStates
+  /// The states of the Session's Scenarios in `mock` that are not in
+  /// `Started`, once a Scenario clause needs them.
+  mut states : Map[String, String]?
+  /// Whether `states` has been looked up.
+  mut states_known : Bool
 }
 
 ///|
@@ -48,15 +62,100 @@ priv enum ParsedXml {
 }
 
 ///|
-fn Incoming::new(request : Request) -> Incoming {
+/// `request`, of `session`, which `mock` answers, for which nothing is
+/// decoded yet. `scenarios` are the states that Scenario clauses compare. By
+/// default there is no Mock and there are no states, for a request that is
+/// only compared with request conditions, or rendered.
+fn Incoming::new(
+  request : Request,
+  mock? : @definitions.Mock,
+  session? : String,
+  scenarios~ : ScenarioStates = no_scenario_states,
+) -> Incoming {
   {
     request,
+    session,
     path: decoded_path(request.target),
     query: None,
     json: NotParsed,
     form: NotRead,
     xml: XmlNotParsed,
+    mock,
+    scenarios,
+    states: None,
+    states_known: false,
   }
+}
+
+///|
+/// The state that the Scenario `name` of the Mock that answers the request
+/// is in for the request's Session, before the request moves it.
+fn Incoming::scenario_state(self : Incoming, name : String) -> String {
+  if !self.states_known {
+    if self.mock is Some(mock) {
+      self.states = self.scenarios.of(mock.name, self.session)
+    }
+    self.states_known = true
+  }
+  current_state(self.states, name)
+}
+
+///|
+/// Whether the request matches `stub`: it meets the Stub's request
+/// conditions, and then the Stub's Scenario clause, if any, has no
+/// `requires`, or the Scenario is in the state it requires. A CRUD Stub
+/// matches the requests it serves, by their method and path
+/// (`@definitions.Crud::operation`).
+fn Incoming::matches(self : Incoming, stub : @definitions.Stub) -> Bool {
+  match stub.serves {
+    Http({ request, scenario, .. }) | Grpc({ request, scenario, .. }, ..) =>
+      self.meets(request) &&
+      (match scenario {
+        Some({ requires: Some(required), name, .. }) =>
+          self.scenario_state(name) == required
+        _ => true
+      })
+    Crud(crud) => crud.operation(self.request.meth, self.path) is Some(_)
+  }
+}
+
+///|
+/// The first of `stubs`, file Stubs in the order they are tried, that the
+/// request matches (`matches`), or `None` when it matches none. A plain
+/// loop, as `handle` needs.
+fn Incoming::first_match(
+  self : Incoming,
+  stubs : ReadOnlyArray[@definitions.Stub],
+) -> @definitions.Stub? {
+  for i in 0..<stubs.length() {
+    if self.matches(stubs[i]) {
+      return Some(stubs[i])
+    }
+  }
+  None
+}
+
+///|
+/// The first of `list`, the Ephemeral Stubs of the request's Mock and
+/// Session, that the request, or the gRPC call `call`, matches, or `None`
+/// when it matches none. Each is tried only for what it answers.
+fn Incoming::first_ephemeral(
+  self : Incoming,
+  list : Array[EphemeralStub]?,
+  call : GrpcCall?,
+) -> EphemeralStub? {
+  guard list is Some(list) else { return None }
+  for i in 0..<list.length() {
+    let own = list[i]
+    let tried = match call {
+      Some(call) => own.answers_call(call.path)
+      None => own.answers is HttpRequests
+    }
+    if tried && self.matches(own.stub) {
+      return Some(own)
+    }
+  }
+  None
 }
 
 ///|

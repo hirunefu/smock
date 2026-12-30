@@ -462,7 +462,7 @@ test "a json condition's Debug text shows its value" {
     fail("not loaded")
   }
   guard snapshot.mocks[0].stubs[0].serves
-    is Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) else {
+    is Http({ request: { body: Some(Json(condition)), .. }, .. }) else {
     fail("no json condition")
   }
   debug_inspect(condition, content="JsonCondition(String(\"Tom\"))")

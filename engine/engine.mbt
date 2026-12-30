@@ -127,23 +127,28 @@ pub(all) enum ContentFailure {
 }
 
 ///|
+/// The fixed `grpc-message` of smock's own INTERNAL to a gRPC call whose
+/// Stub's template could not be rendered, or whose rendered reply or error
+/// details do not fit their types, which the server finds when it encodes
+/// them.
+pub let template_failed_message : String = "template failed"
+
+///|
+/// What failed, as smock's own answer in place of the response says it.
+fn ContentFailure::error(self : ContentFailure) -> String {
+  match self {
+    Template(_) => template_failed_message
+    Data(_) => "data write failed"
+  }
+}
+
+///|
 /// The message of `failure`, as the 500's body gives it.
 pub fn ContentFailure::message(self : ContentFailure) -> String {
   match self {
     Template(error) => error.message
     Data(error) => error.message
   }
-}
-
-///|
-/// The content error of `stub`, which serves `ordinary` and failed with
-/// `failure`.
-fn ContentError::new(
-  stub : @definitions.Stub,
-  ordinary : @definitions.Ordinary,
-  failure : ContentFailure,
-) -> ContentError {
-  { stub: stub.id, path: written_path(ordinary), failure, }
 }
 
 ///|
@@ -252,20 +257,6 @@ pub(all) struct GrpcPart {
 }
 
 ///|
-/// The gRPC part that a gRPC Stub's reply starts from: the status `OK`,
-/// with no message, no trailing metadata, no encoded message and no
-/// details. Each reply gets its own (`plan_response`).
-let grpc_ok : GrpcPart = {
-  status: Ok,
-  message: None,
-  trailers: [],
-  encoded: None,
-  details: [],
-  encoded_status: None,
-  own: false,
-}
-
-///|
 /// A response body: bytes sent at once, or a stream of Server-Sent Events,
 /// each written after waiting its `delay_ms` milliseconds. The bytes may be
 /// a view of a body file's bytes, such as the byte range a 206 sends.
@@ -313,7 +304,7 @@ pub fn Engine::Engine(
   header_size_limit~ : Int32 = @definitions.default_header_size_limit,
   body_limit~ : Int32 = default_body_limit,
 ) -> Engine {
-  let state = StateBound::new(state_max_bytes)
+  let state = StateBound::new(state_max_bytes.to_int64())
   {
     snapshot,
     generators: seeded_generators(snapshot),
@@ -413,14 +404,7 @@ pub fn Engine::mock_for_call(
   request : Request,
   authority? : String,
 ) -> @definitions.Mock? {
-  let found = match host_of(request, authority) {
-    Some(host) => self.snapshot.mock_for_host(host)
-    None => None
-  }
-  match found {
-    Some(_) => found
-    None => self.snapshot.default_mock()
-  }
+  self.mock_answering(self.mock_listing(host_of(request, authority)))
 }
 
 ///|
@@ -443,7 +427,7 @@ pub fn Engine::has_grpc_stub(
     return false
   }
   for e in list {
-    if e.answers is GrpcCalls && e.stub.grpc_path() is Some(on) && on == path {
+    if e.answers_call(path) {
       return true
     }
   }
@@ -462,12 +446,11 @@ pub fn Engine::default_mock_field(
   request : Request,
   authority? : String,
 ) -> String? {
-  if host_of(request, authority) is Some(host) &&
-    self.snapshot.mock_for_host(host) is Some(_) {
+  if self.mock_listing(host_of(request, authority)) is Some(_) {
     return None
   }
   match self.snapshot.default_mock() {
-    Some(mock) => Some("\{header_safe(mock.name)}; via=default")
+    Some(mock) => Some(via_default(mock.name))
     None => None
   }
 }
@@ -652,546 +635,223 @@ pub fn Engine::handle(
   now~ : Int64,
   rand~ : @prng.Generator,
 ) -> Outcome {
-  // Every request comes here, so it is written with plain matches and
-  // loops, which allocate no closures, iterators or tuples.
+  // Every request comes here, so its steps are written with plain matches
+  // and loops, which allocate no closures, iterators or tuples.
   let host = host_of(request, authority)
-  let by_host = match host {
-    Some(host) => self.snapshot.mock_for_host(host)
-    None => None
-  }
-  let mut resolution : Resolution = NoMock
-  let mut mock : @definitions.Mock? = None
-  match by_host {
-    Some(found) => {
-      resolution = ByHost(found.name)
-      mock = Some(found)
-    }
-    None =>
-      if self.snapshot.default_mock() is Some(found) {
-        resolution = ViaDefault(found.name)
-        mock = Some(found)
-      }
-  }
-  let incoming = Incoming::new(request)
+  let listing = self.mock_listing(host)
+  let mock = self.mock_answering(listing)
+  let incoming = Incoming::new(
+    request,
+    mock?,
+    session?,
+    scenarios=self.scenarios,
+  )
   // The Ephemeral Stubs of the Mock and the Session come first, in their
-  // own order, then the Stubs from Definition files: their HTTP Stubs, as
-  // the files load them, since a request never matches a gRPC Stub. The
-  // match index only narrows the search among the latter. Each Ephemeral
-  // Stub answers HTTP requests or gRPC calls, or since a reload nothing
-  // (`Answers`), and is tried for those only. The Near miss of a request
-  // that matched nothing is chosen among every candidate, in that order.
+  // own order, then the Stubs from Definition files.
   let ephemeral = match mock {
     Some(mock) => self.ephemeral.of(mock.name, session)
     None => None
   }
-  let answers : Answers = if grpc is None { HttpRequests } else { GrpcCalls }
-  // A Stub with a Scenario clause matches only in the state it requires,
-  // checked once its request conditions hold. The Session's states for the
-  // Mock are looked up at most once, and only when a Stub has a clause.
-  let mut states : Map[String, String]? = None
-  let mut states_known = false
-  let mut matched : Match? = None
-  if ephemeral is Some(list) {
-    for i in 0..<list.length() {
-      let e = list[i]
-      if e.answers != answers {
-        continue
-      }
-      match e.stub.serves {
-        Ordinary(ordinary) =>
-          if on_method(ordinary, grpc) && incoming.meets(ordinary.request) {
-            if ordinary.scenario is Some(_) && !states_known {
-              states = self.scenarios.of(e.mock, session)
-              states_known = true
-            }
-            if scenario_allows(ordinary.scenario, states) {
-              matched = Some({
-                stub: e.stub,
-                generator: e.generator,
-                source: Ephemeral(e.id),
-              })
-              break
-            }
-          }
-        Crud(crud) =>
-          if crud.operation(request.meth, incoming.path) is Some(_) {
-            matched = Some({
-              stub: e.stub,
-              generator: e.generator,
-              source: Ephemeral(e.id),
-            })
-            break
-          }
-      }
-    }
+  let own = incoming.first_ephemeral(ephemeral, grpc)
+  let stub = match own {
+    Some(own) => Some(own.stub)
+    None => self.first_file_stub(mock, incoming, grpc)
   }
-  if matched is None && mock is Some(mock) {
-    // A Mock without a Stub with a clause pays only this test.
-    let gated = mock.has_scenarios()
-    if gated && !states_known {
-      states = self.scenarios.of(mock.name, session)
-      states_known = true
-    }
-    let current = states
-    let found = if grpc is Some(call) {
-      // A gRPC call is matched against the gRPC Stubs on its method alone,
-      // which the snapshot lists by path, with or without the match index.
-      incoming.first_match(mock.grpc_candidates(call.path), current)
-    } else if self.match_index {
-      if gated {
-        mock.first_candidate(request.meth, incoming.path, stub => {
-          incoming.matches(stub, current)
-        })
-      } else {
-        mock.first_candidate(request.meth, incoming.path, stub => {
-          incoming.matches_ungated(stub)
-        })
-      }
-    } else {
-      incoming.first_match(mock.http_stubs, current)
-    }
-    if found is Some(stub) {
-      matched = Some({
-        stub,
-        // Only Stubs with a seed have a generator of their own.
-        generator: if self.generators.is_empty() {
-          None
-        } else {
-          self.generators.get(stub.id)
-        },
-        source: FromFile(stub.id),
-      })
-    }
-  }
-  let mut scenario : ScenarioMove? = None
-  let mut response_index = None
-  let mut variables_written = none_written
-  let mut data_written = no_buckets_written
-  let mut crud_called = None
-  let mut content_error = None
-  let mut near_miss = None
-  let plan : ResponsePlan = match matched {
-    // The match decision: one sequence of steps, each taken in turn, which
-    // depend on what the Stub serves. A step that a Stub does not use costs
-    // it one test at most.
-    Some({ stub, generator, .. }) => {
-      guard mock is Some(mock) else {
-        abort("a matched Stub has the Mock that answered")
-      }
-      match stub.serves {
-        Ordinary(ordinary) => {
-          // 1. The Scenario moves, before the response is built: whatever
-          //    happens to the response, a delay, a connection Fault or a
-          //    template error, the state has moved, and the next request
-          //    sees it. It is the state of the Mock that answered. The
-          //    states are known here: a Stub with a clause matches only
-          //    after they are looked up.
-          if ordinary.scenario is Some(clause) {
-            let from = current_state(states, clause.name)
-            let to = match clause.move_to {
-              Some(to) => to
-              None => from
-            }
-            if to != from {
-              self.scenarios.set(stub.mock, session, clause.name, to)
-            }
-            scenario = Some({ name: clause.name, from, to, })
-          }
-          // 2. The one draw. Every matched request takes exactly one output
-          //    from its Stub's source, whatever it then draws: the Fault
-          //    decisions draw from a generator seeded with it, the pick from
-          //    one of its own, and the helpers from the request's helper
-          //    generator, made from it once something is rendered.
-          let draw = generator.unwrap_or(rand).uint64()
-          // Templates read the Data buckets of the Mock that answered: the
-          // copy of each that the Session holds, or else its initial value.
-          // The values of `variables` and `dataWrites` look the copies up,
-          // and a response only when one of its templates reads `data`.
-          let data = mock.initial_data
-          // 3. The writes: each data write's bucket is checked first, as a
-          //    reload may have removed or changed an Ephemeral Stub's, and
-          //    this draws nothing; the value of each Variable is rendered,
-          //    in the order written, then the value of each data write, all
-          //    against the state from before the request, drawing from the
-          //    helper generator first; the data writes are applied in
-          //    order to working copies; and all is stored at once, if it
-          //    fits within the bound on per-Session state. The response
-          //    renders on from there, and sees the state after the writes.
-          //    A value that fails to render, a data write that cannot be
-          //    applied, or writes that do not fit, write nothing, and no
-          //    response is picked: the request gets the template failure,
-          //    the data write failure, or 507, and a gRPC call each in
-          //    gRPC's form, INTERNAL or RESOURCE_EXHAUSTED.
-          let mut context : @template.Context? = None
-          let mut failed : ResponsePlan? = None
-          if ordinary.writes_variables() || ordinary.writes_data() {
-            let first = first_context(
-              incoming,
-              now~,
-              draw~,
-              vars=self.store.variables_of(stub.mock, session),
-              data~,
-              copies=self.store.copy_values(stub.mock, session),
-            )
-            try
-              self.write_state(
-                stub.mock,
-                mock.buckets,
-                ordinary,
-                session,
-                first,
-              )
-            catch {
-              ValueFailed(error) => {
-                content_error = Some(
-                  ContentError::new(stub, ordinary, Template(error)),
-                )
-                failed = Some(
-                  template_failed(stub.id, error, grpc=grpc is Some(_)),
-                )
-              }
-              ApplyFailed(error) => {
-                content_error = Some(
-                  ContentError::new(stub, ordinary, Data(error)),
-                )
-                failed = Some(
-                  data_write_failed(stub.id, error, grpc=grpc is Some(_)),
-                )
-              }
-              StateLimitReached(message) =>
-                failed = Some(
-                  state_limit_reached(stub.id, message, grpc=grpc is Some(_)),
-                )
-            } noraise {
-              written => {
-                context = Some(written.context)
-                variables_written = ordinary.variables.names
-                data_written = written.buckets
-              }
-            }
-          }
-          let plan = match failed {
-            Some(plan) => plan
-            None => {
-              // 4. The pick: the response the request gets. A Stub with
-              //    `response` has one, and draws nothing more.
-              response_index = pick_response(ordinary, draw)
-              let response = ordinary.responses[response_index.unwrap_or(0)].response
-              // 5. Rendering and planning: the response as written, or
-              //    rendered from its templates. One that serves byte ranges
-              //    answers the request's Range field. Only a response that
-              //    reads Variables, and does not continue from their values,
-              //    looks them up. The reply to a gRPC call, which only a
-              //    gRPC Stub matches, gets its gRPC part.
-              plan_response(
-                response,
-                incoming,
-                context,
-                now~,
-                draw~,
-                vars=if context is None && response.reads_variables {
-                  self.store.variables_of(stub.mock, session)
-                } else {
-                  None
-                },
-                data~,
-                copies=if context is None && response.reads_data {
-                  self.store.copy_values(stub.mock, session)
-                } else {
-                  None
-                },
-                grpc=grpc is Some(_),
-              ) catch {
-                RenderError(at~, message~) => {
-                  let error = TemplateError::{ at, message, }
-                  content_error = Some(
-                    ContentError::new(stub, ordinary, Template(error)),
-                  )
-                  template_failed(stub.id, error, grpc=grpc is Some(_))
-                }
-              }
-            }
-          }
-          // 6. Faults: a plan comes without a delay or a Fault, and gets the
-          //    Stub's.
-          with_faults(plan, stub, draw)
-        }
-        // A CRUD Stub has no Scenario clause. It takes its one draw, then
-        // answers: a list or a read from the Session's copy of its
-        // bucket, or else from the initial value; a create, replace,
-        // update or delete with its one write, made here, all or nothing,
-        // within the bound on per-Session state, before any delay. It
-        // gets its Faults, whatever its answer, and they do not undo the
-        // write.
-        Crud(crud) => {
-          let draw = generator.unwrap_or(rand).uint64()
-          let answer = self.crud_answer(
-            mock,
-            stub.id,
-            crud,
-            incoming,
-            session,
-            draw,
-          )
-          crud_called = Some(answer.call)
-          data_written = answer.written
-          with_faults(answer.plan, stub, draw)
-        }
-      }
-    }
-    None =>
-      match mock {
-        // A gRPC call gets UNIMPLEMENTED in gRPC's form, never the 404 of
-        // an HTTP request.
-        None if grpc is Some(_) =>
-          grpc_unimplemented("no Mock for this Host", None)
-        None => no_mock(host, self.snapshot.hosts())
-        Some(mock) => {
-          // Only now, when every candidate has failed, are conditions
-          // counted. A state that a Stub requires counts too. The states
-          // are already known when the Mock's file Stubs have a clause, or
-          // when an Ephemeral Stub with one met the request; otherwise they
-          // are looked up only if an Ephemeral Stub has a clause.
-          if !states_known && ephemeral is Some(list) {
-            for i in 0..<list.length() {
-              if list[i].stub.scenario() is Some(_) {
-                states = self.scenarios.of(mock.name, session)
-                break
-              }
-            }
-          }
-          // A gRPC call's Near miss is chosen among every gRPC Stub of its
-          // Mock, as an HTTP request's is among every HTTP Stub, so a call
-          // to a method that no Stub is on has one too.
-          near_miss = incoming.near_miss(ephemeral, mock, answers, states)
-          if grpc is Some(call) {
-            grpc_unimplemented(unmatched_call(mock, call.path), near_miss)
-          } else {
-            no_match(mock, near_miss)
-          }
-        }
-      }
-  }
-  // A mistyped Host must not silently succeed.
-  if resolution is ViaDefault(name) {
-    plan.headers.push(("Smock-Mock", "\{header_safe(name)}; via=default"))
-  }
-  let source = match matched {
-    Some(matched) => Some(matched.source)
+  // The Scenario moves before the response is built: whatever happens to the
+  // response, a delay, a connection Fault or a template error, the next
+  // request sees the new state.
+  let scenario = match stub {
+    Some(stub) => self.scenarios.move_by(stub, incoming)
     None => None
   }
-  let journal = if self.journal.records(mock) {
-    Some(
-      self.journal.entry(
-        request,
-        session~,
-        host~,
-        resolution~,
-        matched=source,
-        scenario~,
-        response_index~,
-        variables_written~,
-        data_written~,
-        content_error~,
-        crud=crud_called,
-        near_miss~,
-        body_size=match grpc {
-          Some(call) => call.octets
-          None => request.body.length()
-        },
-        plan~,
-        digest=self.snapshot.digest,
-        now~,
-      ),
-    )
-  } else {
-    None
+  let near_miss = match mock {
+    Some(mock) if stub is None => incoming.near_miss(ephemeral, mock, grpc)
+    _ => None
   }
+  let decision = match mock {
+    None => Decision(no_mock(host, self.snapshot, grpc~))
+    Some(mock) =>
+      match stub {
+        None => Decision(no_stub(mock, near_miss, grpc~))
+        Some(stub) => self.decide_request(stub, own, mock, incoming, rand, now~)
+      }
+  }
+  let resolution = resolution_of(listing, mock)
+  if resolution is ViaDefault(name) {
+    // A mistyped Host must not silently succeed.
+    decision.plan.headers.push(("Smock-Mock", via_default(name)))
+  }
+  let matched = matched_stub(own, stub)
+  let journal = self.journal.entry(
+    mock,
+    request,
+    session~,
+    host~,
+    resolution~,
+    matched~,
+    scenario~,
+    near_miss~,
+    decision,
+    body_size=match grpc {
+      Some(call) => call.octets
+      None => request.body.length()
+    },
+    digest=self.snapshot.digest,
+    now~,
+  )
   {
     resolution,
-    plan,
+    plan: decision.plan,
     journal,
     near_miss,
-    matched: source,
+    matched,
     scenario,
-    content_error,
+    content_error: decision.content_error,
   }
 }
 
 ///|
-/// Whether the ordinary Stub `ordinary` may answer `call`: when it is a
-/// gRPC call, the path of the Stub's method is the call's `:path` as sent,
-/// as for the file gRPC Stubs a call is matched against
-/// (`@definitions.Mock::grpc_candidates`), so a path with a query or an
-/// encoded octet, which names no method, reaches no Ephemeral gRPC Stub
-/// either. An HTTP request, with no `call`, may reach any.
-fn on_method(ordinary : @definitions.Ordinary, call : GrpcCall?) -> Bool {
-  match call {
-    None => true
-    Some(call) => ordinary.grpc_path() is Some(path) && path == call.path
+/// The Mock whose Hosts include `host`, a request's Host, normalised, if it
+/// has one.
+fn Engine::mock_listing(self : Engine, host : String?) -> @definitions.Mock? {
+  match host {
+    Some(host) => self.snapshot.mock_for_host(host)
+    None => None
   }
 }
 
 ///|
-/// The path of a Stub that serves `ordinary`, as written: its exact path or
-/// the text of its path pattern. There is none for a Stub with no path
-/// condition.
-fn written_path(ordinary : @definitions.Ordinary) -> String? {
-  match ordinary.request.path {
-    Some(Has(Exact(path))) => Some(path)
-    Some(Has(Pattern(pattern))) => Some(pattern.source)
-    // A path condition is an exact path or a pattern, never an operator.
-    Some(Has(Any) | Not(_) | Exists(_)) | None => None
+/// The Mock that answers a request: `listing`, the one that lists its Host,
+/// or else the Default Mock, if there is one.
+fn Engine::mock_answering(
+  self : Engine,
+  listing : @definitions.Mock?,
+) -> @definitions.Mock? {
+  match listing {
+    Some(_) => listing
+    None => self.snapshot.default_mock()
   }
 }
 
 ///|
-/// The Stub that matched a request, with the generator its Fault decisions
-/// draw from when it has a seed, and where it comes from.
-priv struct Match {
-  stub : @definitions.Stub
-  /// Its own generator, when it has a seed.
-  generator : @prng.Generator?
-  source : MatchedStub
-}
-
-///|
-/// Whether the request matches `stub` in the current states, `states`: it
-/// meets the Stub's request conditions, and the Stub's Scenario clause, if
-/// any, allows those states. A CRUD Stub matches the requests it serves, by
-/// their method and path (`@definitions.Crud::operation`).
-fn Incoming::matches(
-  self : Incoming,
-  stub : @definitions.Stub,
-  states : Map[String, String]?,
-) -> Bool {
-  match stub.serves {
-    Ordinary(ordinary) =>
-      self.meets(ordinary.request) && scenario_allows(ordinary.scenario, states)
-    Crud(crud) => crud.operation(self.request.meth, self.path) is Some(_)
+/// How a request found the Mock that answers it, `mock`: `listing` is the
+/// one that lists its Host.
+fn resolution_of(
+  listing : @definitions.Mock?,
+  mock : @definitions.Mock?,
+) -> Resolution {
+  match listing {
+    Some(mock) => ByHost(mock.name)
+    None =>
+      match mock {
+        Some(mock) => ViaDefault(mock.name)
+        None => NoMock
+      }
   }
 }
 
 ///|
-/// The first of `stubs`, file Stubs in the order they are tried, that the
-/// request matches in the current states, `states` (`matches`), or `None`
-/// when it matches none. A plain loop, as `handle` needs.
-fn Incoming::first_match(
-  self : Incoming,
-  stubs : ReadOnlyArray[@definitions.Stub],
-  states : Map[String, String]?,
+/// The value of the `Smock-Mock` field that an answer of the Default Mock,
+/// named `mock`, gets.
+fn via_default(mock : String) -> String {
+  "\{header_safe(mock)}; via=default"
+}
+
+///|
+/// The first Stub of `mock` from the Definition files that the request
+/// `incoming`, or the gRPC call `call`, matches. A request is matched
+/// against the HTTP Stubs alone, which the match index only narrows, and a
+/// call against the gRPC Stubs on its method, which the snapshot lists by
+/// path, with or without the index.
+fn Engine::first_file_stub(
+  self : Engine,
+  mock : @definitions.Mock?,
+  incoming : Incoming,
+  call : GrpcCall?,
 ) -> @definitions.Stub? {
-  for i in 0..<stubs.length() {
-    if self.matches(stubs[i], states) {
-      return Some(stubs[i])
-    }
-  }
-  None
-}
-
-///|
-/// Whether the request matches `stub`, a file Stub of a Mock whose file
-/// Stubs have no Scenario clause: as `matches` says, without the test of
-/// a clause.
-fn Incoming::matches_ungated(self : Incoming, stub : @definitions.Stub) -> Bool {
-  match stub.serves {
-    Ordinary(ordinary) => self.meets(ordinary.request)
-    Crud(crud) => crud.operation(self.request.meth, self.path) is Some(_)
-  }
-}
-
-///|
-/// The response of `mock` when no Stub matches: its `noMatch.headers` after
-/// smock's Content-Type, and the Near miss, if any, in the
-/// `Smock-Near-Miss` header.
-fn no_match(mock : @definitions.Mock, near_miss : NearMiss?) -> ResponsePlan {
-  let given = mock.no_match_headers
-  // Room for the Near miss and the Smock-Mock field the Default Mock adds.
-  let headers = Array(capacity=given.length() + 3)
-  headers.push(("Content-Type", "application/json"))
-  for i in 0..<given.length() {
-    headers.push(given[i])
-  }
-  if near_miss is Some(near_miss) {
-    headers.push(("Smock-Near-Miss", near_miss.header_value()))
-  }
-  {
-    status: mock.no_match_status,
-    headers,
-    body: Bytes(b"{\"error\":\"no Stub matched\"}"),
-    delay_ms: 0,
-    fault: None,
-    grpc: None,
-  }
-}
-
-///|
-/// The fixed message of the UNIMPLEMENTED answer to a gRPC call to `path`
-/// that `mock` answers and that no gRPC Stub matched: why the call can
-/// reach no gRPC Stub, when the Mock has no Descriptor set, or the set no
-/// method at `path`, or the method streams, and `no Stub matched`
-/// otherwise. The server answers the first three as soon as the call's
-/// HEADERS arrive.
-fn unmatched_call(mock : @definitions.Mock, path : String) -> String {
-  guard mock.descriptor_set is Some(set) else {
-    return "the Mock has no Descriptor set"
-  }
-  guard set.find_method(path) is Some(rpc) else { return "unknown method" }
-  if rpc.is_unary() {
-    "no Stub matched"
+  guard mock is Some(mock) else { return None }
+  if call is Some(call) {
+    incoming.first_match(mock.grpc_candidates(call.path))
+  } else if self.match_index {
+    mock.first_candidate(incoming.request.meth, incoming.path, stub => {
+      incoming.matches(stub)
+    })
   } else {
-    "streaming methods are not served yet"
+    incoming.first_match(mock.http_stubs)
   }
 }
 
 ///|
-/// The response to a gRPC call that no gRPC Stub matches: Trailers-Only
-/// UNIMPLEMENTED with the fixed message `message`, such as `no Stub
-/// matched`, and the Near miss, if any, in the `smock-near-miss` trailer,
-/// in the form of the `Smock-Near-Miss` header. Its HTTP status is 200, as
-/// gRPC sends every answer. The Mock's `noMatch` applies to HTTP requests
-/// only, so neither its status nor its headers reach the call.
-fn grpc_unimplemented(message : String, near_miss : NearMiss?) -> ResponsePlan {
-  {
-    status: 200,
-    // Room for the Smock-Mock field the Default Mock adds.
-    headers: Array(capacity=1),
-    body: Bytes(b""),
-    delay_ms: 0,
-    fault: None,
-    grpc: Some({
-      status: Unimplemented,
-      message: Some(message),
-      trailers: match near_miss {
-        Some(near_miss) => [("smock-near-miss", near_miss.header_value())]
-        None => []
-      },
-      encoded: None,
-      details: [],
-      encoded_status: None,
-      own: true,
-    }),
+/// The Stub that a request matched, `stub`, as an `Outcome` gives it: `own`
+/// is the Ephemeral Stub it is, if it is one.
+fn matched_stub(
+  own : EphemeralStub?,
+  stub : @definitions.Stub?,
+) -> MatchedStub? {
+  match own {
+    Some(own) => Some(Ephemeral(own.id))
+    None =>
+      match stub {
+        Some(stub) => Some(FromFile(stub.id))
+        None => None
+      }
   }
 }
 
 ///|
-/// The response to a request whose Host, normalised as `host`, no Mock
-/// lists, when there is no Default Mock: 404 with the Hosts the Mocks
-/// declare, `hosts`, normalised.
-fn no_mock(host : String?, hosts : Array[String]) -> ResponsePlan {
-  let body : Json = {
-    "error": "no Mock for this Host",
-    "host": host.map_or(Json::null(), host => Json::string(host)),
-    "acceptedHosts": Json::array(hosts.map(host => Json::string(host))),
+/// What a request that `stub` matched takes its one draw from: the Stub's
+/// own generator when it has a seed, `own` being the Ephemeral Stub it is,
+/// if it is one, and else the process generator, `rand`.
+fn Engine::source_of(
+  self : Engine,
+  stub : @definitions.Stub,
+  own : EphemeralStub?,
+  rand : @prng.Generator,
+) -> @prng.Generator {
+  let generator = match own {
+    Some(own) => own.generator
+    None =>
+      if self.generators.is_empty() {
+        None
+      } else {
+        self.generators.get(stub.id)
+      }
   }
-  {
-    status: 404,
-    headers: [("Content-Type", "application/json")],
-    body: Bytes(@utf8.encode(body.stringify())),
-    delay_ms: 0,
-    fault: None,
-    grpc: None,
-  }
+  generator.unwrap_or(rand)
+}
+
+///|
+/// Decides what `stub`, a Stub of `mock`, answers to the request
+/// `incoming`, which matched it, over the Sessions' own state (`decide`),
+/// and which Faults the answer gets. `own` is the Ephemeral Stub it is, if
+/// it is one, and `rand` the process generator.
+///
+/// The request takes exactly one output from the Stub's source
+/// (`source_of`), its one draw, whatever it then draws: the Fault decisions
+/// draw from a generator seeded with it, the pick from one of its own, and
+/// the helpers from the request's helper generator, made from it once
+/// something is rendered.
+fn Engine::decide_request(
+  self : Engine,
+  stub : @definitions.Stub,
+  own : EphemeralStub?,
+  mock : @definitions.Mock,
+  incoming : Incoming,
+  rand : @prng.Generator,
+  now~ : Int64,
+) -> Decision {
+  let draw = self.source_of(stub, own, rand).uint64()
+  let decision = decide(
+    stub,
+    mock,
+    incoming,
+    self.store,
+    now~,
+    draw~,
+    wanted=None,
+  )
+  decision.plan = with_faults(decision.plan, stub, draw)
+  decision
 }
 
 ///|

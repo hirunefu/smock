@@ -132,7 +132,7 @@ test "a Stub writes Variables when its variables name one, and none without vari
   }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     out.push("\{stub.id}: writes Variables \{ordinary.writes_variables()}")
@@ -199,7 +199,7 @@ test "a response reads Variables when one of its templates reads vars: a header,
   }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     for i, weighted in ordinary.responses {
