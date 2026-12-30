@@ -252,7 +252,7 @@ fn File::read_no_match(
       "status" => status = self.read_status(field, value)
       "headers" =>
         headers = self
-          .read_headers(field, value, set_by_smock=no_match_names_set_by_smock)
+          .read_headers(field, value, http_fields(no_match_names_set_by_smock))
           .map(header => (header.0, header.1))
       _ => self.unknown_field(field)
     }

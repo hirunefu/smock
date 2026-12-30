@@ -93,7 +93,15 @@ fn File::read_response(
       "status" => status = self.read_status(field, value)
       "headers" =>
         headers.append(
-          self.read_headers(field, value, metadata=grpc, templated~),
+          self.read_headers(
+            field,
+            value,
+            if grpc {
+              metadata_fields(templated~)
+            } else {
+              http_fields(response_names_set_by_smock)
+            },
+          ),
         )
       "body" => {
         let text = self.string(field, value).unwrap_or("")

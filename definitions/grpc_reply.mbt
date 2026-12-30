@@ -200,7 +200,7 @@ fn File::read_reply_grpc(
       "message" => message = self.string(field, value)
       "trailers" =>
         trailers.append(
-          self.read_headers(field, value, metadata=true, templated~),
+          self.read_headers(field, value, metadata_fields(templated~)),
         )
       "details" => details = self.array(field, value)
       _ => self.unknown_field(field)

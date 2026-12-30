@@ -244,7 +244,7 @@ fn File::read_crud(
         }
       "headers" =>
         headers = self
-          .read_headers(field, value, set_by_smock=crud_names_set_by_smock)
+          .read_headers(field, value, http_fields(crud_names_set_by_smock))
           .map(header => (header.0, header.1))
       _ => self.unknown_field(field)
     }
