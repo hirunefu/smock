@@ -145,6 +145,17 @@ fn LlmTemplates::render(
 }
 
 ///|
+/// The strings of an `llm` as written, before they are read as templates.
+priv struct WrittenLlm {
+  mut id : String?
+  mut model : String?
+  mut text : String?
+  mut chunks : Array[String]?
+  /// What reads the templates of each tool call.
+  mut tool_calls : Array[(TemplateReader) -> ToolCallTemplate]
+}
+
+///|
 /// Reads the `llm` of a response: `api`, which names the API whose wire
 /// form the reply takes; `text`, empty when left out, or `chunks`, its
 /// pieces, in its place; `chunkSize`, the code points of each piece cut
@@ -170,12 +181,14 @@ fn File::read_llm(
     return TemplateReader::no_body
   }
   let mut api = None
-  let mut text : String? = None
-  let mut chunks : Array[String]? = None
+  let written = WrittenLlm::{
+    id: None,
+    model: None,
+    text: None,
+    chunks: None,
+    tool_calls: [],
+  }
   let mut chunk_size = None
-  let mut tool_calls = []
-  let mut id : String? = None
-  let mut model : String? = None
   let mut usage = @llm.Usage(input=0, output=0)
   let mut timing = { first: None, interval: None, }
   for key, value in fields {
@@ -186,12 +199,12 @@ fn File::read_llm(
           Ok(named) => api = Some(named)
           Err(message) => self.error(field, message)
         }
-      "text" => text = self.string(field, value)
-      "chunks" => chunks = Some(self.read_chunks(field, value))
+      "text" => written.text = self.string(field, value)
+      "chunks" => written.chunks = Some(self.read_chunks(field, value))
       "chunkSize" => chunk_size = self.read_chunk_size(field, value)
-      "toolCalls" => tool_calls = self.read_tool_calls(field, value)
-      "id" => id = self.string(field, value)
-      "model" => model = self.string(field, value)
+      "toolCalls" => written.tool_calls = self.read_tool_calls(field, value)
+      "id" => written.id = self.string(field, value)
+      "model" => written.model = self.string(field, value)
       "usage" => usage = self.read_usage(field, value)
       // Checked below, against the API, which may come after them.
       "stopReason" | "error" => ()
@@ -206,10 +219,10 @@ fn File::read_llm(
   guard api is Some(api) else { return TemplateReader::no_body }
   // The text as written: with `chunks`, their join, in place of `text`. A
   // template's is known only once rendered.
-  let whole = match chunks {
+  let whole = match written.chunks {
     _ if templated => None
     Some(chunks) => Some(chunks.join(""))
-    None => Some(text.unwrap_or(""))
+    None => Some(written.text.unwrap_or(""))
   }
   let (stop_reason, error) = self.read_llm_ending(api, pointer, fields, whole)
   let declaration = @llm.Declaration(
@@ -219,32 +232,50 @@ fn File::read_llm(
     stop_reason?,
     error?=error.map(error => error.0),
   )
-  // Nothing escapes its strings here: smock writes what they give into the
-  // JSON it builds.
   reader => {
-    let id = id.map(id => reader.plain_text(id, child_pointer(pointer, "id")))
-    let model = model.map(model => {
-      reader.plain_text(model, child_pointer(pointer, "model"))
-    })
-    let text = reader.llm_text(pointer, text, chunks)
-    let tool_calls = tool_calls.map(call => call(reader))
-    self.check_tool_call_ids(reader.stub_pointer, tool_calls)
-    let error_message = error.map(error => {
-      let at = child_pointer(child_pointer(pointer, "error"), "message")
-      reader.plain_text(error.1, at)
-    })
-    let templates = LlmTemplates::{
-      id,
-      model,
-      text,
-      tool_calls: ReadOnlyArray::from_array(tool_calls),
-      error_message,
-    }
+    let templates = reader.llm(
+      pointer,
+      written,
+      error_message=error.map(error => error.1),
+    )
     if !templated {
       self.check_llm_size(pointer, declaration, templates)
     }
     let pointer = template_pointer(reader.stub_pointer, pointer)
     Llm({ declaration, timing, pointer, }, templates)
+  }
+}
+
+///|
+/// Reads the strings of the `llm` at `pointer`, `written`, and the message
+/// of its `error`, if it has one, in the order they render. Reports a tool
+/// call whose id an earlier one has. Nothing escapes the strings here:
+/// smock writes what they give into the JSON it builds.
+fn TemplateReader::llm(
+  self : TemplateReader,
+  pointer : String,
+  written : WrittenLlm,
+  error_message~ : String?,
+) -> LlmTemplates {
+  let id = written.id.map(id => {
+    self.plain_text(id, child_pointer(pointer, "id"))
+  })
+  let model = written.model.map(model => {
+    self.plain_text(model, child_pointer(pointer, "model"))
+  })
+  let text = self.llm_text(pointer, written.text, written.chunks)
+  let tool_calls = written.tool_calls.map(call => call(self))
+  self.file.check_tool_call_ids(self.stub_pointer, tool_calls)
+  let error_message = error_message.map(message => {
+    let at = child_pointer(child_pointer(pointer, "error"), "message")
+    self.plain_text(message, at)
+  })
+  {
+    id,
+    model,
+    text,
+    tool_calls: ReadOnlyArray::from_array(tool_calls),
+    error_message,
   }
 }
 
