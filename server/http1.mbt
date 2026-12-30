@@ -435,7 +435,7 @@ fn ConnectionLoop::new(
   let idle_timeout = settings.idle_timeout_ms.to_int64()
   {
     parser: @http1.Parser(
-      header_size_limit=settings.header_size_limit,
+      header_size_limit=settings.loading.header_size_limit,
       header_count_limit=settings.header_count_limit,
       body_limit=settings.body_limit,
     ),

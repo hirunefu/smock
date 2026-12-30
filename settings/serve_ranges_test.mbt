@@ -410,7 +410,7 @@ test "ranges: --header-size-limit, by its flag or SMOCK_HEADER_SIZE_LIMIT, takes
       "--header-size-limit",
       "SMOCK_HEADER_SIZE_LIMIT",
       ["1", "1073741824", "0", "1073741825", "16KiB"],
-      settings => settings.header_size_limit.to_string(),
+      settings => settings.loading.header_size_limit.to_string(),
     ),
     content=(
       #|1: 1

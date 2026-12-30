@@ -59,7 +59,9 @@ fn h2_settings(settings : @settings.ServeSettings) -> @http2.Settings {
     max_concurrent_streams=Some(settings.http2_max_concurrent_streams),
     initial_window_size=65535,
     max_frame_size~,
-    max_header_list_size=Some(header_list_bound(settings.header_size_limit)),
+    max_header_list_size=Some(
+      header_list_bound(settings.loading.header_size_limit),
+    ),
     enable_connect_protocol=false,
   )
 }
@@ -350,7 +352,7 @@ fn H2Connection::new(
     idle_timeout,
     read_timeout: settings.read_timeout_ms.to_int64(),
     max_concurrent_streams: settings.http2_max_concurrent_streams,
-    header_size_limit: settings.header_size_limit,
+    header_size_limit: settings.loading.header_size_limit,
     header_count_limit: settings.header_count_limit,
     body_limit: settings.body_limit,
     now,

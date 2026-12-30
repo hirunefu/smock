@@ -76,8 +76,9 @@ These packages of `smock/smock` do no I/O, and build for `wasm-gc` too:
   request, so that in-process tests reach them. It imports no moonhttp
   ([ADR 0007](docs/adr/0007-no-standing-measure-judges-the-tests.md)).
 - `settings`: the settings of `smock serve`, each a flag with a matching
-  `SMOCK_<NAME>` variable and a row in `settings/serve.mbt`, and the
-  arguments of the other commands.
+  `SMOCK_<NAME>` variable and a row in `settings/serve.mbt` or, for one
+  that `smock check` and `smock render` take too, `settings/loading.mbt`,
+  and the arguments of the other commands.
 - `log`: the JSON logger, in smock's own shape or in the Mockoon CLI's,
   and the RFC 3339 times it writes and reads.
 - `metrics`: the metrics registry, rendered in the Prometheus text format.

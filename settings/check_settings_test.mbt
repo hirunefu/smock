@@ -93,21 +93,21 @@ test "check: it takes --body-file-dir and --header-size-limit, by their flags or
   inspect(
     [
       check_shows(["defs"], settings => {
-        "default: \{settings.body_file_dir} \{settings.header_size_limit}"
+        "default: \{settings.loading.body_file_dir} \{settings.loading.header_size_limit}"
       }),
       as_serve_takes(
         "--body-file-dir",
         "SMOCK_BODY_FILE_DIR",
         ["bodies/v1", "../files", ""],
-        read_check(settings => settings.body_file_dir),
-        settings => settings.body_file_dir,
+        read_check(settings => settings.loading.body_file_dir),
+        settings => settings.loading.body_file_dir,
       ),
       as_serve_takes(
         "--header-size-limit",
         "SMOCK_HEADER_SIZE_LIMIT",
         ["1", "1073741824", "0", "1073741825", "16KiB"],
-        read_check(settings => settings.header_size_limit.to_string()),
-        settings => settings.header_size_limit.to_string(),
+        read_check(settings => settings.loading.header_size_limit.to_string()),
+        settings => settings.loading.header_size_limit.to_string(),
       ),
     ].join("\n"),
     content=(

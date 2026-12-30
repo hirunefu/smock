@@ -30,8 +30,9 @@ pub fn InvalidSetting::message(self : InvalidSetting) -> String {
 }
 
 ///|
-/// A setting of `smock serve`: a flag with a matching variable.
-priv struct Setting {
+/// A setting of `smock serve`: a flag with a matching variable, whose value
+/// is a field of `S`.
+priv struct Setting[S] {
   /// Its name: the flag without `--`.
   name : String
   /// What it does, as the help says it.
@@ -41,17 +42,18 @@ priv struct Setting {
   default : String?
   /// The settings read before it with its own field set to what it was
   /// given, once that is checked.
-  read : (ServeSettings, Given) -> ServeSettings raise InvalidSetting
+  read : (S, Given) -> S raise InvalidSetting
 }
 
 ///|
 /// Reads and checks the settings `rows` from `matches`, in their order, and
-/// leaves every other setting unread. The first problem is raised.
-fn read_settings(
-  rows : Array[Setting],
+/// sets their fields in `unread`. The first problem is raised.
+fn[S] read_settings(
+  rows : Array[Setting[S]],
+  unread : S,
   matches : @argparse.Matches,
-) -> ServeSettings raise InvalidSetting {
-  let mut settings = ServeSettings::unread()
+) -> S raise InvalidSetting {
+  let mut settings = unread
   for row in rows {
     settings = (row.read)(settings, Given::setting(matches, row.name))
   }
@@ -67,7 +69,7 @@ fn env_name(name : String) -> String {
 
 ///|
 /// The option of `setting`: its flag and its variable.
-fn option(setting : Setting) -> @argparse.OptionArg {
+fn[S] option(setting : Setting[S]) -> @argparse.OptionArg {
   @argparse.OptionArg(
     setting.name,
     long=setting.name,
