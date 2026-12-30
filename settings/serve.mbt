@@ -10,12 +10,6 @@ pub(all) enum LogFormat {
 }
 
 ///|
-/// What a `ServeSettings` holds before `--log-format` is read.
-impl Default for LogFormat with fn default() {
-  Json
-}
-
-///|
 /// The settings of `smock serve`. Every setting is a flag, such as
 /// `--port`, with a matching environment variable, such as `SMOCK_PORT`. The
 /// flag wins over the variable, and the variable over the default. Settings
@@ -24,9 +18,8 @@ impl Default for LogFormat with fn default() {
 /// A new setting is a field here and a row of `serve_settings`, or of
 /// `loading_settings` when smock check and smock render take it too. The row
 /// gives its name, its help, its default and how it is read into its field.
-/// `Default` gives no setting's default: it is what the first row starts
-/// from, with nothing read.
-#derive(Debug, Default)
+/// `ServeSettings::unread` asks for the field too.
+#derive(Debug)
 pub(all) struct ServeSettings {
   /// The definitions directory, or `None` for no Definition files.
   dir : String?
@@ -113,6 +106,43 @@ pub(all) struct ServeSettings {
   /// sets it. `None` leaves it to the memory limit, which `smock serve`
   /// reads at startup (`ByteBound::state`).
   state_max_bytes : ByteBound?
+}
+
+///|
+/// What the first row starts from, with nothing read: a value of each
+/// field's type, not the setting's default, which its row gives.
+fn ServeSettings::unread() -> ServeSettings {
+  {
+    dir: None,
+    port: 0,
+    tls_port: 0,
+    tls: None,
+    tls_mock_certs: Map([]),
+    tls_http2: false,
+    admin_port: 0,
+    admin_auth: false,
+    admin_token_file: None,
+    replicas: 0,
+    session_header: "",
+    session_member: "",
+    log_format: Json,
+    body_file_dir: "",
+    template_env: [],
+    header_size_limit: 0,
+    header_count_limit: 0,
+    body_limit: 0,
+    http2_max_concurrent_streams: 0,
+    read_timeout_ms: 0,
+    idle_timeout_ms: 0,
+    write_timeout_ms: 0,
+    drain_timeout_ms: 0,
+    seed: None,
+    journal: false,
+    journal_max_entries: 0,
+    journal_max_bytes: None,
+    journal_body_limit: 0,
+    state_max_bytes: None,
+  }
 }
 
 ///|

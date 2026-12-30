@@ -51,7 +51,7 @@ fn read_settings(
   rows : Array[Setting],
   matches : @argparse.Matches,
 ) -> ServeSettings raise InvalidSetting {
-  let mut settings : ServeSettings = Default::default()
+  let mut settings = ServeSettings::unread()
   for row in rows {
     settings = (row.read)(settings, Given::setting(matches, row.name))
   }
