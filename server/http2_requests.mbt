@@ -327,8 +327,8 @@ fn H2Request::message(self : H2Request) -> BytesView {
 /// The engine's view of the request, a gRPC call, with `message`, the octets
 /// of its message without their prefix. Without `message`, it is the call as
 /// its HEADERS give it, and the octets received so far: how a call is looked
-/// up, and how one that cannot reach a gRPC Stub goes to the engine.
-/// `authority` goes to the engine beside it.
+/// up before its request has ended, and how one that then cannot reach a gRPC
+/// Stub goes to the engine. `authority` goes to the engine beside it.
 fn H2Request::to_call(
   self : H2Request,
   message~ : BytesView = b"",

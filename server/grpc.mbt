@@ -25,8 +25,9 @@
 // call to reflection, which streams, is answered as soon as its first message
 // is whole, even while the client still sends.
 //
-// A call that cannot reach a gRPC Stub still goes to the engine, without its
-// message, which plans its UNIMPLEMENTED answer and journals it as unmatched.
+// A call that cannot reach a gRPC Stub still goes to the engine, which reads
+// no message of it, plans its UNIMPLEMENTED answer and journals it as
+// unmatched.
 // smock's own HTTP answers never reach a call: a Stub that cannot serve its
 // content, or whose reply does not fit its types, gets the engine's answer in
 // gRPC's form, INTERNAL `template failed` or `data write failed`, or
