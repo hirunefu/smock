@@ -319,7 +319,6 @@ message wellknown wellknown.proto wellknown.Lease lease
 message wellknown wellknown.proto wellknown.Known known
 message wellknown wellknown.proto wellknown.Known known-defaults
 message wellknown wellknown.proto wellknown.Lease lease-too-late
-message wellknown google/protobuf/timestamp.proto google.protobuf.Timestamp now
 message wellknown google/protobuf/duration.proto google.protobuf.Duration wait
 message wellknown google/protobuf/wrappers.proto google.protobuf.FloatValue scale
 hex_test wellknown/wellknown.binpb wellknown_set "The Descriptor set of fixtures/protobuf/wellknown/wellknown.proto, fixtures/protobuf/wellknown/wellknown.binpb, in hex." protobuf "$wellknown_licence"

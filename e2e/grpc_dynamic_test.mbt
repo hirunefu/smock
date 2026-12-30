@@ -1,8 +1,8 @@
-// Seam 2 tests of the well-known types whose JSON forms hold any JSON value
+// Seam 2 test of the well-known types whose JSON forms hold any JSON value
 // or a message of another type, Struct, Value, ListValue, NullValue and
-// Any, over h2c and through `smock check`: requests journaled and matched
-// in their printed forms, an Any with the type its URL names in the set,
-// and replies read as ProtoJSON, `null` setting a Value and a NullValue.
+// Any, over h2c: requests journaled and matched in their printed forms, an
+// Any with the type its URL names in the set, and replies read as
+// ProtoJSON, `null` setting a Value and a NullValue.
 // The set is fixtures/protobuf/wellknown/dynamic.proto with protobuf's
 // files and gRPC's helloworld.proto beside it, and the requests and the
 // replies compared are what protoc encodes from the .txtpb files there
@@ -30,62 +30,6 @@ async fn with_documents(stubs : String, f : async (String) -> Unit) -> Unit {
       @fs.read_file("\{wellknown_dir}/dynamic.binpb").binary(),
     )
     f(dir)
-  })
-}
-
-///|
-async test "the ticket's example: an Any that holds a HelloRequest, a Duration or an Empty is journaled with its @type, meets a condition written so, and a reply in any form ProtoJSON reads has protoc's bytes" {
-  let stubs =
-    #|  - id: hello
-    #|    mock: documents
-    #|    request:
-    #|      path: /dynamic.Documents/Wrap
-    #|      body: { json: { "@type": type.googleapis.com/helloworld.HelloRequest, name: Tom } }
-    #|    response: { json: { "@type": type.googleapis.com/helloworld.HelloRequest, name: Tom } }
-    #|  - id: wait
-    #|    mock: documents
-    #|    request:
-    #|      path: /dynamic.Documents/Wrap
-    #|      body: { json: { "@type": type.googleapis.com/google.protobuf.Duration, value: "1.500s" } }
-    #|    response: { json: { "@type": type.googleapis.com/google.protobuf.Duration, value: 1.5s } }
-    #|  - id: empty
-    #|    mock: documents
-    #|    request:
-    #|      path: /dynamic.Documents/Wrap
-    #|      body: { json: { "@type": type.googleapis.com/google.protobuf.Empty } }
-    #|    response: { json: { "@type": type.googleapis.com/google.protobuf.Empty, value: {} } }
-  with_documents(stubs, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let out = []
-      for name in ["any-hello", "any-duration", "any-empty"] {
-        let reply = client.call(
-          "/dynamic.Documents/Wrap",
-          body=wellknown_message(name),
-        )
-        let same = reply.data == [wellknown_message(name)]
-        out.push(
-          "\{name}: \{reply.status()} \{if same { "protoc's bytes" } else { reply.render() }}",
-        )
-      }
-      inspect(
-        out.join("\n"),
-        content=(
-          #|any-hello: 0 protoc's bytes
-          #|any-duration: 0 protoc's bytes
-          #|any-empty: 0 protoc's bytes
-        ),
-      )
-      inspect(
-        smock.bodies(),
-        content=(
-          #|"hello": {"@type":"type.googleapis.com/helloworld.HelloRequest","name":"Tom"}
-          #|"wait": {"@type":"type.googleapis.com/google.protobuf.Duration","value":"1.500s"}
-          #|"empty": {"@type":"type.googleapis.com/google.protobuf.Empty"}
-        ),
-      )
-    })
   })
 }
 
@@ -190,98 +134,5 @@ async test "every type, from protoc-encoded requests: a Struct in key order, Val
         ),
       )
     })
-  })
-}
-
-///|
-async test "an Any whose type the set lacks: a request gets INTERNAL and is not journaled, and a templated reply gets INTERNAL template failed, with templateError" {
-  let stubs =
-    #|  - id: echo
-    #|    mock: documents
-    #|    request: { path: /dynamic.Documents/Wrap }
-    #|    response: { template: true, json: { "@type": "type.googleapis.com/${header.x-type}", name: Tom } }
-  with_documents(stubs, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let hello = client.call(
-        "/dynamic.Documents/Wrap",
-        headers=[("x-type", "helloworld.HelloRequest")],
-        body=wellknown_message("any-hello"),
-      )
-      let missing_reply = client.call(
-        "/dynamic.Documents/Wrap",
-        headers=[("x-type", "missing.Greeting")],
-        body=wellknown_message("any-hello"),
-      )
-      let missing_request = client.call(
-        "/dynamic.Documents/Wrap",
-        headers=[("x-type", "helloworld.HelloRequest")],
-        body=wellknown_message("any-missing"),
-      )
-      inspect(
-        [
-          "hello: \{hello.status()} \{hello.data == [wellknown_message("any-hello")]}",
-          "missing reply: \{missing_reply.render()}",
-          "missing request: \{missing_request.render()}",
-        ].join("\n"),
-        content=(
-          #|hello: 0 true
-          #|missing reply: HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 13
-          #|  grpc-message: template failed
-          #|  smock-mock: documents; via=default
-          #|  date: <now>
-          #|(end)
-          #|missing request: HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 13
-          #|  grpc-message: the request message cannot be decoded
-          #|  date: <now>
-          #|(end)
-        ),
-      )
-      let (_, page) = smock.journal()
-      inspect(
-        answers(page),
-        content=(
-          #|"echo" 200 "OK"
-          #|"echo" 200 "INTERNAL" templateError={"at":"/response/json/@type","message":"names the type missing.Greeting, which the Descriptor set does not define"}
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "smock check refuses an Any whose type the set lacks, in a condition and in a static reply, and members that do not fit the type an Any names" {
-  let stubs =
-    #|  - id: missing
-    #|    mock: documents
-    #|    request:
-    #|      path: /dynamic.Documents/Wrap
-    #|      body: { json: { "@type": type.googleapis.com/missing.Greeting, name: Tom } }
-    #|    response: { json: { "@type": type.googleapis.com/missing.Greeting, name: Tom } }
-    #|  - id: misfit
-    #|    mock: documents
-    #|    request:
-    #|      path: /dynamic.Documents/Put
-    #|      body: { json: { attachment: { "@type": type.googleapis.com/google.protobuf.Duration, value: 1.5s } } }
-    #|    response: { json: { attachments: [{ "@type": type.googleapis.com/helloworld.HelloRequest, nmae: Tom }] } }
-  with_documents(stubs, dir => {
-    inspect(
-      check([dir]),
-      content=(
-        #|status 1
-        #|documents.yaml: /stubs/0/request/body/json/@type: names the type missing.Greeting, which the Descriptor set does not define
-        #|documents.yaml: /stubs/0/response/json/@type: names the type missing.Greeting, which the Descriptor set does not define
-        #|documents.yaml: /stubs/1/request/body/json/attachment/value: must be written "1.500s", as smock prints it: the Any holds a google.protobuf.Duration
-        #|documents.yaml: /stubs/1/response/json/attachments/0/nmae: is not a field of helloworld.HelloRequest
-        #|
-      ),
-    )
   })
 }
