@@ -148,6 +148,21 @@ pub fn Text::literal(self : Text) -> String? {
 }
 
 ///|
+/// `source` as a text template that parses nothing and inserts nothing, for
+/// the field at `pointer`, within the Stub: a value as written, in which
+/// `${` is text. Rendered in `Context::as_written`, it gives `source`.
+pub fn Text::as_written(source : String, pointer~ : String) -> Text {
+  {
+    source,
+    pointer,
+    kind: Body(Plain),
+    parts: [Verbatim(source)],
+    vars_read: false,
+    data_read: false,
+  }
+}
+
+///|
 /// Parses `source` as a text template of the kind `kind`, for the field at
 /// `pointer`, within the Stub. `env` holds the environment variables it may
 /// read, and `buckets` the Data buckets; by default, none.

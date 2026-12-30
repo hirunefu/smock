@@ -69,6 +69,17 @@ pub fn Structured::reads_data(self : Structured) -> Bool {
 }
 
 ///|
+/// The value itself, when the whole template is one value with nothing in
+/// it to render, as one as written is, or `None`. An object or an array
+/// that was parsed is never one.
+pub fn Structured::written(self : Structured) -> Json? {
+  match self.root {
+    Static(json) => Some(json)
+    _ => None
+  }
+}
+
+///|
 /// The value the template always renders when it is literal: when no
 /// expression, `$each` or `$if` is in it, wherever. `None` for any other
 /// template, whose value depends on the request. A `$${` in a literal
@@ -106,6 +117,15 @@ fn literal_value(node : Node) -> Json? {
 ///|
 /// The most loop iterations one response runs, in all.
 let max_iterations : Int32 = 10_000
+
+///|
+/// `source` as a structured template that parses nothing, for the field at
+/// `pointer`, within the Stub: a value as written, in which `${`, `$each`
+/// and `$if` mean nothing. Rendered in `Context::as_written`, it gives
+/// `source`.
+pub fn Structured::as_written(source : Json, pointer~ : String) -> Structured {
+  { source, pointer, root: Static(source), vars_read: false, data_read: false, }
+}
 
 ///|
 /// Parses `source` as a structured template, for the field at `pointer`,
