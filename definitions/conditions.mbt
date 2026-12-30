@@ -198,6 +198,20 @@ fn no_conditions() -> Conditions {
 }
 
 ///|
+/// The members of `request`: why each makes no sense on a gRPC Stub, or
+/// `None` when it makes sense there (`File::refuse_fields`).
+let request_members : Map[String, String?] = {
+  "method": None,
+  "path": None,
+  "query": Some("a gRPC call's path has no query"),
+  "headers": None,
+  "cookies": Some(
+    "a gRPC call sends metadata, which headers conditions match, not cookies",
+  ),
+  "body": None,
+}
+
+///|
 /// Reads the request conditions of a Stub, the object at `pointer`.
 /// `read_json` reads the `json` condition of the body, the value at a JSON
 /// Pointer: `File::read_json_condition` does, but a gRPC Stub's is read
@@ -220,6 +234,11 @@ fn File::read_conditions(
   let mut body = None
   for key, value in request {
     let field = child_pointer(pointer, key)
+    // A member that the list does not have is not read.
+    guard request_members.contains(key) else {
+      self.unknown_field(field)
+      continue
+    }
     match key {
       "method" =>
         match value {

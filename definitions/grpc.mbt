@@ -156,12 +156,6 @@ fn File::refuse_fields(
               self.error(
                 field, "must be POST on a gRPC Stub, or left out: a gRPC call is always a POST",
               )
-            ("query", _) =>
-              self.no_sense(field, "a gRPC call's path has no query")
-            ("cookies", _) =>
-              self.no_sense(
-                field, "a gRPC call sends metadata, which headers conditions match, not cookies",
-              )
             ("body", String(_)) =>
               self.error(
                 field,
@@ -173,7 +167,10 @@ fn File::refuse_fields(
                   self.no_sense(child_pointer(field, kind), matched_as_json)
                 }
               }
-            _ => ()
+            _ =>
+              if request_members.get(name) is Some(Some(why)) {
+                self.no_sense(field, why)
+              }
           }
         }
       ("response", Object(response)) => self.refuse_reply(at, response)
