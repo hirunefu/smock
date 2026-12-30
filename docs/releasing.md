@@ -188,15 +188,18 @@ public, so nothing else needs doing in their settings.
 
 Run it on `main` once `main` holds everything that the release will have
 but the release commit, which changes only the version and the CHANGELOG.
-Each run is compared with the same run of the previous release. The
-results go to `bench/results/`, which git ignores: keep them outside the
-worktree, since the next release compares with them.
+Each run is compared with the same run of the previous release: the last
+one made before that release's tag. The results go to `bench/results/`,
+which git ignores: keep them outside the worktree, since the next release
+compares with them.
 
 1. **Run the local plan** and compare it, as
-   [The local benchmark](merging-into-main.md#the-local-benchmark) says. A
-   missed target is a finding to resolve or to record before the release.
-   The targets are a set for each CPU architecture, and hold for the two
-   HTTP/2 cases too
+   [The local benchmark](merging-into-main.md#the-local-benchmark) says,
+   but with the previous release's results, not with those of a later run
+   of `main`: several merges, each a little slower, can add up to a
+   regression that only this comparison shows. A missed target is a
+   finding to resolve or to record before the release. The targets are a
+   set for each CPU architecture, and hold for the two HTTP/2 cases too
    ([Targets for several cases](../bench/README.md#targets-for-several-cases)).
 2. **Run it in the `mockoon` log format**, right after, with the same
    binary, and compare the two
