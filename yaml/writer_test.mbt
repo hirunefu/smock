@@ -809,10 +809,8 @@ test "a comment for a pointer that names no sequence item is an error" {
 
 ///|
 /// The seed of the property that `parse` reads what `write` writes back as
-/// the same tree, with comments anywhere. The tests run with it on every
-/// push, in mutation runs and in kill confirmations, so a failure
-/// reproduces. Each week, `scripts/random-seeds.py` writes a random seed
-/// here in a working copy and prints it (CONTRIBUTING.md, "Seeds").
+/// the same tree, with comments anywhere. Every run of the tests uses it, so
+/// a failure reproduces.
 const ROUND_TRIP_SEED : UInt64 = 14401179141198459411
 
 ///|

@@ -31,10 +31,7 @@
 ///|
 /// The seed of the property that a message given as ProtoJSON, encoded,
 /// printed and encoded again, gives the octets and the texts that the
-/// guides say. The tests run with it on every push, in mutation runs and in
-/// kill confirmations, so a failure reproduces. Each week,
-/// `scripts/random-seeds.py` writes a random seed here in a working copy
-/// and prints it (CONTRIBUTING.md, "Seeds").
+/// guides say. Every run of the tests uses it, so a failure reproduces.
 const CODEC_ROUND_TRIP_SEED : UInt64 = 6805466198644370951
 
 ///|
