@@ -26,6 +26,47 @@
 // once costs what it did before they were shared.
 
 ///|
+/// What the plain and the TLS port serve the Mocks with, the same for every
+/// connection.
+priv struct MockPorts {
+  engine : @engine.Engine
+  /// The process generator, which Faults of Stubs without a seed of their
+  /// own draw from.
+  rand : @prng.Generator
+  settings : @settings.ServeSettings
+  /// Where requests carry their Session, as Admin API calls carry it.
+  sessions : SessionCarrier
+  /// The value of the Date field of every response, the same as the Admin
+  /// API's.
+  dates : @http1.DateCache
+  /// Where each request is counted.
+  traffic : Traffic
+  /// Whether smock drains.
+  lifecycle : Lifecycle
+  logger : @log.Logger
+  /// The Mockoon-equivalent lines, in the mockoon log format only.
+  mockoon : MockoonLines?
+}
+
+///|
+/// Where requests carry their Session: a member of a header in W3C Baggage
+/// form, as `--session-header` and `--session-member` name them. Requests
+/// to the Mocks and Admin API calls carry it the same way.
+priv struct SessionCarrier {
+  header : String
+  member_name : String
+}
+
+///|
+/// The Session `headers` carry, or `None` for the no-Session space.
+fn SessionCarrier::session_of(
+  self : SessionCarrier,
+  headers : Array[(String, String)],
+) -> String? {
+  @engine.session_of(headers, header=self.header, member_name=self.member_name)
+}
+
+///|
 /// The text of a header field's value, as the engine sees it: its bytes
 /// read as UTF-8, with U+FFFD for invalid sequences.
 fn header_text(value : BytesView) -> String {
