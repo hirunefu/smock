@@ -177,10 +177,9 @@ async test "a rendered reply that a Variable set through the Admin API takes pas
   // (Trailers-Only, with the message `template failed`), and its
   // templateError, "at the JSON Pointer of the whole `json`, such as
   // `/response/json`", says the words, which the maintainer chose on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 5, #333).
-  // The server reads a call's reply back in code of its own, beside the
-  // engine's for a rendering, so this holds the server's copy of the words
-  // (the sixty-ninth round, 2026-12-24, point 9, #333).
+  // 2026-12-24 (#333). The server reads a call's reply back in code of its
+  // own, beside the engine's for a rendering, so this holds the server's copy
+  // of the words (#333).
   let yaml =
     #|mocks:
     #|  - name: greeter

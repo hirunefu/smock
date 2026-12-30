@@ -179,11 +179,11 @@ test "in a text template, ${ } inserts a value, $${ writes ${, and a $ before an
   // templates.md, Inserting values: "White space (spaces, tabs, line feeds
   // and carriage returns) may stand ... after a call's `(`, ... and inside
   // the `[ ]` of a step, around its index or quoted name", the sentence
-  // that the maintainer chose on 2026-12-17 (the fifty-ninth round of
-  // #275's answers, point 1, #332). So the spaces inside each `[ ]` below
-  // are taken, around the index 0 and after the quoted name 'items', and
-  // `fake.uuid( )` is the call `fake.uuid()`: under the same seed, a Stub
-  // whose body is the one gives what a Stub whose body is the other gives.
+  // that the maintainer chose on 2026-12-17 (#332). So the spaces inside each
+  // `[ ]` below are taken, around the index 0 and after the quoted name
+  // 'items', and `fake.uuid( )` is the call `fake.uuid()`: under the same
+  // seed, a Stub whose body is the one gives what a Stub whose body is the
+  // other gives.
   let steps = one_response(
     (
       #|{ "status": 200, "template": true, "body": "${body.items[ 0 ]} ${body['items' ][1]}" }
@@ -457,9 +457,8 @@ test "a condition is true when its value is present and neither null nor false; 
     content="[true]",
   )
   // templates.md, Structured templates, in the sentence that the
-  // maintainer chose on 2026-12-17 (the fifty-ninth round of #275's
-  // answers, point 31, #332): "`!` negates the whole condition, its
-  // comparison included: for the body `{"s": "a"}`, `!body.s == 'b'`
+  // maintainer chose on 2026-12-17 (#332): "`!` negates the whole condition,
+  // its comparison included: for the body `{"s": "a"}`, `!body.s == 'b'`
   // holds."
   inspect(
     json_body(
@@ -486,7 +485,7 @@ test "a condition is true when its value is present and neither null nor false; 
   // number written with a fraction or an exponent, such as
   // `9007199254740992.0`, such an integer is compared as a 64-bit float
   // holds it, so those two are equal". The maintainer chose these words on
-  // 2026-12-17 (the fifty-ninth round of #275's answers, point 30, #332).
+  // 2026-12-17 (#332).
   inspect(
     json_body(
       "[{ \"$if\": \"body.id == 9007199254740992.0\", \"then\": true, \"else\": false }]",
@@ -515,9 +514,9 @@ test "a condition is true when its value is present and neither null nor false; 
   // with, as an expression may before `}`: it holds as it does without the
   // space. (#513)
   // Inserting values says so since the maintainer chose its sentence on
-  // 2026-12-17 (the fifty-ninth round of #275's answers, point 1, #332):
-  // "White space (spaces, tabs, line feeds and carriage returns) may stand
-  // ... at the start and the end of the expression of `$each` and `$if`".
+  // 2026-12-17 (#332): "White space (spaces, tabs, line feeds and carriage
+  // returns) may stand ... at the start and the end of the expression of
+  // `$each` and `$if`".
   inspect(
     json_body(
       "[{ \"$if\": \"body.s == 'a' \", \"then\": true, \"else\": false }, { \"$if\": \"body.s != 'b' \", \"then\": true, \"else\": false }]",
@@ -560,7 +559,7 @@ test "a condition is true when its value is present and neither null nor false; 
   // integer written with two decimals (template-helpers.md, Arithmetic),
   // so by value it equals the integer's literal. The first three are the
   // conditions of the bug #539, whose fix the maintainer decided on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 14, #332).
+  // 2026-12-24 (#332).
   inspect(
     json_body(
       "[{ \"$if\": \"body.huge == 1e400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1E400\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge != 10e399\", \"then\": true, \"else\": false }, { \"$if\": \"body.huge == 1e401\", \"then\": true, \"else\": false }, { \"$if\": \"toFixed(9007199254740993, 2) == 9007199254740993\", \"then\": true, \"else\": false }]",
@@ -595,13 +594,12 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
   // The 14 members of fake data, `uuid` to `email`, in three responses: no
   // document gives these 42 values, only the form and the range of each
   // (template-helpers.md, Fake data). They are regression values, which the
-  // maintainer confirmed as the code has them on 2026-12-26 (the seventieth
-  // round of #275's answers, point 6, #332). #2 and #25 are why they may
-  // not change: helpers draw "from a generator seeded with `u` XOR a fixed
-  // 64-bit constant written in the code", and the word and name lists "do
-  // not change within format version 1" (#2's decision); with a seed, "a
-  // fixed sequence of requests gives the same responses on every run, on
-  // native and on `wasm-gc`" (#25's acceptance criteria).
+  // maintainer confirmed as the code has them on 2026-12-26 (#332). #2 and
+  // #25 are why they may not change: helpers draw "from a generator seeded
+  // with `u` XOR a fixed 64-bit constant written in the code", and the word
+  // and name lists "do not change within format version 1" (#2's decision);
+  // with a seed, "a fixed sequence of requests gives the same responses on
+  // every run, on native and on `wasm-gc`" (#25's acceptance criteria).
   inspect(
     first_run,
     content=(
@@ -648,9 +646,8 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
   // is one of the eleven steps from -1.0 to 0.0; 1000 draws show each of
   // them. (#509)
   // The row says that each step is equally likely, and how zero is
-  // written, since the maintainer chose its words on 2026-12-17 (the
-  // fifty-ninth round of #275's answers, point 34, #332): "A number
-  // from `min` to `max` in steps of 10^-places, each equally likely,
+  // written, since the maintainer chose its words on 2026-12-17 (#332): "A
+  // number from `min` to `max` in steps of 10^-places, each equally likely,
   // written with exactly `places` decimals, such as `104.30`; zero is
   // written without a minus, so `fake.decimal(0, 0, 2)` is `0.00`."
   let steps = [
@@ -686,8 +683,7 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
   )
   // template-helpers.md, Fake data: fake.words(n), "`n` from 1 to 100",
   // gives "One word, or `n` words separated by spaces, from a built-in list
-  // of 256 lower-case English words". 1 and 100 are its ends, the boundary
-  // ledger's row L23b.
+  // of 256 lower-case English words". 1 and 100 are its ends.
   let counts = [1, 100]
   let calls = counts.map(n => "\"${fake.words(\{n})}\"").join(", ")
   let drawn = one_response(
@@ -717,8 +713,8 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
   // "integer literals from -10^9 to 10^9", gives "A number from `min` to
   // `max` in steps of 10^-places, each equally likely, written with exactly
   // `places` decimals". With `min` equal to `max` there is one step, so
-  // each end of the range, the boundary ledger's row L65b, gives itself.
-  // The places are the ends of "`places` from 1 to 6", its row L65c.
+  // each end of the range gives itself. The places are the ends of "`places`
+  // from 1 to 6".
   inspect(
     json_body(
       "[\"${fake.decimal(1000000000, 1000000000, 6)}\", \"${fake.decimal(-1000000000, -1000000000, 1)}\"]",
@@ -727,7 +723,7 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
   )
   // template-helpers.md, Fake data: fake.pick takes "1 to 100 literals"
   // and gives "One of them, with its type". Of a single literal, the
-  // boundary ledger's row L65d at its lower end, it gives that one.
+  // fewest it takes, it gives that one.
   inspect(
     json_body("\"${fake.pick('a')}\""),
     content=(
@@ -922,9 +918,8 @@ test "a text body escapes inserted values by the media type of its Content-Type;
   // whatever the body's escaping (templates.md, Escaping and line breaks:
   // "an object or an array needs `json(x)`"), and its words, as the code
   // has them for every text template, are those that the maintainer
-  // confirmed on 2026-12-17 (the fifty-ninth round of #275's answers,
-  // point 7, #332): in a body escaped as JSON and in one escaped as
-  // markup, the message ends `write it with json(…)`.
+  // confirmed on 2026-12-17 (#332): in a body escaped as JSON and in one
+  // escaped as markup, the message ends `write it with json(…)`.
   inspect(
     [
       escaped(Some("application/json"), "${body.a}", "/", request_body~),
@@ -1122,8 +1117,7 @@ test "type errors are render errors: a loop over what is not an array, number() 
   // No document gives the words of `$each walks an array, not <kind>` and
   // `number() takes a string or a number, not <kind>`, here as in the
   // lines above: they are the code's, which the maintainer confirmed for
-  // the three lines below as the code has them on 2026-12-24 (the
-  // sixty-eighth round of #275's answers, point 8, #332).
+  // the three lines below as the code has them on 2026-12-24 (#332).
   let kinds = [
     "{ \"$each\": \"body.flag\", \"as\": \"i\", \"do\": 1 }", "{ \"$each\": \"body.none\", \"as\": \"i\", \"do\": 1 }",
     "\"${number(body.flag)}\"",
@@ -1218,8 +1212,7 @@ test "bounds from the request are checked when rendering:range gives at most 100
   // event alone is within it, at the second event's `json`. (#513)
   // The 500's message, `the rendered body or events take more than 1 MiB`,
   // as in the first inspect, has the code's words, which the maintainer
-  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
-  // of #275's answers, point 38, #332).
+  // confirmed as the code has them on 2026-12-17 (#332).
   let events = one_response(
     (
       #|{ "status": 200, "template": true,
@@ -1248,8 +1241,8 @@ test "bounds from the request are checked when rendering:range gives at most 100
   // gives a body of 1 MiB, 1,048,576 bytes, one of 1,048,550 bytes one
   // byte more, and one of 1,048,569 bytes 20 more. The three texts are
   // those of the bug #540; the maintainer decided its fix on 2026-12-24
-  // (the sixty-eighth round of #275's answers, point 14, #332): the total
-  // is checked once more at the end, at the template's own JSON Pointer.
+  // (#332): the total is checked once more at the end, at the template's own
+  // JSON Pointer.
   let padded = one_response(
     (
       #|{ "status": 200, "template": true,

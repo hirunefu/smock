@@ -97,10 +97,8 @@ test "literal text is percent-decoded, then its ASCII punctuation other than / i
 ///|
 test "operations are sorted segment by segment: literal, then mixed, then one parameter; a shorter path comes first when its kinds are a prefix; ties keep the document's order, and problems follow the document" {
   // Its warnings `callbacks are not imported` read as
-  // docs/openapi/what-is-generated.md says below its table (the use-case
-  // ledger's row M157). The maintainer confirmed their words as the code
-  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-  // point 14, #335).
+  // docs/openapi/what-is-generated.md says below its table. The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (#335).
   inspect(
     stubs_of(
       with_paths(
@@ -291,13 +289,12 @@ test "decoded text that is not ASCII punctuation, control characters included, i
 
 ///|
 test "an operation whose path pattern would compile to more than 100,000 RE2 instructions is left out, with a warning at its path key, and the file serves the rest" {
-  // #479, as the maintainer decided on 2026-12-05 (the fifty-fifth round of
-  // #275's answers, point 5): an operation whose path pattern RE2 would
-  // refuse is left out, with a warning at its path key, and the file still
-  // serves the rest, as the guide's Problems and exit codes says of a
-  // warning: "A warning names a part of the document that was left out or
-  // changed; the file still serves the rest." The guide's Limits give the
-  // bound: "A path pattern compiles to at most 100,000 RE2 instructions:
+  // #479, as the maintainer decided on 2026-12-05: an operation whose path
+  // pattern RE2 would refuse is left out, with a warning at its path key, and
+  // the file still serves the rest, as the guide's Problems and exit codes
+  // says of a warning: "A warning names a part of the document that was left
+  // out or changed; the file still serves the rest." The guide's Limits give
+  // the bound: "A path pattern compiles to at most 100,000 RE2 instructions:
   // one for each character of its literal text, decoded, the server's path
   // or `--base-path` included, two for each parameter, and one that ends
   // it."
@@ -386,14 +383,13 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
   // read further: its own problems are not reported and its references are
   // not followed. Its `servers` are read first, since they make its path,
   // so a problem in them is reported". The maintainer decided it on
-  // 2026-12-05 (the fifty-fifth round of #275's answers, point 15, #479).
-  // So at the key with one `a` more than the longest, beside `/ok`: a `get`
-  // whose `deprecated` is "yes" and a `put` whose `responses` is 7, fields
-  // of the wrong type, which are errors where they are read, give a warning
-  // each, and the file is written; a `get` whose response is a `$ref` to
-  // other.json, which is not given, asks for no file; and a `get` whose own
-  // `servers` is 5 gives that error beside its warning, and nothing is
-  // written.
+  // 2026-12-05 (#479). So at the key with one `a` more than the longest,
+  // beside `/ok`: a `get` whose `deprecated` is "yes" and a `put` whose
+  // `responses` is 7, fields of the wrong type, which are errors where they
+  // are read, give a warning each, and the file is written; a `get` whose
+  // response is a `$ref` to other.json, which is not given, asks for no file;
+  // and a `get` whose own `servers` is 5 gives that error beside its warning,
+  // and nothing is written.
   let longer = "/" + "a".repeat(99996) + "/{id}"
   let kinds_of = fn(paths : String) {
     problem_kinds(
@@ -477,12 +473,12 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
   )
   // A duplicate operationId is one of those problems: "So a document with
   // an error inside such an operation ([...] a duplicate operationId) is
-  // written with the warning alone" (point 15, as above). And
-  // what-is-generated.md's IDs and conditions that repeat says "Operations
-  // that are left out take part in neither check". So at the key, a `get`
-  // and a `put` give a warning each, and the file is written: the `get`'s
-  // `operationId` "y" is already used by `/ok`'s `get`, before it, and the
-  // `put`'s "z" is used again by `/z`'s `get`, after it.
+  // written with the warning alone" (as above). And what-is-generated.md's
+  // IDs and conditions that repeat says "Operations that are left out take
+  // part in neither check". So at the key, a `get` and a `put` give a warning
+  // each, and the file is written: the `get`'s `operationId` "y" is already
+  // used by `/ok`'s `get`, before it, and the `put`'s "z" is used again by
+  // `/z`'s `get`, after it.
   inspect(
     kinds_of(
       (
@@ -505,13 +501,12 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
   )
   // In rounds too: the guide's condition on an operation that is left out,
   // "By the second rule, it is left out once every document along the
-  // chain of `$ref`s to an earlier operation's Path Item is read" (points
-  // 37 and 52 of the same round, #479), is not one of this rule, whose
-  // pattern is made from the path key and the `servers` that "make its
-  // path". So in round 1, with the root alone, as the CLI starts, and
-  // `/z`'s Path Item in other.json, the conversion asks for other.json
-  // alone, and not for third.json, which the refused `get`'s response
-  // names.
+  // chain of `$ref`s to an earlier operation's Path Item is read" (#479), is
+  // not one of this rule, whose pattern is made from the path key and the
+  // `servers` that "make its path". So in round 1, with the root alone, as
+  // the CLI starts, and `/z`'s Path Item in other.json, the conversion asks
+  // for other.json alone, and not for third.json, which the refused `get`'s
+  // response names.
   inspect(
     kinds_of(
       "{ \"/z\": { \"$ref\": \"other.json#/x-item\" }, \"\{longer}\": { \"get\": { \"responses\": { \"200\": { \"$ref\": \"third.json#/components/responses/Ok\" } } } } }",
@@ -522,13 +517,12 @@ test "an operation whose path pattern would compile to more than 100,000 RE2 ins
     ),
   )
   // The words of the warning, as the maintainer confirmed them on
-  // 2026-12-05 (the fifty-fifth round of #275's answers, point 16, #479):
-  // `left out: the <METHOD> operation, since smock's RE2 refuses its path
-  // pattern: <RE2's message>`, for example `left out: the GET operation,
-  // since smock's RE2 refuses its path pattern: pattern too large: it
-  // compiles to more than 100000 instructions`. So a `get` and a `put` at
-  // the key with one `a` more than the longest give one warning each, with
-  // its method.
+  // 2026-12-05 (#479): `left out: the <METHOD> operation, since smock's RE2
+  // refuses its path pattern: <RE2's message>`, for example `left out: the
+  // GET operation, since smock's RE2 refuses its path pattern: pattern too
+  // large: it compiles to more than 100000 instructions`. So a `get` and a
+  // `put` at the key with one `a` more than the longest give one warning
+  // each, with its method.
   let worded = @importopenapi.convert(
     [
       (

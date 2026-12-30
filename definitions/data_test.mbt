@@ -109,9 +109,8 @@ test "an entry needs a declared Mock, a name unique within it, and exactly one o
   // Its problems `must be an object`, `must be an array`,
   // `must be a non-empty string` and `needs "<name>"` take forms that many
   // fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's rows M138, M139, M140 and M143). The
-  // maintainer confirmed their words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (#334).
   inspect(
     data_problems(
       [
@@ -236,15 +235,13 @@ test "a jsonFile follows bodyFile's path rules and must hold JSON in UTF-8 that 
 ///|
 test "a keyed bucket holds an array of objects, each with a key that no other item's text repeats" {
   // An integer key is "a whole number from -(2^53 - 1) to 2^53 - 1"
-  // (docs/definition-files/data-buckets.md, "Keys and key texts"): the
-  // boundary ledger's row L59a. Item 5, -(2^53 - 1), is a key; item 19,
-  // -2^53, just past the limit, gets the words items 6 to 12 get.
+  // (docs/definition-files/data-buckets.md, "Keys and key texts"). Item 5,
+  // -(2^53 - 1), is a key; item 19, -2^53, just past the limit, gets the
+  // words items 6 to 12 get.
   //
   // Its problems `must be a non-empty string` take a form that many fields
-  // share (docs/definition-files.md, "Checking a definitions directory";
-  // the use-case ledger's row M140). The maintainer confirmed its words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // share (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     data_problems(
       [

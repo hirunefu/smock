@@ -88,16 +88,13 @@ test "a reference to another file is followed: its path is relative to the docum
 ///|
 test "a problem in another document is reported where it is written, in that document, named by --ref-dir joined with its name under --ref-dir" {
   // Its warning `callbacks are not imported` reads as
-  // docs/openapi/what-is-generated.md says below its table (the use-case
-  // ledger's row M157). The maintainer confirmed its words as the code has
-  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
-  // 14, #335).
+  // docs/openapi/what-is-generated.md says below its table. The maintainer
+  // confirmed its words as the code has them on 2026-12-11 (#335).
   //
   // Its problems `must be true or false` are worded as
-  // docs/importing-openapi.md's "Problems and exit codes" gives them (the
-  // use-case ledger's row M155). The maintainer confirmed their words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #335).
+  // docs/importing-openapi.md's "Problems and exit codes" gives them. The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#335).
   let documents = [
     (
       "openapi.yaml",
@@ -379,16 +376,13 @@ test "the converter asks for the documents it needs, in rounds, each once howeve
 ///|
 test "a document that cannot be read is an error at every $ref that names it, and one that cannot be parsed is reported once, in it; both come with the document-level problems" {
   // Its warning `webhooks are not imported: <reason>` reads as
-  // docs/openapi/what-is-generated.md says below its table (the use-case
-  // ledger's row M156). The maintainer confirmed its words as the code has
-  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
-  // 14, #335).
+  // docs/openapi/what-is-generated.md says below its table. The maintainer
+  // confirmed its words as the code has them on 2026-12-11 (#335).
   //
   // Its problems `not valid JSON: ` followed by the JSON parser's own words
   // and `must be true or false` are worded as docs/importing-openapi.md's
-  // "Problems and exit codes" gives them (the use-case ledger's rows M153
-  // and M155). The maintainer confirmed their words as the code has them on
-  // 2026-12-11 (the fifty-seventh round of #275's answers, point 14, #335).
+  // "Problems and exit codes" gives them. The maintainer confirmed their
+  // words as the code has them on 2026-12-11 (#335).
   let options = @importopenapi.Options(
     root="openapi.yaml",
     root_label="api/openapi.yaml",
@@ -701,9 +695,8 @@ test "at most 1,000 documents are read, the root included: the converter does no
   inspect(asked, content="999 documents, p0.yaml to p998.yaml")
   // A oneOf or anyOf branch that is only null by its own keywords is
   // skipped before its $ref is followed, in 3.1 and 3.2 (References and
-  // bundling; the maintainer's fifty-fifth round of #275's answers, point
-  // 9, #480), so a file it names is not read and does not count: with one
-  // beside the 999 documents, the converter asks for the 999.
+  // bundling; #480), so a file it names is not read and does not count: with
+  // one beside the 999 documents, the converter asks for the 999.
   let with_null_branch = referring_to(999) +
     (
       #|  /null:
@@ -1051,9 +1044,8 @@ test "a schema $ref into another file is followed from the file it is in, a sche
 test "a file that cannot be read, which only the discarded first sample of a schema reached, is not reported, and the problems found before that sample stay" {
   // Its warnings `webhooks are not imported: <reason>` and `callbacks are
   // not imported` read as docs/openapi/what-is-generated.md says below its
-  // table (the use-case ledger's rows M156 and M157). The maintainer
-  // confirmed their words as the code has them on 2026-12-11 (the
-  // fifty-seventh round of #275's answers, point 14, #335).
+  // table. The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (#335).
   inspect(
     in_rounds([
       (

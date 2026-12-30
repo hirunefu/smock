@@ -81,12 +81,11 @@ async test "smock import-openapi writes the Definition file, prints its summary 
 
 ///|
 async test "smock import-openapi names --output in its summary line as a problem's line names it, so a newline in the name leaves the summary one line" {
-  // #482, as the maintainer decided on 2026-12-02 (#275, round 53): the
-  // summary line `wrote <file>: ...` writes the output's name as a
-  // problem's line writes a file's name, here with its newline written
-  // `\n`. The second run finds the file the first one wrote, so its
-  // problem's line names the same output, in the form the ticket's
-  // transcript shows: `a\nb.yaml: already exists, ...`.
+  // #482, as the maintainer decided on 2026-12-02 (#275): the summary line
+  // `wrote <file>: ...` writes the output's name as a problem's line writes a
+  // file's name, here with its newline written `\n`. The second run finds the
+  // file the first one wrote, so its problem's line names the same output, in
+  // the form the ticket's transcript shows: `a\nb.yaml: already exists, ...`.
   with_petstore(petstore_document, dir => {
     let args = [
       "\{dir}/api/petstore.json",

@@ -348,8 +348,7 @@ async test "smock check reports a static reply that is not a message of the outp
       // The Stubs `two-members` and `both-spellings` are problems at the
       // key that comes later (docs/grpc/messages.md, "The reply";
       // docs/definition-files/grpc.md, "gRPC Stubs"). The maintainer
-      // confirmed this as the code has it on 2026-12-17 (the sixty-third
-      // round of #275's answers, point 1, #334).
+      // confirmed this as the code has it on 2026-12-17 (#334).
       content=(
         #|status 1
         #|replies.yaml: /stubs/0/response/json/tags/1: cannot be null: it is an element of the repeated field tags of replies.User

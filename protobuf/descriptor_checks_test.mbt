@@ -185,7 +185,7 @@ test "a full name defined twice is a problem that names both definitions, packag
   // Each problem is the template above, with the kinds of the two
   // definitions and their files. The maintainer confirmed its words as the
   // code has them on 2026-12-17, the template and its nine kinds as one
-  // text (the sixty-first round of #275's answers, point 1, #331).
+  // text (#331).
   // A service in two files, each without a method.
   let orders = (name : String) => {
     file_proto(name, package_name="shop", body=w => {
@@ -341,10 +341,9 @@ test "a field number used twice in a message, or a oneof the message lacks, is a
   // An extension is in no oneof, whatever its message has: protoc's
   // descriptor.cc refuses a set with "FieldDescriptorProto.oneof_index
   // should not be set for extensions." That smock refuses it too is the
-  // maintainer's answer of 2026-12-24 (the sixty-eighth round of #275's
-  // answers, point 13, #541). The issue's example, o.proto, in package o: a
-  // message M with the extension range 100 to 199 and no oneof, and an
-  // extension e of M whose oneof_index is 3.
+  // maintainer's answer of 2026-12-24 (#541). The issue's example, o.proto,
+  // in package o: a message M with the extension range 100 to 199 and no
+  // oneof, and an extension e of M whose oneof_index is 3.
   inspect(
     read(
       b"\x0a\x2b\x0a\x07\x6f\x2e\x70\x72\x6f\x74\x6f\x12\x01\x6f\x22\x0a\x0a\x01\x4d\x2a\x05\x08\x64\x10\xc8\x01\x3a\x11\x0a\x01\x65\x12\x04\x2e\x6f\x2e\x4d\x18\x64\x20\x01\x28\x05\x48\x03",

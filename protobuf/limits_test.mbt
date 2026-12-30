@@ -64,8 +64,7 @@ test "the JSON is counted as it is printed: a message whose JSON passes the limi
   // with the limit 0: "A negative `limit` is taken as 0, at which no
   // message fits, ...; `TooLarge` carries the limit so taken"
   // (decode_json's doc comment; TooLarge's: "0 for a negative one"). The
-  // maintainer confirmed it on 2026-12-20 (the sixty-sixth round of
-  // #275's answers, point 10, #331).
+  // maintainer confirmed it on 2026-12-20 (#331).
   let wrapper = (limit : Int32) => {
     bounded(wellknown_set, "google.protobuf.Int32Value", b"", limit~)
   }
@@ -144,12 +143,11 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits",
   // "What smock holds to print it"): "It notes each place where the
   // records of a list or a map do not follow its last ones", as the
-  // maintainer reworded it on 2026-12-26 (the seventieth round of #275's
-  // answers, point 8, #331), and "It counts 48 octets for a note". An
-  // Item in a Lists' items, whose 200 sizes, each an unpacked record of 0,
-  // come together, takes no note, so the Lists prints at the limit of its
-  // JSON, 550 octets; whose sizes come each after a name, takes 199 notes,
-  // 9,552 octets.
+  // maintainer reworded it on 2026-12-26 (#331), and "It counts 48 octets for
+  // a note". An Item in a Lists' items, whose 200 sizes, each an unpacked
+  // record of 0, come together, takes no note, so the Lists prints at the
+  // limit of its JSON, 550 octets; whose sizes come each after a name, takes
+  // 199 notes, 9,552 octets.
   let in_items = (item : Bytes) => nested(w => message_field(w, 10, item))
   let sizes_together = in_items(repeated(b"\x10\x00", 200))
   let sizes_apart = in_items(repeated(b"\x0a\x00\x10\x00", 200))
@@ -283,17 +281,15 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // message is printed. The guide, the same paragraph: "smock keeps notes
   // of a message until it has printed that message. It notes each place
   // where the records of a list or a map do not follow its last ones", as
-  // the maintainer reworded it on 2026-12-26 (the seventieth round of
-  // #275's answers, point 8, #331), who asked for this case on the same
-  // date (point 13). A Maps whose 10 by_id and 10 by_name entries
-  // alternate, by_id's first, has 9 such places for each map, one before
-  // each entry after the map's first: 18 notes of 48 octets, 864. Beside
-  // them it holds by_name's 10 entries, 64 and 48 octets each, 1,120,
-  // while it prints by_name: 1,984. by_id's own 640 do not add to that:
-  // smock notes a map's entries "when it comes to print the map, and lets
-  // go of those notes once it has printed it", so it never holds the
-  // entries of both, and 864 and 640 are fewer. The JSON is the one above,
-  // 510 octets.
+  // the maintainer reworded it on 2026-12-26 (#331), who asked for this case
+  // on the same date. A Maps whose 10 by_id and 10 by_name entries alternate,
+  // by_id's first, has 9 such places for each map, one before each entry
+  // after the map's first: 18 notes of 48 octets, 864. Beside them it holds
+  // by_name's 10 entries, 64 and 48 octets each, 1,120, while it prints
+  // by_name: 1,984. by_id's own 640 do not add to that: smock notes a map's
+  // entries "when it comes to print the map, and lets go of those notes once
+  // it has printed it", so it never holds the entries of both, and 864 and
+  // 640 are fewer. The JSON is the one above, 510 octets.
   let alternating = @buffer.Buffer()
   for n in 0..<10 {
     alternating.write_bytes(b"\x0a\x04\x08")
@@ -313,11 +309,10 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // guide, the same paragraph: "For a string key of a proto2 map that is
   // not UTF-8, it also counts the key's octets once it is repaired, with
   // U+FFFD, 3 octets, for each bad sequence", which the maintainer
-  // confirmed on 2026-12-17 (the sixty-second round of #275's answers,
-  // point 4, #331). A proto2 shipping.Parcel whose notes hold 10 entries,
-  // keys ff 61 to ff 6a with the value "", takes 1,120 for the entries, 64
-  // and 48 each, and 40 for the keys repaired, U+FFFD's 3 octets and the
-  // letter each: 1,160. Each key prints as U+FFFD and its letter.
+  // confirmed on 2026-12-17 (#331). A proto2 shipping.Parcel whose notes hold
+  // 10 entries, keys ff 61 to ff 6a with the value "", takes 1,120 for the
+  // entries, 64 and 48 each, and 40 for the keys repaired, U+FFFD's 3 octets
+  // and the letter each: 1,160. Each key prints as U+FFFD and its letter.
   let unrepaired = @buffer.Buffer()
   for n in 0..<10 {
     unrepaired.write_bytes(b"\x52\x06\x0a\x02\xff")
@@ -338,13 +333,11 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // guide, the same paragraph: "It notes a map's entries, those that a
   // closed enum leaves out included, when it comes to print the map, and
   // lets go of those notes once it has printed it", which the maintainer
-  // confirmed on 2026-12-17 (the sixty-second round of #275's answers,
-  // point 5, #331) and reworded on 2026-12-26 (the seventieth round of
-  // #275's answers, point 8, #331). A Parcel whose states hold 10 entries,
-  // keys "a" to "j" each with 9, which the closed enum State does not
-  // define, then whose notes hold 10 entries, keys "a" to "j" with "",
-  // holds the states' 1,120 only until it has printed the states, so it
-  // prints at the notes' 1,120, and not one below.
+  // confirmed on 2026-12-17 (#331) and reworded on 2026-12-26 (#331). A
+  // Parcel whose states hold 10 entries, keys "a" to "j" each with 9, which
+  // the closed enum State does not define, then whose notes hold 10 entries,
+  // keys "a" to "j" with "", holds the states' 1,120 only until it has
+  // printed the states, so it prints at the notes' 1,120, and not one below.
   let left_out = @buffer.Buffer()
   for n in 0..<10 {
     left_out.write_bytes(b"\x3a\x05\x0a\x01")
@@ -453,8 +446,7 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
   // The README, "Messages", gives the condition in the same words,
   // "messages nest deeper than 100", but no document states them as the
   // text of the error, here and in the lines below. The maintainer
-  // confirmed the text as the code has it on 2026-12-26 (the seventieth
-  // round of #275's answers, point 7, #331).
+  // confirmed the text as the code has it on 2026-12-26 (#331).
   inspect(
     [
       // The last Burrow at depth 100, then one deeper.
@@ -507,10 +499,9 @@ test "messages nest 100 deep and no deeper through each path: a message field, a
   // message and no level, as protobuf's parsers count: "A map entry without
   // a key or a value takes the default" (the README, "Messages"). That an
   // entry at level 100 may leave it out is the maintainer's answer of
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 13, #544).
-  // The issue's example: an entry with the key "a" alone, `0a 01 61`, in
-  // the last of 99 Burrows in one another, at level 100. The value prints
-  // as an empty Burrow does.
+  // 2026-12-24 (#544). The issue's example: an entry with the key "a" alone,
+  // `0a 01 61`, in the last of 99 Burrows in one another, at level 100. The
+  // value prints as an empty Burrow does.
   let no_value = b"\x22\x03\x0a\x01\x61"
   let last = "{\"rooms\":{\"a\":{\"rooms\":{}}}}"
   assert_eq(
@@ -725,9 +716,8 @@ test "a proto2 string that is not UTF-8 prints as UTF-8 decoders repair it, U+FF
     } else {
       // The words are the template `the field <name> holds octets that are
       // not UTF-8`, which the maintainer confirmed as the code has them on
-      // 2026-12-20, type_url's instance with the others, as one text (the
-      // sixty-sixth round of #275's answers, point 25, #331). The octet is
-      // not pinned.
+      // 2026-12-20, type_url's instance with the others, as one text (#331).
+      // The octet is not pinned.
       assert_true(
         typed.has_prefix("error: octet ") &&
         typed.has_suffix(": the field type_url holds octets that are not UTF-8"),
@@ -1163,9 +1153,9 @@ test "the JSON is held to every limit wherever an Any is printed: as the whole m
   // one that does not fit raises `TooLarge` before the type it names is
   // looked up, so before an error for a URL that names no type, a type the
   // set lacks, or messages nested too deep." The maintainer chose it on
-  // 2026-12-20 (the sixty-sixth round of #275's answers, point 24, #331).
-  // An Any whose type URL is 64 octets of x, which names no type, with the
-  // limit 32; DecodeError's Show gives the words of `TooLarge`.
+  // 2026-12-20 (#331). An Any whose type URL is 64 octets of x, which names
+  // no type, with the limit 32; DecodeError's Show gives the words of
+  // `TooLarge`.
   inspect(
     bounded_in(
       set,

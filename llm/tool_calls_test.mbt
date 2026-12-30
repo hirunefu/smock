@@ -189,8 +189,8 @@ test "arguments that are neither a string nor an object are sent as their compac
   // that text into pieces as it cuts any arguments": into pieces of
   // `chunkSize` code points, 4 by default (llm-tool-calls.md,
   // llm-responses.md). The definitions refuse such arguments, so only a
-  // direct call of ToolCall gives them. The maintainer's fifty-second
-  // round (point 2) confirmed this as the code has it.
+  // direct call of ToolCall gives them. The maintainer confirmed this as the
+  // code has it.
   let lines = []
   for arguments in ([[1, 2], 1.5, true, false, null] : Array[Json]) {
     lines.push(arguments.stringify())

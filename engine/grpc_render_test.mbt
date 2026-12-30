@@ -439,8 +439,7 @@ test "a sample's body that is not a message of the input type is refused, with e
   // is read "as it reads a call's" (rendering-and-journal.md, "The sample's
   // message"), so the sample is refused. The maintainer chose on 2026-12-24
   // that this holds the refusal alone, not its words, which change when the
-  // encoder refuses such a value before the decoder does, #551 (the
-  // sixty-ninth round of #275's answers, point 4, #333).
+  // encoder refuses such a value before the decoder does, #551 (#333).
   let calls = harness(
     [
       (
@@ -641,10 +640,9 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
   // most 1024 levels of objects and arrays. One of 1025 gets the same
   // INTERNAL, its templateError at the reply's whole `json`
   // (grpc/messages.md, The reply), in the words the maintainer chose on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 5, #333).
-  // One of 1024 is read: its templateError is at the value at fault, the
-  // array that `message`, a string, cannot be. No reply so deep fits its
-  // type, since messages nest at most 100 deep.
+  // 2026-12-24 (#333). One of 1024 is read: its templateError is at the value
+  // at fault, the array that `message`, a string, cannot be. No reply so deep
+  // fits its type, since messages nest at most 100 deep.
   let deep = (levels : Int32) => {
     // The reply is an object, one level, that holds `levels - 1` arrays,
     // one in the other.

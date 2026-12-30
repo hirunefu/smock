@@ -138,8 +138,7 @@ test "a Timestamp and a Duration print 0, 3, 6 or 9 fractional digits, the fewes
   }
   // The error at -1 999000000 is of a Duration whose seconds and nanos have
   // opposite signs. No document states its words; the maintainer confirmed
-  // them as the code has them on 2026-12-24 (the sixty-eighth round of
-  // #275's answers, point 9, #331).
+  // them as the code has them on 2026-12-24 (#331).
   inspect(
     lines.join("\n"),
     content=(
@@ -216,8 +215,7 @@ test "a Timestamp or a Duration out of its range, and a FieldMask path with no l
   // between 0 and 999,999,999 inclusive" (timestamp.proto) and "Must be from
   // -999,999,999 to +999,999,999 inclusive" (duration.proto). No document
   // states the words of the three errors; the maintainer confirmed them as
-  // the code has them on 2026-12-24 (the sixty-eighth round of #275's
-  // answers, point 9, #331).
+  // the code has them on 2026-12-24 (#331).
   inspect(
     lines.join("\n"),
     content=(
@@ -709,9 +707,8 @@ test "a value that ProtoJSON does not read as its type, or that is out of its ra
   // first instant of the range, and the second 0001-01-01T00:00:59Z.
   // docs/grpc/messages.md, the reply's row for google.protobuf.Timestamp:
   // "The written year is 0001 to 9999", as the maintainer decided on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 11, #548).
-  // Python's protobuf 7.36.1 refuses both too: "year must be in 1..9999, not
-  // 0". The same assertion as above.
+  // 2026-12-24 (#548). Python's protobuf 7.36.1 refuses both too: "year must
+  // be in 1..9999, not 0". The same assertion as above.
   for text in ["0000-12-31T23:00:00-01:00", "0000-12-31T23:59:59-00:01"] {
     assert_eq(
       fault(set, "wellknown.Known", { "at": Json::string(text) }),

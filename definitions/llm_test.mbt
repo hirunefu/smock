@@ -5,9 +5,8 @@
 test "llm is a body kind of a response: api is required, and a response gives at most one of the five" {
   // Its problems `must be an object` and `needs "<name>"` take forms that
   // many fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's rows M138 and M143). The maintainer
-  // confirmed their words as the code has them on 2026-12-11 (the
-  // fifty-seventh round of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (#334).
   inspect(
     problems([
       (
@@ -63,10 +62,9 @@ test "llm is a body kind of a response: api is required, and a response gives at
 test "usage gives two counts, integers from 0 to 2^53-1, and stopReason a word of the Stub's API" {
   // Its problems `must be an object`, `must be an integer from <a> to <b>`
   // and `needs "<name>"` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138, M142 and M143). The maintainer confirmed
-  // their words as the code has them on 2026-12-11 (the fifty-seventh
-  // round of #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     problems([
       (
@@ -204,10 +202,9 @@ test "id and model are text, the empty string included; any other value is refus
 test "chunkSize is an integer from 1 to 1,000,000, and chunks a list of at least one text in place of text" {
   // Its problems `must be an array` and
   // `must be an integer from <a> to <b>` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M139 and M142). The maintainer confirmed their
-  // words as the code has them on 2026-12-11 (the fifty-seventh round of
-  // #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     problems([
       (
@@ -368,18 +365,15 @@ test "timing takes one distribution of the delay Fault for first and for interva
 test "timing refuses probability, an unknown or a second distribution, a negative or fractional wait and an unknown member, as a delay does" {
   // Its problems `must be an object` and
   // `must be an integer from <a> to <b>` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138 and M142). The maintainer confirmed their
-  // words as the code has them on 2026-12-11 (the fifty-seventh round of
-  // #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   //
   // Its waits with no distribution or more than one, and its `uniform`
   // whose `min` exceeds its `max`, get a delay's words
   // (docs/definition-files/llm-responses.md, "Timing", and
-  // docs/definition-files/faults.md, "Delays"; the use-case ledger's rows
-  // M144 to M146). The maintainer confirmed these words as the code has
-  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
-  // 14, #334).
+  // docs/definition-files/faults.md, "Delays"). The maintainer confirmed
+  // these words as the code has them on 2026-12-11 (#334).
   inspect(
     problems([
       (
@@ -541,9 +535,8 @@ test "toolCalls is a list of calls, each with a non-empty name and arguments tha
   // Its problems `must be an object`, `must be an array`,
   // `must be a non-empty string` and `needs "<name>"` take forms that many
   // fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's rows M138, M139, M140 and M143). The
-  // maintainer confirmed their words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (#334).
   inspect(
     problems([
       (
@@ -697,12 +690,11 @@ test "the snapshot holds each tool call in the order written, its arguments' obj
 
 ///|
 test "error gives after, type and message, or code in place of type for openai-responses, each checked with its JSON Pointer" {
-  // The limit and just past it (the boundary ledger's row L69). Sources:
-  // docs/definition-files/llm-errors.md, "Mid-stream errors", the bullet
-  // "Counted in code points": an `after` past the end of a text as written
-  // gets `is past the end of the text, which has N code points`, and "An
-  // `after` above 2147483647 gets `must be an integer from 0 to
-  // 2147483647` in its place"; the Schema's
+  // The limit and just past it. Sources: docs/definition-files/llm-errors.md,
+  // "Mid-stream errors", the bullet "Counted in code points": an `after` past
+  // the end of a text as written gets `is past the end of the text, which has
+  // N code points`, and "An `after` above 2147483647 gets `must be an integer
+  // from 0 to 2147483647` in its place"; the Schema's
   // $defs/llm/properties/error/properties/after, from 0 to 2147483647. The
   // Stub `past-the-text`'s fourth response, at 2147483647, is in the range
   // and past its text of 6 code points; its fifth, at 2147483648, gets the
@@ -711,18 +703,14 @@ test "error gives after, type and message, or code in place of type for openai-r
   // Its problems `must be an object`, `must be a non-empty string`,
   // `must be an integer from <a> to <b>` and `needs "<name>"` take forms
   // that many fields share (docs/definition-files.md, "Checking a
-  // definitions directory"; the use-case ledger's rows M138, M140, M142
-  // and M143). The maintainer confirmed their words as the code has them
-  // on 2026-12-11 (the fifty-seventh round of #275's answers, point 14,
-  // #334).
+  // definitions directory"). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (#334).
   //
   // The Stub `wrong-member` gets `is not a field of an <api> error; give
   // "<member>" in its place`, and the first response of `values` the list
   // of the Anthropic error types (docs/definition-files/llm-errors.md,
-  // "Mid-stream errors", the bullet "Per API"; the use-case ledger's rows
-  // M147 and M148). The maintainer confirmed these words as the code has
-  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
-  // 14, #334).
+  // "Mid-stream errors", the bullet "Per API"). The maintainer confirmed
+  // these words as the code has them on 2026-12-11 (#334).
   inspect(
     problems([
       (

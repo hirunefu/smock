@@ -429,8 +429,7 @@ test "a set whose full names would take more than 16 MiB is refused as soon as t
   // bound's problem alone: "A set whose full names would take more than 16
   // MiB is refused as soon as they do, with that problem alone in place of
   // the problems listed above" (read_descriptor_set's doc comment). The
-  // maintainer confirmed it on 2026-12-17 (the sixty-first round of #275's
-  // answers, point 7, #331).
+  // maintainer confirmed it on 2026-12-17 (#331).
   inspect(
     read(fields(257)),
     content=(
@@ -483,8 +482,7 @@ test "a set whose full names would take more than 16 MiB is refused as soon as t
   // Its 255 fields without a name share one number and one name, and its
   // problem is still the bound's alone, as read_descriptor_set's doc
   // comment says: "with that problem alone in place of the problems
-  // listed above" (the sixty-first round of #275's answers, point 7,
-  // #331).
+  // listed above" (#331).
   inspect(
     read(one_past),
     content=(

@@ -126,7 +126,7 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
   // cannot be printed. Neither can one that holds a number that JSON has
   // none for, NaN or an infinity". No document states the words of the two
   // errors; the maintainer confirmed them as the code has them on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 9, #331).
+  // 2026-12-24 (#331).
   inspect(
     lines.join("\n"),
     content=(
@@ -144,10 +144,9 @@ test "a Value that holds nothing, NaN or an infinity cannot be printed" {
   // problem in a message that is not sent, such as the message of an Any
   // that names its type and sends no value, or the message value that a
   // map's entry leaves out, is at the first octet of the message that
-  // holds it." The maintainer chose it on 2026-12-20 (the sixty-sixth round
-  // of #275's answers, point 26, #331). The Any is the whole input, so the
-  // error is at octet 0; no document states its words, so they are not
-  // asserted.
+  // holds it." The maintainer chose it on 2026-12-20 (#331). The Any is the
+  // whole input, so the error is at octet 0; no document states its words, so
+  // they are not asserted.
   assert_true(
     dynamic(
       "google.protobuf.Any",
@@ -211,8 +210,7 @@ test "an Any that holds a type the set lacks, or whose type URL names no type, c
   // printed." The other two, an Any "with a value but no type URL" and one
   // "whose type URL names no type", are in print_any's doc comment alone.
   // No document states the words of the three errors; the maintainer
-  // confirmed them as the code has them on 2026-12-24 (the sixty-eighth
-  // round of #275's answers, point 9, #331).
+  // confirmed them as the code has them on 2026-12-24 (#331).
   inspect(
     lines.join("\n"),
     content=(
@@ -451,8 +449,7 @@ test "printed values: a NullValue is null, whatever spelling gives it; a Value i
   ]
   // The words for a Value, `a JSON value: null, a number within the range
   // of a double, ...`, are printed_json_value's and wanted_message's, which
-  // the maintainer confirmed as the code has them on 2026-12-20 (the
-  // sixty-sixth round of #275's answers, point 32, #331).
+  // the maintainer confirmed as the code has them on 2026-12-20 (#331).
   inspect(
     lines.join("\n"),
     content=(

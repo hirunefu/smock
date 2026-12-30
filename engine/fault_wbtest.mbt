@@ -14,8 +14,7 @@ test "the polar method keeps a pair only when its s is above 0 and below 1" {
   // again, and a pair whose s is the smallest Double above 0 or the
   // largest Double below 1 is kept. A white-box test of a private
   // function's own result is the exception that the maintainer granted for
-  // this condition on 2026-12-17 (the fifty-eighth round of #275's
-  // answers, point 14, #333).
+  // this condition on 2026-12-17 (#333).
   //
   // In IEEE 754's binary64, the smallest Double above 0 is 2^-1074, whose
   // bits are 1, and the largest below 1 is 1 - 2^-53, whose bits are

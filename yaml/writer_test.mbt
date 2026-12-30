@@ -577,8 +577,7 @@ test "a tree nested deeper than the parser accepts is an error, never written" {
   // The parser accepts 1024 nested collections, empty ones included.
   // The message's words are the parser's for the same limit, "nesting is
   // deeper than 1024 levels", which no document states; the maintainer
-  // confirmed them as the code has them on 2026-11-26 (the twenty-seventh
-  // round of #275's answers, #323).
+  // confirmed them as the code has them on 2026-11-26 (#323).
   for objects in [false, true] {
     for inner in [Json::number(1), Json::array([]), Json::object({})] {
       let tree = nested(1023, inner, objects~)
@@ -1209,18 +1208,17 @@ fn Case::round_trip(self : Case) -> RoundTrip {
 /// YAML document ... that `parse` reads back with the same members in the
 /// same order, and each number as `@json.parse` reads the text written for
 /// it", and "a comment never changes the document". The paragraph after
-/// that sentence, which the maintainer asked for on 2026-12-01 (the
-/// forty-second round of #275's answers, #323), says when that is the same
-/// JSON text, in the safe subset and in the mode for OpenAPI documents,
-/// which reads it as the same tree too, as the old random test held: "In
-/// both modes of `parse`, the safe subset and the mode for OpenAPI
-/// documents (`openapi=true`), what `write` writes reads back as the same
-/// value: a tree equal to `value` with the same JSON text, as `stringify`
-/// writes it, when each number in `value` has no `repr` or has the `repr`
-/// and the value that `@json.parse` gives for that text". That holds for
-/// these trees, since each number is as `@json.parse` reads it. The same
-/// tree written again gives the same bytes ("Writing does no I/O"), as the
-/// old random test held too.
+/// that sentence, which the maintainer asked for on 2026-12-01 (#323), says
+/// when that is the same JSON text, in the safe subset and in the mode for
+/// OpenAPI documents, which reads it as the same tree too, as the old random
+/// test held: "In both modes of `parse`, the safe subset and the mode for
+/// OpenAPI documents (`openapi=true`), what `write` writes reads back as the
+/// same value: a tree equal to `value` with the same JSON text, as
+/// `stringify` writes it, when each number in `value` has no `repr` or has
+/// the `repr` and the value that `@json.parse` gives for that text". That
+/// holds for these trees, since each number is as `@json.parse` reads it. The
+/// same tree written again gives the same bytes ("Writing does no I/O"), as
+/// the old random test held too.
 fn Case::holds(self : Case) -> Bool {
   let trip = self.round_trip()
   let expected = Ok(trip.expected)

@@ -67,10 +67,8 @@ test "query, header and body conditions are read as the Schema defines them" {
 ///|
 test "a malformed query, header or body condition is a diagnostic at its JSON Pointer" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -142,10 +140,8 @@ test "pattern conditions on the path, query, headers and body are read as the Sc
 ///|
 test "a malformed pattern condition is a diagnostic at its JSON Pointer" {
   // Its problems `needs "<name>"` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M143). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -184,12 +180,10 @@ test "a malformed pattern condition is a diagnostic at its JSON Pointer" {
 ///|
 test "a pattern that does not compile is a diagnostic at the JSON Pointer of its pattern field, with the error and its position in the pattern" {
   // The words of smock/re2's compile errors, and where each is reported,
-  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
-  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
-  // M101 ("missing closing )", at the ( of the group left open), M103 ("bad
-  // repetition operator", at the first operator), M104 ("invalid
-  // repetition size", at the {), M82 (a non-ASCII group name, at the
-  // group's () and M100 ("unexpected )", at that )).
+  // as the maintainer confirmed them on 2026-11-29 (#326): "missing closing
+  // )", at the ( of the group left open; "bad repetition operator", at the
+  // first operator; "invalid repetition size", at the {; a non-ASCII group
+  // name, at the group's (; and "unexpected )", at that ).
   inspect(
     stub_problems([
       stub_with(
@@ -228,11 +222,9 @@ test "a pattern with syntax outside smock's RE2 subset, or that is not RE2 synta
     )
   }
   // The words of smock/re2's compile errors, and where each is reported,
-  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
-  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
-  // M81 (a Unicode class), M89 (a POSIX class, at the [ of its [:), M121
-  // ("flag U", at the U), M123 ("hexadecimal escape \x"), M112
-  // ("lookahead (?=", at the group's () and M111 ("backreference \1"); the
+  // as the maintainer confirmed them on 2026-11-29 (#326): a Unicode class; a
+  // POSIX class, at the [ of its [:; "flag U", at the U; "hexadecimal escape
+  // \x"; "lookahead (?=", at the group's (; and "backreference \1". The
   // README says that an escape's error is reported at its backslash.
   inspect(
     stub_problems(
@@ -255,11 +247,9 @@ test "a pattern with syntax outside smock's RE2 subset, or that is not RE2 synta
 ///|
 test "a pattern object in a json condition that does not compile is a diagnostic at the JSON Pointer of its pattern field, each one reported" {
   // The words of smock/re2's compile errors, and where each is reported,
-  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
-  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
-  // M101 ("missing closing )", at the ( of the group left open), M104
-  // ("invalid repetition size", at the {), M81 (a Unicode class, at the
-  // backslash) and M112 ("lookahead (?=", at the group's ().
+  // as the maintainer confirmed them on 2026-11-29 (#326): "missing closing
+  // )", at the ( of the group left open; "invalid repetition size", at the {;
+  // a Unicode class, at the backslash; and "lookahead (?=", at the group's (.
   inspect(
     stub_problems([
       stub_with(
@@ -338,9 +328,8 @@ test "the snapshot holds each pattern compiled when the set is loaded, ready to 
 test "a priority is an integer from -2147483648 to 2147483647" {
   // Its problems `must be an integer from <a> to <b>` take a form that
   // many fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's row M142). The maintainer confirmed
-  // its words as the code has them on 2026-12-11 (the fifty-seventh round
-  // of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed its words as the code has them on
+  // 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with("a", "\"priority\": -2147483648"),
@@ -391,10 +380,9 @@ test "a Scenario clause names its Scenario and gives requires, moveTo or both, e
 test "a malformed Scenario clause is a diagnostic at its JSON Pointer" {
   // Its problems `must be an object`, `must be a non-empty string` and
   // `needs "<name>"` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138, M140 and M143). The maintainer confirmed
-  // their words as the code has them on 2026-12-11 (the fifty-seventh
-  // round of #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     stub_problems([
       stub_with("a", "\"scenario\": \"checkout\""),
@@ -501,18 +489,17 @@ test "the snapshot holds each Stub's Scenario clause, and each Mock's Scenarios 
 
 ///|
 test "a Mock's noMatch is an object with a status from 200 to 599" {
-  // Both ends and the value just past each (the boundary ledger's row
-  // L61). Sources: the Schema's $defs/status, which noMatch's status
-  // takes (minimum 200, maximum 599); docs/migrating-from-mockoon.md,
-  // "What smock does not do" ("A response's status is from 200 to 599").
-  // Mock `h`, at 600, gets the words that `e`, at 199, gets.
+  // Both ends and the value just past each. Sources: the Schema's
+  // $defs/status, which noMatch's status takes (minimum 200, maximum 599);
+  // docs/migrating-from-mockoon.md, "What smock does not do" ("A response's
+  // status is from 200 to 599"). Mock `h`, at 600, gets the words that `e`,
+  // at 199, gets.
   //
   // Its problems `must be an object` and
   // `must be an integer from <a> to <b>` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138 and M142). The maintainer confirmed their
-  // words as the code has them on 2026-12-11 (the fifty-seventh round of
-  // #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     problems([
       (
@@ -543,10 +530,8 @@ test "a Mock's noMatch is an object with a status from 200 to 599" {
 ///|
 test "a Mock's noMatch.headers follow the rules of a Stub's response headers, and Content-Type and Smock-Near-Miss are set by smock too" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     problems([
       (
@@ -670,10 +655,8 @@ test "a response's template is true or false, in response and in each of respons
   // false" pins them for `journal`.
   //
   // Its problems `must be true or false` take a form that many fields
-  // share (docs/definition-files.md, "Checking a definitions directory";
-  // the use-case ledger's row M141). The maintainer confirmed its words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // share (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   let response = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \{fields} } }"
   }
@@ -908,10 +891,8 @@ test "a Stub gives exactly one of response and responses, 1 to 100 responses, ea
   // Its problems `must be an object`, `must be an array`,
   // `must be an integer from <a> to <b>` and `needs "<name>"` take forms
   // that many fields share (docs/definition-files.md, "Checking a
-  // definitions directory"; the use-case ledger's rows M138, M139, M142
-  // and M143). The maintainer confirmed their words as the code has them
-  // on 2026-12-11 (the fifty-seventh round of #275's answers, point 14,
-  // #334).
+  // definitions directory"). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (#334).
   let stub = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \{fields} }"
   }
@@ -920,9 +901,9 @@ test "a Stub gives exactly one of response and responses, 1 to 100 responses, ea
   }
   // A weight is "an integer from 1 to 1,000,000"
   // (docs/definition-files/responses.md, "Several responses"; the Schema's
-  // $defs/weightedResponse, minimum 1 and maximum 1000000): the boundary
-  // ledger's row L16b. Stub 5's weights 1000000.0 and 1, both ends, get no
-  // problem; 0 and 1000001, just past them, get one each.
+  // $defs/weightedResponse, minimum 1 and maximum 1000000). Stub 5's weights
+  // 1000000.0 and 1, both ends, get no problem; 0 and 1000001, just past
+  // them, get one each.
   inspect(
     stub_problems(
       [
@@ -1019,10 +1000,9 @@ test "events are read as the Schema defines them: data, and optionally a delay i
 test "a malformed event is a diagnostic at its JSON Pointer" {
   // Its problems `must be an object`, `must be an array` and
   // `must be an integer from <a> to <b>` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138, M139 and M142). The maintainer confirmed
-  // their words as the code has them on 2026-12-11 (the fifty-seventh
-  // round of #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     stub_problems(
       [

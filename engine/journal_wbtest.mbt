@@ -25,9 +25,8 @@ fn still_held(
 test "the Journal keeps nothing of an entry once the bound evicts it or a reset removes it" {
   // Source: "Apart from those counts, smock keeps nothing of an entry once
   // it is evicted or a reset removes it" (admin-api.md, The Journal), the
-  // sentence that the maintainer chose on 2026-12-17 (the fifty-eighth
-  // round of #275's answers, point 17, #333). The Journal holds its
-  // entries in a core Deque, whose pop_front doc comment says: "The
+  // sentence that the maintainer chose on 2026-12-17 (#333). The Journal
+  // holds its entries in a core Deque, whose pop_front doc comment says: "The
   // vacated slot goes on referring to the removed element, so an
   // `ArrayView` obtained from `Deque::as_views` beforehand keeps observing
   // it, and it is released only once a later push reuses the slot, the

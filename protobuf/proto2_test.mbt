@@ -44,8 +44,7 @@ test "a message without a required field does not parse, nested ones and a map's
   // that names its type and sends no value, or the message value that a
   // map's entry leaves out, is at the first octet of the message that
   // holds it." So the error is at the entry's first octet, 2. The
-  // maintainer chose it on 2026-12-20 (the sixty-sixth round of #275's
-  // answers, point 26, #331).
+  // maintainer chose it on 2026-12-20 (#331).
   inspect(
     decoded(shipping_set, "shipping.Parcel", b"\x7a\x02\x08\x01"),
     content="error: octet 2: the message shipping.Order lacks its required field id",
@@ -220,8 +219,7 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
   // not encode <name> yet: it is a type of an editions file` and `smock
   // does not encode <name>: it is a MessageSet, whose extensions use
   // another wire form`, here and in the lines below; the maintainer
-  // confirmed them as the code has them on 2026-12-26 (the seventieth
-  // round of #275's answers, point 7, #331).
+  // confirmed them as the code has them on 2026-12-26 (#331).
   inspect(
     shipped("labels.Label", "{\"text\": \"a\"}"),
     content="error: smock does not encode labels.Label yet: it is a type of an editions file",
@@ -235,10 +233,9 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
   // raises for a type it does not encode: a type of an editions file, not
   // yet, and a MessageSet, at the value of that type, or at the `@type` of
   // an Any that holds one." The maintainer chose that JSON Pointer on
-  // 2026-12-20 (the sixty-sixth round of #275's answers, point 28, #331).
-  // The set holds the files of shipping.proto's set and of dynamic.proto's,
-  // both protoc's, which share no file, so it holds google.protobuf.Any
-  // beside labels.Label and shipping.Bag.
+  // 2026-12-20 (#331). The set holds the files of shipping.proto's set and of
+  // dynamic.proto's, both protoc's, which share no file, so it holds
+  // google.protobuf.Any beside labels.Label and shipping.Bag.
   let both = hex_set(shipping_set + dynamic_set)
   guard both.find_message("google.protobuf.Any") is Some(any) else {
     abort("no message google.protobuf.Any")
@@ -260,14 +257,13 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
   // holds: "at the value of that type". The bug #549: such a value was
   // encoded in its form. "Such a value is then refused at its JSON Pointer,
   // such as `/v`, `/vs/0` or `/t`, with the words of `not_encoded`" (#549's
-  // "A fix"; the maintainer's answer of 2026-12-24, the sixty-eighth round
-  // of #275's answers, point 13). The words are those for labels.Label and
-  // shipping.Bag above. The issue's set, written field by field, with a map:
-  // a wrappers.proto of an editions file in google.protobuf with
-  // `Int32Value { int32 value = 1; }` and `Timestamp { int64 seconds = 1;
-  // int32 nanos = 2; }`, a proto3 any.proto, and a proto3 h.proto with
-  // `Holder { Int32Value v = 1; repeated Int32Value vs = 2; Timestamp t =
-  // 3; map<string, Int32Value> m = 4; }`.
+  // "A fix"; the maintainer's answer of 2026-12-24). The words are those for
+  // labels.Label and shipping.Bag above. The issue's set, written field by
+  // field, with a map: a wrappers.proto of an editions file in
+  // google.protobuf with `Int32Value { int32 value = 1; }` and `Timestamp {
+  // int64 seconds = 1; int32 nanos = 2; }`, a proto3 any.proto, and a proto3
+  // h.proto with `Holder { Int32Value v = 1; repeated Int32Value vs = 2;
+  // Timestamp t = 3; map<string, Int32Value> m = 4; }`.
   let repeated = (name, number, type_name) => {
     nested(w => {
       string_field(w, 1, name)

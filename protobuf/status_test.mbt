@@ -117,11 +117,9 @@ test "details go in the order given, a map's entries sorted, and any type of the
   // as a reply of type `google.protobuf.Any` does: up to 100 levels in
   // its Any, counted as the decoder's limits count them, and a deeper
   // one is a problem at the value at fault." The maintainer chose it on
-  // 2026-12-20 (the sixty-sixth round of #275's answers, point 20, #331)
-  // and kept it on 2026-12-23 (the sixty-seventh round, point 2). The words
+  // 2026-12-20 (#331) and kept it on 2026-12-23. The words
   // `nests messages deeper than 100` are encoded_well_known's, which the
-  // maintainer confirmed as the code has them on 2026-12-17 (the
-  // sixty-first round of #275's answers, point 1, #331).
+  // maintainer confirmed as the code has them on 2026-12-17 (#331).
   // The length is counted by hand from protobuf's encoding.
   inspect(
     well_known_status_of([
@@ -294,11 +292,9 @@ test "a detail that is not an Any of a type of the set is not encoded, with the 
   // as a reply of type `google.protobuf.Any` does: up to 100 levels in
   // its Any, counted as the decoder's limits count them, and a deeper
   // one is a problem at the value at fault." The maintainer chose it on
-  // 2026-12-20 (the sixty-sixth round of #275's answers, point 20, #331)
-  // and kept it on 2026-12-23 (the sixty-seventh round, point 2). The words
+  // 2026-12-20 (#331) and kept it on 2026-12-23. The words
   // `nests messages deeper than 100` are encoded_well_known's, which the
-  // maintainer confirmed as the code has them on 2026-12-17 (the
-  // sixty-first round of #275's answers, point 1, #331).
+  // maintainer confirmed as the code has them on 2026-12-17 (#331).
   inspect(
     well_known_status_of([
       {

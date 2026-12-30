@@ -132,8 +132,7 @@ test "a rendered string that passes 1 MiB by itself gets the 500 at its own fiel
   // takes more than 1 MiB as a JSON body`", with "`at` at the `llm` field".
   // templates.md, "Missing values and render errors": "The Journal entry
   // records the 500 and `templateError`." The maintainer asked for this
-  // test and the three below on 2026-12-26 (the seventieth round of #275's
-  // answers, point 4, #332).
+  // test and the three below on 2026-12-26 (#332).
   inspect(
     [
       bounded(h.chat(body=said("a".repeat(1_048_577)))),
@@ -160,8 +159,7 @@ test "two rendered strings that pass 1 MiB together, each of them within it, get
   // 1,048,578 bytes at `message`, or 1,048,576, which is 1 MiB. The reply
   // sent holds the text alone: "A request that does not stream gets the
   // ordinary reply, whole" (llm-errors.md, "Mid-stream errors"). The case
-  // is one of those that the maintainer asked for (the seventieth round of
-  // #275's answers, 2026-12-26, point 4, #332).
+  // is one of those that the maintainer asked for (#332).
   inspect(
     [
       bounded(h.chat(body=said("a".repeat(524_289)))),
@@ -188,8 +186,7 @@ test "a value inside a tool call's arguments that takes them past 1 MiB gets the
   // count has the name rendered before it, `f`, 1 byte, and `{"city":"`
   // and `"`, 10; the `}` after it is 1 more. So a value of 1,048,566 bytes
   // gives 1,048,577 at the value, and one of 1,048,565 gives 1,048,576
-  // there, 1 MiB, and one byte more with the `}` (the seventieth round of
-  // #275's answers, 2026-12-26, point 4, #332).
+  // there, 1 MiB, and one byte more with the `}` (#332).
   inspect(
     [
       bounded(h.chat(body=said("a".repeat(1_048_566)))),
@@ -213,8 +210,7 @@ test "an arguments object counts with the escapes of its strings, so 600,000 quo
   // as the compact JSON it renders to, with the quotes and escapes of the
   // strings in it." The quotes take 600,000 bytes as they are, within
   // 1 MiB, and 1,200,000 as `\"`, past it: in the object's own JSON, and
-  // for the text only in the reply's JSON body (the seventieth round of
-  // #275's answers, 2026-12-26, point 4, #332).
+  // for the text only in the reply's JSON body (#332).
   inspect(
     [
       bounded_with(

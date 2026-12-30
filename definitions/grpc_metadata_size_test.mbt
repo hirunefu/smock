@@ -274,12 +274,11 @@ test "the load counts no block of a templated reply, also when its templates hav
   inspect(sized_replies(templated, header_size_limit=100), content="loaded")
   inspect(sized_replies(templated, header_size_limit=43), content="loaded")
   // Nor does the load count the blocks of a templated reply whose
-  // templates have a problem (#481, decided in round 55 of #275's
-  // answers, point 6). So each of the issue's first three replies gets,
-  // under a limit of 100 and under a limit of 43, exactly the problems it
-  // gets under the default limit, 16 KiB (docs/running.md, Settings),
-  // which none of its blocks comes near: its template problems alone
-  // (point 19 of the same round). A problem's words are not this test's.
+  // templates have a problem (#481). So each of the issue's first three
+  // replies gets, under a limit of 100 and under a limit of 43, exactly the
+  // problems it gets under the default limit, 16 KiB (docs/running.md,
+  // Settings), which none of its blocks comes near: its template problems
+  // alone. A problem's words are not this test's.
   let with_problems = [
     // A template in the message that does not parse, a problem at load
     // (docs/definition-files/templates.md, "Errors when loading").

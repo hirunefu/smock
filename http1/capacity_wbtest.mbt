@@ -11,10 +11,9 @@ fn grown_hex(capacity : Int32, needed : Int32) -> String {
 
 ///|
 test "the parser's buffer keeps its length while it holds the bytes, doubles below 2^30 bytes, and from 2^30 bytes grows to what it must hold" {
-  // Source: grown_capacity's doc comment, which the maintainer's
-  // twenty-second round of #275's answers asked for (#433): a buffer that
-  // holds the bytes keeps its length; one below 2^30 bytes doubles until
-  // it holds them; one of 2^30 bytes or more grows to the bytes needed.
+  // Source: grown_capacity's doc comment (#433): a buffer that holds the
+  // bytes keeps its length; one below 2^30 bytes doubles until it holds them;
+  // one of 2^30 bytes or more grows to the bytes needed.
   inspect(
     [
       // The bytes fit: the length stays, also at 2^30 and above.

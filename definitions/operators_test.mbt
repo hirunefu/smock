@@ -88,9 +88,8 @@ test "a value condition meets one value as a name with that value alone: $not wh
 test "a malformed operator in a query or header value is a diagnostic at its JSON Pointer" {
   // Its problems `must be true or false` and `needs "<name>"` take forms
   // that many fields share (docs/definition-files.md, "Checking a
-  // definitions directory"; the use-case ledger's rows M141 and M143). The
-  // maintainer confirmed their words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // definitions directory"). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -146,14 +145,13 @@ test "a malformed operator in a query or header value is a diagnostic at its JSO
   // here, is read no further: a problem in its condition, such as an
   // `$exists` that is not `true` or `false` or a pattern that does not
   // compile, is reported only once that key is removed
-  // (docs/definition-files/matching.md, "Negation and presence"; round 55
-  // of #275's answers, point 70). So each object of the first Stub has the
-  // one problem of its other key: `pattern`, a plain key; `$foo`, a key
-  // that starts with `$` and is no operator; `$includes`, which is only
-  // allowed in a `json` condition. The second Stub has the same objects
-  // without that key, and each has the problem of its operator's
-  // condition, at its JSON Pointer. Only the places are shown, in the order
-  // the file gives them.
+  // (docs/definition-files/matching.md, "Negation and presence"). So each
+  // object of the first Stub has the one problem of its other key: `pattern`,
+  // a plain key; `$foo`, a key that starts with `$` and is no operator;
+  // `$includes`, which is only allowed in a `json` condition. The second Stub
+  // has the same objects without that key, and each has the problem of its
+  // operator's condition, at its JSON Pointer. Only the places are shown, in
+  // the order the file gives them.
   inspect(
     stub_problem_places([
       stub_with(
