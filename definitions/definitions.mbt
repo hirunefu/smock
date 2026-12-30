@@ -290,76 +290,13 @@ pub struct ValidSet {
 /// digest, as `DefinitionSet::digest` gives it.
 pub fn ValidSet::snapshot(self : ValidSet, digest~ : String) -> Snapshot {
   let reader = self.reader
-  if reader.mocks.length() == 0 {
-    return {
-      mocks: ReadOnlyArray::from_array([
-        {
-          name: "default",
-          hosts: ReadOnlyArray::from_array([]),
-          no_match_status: 404,
-          no_match_headers: ReadOnlyArray::from_array([]),
-          journal: true,
-          descriptor_set: None,
-          health: false,
-          reflection: None,
-          stubs: ReadOnlyArray::from_array([]),
-          http_stubs: ReadOnlyArray::from_array([]),
-          index: MatchIndex::new(ReadOnlyArray::from_array([])),
-          grpc_stubs: no_grpc_stubs,
-          scenarios: ReadOnlyArray::from_array([]),
-          buckets: ReadOnlyArray::from_array([]),
-          initial_data: Map([]),
-        },
-      ]),
-      host_index: Map([]),
-      default_index: Some(0),
-      stub_locations: Map([]),
-      digest,
-    }
+  // A set that declares no Mock is one empty Mock.
+  let declared = if reader.mocks.is_empty() {
+    [undeclared_mock]
+  } else {
+    reader.mocks
   }
-  let mocks = reader.mocks.map(mock => {
-    let stubs = ReadOnlyArray::from_array(
-      in_matching_order(
-        reader.stubs.iter().filter(stub => stub.mock == mock.name).collect(),
-      ),
-    )
-    // HTTP requests never match a gRPC Stub, so they are split off here,
-    // and an HTTP request pays nothing for them.
-    let http_stubs = if stubs.iter().any(stub => stub.is_grpc()) {
-      ReadOnlyArray::from_iter(stubs.iter().filter(stub => !stub.is_grpc()))
-    } else {
-      stubs
-    }
-    let buckets = []
-    let initial_data = Map([])
-    for declared in reader.buckets {
-      if declared.0 == mock.name {
-        buckets.push(declared.1)
-        initial_data[declared.1.name] = declared.1.initial
-      }
-    }
-    Mock::{
-      name: mock.name,
-      hosts: ReadOnlyArray::from_iter(mock.hosts.iter().map(host => host.0)),
-      no_match_status: mock.no_match_status,
-      no_match_headers: ReadOnlyArray::from_array(mock.no_match_headers),
-      journal: mock.journal,
-      descriptor_set: mock.descriptor_set,
-      health: mock.health,
-      reflection: mock.reflection,
-      stubs,
-      http_stubs,
-      index: MatchIndex::new(http_stubs),
-      grpc_stubs: if http_stubs.length() == stubs.length() {
-        no_grpc_stubs
-      } else {
-        grpc_stubs_by_path(stubs)
-      },
-      scenarios: scenarios_of(stubs),
-      buckets: ReadOnlyArray::from_array(buckets),
-      initial_data,
-    }
-  })
+  let mocks = declared.map(mock => reader.mock(mock))
   let index_of = Map([])
   for i, mock in mocks {
     index_of[mock.name] = i
@@ -379,6 +316,53 @@ pub fn ValidSet::snapshot(self : ValidSet, digest~ : String) -> Snapshot {
     default_index,
     stub_locations: reader.stub_locations,
     digest,
+  }
+}
+
+///|
+/// The Mock `mock`, with its Stubs, indexed, its Scenarios and its Data
+/// buckets.
+fn Reader::mock(self : Reader, mock : MockDecl) -> Mock {
+  let stubs = ReadOnlyArray::from_array(
+    in_matching_order(
+      self.stubs.iter().filter(stub => stub.mock == mock.name).collect(),
+    ),
+  )
+  // HTTP requests never match a gRPC Stub, so they are split off here,
+  // and an HTTP request pays nothing for them.
+  let http_stubs = if stubs.iter().any(stub => stub.is_grpc()) {
+    ReadOnlyArray::from_iter(stubs.iter().filter(stub => !stub.is_grpc()))
+  } else {
+    stubs
+  }
+  let buckets = []
+  let initial_data = Map([])
+  for declared in self.buckets {
+    if declared.0 == mock.name {
+      buckets.push(declared.1)
+      initial_data[declared.1.name] = declared.1.initial
+    }
+  }
+  Mock::{
+    name: mock.name,
+    hosts: ReadOnlyArray::from_iter(mock.hosts.iter().map(host => host.0)),
+    no_match_status: mock.no_match_status,
+    no_match_headers: ReadOnlyArray::from_array(mock.no_match_headers),
+    journal: mock.journal,
+    descriptor_set: mock.descriptor_set,
+    health: mock.health,
+    reflection: mock.reflection,
+    stubs,
+    http_stubs,
+    index: MatchIndex::new(http_stubs),
+    grpc_stubs: if http_stubs.length() == stubs.length() {
+      no_grpc_stubs
+    } else {
+      grpc_stubs_by_path(stubs)
+    },
+    scenarios: scenarios_of(stubs),
+    buckets: ReadOnlyArray::from_array(buckets),
+    initial_data,
   }
 }
 

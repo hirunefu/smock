@@ -22,6 +22,20 @@ priv struct MockDecl {
 }
 
 ///|
+/// The Mock of a set that declares none.
+let undeclared_mock : MockDecl = {
+  name: "default",
+  hosts: [],
+  default: None,
+  no_match_status: 404,
+  no_match_headers: [],
+  journal: true,
+  descriptor_set: None,
+  health: false,
+  reflection: None,
+}
+
+///|
 /// Reads a Mock. It has none when it has no usable name.
 fn File::read_mock(self : File, pointer : String, json : Json) -> MockDecl? {
   guard json is Object(mock) else {
