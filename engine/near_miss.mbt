@@ -64,16 +64,27 @@ pub(all) enum Condition {
 /// `path`, `query:<name>`, `header:<name>`, `cookie:<name>`, `body`,
 /// `form:<name>`, `xml:<path>` or `scenario:<name>`.
 pub fn Condition::to_string(self : Condition) -> String {
+  match self.parts() {
+    (kind, Some(name)) => "\{kind}:\{name}"
+    (kind, None) => kind
+  }
+}
+
+///|
+/// The two parts of the condition's name: its kind, and the name or the path
+/// it is about, if it has one. That one can be any text, so it is kept
+/// apart: the `Smock-Near-Miss` header escapes it.
+fn Condition::parts(self : Condition) -> (String, String?) {
   match self {
-    Method => "method"
-    Path => "path"
-    Query(name) => "query:\{name}"
-    Header(name) => "header:\{name}"
-    Cookie(name) => "cookie:\{name}"
-    Body => "body"
-    Form(name) => "form:\{name}"
-    Xml(path) => "xml:\{path}"
-    Scenario(name) => "scenario:\{name}"
+    Method => ("method", None)
+    Path => ("path", None)
+    Query(name) => ("query", Some(name))
+    Header(name) => ("header", Some(name))
+    Cookie(name) => ("cookie", Some(name))
+    Body => ("body", None)
+    Form(name) => ("form", Some(name))
+    Xml(path) => ("xml", Some(path))
+    Scenario(name) => ("scenario", Some(name))
   }
 }
 
@@ -155,14 +166,9 @@ pub impl ToJson for Expected with fn to_json(self) {
 fn NearMiss::header_value(self : NearMiss) -> String {
   let failed = self.failed
     .map(failed => {
-      match failed.condition {
-        Query(name) => "query:\{header_safe(name)}"
-        Header(name) => "header:\{header_safe(name)}"
-        Cookie(name) => "cookie:\{header_safe(name)}"
-        Form(name) => "form:\{header_safe(name)}"
-        Xml(path) => "xml:\{header_safe(path)}"
-        Scenario(name) => "scenario:\{header_safe(name)}"
-        condition => condition.to_string()
+      match failed.condition.parts() {
+        (kind, Some(name)) => "\{kind}:\{header_safe(name)}"
+        (kind, None) => kind
       }
     })
     .join(",")
