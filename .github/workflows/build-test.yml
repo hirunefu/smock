@@ -13,13 +13,13 @@
 # of each architecture as a workflow artifact, release-linux-amd64 and
 # release-linux-arm64. The SDK job reads the amd64 binary's LLM responses
 # with the official SDKs, and ci.yml keeps both for 7 days as
-# smock-linux-amd64 and smock-linux-arm64 once every job of its run passed.
+# smock-linux-amd64 and smock-linux-arm64 once every check of its run passed.
 #
 # On a push to main that merges a branch whose tests already passed on the
 # same tree, the job plan skips checks, test and release-test
 # (scripts/ci-plan.sh). The release jobs, the conformance suite and the SDK
 # job run in every run, so main's binaries are built and checked from
-# main's commit, and ci.yml keeps them once every job has passed.
+# main's commit, and ci.yml keeps them once every check has passed.
 #
 # scripts/check-ci-artifacts.sh checks the conditions under which the jobs
 # here run and the binaries are handed over and kept.
@@ -357,7 +357,7 @@ jobs:
 
       # The binary that scripts/build-release.sh made above and the image
       # packs, handed to the SDK job and to ci.yml's job keep, which keeps
-      # it as smock-linux-<arch> once every job passed and removes this
+      # it as smock-linux-<arch> once every check passed and removes this
       # copy. Its --version names this run's commit. Where a job failed,
       # this copy stays, so that a re-run of the failed jobs within its 7
       # days finds it.

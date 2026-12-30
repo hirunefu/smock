@@ -105,7 +105,7 @@ jobs:
       # machine's takes the release binary that the job keep below keeps.
       # This checks the conditions under which the jobs of build-test.yml
       # run and the binaries are kept.
-      - name: Check that the release binaries are kept only when every job passed
+      - name: Check that the release binaries are kept only when every check passed
         if: ${{ !cancelled() }}
         run: scripts/check-ci-artifacts.sh
 

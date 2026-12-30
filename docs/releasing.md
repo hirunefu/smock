@@ -217,8 +217,8 @@ worktree, since the next release compares with them.
    for every release, so that each run compares with the previous one. Take
    the release binary that CI built for linux/amd64 on the push of the
    commit checked out: the run's `headSha` must be `git rev-parse HEAD`. CI
-   keeps it for 7 days, from a run whose every job passed. First a dry
-   run, which only reads:
+   keeps it for 7 days, from a run whose every job but `coverage` passed.
+   First a dry run, which only reads:
 
    ```sh
    gh run list -R hirunefu/smock --workflow CI --branch main --event push --limit 1 --json databaseId,headSha

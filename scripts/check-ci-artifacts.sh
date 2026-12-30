@@ -133,7 +133,7 @@ common='
   def keeps_itself:
     .key as $job | .value.steps[]? | select(uploads)
     | select((.with.name // "") | startswith("smock-linux-"))
-    | "job \($job) should not upload \(.with.name) itself: one job keeps the binaries, once every job passed";
+    | "job \($job) should not upload \(.with.name) itself: one job keeps the binaries, once every check passed";
 '
 
 # What is wrong with the workflow that builds and tests, one line each.
@@ -282,7 +282,7 @@ problems=$(yq --output-format=json "$workflow" | jq -r \
      else empty end),
     ($all[] | keeps_itself),
     ($all[] | select(any(.value.steps[]?; merges))
-     | "job \(.key) should not keep the binaries: the calling workflow does, once its every job passed"),
+     | "job \(.key) should not keep the binaries: the calling workflow does, once every check passed"),
     ($all[] | .key as $job | .value.steps[]? | select((.uses // "") | test("upload-artifact"))
      | select(merges | not) | select(((.with.name // "") | startswith("smock-linux-")) | not)
      | .with.name as $name

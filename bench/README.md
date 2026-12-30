@@ -890,7 +890,7 @@ x86 nodes from an arm64 machine, which cannot build smock for amd64, as
 the run before a release does in us-central1-a, take the release binary that CI
 built for linux/amd64 from the commit checked out, from CI's run on the
 push of that commit (CI keeps it for 7 days, from a run whose every job
-passed):
+but `coverage` passed):
 
 ```sh
 gh run list -R hirunefu/smock --workflow CI --branch <branch> --event push --limit 1 --json databaseId,headSha
@@ -904,12 +904,12 @@ scripts/gke-bench.sh --yes --arch amd64 --smock "$dir/smock"
 The run's `headSha` must be the commit checked out. A run on a pull request
 builds its merge commit instead, so take the run on the push; the script
 refuses a binary built from another commit. The artifact is there only if
-every job of that run passed: the job `keep` of `.github/workflows/ci.yml`
-keeps it after all the others but `coverage`. A run on `main` that merged a branch may have skipped the tests
-of a tree that a push run of the merged head, on a branch other than
-`main`, had passed in the last 24 hours, and still builds and checks the
-binaries from `main`'s commit, and keeps them once every job has passed
-([What CI runs](../CONTRIBUTING.md#what-ci-runs)).
+every job of that run but `coverage` passed: the job `keep` of
+`.github/workflows/ci.yml` waits for them. A run on `main` that merged a
+branch may have skipped the tests of a tree that a push run of the merged
+head, on a branch other than `main`, had passed in the last 24 hours. It
+still builds and checks the binaries from `main`'s commit, and keeps them
+under the same condition ([What CI runs](../CONTRIBUTING.md#what-ci-runs)).
 
 - **Checks, before anything is made.** It checks that smock and oha, when
   given, are ELF executables of the run's architecture (from their
@@ -1207,11 +1207,11 @@ the harness is the commit checked out, and the binaries are what the run
 compares. The script prints each one's SHA-256, and the commit it says
 when the machine can run it; each distinct binary gets one image, which
 the variants with it share. CI keeps a binary for 7 days, from a run whose
-every job passed; for an older commit, push a branch at it, and CI builds
-it again. The run starts each variant once the one before is ready, and
-before the load generator starts, checks (`gke.py placement`) that every
-variant is on one node, admitted with the profile's limits as its
-requests and limits. When not, or when a variant cannot join the first
+every job but `coverage` passed; for an older commit, push a branch at it,
+and CI builds it again. The run starts each variant once the one before is
+ready, and before the load generator starts, checks (`gke.py placement`)
+that every variant is on one node, admitted with the profile's limits as
+its requests and limits. When not, or when a variant cannot join the first
 one's node in 15 minutes, it stops there, with the Pods, their events and
 their logs kept.
 

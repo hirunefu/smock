@@ -410,7 +410,7 @@ refuses a-step-of-plan-that-continues-on-error workflow \
 
 refuses a-keeper-in-the-called-workflow workflow \
   '.jobs.keep = {"runs-on": "ubuntu-24.04", "steps": [{"uses": "actions/upload-artifact/merge@v7", "with": {"name": "smock-linux-amd64", "pattern": "release-linux-amd64"}}]}' \
-  "job keep should not keep the binaries: the calling workflow does, once its every job passed"
+  "job keep should not keep the binaries: the calling workflow does, once every check passed"
 
 refuses a-scripts-step-that-continues-on-error caller \
   '(.jobs.scripts.steps[] | select(.run == "scripts/check-openapi.sh") | .continue-on-error) = true' \
