@@ -22,9 +22,9 @@ pub struct Reply {
   request_id : (String, String)
   /// The JSON reply, or the stream's events.
   body : ReplyBody
-  /// What the waits of the stream complete, its closing event, or `None`
-  /// when no event depends on them.
-  priv closing : Closing?
+  /// What completes the stream's closing event with its waits, as
+  /// `Stream.closing` says, or `None` when no event depends on them.
+  priv closing : ((Int64) -> String?)?
   /// Whether the reply takes more than `max_reply_bytes` once encoded. It
   /// is then not to be sent: `check_size` says so.
   priv over : Bool
@@ -148,7 +148,7 @@ fn Content::created(self : Content) -> Json {
 /// second the request was received in, and would otherwise set it from its
 /// own waits.
 pub fn Reply::complete(self : Reply, waits : FixedArray[Int32]) -> Unit {
-  guard self.closing is Some(closing) && self.body is Events(events) else {
+  guard self.closing is Some(completed) && self.body is Events(events) else {
     return
   }
   // The closing event is the last, so every wait comes before it, its own
@@ -157,7 +157,7 @@ pub fn Reply::complete(self : Reply, waits : FixedArray[Int32]) -> Unit {
   for i in 0..<waits.length() {
     waited += waits[i].to_int64()
   }
-  if closing.completed_after(waited) is Some(data) {
+  if completed(waited) is Some(data) {
     let last = events.length() - 1
     events[last] = { ..events[last], data, }
   }

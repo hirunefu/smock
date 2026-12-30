@@ -8,9 +8,10 @@ priv struct Stream {
   mut bytes : Int32
   /// Whether an event has taken the `first` wait slot.
   mut started : Bool
-  /// What the stream's waits complete, its closing event, or `None` when no
-  /// event depends on them.
-  mut closing : Closing?
+  /// What completes the closing event, the stream's last, with its waits, or
+  /// `None` when no event depends on them: given the milliseconds the stream
+  /// waited, the event's new data, or `None` when it stays as written.
+  mut closing : ((Int64) -> String?)?
 }
 
 ///|

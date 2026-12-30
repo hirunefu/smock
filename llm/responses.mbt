@@ -19,41 +19,6 @@ let responses_form : Form = {
 }
 
 ///|
-/// The closing event of a Responses stream that completes, the stream's
-/// last, whose `completed_at` is the time received plus the stream's waits
-/// up to it. Until the waits are handed over, it gives the time received,
-/// as with no wait.
-priv struct Closing {
-  /// The time the request was received, in milliseconds since the Unix
-  /// epoch.
-  received : Int64
-  /// The Response object the closing event carries.
-  response : Map[String, Json]
-  /// The closing event's `sequence_number`.
-  sequence_number : Int32
-}
-
-///|
-/// The data of the closing event once the stream waited `waited`
-/// milliseconds, or `None` when it stays as it was written, with the time
-/// received, as with no wait.
-fn Closing::completed_after(self : Closing, waited : Int64) -> String? {
-  let completed_at = (self.received + waited) / 1000L
-  if completed_at == self.received / 1000L {
-    return None
-  }
-  self.response["completed_at"] = Json::number(completed_at.to_double())
-  Some(
-    event_data(
-      "response.completed",
-      "\"response\":\{@template.compact_json(Json::object(self.response))}",
-      self.sequence_number,
-      "",
-    ),
-  )
-}
-
-///|
 /// The Responses reply that says `content`: one Response object, in the
 /// members and the order of the reference's examples, with the example's
 /// fixed values. Its output holds the message item, left out when tool calls
@@ -483,12 +448,38 @@ fn add_response_closing(
     "\"response\":\{@template.compact_json(Json::object(response))}",
   )
   if completes {
-    out.closing = Some({
-      received: content.received,
-      response,
-      sequence_number,
+    let received = content.received
+    out.closing = Some(waited => {
+      completed_data(response, sequence_number, received~, waited~)
     })
   }
+}
+
+///|
+/// The data of `response.completed`, which carries `response` and has the
+/// `sequence_number` given, once the stream waited `waited` milliseconds:
+/// its `completed_at` is the time received, `received` in milliseconds since
+/// the Unix epoch, plus the waits, in whole seconds. `None` when that is the
+/// second it was received in, which the event as written gives.
+fn completed_data(
+  response : Map[String, Json],
+  sequence_number : Int32,
+  received~ : Int64,
+  waited~ : Int64,
+) -> String? {
+  let completed_at = (received + waited) / 1000L
+  if completed_at == received / 1000L {
+    return None
+  }
+  response["completed_at"] = Json::number(completed_at.to_double())
+  Some(
+    event_data(
+      "response.completed",
+      "\"response\":\{@template.compact_json(Json::object(response))}",
+      sequence_number,
+      "",
+    ),
+  )
 }
 
 ///|
