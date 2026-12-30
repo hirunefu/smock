@@ -22,6 +22,7 @@ import {
 
 import {
   "smock/yaml",
+  "smock/smock/importopenapi",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/hex",
