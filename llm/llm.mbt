@@ -3,6 +3,10 @@
 // read and check a declaration with its vocabularies, and the engine hands
 // it the declaration's strings, the request, the time and the ids
 // generator for each request.
+//
+// chat.mbt, responses.mbt and messages.mbt hold an API each: its words, its
+// JSON reply and its stream. `Api::form` in api.mbt picks one of them. The
+// other files are what the APIs share.
 
 ///|
 /// What smock sends for an LLM response, beside its status and the Stub's

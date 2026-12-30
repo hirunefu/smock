@@ -64,8 +64,8 @@ These packages of `smock/smock` do no I/O, and build for `wasm-gc` too:
   escaping by media type, and structured templates. It parses a template
   once and renders it for a request, the time and one 64-bit draw.
 - `llm`: writes an LLM response in one LLM API's wire form, and holds each
-  API's vocabulary and load checks. It imports neither `definitions` nor
-  `engine`.
+  API's vocabulary and load checks, an API to a file. It imports neither
+  `definitions` nor `engine`.
 - `importopenapi`: converts an OpenAPI document into a Definition file,
   for `smock import-openapi`. `importopenapi/import.mbt` lists its parts.
 - `serverparsers`: the parsers and checks of `server` that need no I/O,
@@ -73,7 +73,8 @@ These packages of `smock/smock` do no I/O, and build for `wasm-gc` too:
   request, so that in-process tests reach them. It imports no moonhttp
   ([ADR 0007](docs/adr/0007-no-standing-measure-judges-the-tests.md)).
 - `settings`: the settings of `smock serve`, each a flag with a matching
-  `SMOCK_<NAME>` variable, and the arguments of the other commands.
+  `SMOCK_<NAME>` variable and a row in `settings/serve.mbt`, and the
+  arguments of the other commands.
 - `log`: the JSON logger, in smock's own shape or in the Mockoon CLI's,
   and the RFC 3339 times it writes and reads.
 - `metrics`: the metrics registry, rendered in the Prometheus text format.
