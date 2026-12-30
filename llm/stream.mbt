@@ -6,12 +6,21 @@ priv struct Stream {
   events : Array[Event]
   /// The bytes of UTF-8 the events so far take as they are sent.
   mut bytes : Int32
+  /// What the stream's waits complete, its closing event, or `None` when no
+  /// event depends on them.
+  mut closing : Closing?
 }
 
 ///|
-/// The events of a new stream, with room for `capacity` of them.
-fn Stream::new(capacity : Int32) -> Stream {
-  { events: Array(capacity~), bytes: 0, }
+/// A new stream, with no event.
+fn Stream::new() -> Stream {
+  { events: [], bytes: 0, closing: None, }
+}
+
+///|
+/// Makes room for `count` events, so that adding that many grows nothing.
+fn Stream::make_room(self : Stream, count : Int32) -> Unit {
+  self.events.reserve_capacity(count)
 }
 
 ///|
@@ -73,18 +82,13 @@ fn Stream::passes(self : Stream, bytes : Int64) -> Bool {
 }
 
 ///|
-/// The reply of the stream, with the request-id header field `request_id`
-/// and the closing event `closing` its waits complete, none by default.
-fn Stream::reply(
-  self : Stream,
-  request_id : (String, String),
-  closing~ : Closing? = None,
-) -> Reply {
+/// The reply of the stream, with the request-id header field `request_id`.
+fn Stream::reply(self : Stream, request_id : (String, String)) -> Reply {
   {
     content_type: "text/event-stream",
     request_id,
     body: Events(self.events),
-    closing,
+    closing: self.closing,
     over: self.over(),
   }
 }

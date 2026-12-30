@@ -70,10 +70,10 @@ pub enum WaitSlot {
 /// not JSON, received at `now` (milliseconds since the Unix epoch): the
 /// stream when the body is a JSON object whose `stream` is exactly `true`,
 /// otherwise the JSON reply. A declared mid-stream error cuts the stream;
-/// the JSON reply leaves it out. Its ids draw from `ids`, the request's ids generator, and the
-/// reply's id is the strings' `id` when given, as is each tool call's call
-/// id. Its model is the strings' `model` when given, otherwise the
-/// request's.
+/// the JSON reply leaves it out. Its ids draw from `ids`, the request's ids
+/// generator, and the reply's id is the strings' `id` when given, as is
+/// each tool call's call id. Its model is the strings' `model` when given,
+/// otherwise the request's.
 pub fn reply(
   declaration : Declaration,
   strings : Strings,
@@ -81,97 +81,49 @@ pub fn reply(
   now~ : Int64,
   ids~ : @prng.Generator,
 ) -> Reply {
-  let ids = draw_ids(ids, declaration.api, strings)
-  let created = now / 1000L
-  let model = match strings.model {
-    Some(model) => model
-    None => request_model(request)
+  let form = declaration.api.form()
+  let content = {
+    declaration,
+    strings,
+    request,
+    received: now,
+    model: match strings.model {
+      Some(model) => model
+      None => request_model(request)
+    },
+    ids: draw_ids(ids, form, strings),
   }
-  match declaration.api {
-    OpenaiChat => {
-      let id = reply_id(strings, "chatcmpl-", ids)
-      let request_id = ids.request_id("x-request-id")
-      if asks_to_stream(request) {
-        chat_stream(
-          declaration,
-          strings,
-          id~,
-          created~,
-          model~,
-          usage=asks_for_usage(request),
-          calls=ids.calls,
-          request_id~,
-        )
-      } else {
-        chat_reply(
-          declaration,
-          strings,
-          id~,
-          created~,
-          model~,
-          calls=ids.calls,
-          request_id~,
-        )
-      }
-    }
-    OpenaiResponses => {
-      let id = reply_id(strings, "resp_", ids)
-      let message_id = "msg_" + ids.message
-      let request_id = ids.request_id("x-request-id")
-      if asks_to_stream(request) {
-        responses_stream(
-          declaration,
-          strings,
-          id~,
-          message_id~,
-          received=now,
-          model~,
-          request~,
-          functions=ids.functions,
-          calls=ids.calls,
-          request_id~,
-        )
-      } else {
-        responses_reply(
-          declaration,
-          strings,
-          id~,
-          message_id~,
-          created~,
-          model~,
-          request~,
-          functions=ids.functions,
-          calls=ids.calls,
-          request_id~,
-        )
-      }
-    }
-    AnthropicMessages => {
-      let id = reply_id(strings, "msg_", ids)
-      let request_id = ids.request_id("request-id")
-      if asks_to_stream(request) {
-        messages_stream(
-          declaration,
-          strings,
-          id~,
-          model~,
-          request~,
-          calls=ids.calls,
-          request_id~,
-        )
-      } else {
-        messages_reply(
-          declaration,
-          strings,
-          id~,
-          model~,
-          request~,
-          calls=ids.calls,
-          request_id~,
-        )
-      }
-    }
+  let request_id = (form.request_id, content.ids.request)
+  if asks_to_stream(request) {
+    let stream = Stream::new()
+    (form.stream)(content, stream)
+    stream.reply(request_id)
+  } else {
+    json_reply((form.json)(content), request_id)
   }
+}
+
+///|
+/// What one reply says, in whichever form it is written.
+priv struct Content {
+  declaration : Declaration
+  /// The declaration's strings, rendered for the request.
+  strings : Strings
+  /// The request's body, or `None` when it is not JSON.
+  request : Json?
+  /// The time the request was received, in milliseconds since the Unix
+  /// epoch.
+  received : Int64
+  /// The model the reply gives.
+  model : String
+  ids : Ids
+}
+
+///|
+/// The time the request was received, in seconds since the Unix epoch, as a
+/// JSON number.
+fn Content::created(self : Content) -> Json {
+  Json::number((self.received / 1000L).to_double())
 }
 
 ///|
@@ -198,22 +150,9 @@ pub fn Reply::complete(self : Reply, waits : FixedArray[Int32]) -> Unit {
   for i in 0..<waits.length() {
     waited += waits[i].to_int64()
   }
-  let completed_at = (closing.received + waited) / 1000L
-  // The event was written with the time received, as with no wait.
-  if completed_at == closing.received / 1000L {
-    return
-  }
-  closing.response["completed_at"] = Json::number(completed_at.to_double())
-  let last = events.length() - 1
-  events[last] = {
-    wait: events[last].wait,
-    event: events[last].event,
-    data: event_data(
-      "response.completed",
-      "\"response\":\{@template.compact_json(Json::object(closing.response))}",
-      closing.sequence_number,
-      "",
-    ),
+  if closing.completed_after(waited) is Some(data) {
+    let last = events.length() - 1
+    events[last] = { ..events[last], data, }
   }
 }
 

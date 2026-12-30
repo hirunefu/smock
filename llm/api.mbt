@@ -14,10 +14,50 @@ pub(all) enum Api {
 ///|
 /// The API's name, as `api` gives it.
 pub fn Api::name(self : Api) -> String {
+  self.form().name
+}
+
+///|
+/// What smock knows of one LLM API: its words and how it writes a reply.
+priv struct Form {
+  /// The API's name, as `api` gives it.
+  name : String
+  /// Its stop reasons, in the order its reference lists them. Any of them
+  /// may be written, whatever the reply's content.
+  stop_reasons : ReadOnlyArray[String]
+  /// The member of a mid-stream error that gives the vendor's kind of
+  /// error.
+  error_kind_member : String
+  /// Its documented kinds of error, in the order its reference lists them,
+  /// or `None` when a kind is any non-empty string.
+  error_kinds : ReadOnlyArray[String]?
+  /// What a generated id of a reply begins with.
+  reply_id : String
+  /// What a generated call id begins with.
+  call_id : String
+  /// What a message item's id begins with, or `None` when the API sends no
+  /// such id.
+  message_id : String?
+  /// What a function call item's id begins with, or `None` when the API
+  /// sends no such id.
+  function_id : String?
+  /// The name of the header field that carries the request id, in lower
+  /// case.
+  request_id : String
+  /// The body of the JSON reply.
+  json : (Content) -> Json
+  /// Adds the events of the stream to it.
+  stream : (Content, Stream) -> Unit
+}
+
+///|
+/// The form of the API: the one place that tells the APIs apart. Each form
+/// is at the top of its API's file.
+fn Api::form(self : Api) -> Form {
   match self {
-    OpenaiChat => "openai-chat"
-    OpenaiResponses => "openai-responses"
-    AnthropicMessages => "anthropic-messages"
+    OpenaiChat => chat_form
+    OpenaiResponses => responses_form
+    AnthropicMessages => messages_form
   }
 }
 
@@ -54,31 +94,11 @@ pub struct StopReason {
 }
 
 ///|
-/// The stop reasons of `api`, in the order its reference lists them. Any of
-/// them may be written, whatever the reply's content.
-fn stop_reasons(api : Api) -> ReadOnlyArray[String] {
-  match api {
-    // `function_call` is deprecated, and still a word of the API.
-    OpenaiChat =>
-      ["stop", "length", "tool_calls", "content_filter", "function_call"]
-    // Responses has no stop word: its words are the incomplete reasons,
-    // and a reply that gives one is incomplete.
-    OpenaiResponses =>
-      ["max_output_tokens", "max_messages", "content_filter", "steered"]
-    AnthropicMessages =>
-      [
-        "end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn", "refusal",
-        "model_context_window_exceeded",
-      ]
-  }
-}
-
-///|
 /// The load check of `stopReason` on a Stub of `api`: the stop reason that
 /// `value` writes, or the message of the load error when it is not a word
 /// of the API, which names the API and lists its words.
 pub fn read_stop_reason(api : Api, value : Json) -> Result[StopReason, String] {
-  let words = stop_reasons(api)
+  let words = api.form().stop_reasons
   if value is String(word) && words.contains(word) {
     return Ok({ word, })
   }
@@ -103,10 +123,7 @@ fn listed(words : ReadOnlyArray[String]) -> String {
 /// The member of a mid-stream error that gives the vendor's kind of error:
 /// `type`, or `code` for `openai-responses`, whose error event names it so.
 pub fn error_kind_member(api : Api) -> String {
-  match api {
-    OpenaiChat | AnthropicMessages => "type"
-    OpenaiResponses => "code"
-  }
+  api.form().error_kind_member
 }
 
 ///|
@@ -122,23 +139,14 @@ pub struct ErrorKind {
 ///|
 /// The load check of a mid-stream error's `type`, or `code` for
 /// `openai-responses`, on a Stub of `api`: the kind that `value` writes, or
-/// the message of the load error. An OpenAI type or code is any non-empty
-/// string; an `anthropic-messages` type is one of Anthropic's documented
-/// error types, which the message lists.
+/// the message of the load error. It is one of the API's documented kinds,
+/// which the message lists, or any non-empty string when `api` names none.
 pub fn read_error_kind(api : Api, value : Json) -> Result[ErrorKind, String] {
-  match api {
-    OpenaiChat | OpenaiResponses =>
-      match value {
-        String(text) if text != "" => Ok({ text, })
-        _ => Err("must be a non-empty string")
-      }
-    AnthropicMessages =>
-      match value {
-        String(text) if anthropic_error_types.contains(text) => Ok({ text, })
-        _ =>
-          Err(
-            "must be an error type of \{api.name()}: \{listed(anthropic_error_types)}",
-          )
-      }
+  match (api.form().error_kinds, value) {
+    (None, String(text)) if text != "" => Ok({ text, })
+    (None, _) => Err("must be a non-empty string")
+    (Some(kinds), String(text)) if kinds.contains(text) => Ok({ text, })
+    (Some(kinds), _) =>
+      Err("must be an error type of \{api.name()}: \{listed(kinds)}")
   }
 }

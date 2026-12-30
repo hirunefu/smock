@@ -1,4 +1,23 @@
 ///|
+/// OpenAI Chat Completions.
+let chat_form : Form = {
+  name: "openai-chat",
+  // `function_call` is deprecated, and still a word of the API.
+  stop_reasons: [
+    "stop", "length", "tool_calls", "content_filter", "function_call",
+  ],
+  error_kind_member: "type",
+  error_kinds: None,
+  reply_id: "chatcmpl-",
+  call_id: "call_",
+  message_id: None,
+  function_id: None,
+  request_id: "x-request-id",
+  json: chat_json,
+  stream: chat_stream,
+}
+
+///|
 /// Whether the streamed request whose body is the JSON `request` asks for
 /// Chat Completions' usage chunk: its `stream_options.include_usage` is
 /// exactly `true`.
@@ -9,24 +28,14 @@ fn asks_for_usage(request : Json?) -> Bool {
 }
 
 ///|
-/// The Chat Completions reply of `declaration` with the strings `strings`,
-/// the reply's id `id`, `created` (seconds since the Unix epoch), `model`,
-/// the tool calls' drawn call ids `calls` and the request-id header field
-/// `request_id`: one `chat.completion` object, in the members and the
-/// order of the reference's example, with the example's fixed values. With
-/// tool calls, the message gives them after its content, as the reference's
-/// "Functions" example does, and its content is null when the text is
-/// empty.
-fn chat_reply(
-  declaration : Declaration,
-  strings : Strings,
-  id~ : String,
-  created~ : Int64,
-  model~ : String,
-  calls~ : FixedArray[String],
-  request_id~ : (String, String),
-) -> Reply {
-  let content = if strings.has_content() {
+/// The Chat Completions reply that says `content`: one `chat.completion`
+/// object, in the members and the order of the reference's example, with
+/// the example's fixed values. With tool calls, the message gives them after
+/// its content, as the reference's "Functions" example does, and its content
+/// is null when the text is empty.
+fn chat_json(content : Content) -> Json {
+  let { declaration, strings, ids, .. } = content
+  let text = if strings.has_content() {
     Json::string(strings.text)
   } else {
     Json::null()
@@ -34,24 +43,24 @@ fn chat_reply(
   let message : Json = if strings.tool_calls.length() == 0 {
     {
       "role": "assistant",
-      "content": content,
+      "content": text,
       "refusal": Json::null(),
       "annotations": [],
     }
   } else {
     {
       "role": "assistant",
-      "content": content,
-      "tool_calls": chat_tool_calls(strings.tool_calls, calls),
+      "content": text,
+      "tool_calls": chat_tool_calls(strings.tool_calls, ids.calls),
       "refusal": Json::null(),
       "annotations": [],
     }
   }
-  let body : Json = {
-    "id": Json::string(id),
+  {
+    "id": Json::string(ids.reply),
     "object": "chat.completion",
-    "created": Json::number(created.to_double()),
-    "model": Json::string(model),
+    "created": content.created(),
+    "model": Json::string(content.model),
     "choices": [
       {
         "index": 0,
@@ -63,13 +72,11 @@ fn chat_reply(
     "usage": chat_usage(declaration.usage),
     "service_tier": "default",
   }
-  json_reply(body, request_id)
 }
 
 ///|
 /// The `tool_calls` of a Chat Completions message: each of `tool_calls`,
-/// with its call id from `calls`, the drawn ones, and its arguments as a
-/// JSON string.
+/// with its call id from `calls` and its arguments as a JSON string.
 fn chat_tool_calls(
   tool_calls : ReadOnlyArray[ToolCall],
   calls : FixedArray[String],
@@ -78,7 +85,7 @@ fn chat_tool_calls(
   for i in 0..<tool_calls.length() {
     let call = tool_calls[i]
     out.push({
-      "id": Json::string(call_id(call, "call_", calls[i])),
+      "id": Json::string(calls[i]),
       "type": "function",
       "function": {
         "name": Json::string(call.name),
@@ -102,12 +109,7 @@ fn chat_finish_reason(declaration : Declaration, strings : Strings) -> String {
 }
 
 ///|
-/// The Chat Completions stream of `declaration` with the strings
-/// `strings`, whose text and tool-call arguments are cut into pieces of the
-/// declaration's chunk size unless they give the text's pieces, the reply's
-/// id `id`, `created` (seconds since the Unix epoch), `model`, the tool
-/// calls' drawn call ids `calls` and the request-id header field
-/// `request_id`:
+/// Adds the Chat Completions stream that says `content` to `out`:
 /// `chat.completion.chunk` events with no `event:` line, each one `data:`
 /// line of compact JSON with the same id, `created` and model. The opening
 /// chunk gives the assistant's role and an empty content, or a null one
@@ -115,39 +117,30 @@ fn chat_finish_reason(declaration : Declaration, strings : Strings) -> String {
 /// text. Each tool call `k` then opens with a chunk that gives its index
 /// `k`, call id, type and name, and empty arguments, and one chunk follows
 /// per piece of its arguments, with the index alone. The closing chunk
-/// gives the finish reason, and `[DONE]` ends the stream. With `usage`,
-/// every chunk carries `"usage":null`, and the usage chunk, with no
-/// choice, comes before `[DONE]`. A declared mid-stream error cuts the
-/// text after its `after` code points and follows it as an error data
+/// gives the finish reason, and `[DONE]` ends the stream. When the request
+/// asks for usage, every chunk carries `"usage":null`, and the usage chunk,
+/// with no choice, comes before `[DONE]`. A declared mid-stream error cuts
+/// the text after its `after` code points and follows it as an error data
 /// frame with the message `strings.error_message`, in place of the tool
 /// calls and every chunk after them, so the stream has no end marker.
-fn chat_stream(
-  declaration : Declaration,
-  strings : Strings,
-  id~ : String,
-  created~ : Int64,
-  model~ : String,
-  usage~ : Bool,
-  calls~ : FixedArray[String],
-  request_id~ : (String, String),
-) -> Reply {
-  let chunks = ChatChunks::new(id~, created~, model~, usage~)
+fn chat_stream(content : Content, out : Stream) -> Unit {
+  let { declaration, strings, ids, .. } = content
+  let usage = asks_for_usage(content.request)
+  let chunks = ChatChunks::new(content, usage~)
   let tool_calls = strings.tool_calls
   let pace = Pace::new()
   let text_pieces = strings.sent_pieces(declaration)
+  out.make_room(room(text_pieces.length(), more=tool_calls.length(), fixed=4))
   let opening = if strings.has_content() {
     "{\"role\":\"assistant\",\"content\":\"\"}"
   } else {
     "{\"role\":\"assistant\",\"content\":null}"
   }
-  let out = Stream::new(
-    room(text_pieces.length(), more=tool_calls.length(), fixed=4),
-  )
   out.push(NoWait, None, chunks.chunk(opening, "null"))
   for piece in text_pieces {
     // A stream over the bound is not sent, so it stops here.
     if out.over() {
-      return out.reply(request_id)
+      return
     }
     let delta = "{\"content\":\{quoted(piece)}}"
     out.push(pace.piece(), None, chunks.chunk(delta, "null"))
@@ -155,25 +148,24 @@ fn chat_stream(
   if declaration.error is Some(error) {
     // The error takes the wait a next piece would.
     out.push(pace.piece(), None, chat_error(error, strings.error_message))
-    return out.reply(request_id)
+    return
   }
   for k in 0..<tool_calls.length() {
     if out.over() {
-      return out.reply(request_id)
+      return
     }
     let call = tool_calls[k]
-    let id = call_id(call, "call_", calls[k])
     out.push(
       NoWait,
       None,
       chunks.chunk(
-        "{\"tool_calls\":[{\"index\":\{k},\"id\":\{quoted(id)},\"type\":\"function\",\"function\":{\"name\":\{quoted(call.name)},\"arguments\":\"\"}}]}",
+        "{\"tool_calls\":[{\"index\":\{k},\"id\":\{quoted(ids.calls[k])},\"type\":\"function\",\"function\":{\"name\":\{quoted(call.name)},\"arguments\":\"\"}}]}",
         "null",
       ),
     )
     for piece in pieces(call.arguments, declaration.chunk_size) {
       if out.over() {
-        return out.reply(request_id)
+        return
       }
       out.push(
         pace.piece(),
@@ -194,7 +186,6 @@ fn chat_stream(
     out.push(NoWait, None, chunks.usage_chunk(declaration.usage))
   }
   out.push(NoWait, None, "[DONE]")
-  out.reply(request_id)
 }
 
 ///|
@@ -218,17 +209,12 @@ priv struct ChatChunks {
 }
 
 ///|
-/// The chunks of the stream whose id is `id`, `created` (seconds since the
-/// Unix epoch) and `model`, each with `"usage":null` when `usage` is true.
-fn ChatChunks::new(
-  id~ : String,
-  created~ : Int64,
-  model~ : String,
-  usage~ : Bool,
-) -> ChatChunks {
-  let created = @template.compact_json(Json::number(created.to_double()))
-  let id = quoted(id)
-  let model = quoted(model)
+/// The chunks of the stream that says `content`, each with `"usage":null`
+/// when `usage` is true.
+fn ChatChunks::new(content : Content, usage~ : Bool) -> ChatChunks {
+  let created = @template.compact_json(content.created())
+  let id = quoted(content.ids.reply)
+  let model = quoted(content.model)
   {
     head: "{\"id\":\{id},\"object\":\"chat.completion.chunk\",\"created\":\{created},\"model\":\{model},\"choices\":[",
     tail: if usage {
