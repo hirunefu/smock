@@ -16,7 +16,7 @@ fn details_body_files() -> Array[(String, Bytes)] raise {
 /// The value of `grpc-status-details-bin` in the answer of `outcome`: `none`
 /// for an answer without details.
 fn details_value(outcome : @engine.Outcome) -> String raise {
-  match call_answer(outcome).details {
+  match status_details(outcome) {
     Some(value) => @utf8.decode(value)
     None => "none"
   }
@@ -32,7 +32,7 @@ fn answer_details(
   set : @protobuf.DescriptorSet,
   outcome : @engine.Outcome,
 ) -> Array[Json] raise {
-  guard call_answer(outcome).details is Some(value) else { return [] }
+  guard status_details(outcome) is Some(value) else { return [] }
   let value = @utf8.decode(value)
   let status = @base64.decode(value + "=".repeat((4 - value.length() % 4) % 4))
   let details = []

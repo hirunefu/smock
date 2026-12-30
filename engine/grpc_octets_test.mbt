@@ -32,16 +32,14 @@ fn Harness::call_octets(
 /// has; then, for smock's own answer in place of a reply that does not fit
 /// its types, the status of that reply and why it does not fit.
 fn answer_octets(outcome : @engine.Outcome) -> String raise {
-  let answer = call_answer(outcome)
   let lines = [grpc_part(outcome)]
-  if answer.reply is Some(reply) {
-    lines.push("message: \{@hex.encode(reply)}")
-  }
-  if answer.details is Some(details) {
-    lines.push("details: \{@utf8.decode(details)}")
-  }
-  if answer.unfit is Some({ planned, error, }) {
-    lines.push("in place of \{planned.name()}: \{error.at}: \{error.message}")
+  match call_answer(outcome).kind {
+    Reply(message~, ..) => lines.push("message: \{@hex.encode(message)}")
+    Error(details=Some(details), ..) =>
+      lines.push("details: \{@utf8.decode(details)}")
+    Own(unfit=Some({ planned, error, })) =>
+      lines.push("in place of \{planned.name()}: \{error.at}: \{error.message}")
+    Error(details=None, ..) | Own(unfit=None) => ()
   }
   lines.join("\n")
 }
@@ -204,8 +202,10 @@ test "a rendered reply or detail that does not fit its type gets smock's own INT
       ("x-case", id),
       ("x-type", x_type),
     ])
-    guard call_answer(outcome).own else { fail("not smock's own") }
-    guard call_answer(outcome).unfit is Some({ error, .. }) else {
+    guard call_answer(outcome).kind is Own(unfit~) else {
+      fail("not smock's own")
+    }
+    guard unfit is Some({ error, .. }) else {
       fail("nothing that does not fit")
     }
     // A client that cancels the call before its answer is sent leaves the

@@ -26,12 +26,12 @@ test "the plan of a reply, as written or templated, carries its message encoded 
   )
   // HelloReply { message: "Hi" }: field 1, length-delimited, 2 octets.
   debug_inspect(
-    call_answer(written).reply,
+    reply_message(written),
     content="Some(<Bytes: [0x0a, 0x02, 0x48, 0x69]>)",
   )
   inspect(grpc_part(written), content="OK")
-  debug_inspect(call_answer(written).details, content="None")
-  inspect(call_answer(written).own, content="false")
+  debug_inspect(status_details(written), content="None")
+  inspect(is_own(written), content="false")
   let templated = h.call(
     "/helloworld.Greeter/SayHello",
     "{\"name\":\"Tom\"}",
@@ -45,6 +45,6 @@ test "the plan of a reply, as written or templated, carries its message encoded 
     ),
   )
   inspect(grpc_part(templated), content="OK")
-  debug_inspect(call_answer(templated).details, content="None")
-  inspect(call_answer(templated).own, content="false")
+  debug_inspect(status_details(templated), content="None")
+  inspect(is_own(templated), content="false")
 }

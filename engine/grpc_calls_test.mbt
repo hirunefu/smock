@@ -58,6 +58,31 @@ fn call_answer(outcome : @engine.Outcome) -> @engine.CallAnswer {
 }
 
 ///|
+/// The reply message in the answer of `outcome`, encoded, if it has one.
+fn reply_message(outcome : @engine.Outcome) -> Bytes? {
+  match call_answer(outcome).kind {
+    Reply(message~, ..) => Some(message)
+    Error(_) | Own(_) => None
+  }
+}
+
+///|
+/// The value of `grpc-status-details-bin` in the answer of `outcome`, if it
+/// has one.
+fn status_details(outcome : @engine.Outcome) -> Bytes? {
+  match call_answer(outcome).kind {
+    Error(details~, ..) => details
+    Reply(_) | Own(_) => None
+  }
+}
+
+///|
+/// Whether the answer of `outcome` is smock's own.
+fn is_own(outcome : @engine.Outcome) -> Bool {
+  call_answer(outcome).kind is Own(_)
+}
+
+///|
 /// The reply message of `outcome`, a call to `path` that `self` answered,
 /// decoded with the method's output type into JSON, as a client that holds
 /// the set decodes it. Empty for an answer without one.
@@ -66,7 +91,7 @@ fn Harness::reply(
   path : String,
   outcome : @engine.Outcome,
 ) -> String raise {
-  guard call_answer(outcome).reply is Some(reply) else { return "" }
+  guard reply_message(outcome) is Some(reply) else { return "" }
   guard self.descriptor_set(path) is Some(set) &&
     set.unary_method(path) is Some(rpc) else {
     fail("no set with the method")

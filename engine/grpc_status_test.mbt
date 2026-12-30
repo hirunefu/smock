@@ -82,10 +82,10 @@ test "an error's plan carries no reply message, and the OK reply of a Stub witho
     octets=10,
     headers=[("content-type", "application/grpc"), ("x-missing", "yes")],
   )
-  debug_inspect(call_answer(missing).reply, content="None")
+  debug_inspect(reply_message(missing), content="None")
   inspect(grpc_part(missing), content="NOT_FOUND")
-  debug_inspect(call_answer(missing).details, content="None")
-  inspect(call_answer(missing).own, content="false")
+  debug_inspect(status_details(missing), content="None")
+  inspect(is_own(missing), content="false")
   inspect(missing.plan.status, content="200")
   let hello = h.call(
     "/helloworld.Greeter/SayHello",
@@ -95,7 +95,7 @@ test "an error's plan carries no reply message, and the OK reply of a Stub witho
   inspect(grpc_part(hello), content="OK")
   // HelloReply { message: "Hi" }: field 1, length-delimited, 2 octets.
   debug_inspect(
-    call_answer(hello).reply,
+    reply_message(hello),
     content="Some(<Bytes: [0x0a, 0x02, 0x48, 0x69]>)",
   )
 }

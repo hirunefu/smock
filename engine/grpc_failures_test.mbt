@@ -61,10 +61,9 @@ fn own_failure(outcome : @engine.Outcome) -> String {
   for header in plan.headers {
     lines.push("header: \{header.0}: \{header.1}")
   }
-  let answer = call_answer(outcome)
-  lines.push("body: \{text(answer.reply.unwrap_or(b""))}")
+  lines.push("body: \{text(reply_message(outcome).unwrap_or(b""))}")
   lines.push(grpc_part(outcome))
-  if answer.own {
+  if is_own(outcome) {
     lines.push("smock's own")
   }
   guard outcome.journal is Some(entry) else { abort("no entry") }

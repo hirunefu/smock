@@ -255,13 +255,13 @@ fn H2Connection::queue_reply(
   bounded~ : Bool,
 ) -> Unsent? {
   let answer = call_answer(outcome.plan)
-  if answer.unfit is Some(unfit) && outcome.journal is Some(entry) {
+  if answer.kind is Own(unfit=Some(unfit)) && outcome.journal is Some(entry) {
     entry.set_grpc_status(answer.status, template_error=unfit.error)
   }
   if outcome.plan.fault is Some(Partial) {
     return self.send_partial(stream, outcome, date~, bounded~)
   }
-  guard answer.reply is Some(reply) else {
+  guard answer.kind is Reply(message~, ..) else {
     self.answer_status(stream, outcome, date~)
     return None
   }
@@ -273,7 +273,7 @@ fn H2Connection::queue_reply(
   self.queue_body(
     stream,
     head,
-    @grpc.frame(reply)[:],
+    @grpc.frame(message)[:],
     Trailers(trailers),
     outcome.journal,
     bounded~,
@@ -298,7 +298,8 @@ fn H2Connection::answer_status(
   date~ : String,
 ) -> Unit {
   let headers = outcome.plan.headers
-  let { status, message, trailers, details, .. } = call_answer(outcome.plan)
+  let { status, message, trailers, kind, } = call_answer(outcome.plan)
+  let details = if kind is Error(details~, ..) { details } else { None }
   if has_initial_metadata(headers) {
     let head = reply_head(headers, date~)
     let trailers = status_trailers(status, message, trailers, details?)
@@ -350,7 +351,7 @@ fn H2Connection::answer_too_large(
   last : Array[@header.Header],
   date~ : String,
 ) -> Bool {
-  if call_answer(outcome.plan).own {
+  if call_answer(outcome.plan).kind is Own(_) {
     return false
   }
   let why = match head {

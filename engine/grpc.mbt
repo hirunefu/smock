@@ -38,28 +38,32 @@ pub struct CallAnswer {
   /// Its trailing metadata, after the status and the message, such as the
   /// `smock-near-miss` field of a call that no Stub matched.
   trailers : ReadOnlyArray[(String, String)]
-  /// The reply message, in protobuf's binary encoding. An answer has one
-  /// when its status is `OK`, and none otherwise.
-  reply : Bytes?
-  /// The value of its `grpc-status-details-bin`, for an error with details:
+  /// Whose answer it is, with what only such an answer has.
+  kind : AnswerKind
+}
+
+///|
+/// The answer to a gRPC call, by kind: a call gets a message or an error,
+/// never both, from a Stub or from smock.
+#derive(Debug)
+pub enum AnswerKind {
+  /// A Stub's reply that ends with `OK`: its message, in protobuf's binary
+  /// encoding, and as JSON, as written or rendered, which a rendering shows,
+  /// empty without a `json`.
+  Reply(message~ : Bytes, json~ : Bytes)
+  /// A Stub's error, with any other status: the value of its
+  /// `grpc-status-details-bin`, when it has details, which is
   /// google.rpc.Status, in protobuf's binary encoding, in standard base64
-  /// without padding, as the octets of its ASCII.
-  details : Bytes?
-  /// Whether the answer is smock's own rather than a Stub's reply: the
-  /// UNIMPLEMENTED of a call that no Stub matched, or smock's own failure
-  /// when the Stub that matched could not serve its content. It carries
-  /// nothing the Stub wrote, so it is sent as it is, never replaced by the
-  /// INTERNAL of a reply too large to send.
-  own : Bool
-  /// The Stub's reply that the answer, smock's own INTERNAL, replaces, when
-  /// its message or a detail does not fit its type.
-  unfit : UnfitReply?
-  /// The reply message as JSON, as written or rendered, which a rendering
-  /// shows: empty without one.
-  priv reply_json : Bytes
-  /// The error details, each an Any in ProtoJSON, as written or rendered,
-  /// which a rendering shows.
-  priv details_json : ReadOnlyArray[Json]
+  /// without padding, as the octets of its ASCII; and the details, each an
+  /// Any in ProtoJSON, as written or rendered, which a rendering shows.
+  Error(details~ : Bytes?, json~ : ReadOnlyArray[Json])
+  /// smock's own answer, with a status other than `OK`: the UNIMPLEMENTED of
+  /// a call that no Stub matched, or smock's own failure when the Stub that
+  /// matched could not serve its content. It carries nothing the Stub wrote,
+  /// so it is sent as it is, never replaced by the INTERNAL of a reply too
+  /// large to send. `unfit` is the Stub's reply that it replaces, as
+  /// INTERNAL, when the reply's message or a detail does not fit its type.
+  Own(unfit~ : UnfitReply?)
 }
 
 ///|
@@ -83,7 +87,7 @@ pub struct UnfitReply {
 /// `None` for an HTTP request.
 fn ResponsePlan::planned_grpc_status(self : ResponsePlan) -> @grpc.Status? {
   match self.body {
-    Grpc({ unfit: Some({ planned, .. }), .. }) => Some(planned)
+    Grpc({ kind: Own(unfit=Some({ planned, .. })), .. }) => Some(planned)
     Grpc({ status, .. }) => Some(status)
     Bytes(_) | Events(_) => None
   }
@@ -244,29 +248,25 @@ fn CalledMethod::reply(
 ) -> ResponsePlan {
   let ending = ending.unwrap_or(@definitions.ends_ok)
   let status = ending.status
-  // A call gets a message or an error, never both.
-  let reply = if status is Ok {
-    Some(self.encode_message(json, encoded)) catch {
+  // The files give no `json` with an error, and no details with `OK`.
+  let kind : AnswerKind = if status is Ok {
+    let message = self.encode_message(json, encoded) catch {
       EncodeError(pointer~, message~) =>
         return unfit_answer(status, index, "/json" + pointer, message)
     }
+    Reply(message~, json~)
   } else {
-    None
-  }
-  let details = self.encode_details(ending) catch {
-    EncodeError(pointer~, message~) =>
-      return unfit_answer(status, index, "/grpc/details" + pointer, message)
+    let details = self.encode_details(ending) catch {
+      EncodeError(pointer~, message~) =>
+        return unfit_answer(status, index, "/grpc/details" + pointer, message)
+    }
+    Error(details~, json=ending.details)
   }
   call_plan(headers, {
     status,
     message: ending.message,
     trailers: ending.trailers,
-    reply,
-    details,
-    own: false,
-    unfit: None,
-    reply_json: json,
-    details_json: ending.details,
+    kind,
   })
 }
 
@@ -304,7 +304,7 @@ fn CalledMethod::encode_message(
 }
 
 ///|
-/// The value of `grpc-status-details-bin` for a reply that ends as `ending`
+/// The value of `grpc-status-details-bin` for an error that ends as `ending`
 /// says: google.rpc.Status, with its status, its message and its details.
 /// `None` without details. Details as written were encoded when the files
 /// were loaded, with the set served then, which is this one unless the Stub
@@ -358,12 +358,7 @@ fn own_answer(
     status,
     message: Some(message),
     trailers,
-    reply: None,
-    details: None,
-    own: true,
-    unfit,
-    reply_json: b"",
-    details_json: [],
+    kind: Own(unfit~),
   })
 }
 

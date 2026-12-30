@@ -507,7 +507,7 @@ pub fn Engine::render(
     headers: plan.headers,
     body: plan.body,
     template_error: match plan.body {
-      Grpc({ unfit: Some(unfit), .. }) => Some(unfit.error)
+      Grpc({ kind: Own(unfit=Some(unfit)), .. }) => Some(unfit.error)
       _ => decision.template_error()
     },
     failed: match stub.serves {
@@ -617,7 +617,9 @@ pub impl ToJson for Rendering with fn to_json(self) {
     Bytes(bytes) => (body_json(bytes), Json::null())
     Events(events) =>
       (Json::null(), Json::array(events.iter().map(event_json).collect()))
-    Grpc(answer) => (body_json(answer.reply_json), Json::null())
+    Grpc({ kind: Reply(json~, ..), .. }) => (body_json(json), Json::null())
+    // An error has no message.
+    Grpc({ kind: Error(_) | Own(_), .. }) => (body_json(b""), Json::null())
   }
   let response : Map[String, Json] = {
     "status": Json::number(self.status.to_double()),
@@ -633,7 +635,10 @@ pub impl ToJson for Rendering with fn to_json(self) {
         Json::string(message)
       }),
       "trailers": headers_json(answer.trailers.iter()),
-      "details": Json::array(answer.details_json.iter().to_array()),
+      "details": match answer.kind {
+        Error(json~, ..) => Json::array(json.iter().to_array())
+        Reply(_) | Own(_) => []
+      },
     }
   }
   {

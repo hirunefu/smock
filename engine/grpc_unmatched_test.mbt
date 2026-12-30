@@ -64,10 +64,7 @@ test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matche
     // INTERNAL of a reply whose metadata is too large: "smock's own
     // answers, such as UNIMPLEMENTED with its Near miss trailer, are sent
     // as they are" (grpc/metadata-and-status.md, "Metadata size").
-    inspect(
-      "smock's own: \{call_answer(outcome).own}",
-      content="smock's own: true",
-    )
+    inspect("smock's own: \{is_own(outcome)}", content="smock's own: true")
   }
 }
 

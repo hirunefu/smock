@@ -51,10 +51,14 @@ fn H2Connection::send_partial(
 ) -> Unsent? {
   let headers = outcome.plan.headers
   let entry = outcome.journal
-  let answer = call_answer(outcome.plan)
-  let mut message = answer.reply
+  let kind = call_answer(outcome.plan).kind
+  let mut message = if kind is Reply(message~, ..) {
+    Some(message)
+  } else {
+    None
+  }
   let mut head = reply_head(headers, date~)
-  if !answer.own && self.too_large("header block", head) is Some(why) {
+  if !(kind is Own(_)) && self.too_large("header block", head) is Some(why) {
     if entry is Some(entry) {
       entry.set_grpc_status(Internal, template_error?=reply_error(outcome, why))
     }
