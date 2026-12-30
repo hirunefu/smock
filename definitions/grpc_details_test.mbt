@@ -43,12 +43,16 @@ fn grpc_details(
           let replies = []
           for weighted in ordinary.responses {
             replies.push(
-              match weighted.response.grpc {
-                None | Some({ details: Written(_, None), .. }) => "-"
-                Some({ details: Written(details, Some(status)), .. }) =>
-                  "\{details.length()} \{@utf8.decode(status.value)}"
-                Some({ details: Templated(details), .. }) =>
+              match weighted.response.content {
+                Written(
+                  {
+                    grpc: Some({ details, encoded_status: Some(status), .. }),
+                    ..
+                  }
+                ) => "\{details.length()} \{@utf8.decode(status.value)}"
+                Templated({ grpc: Some({ details, .. }), .. }) =>
                   "\{details.length()} template"
+                _ => "-"
               },
             )
           }
@@ -130,8 +134,8 @@ test "the ticket's example: an error's details as written go out in google.rpc.S
   let mock = snapshot.mocks[0]
   guard mock.descriptor_set is Some(set) &&
     mock.stubs[0].serves is Ordinary(ordinary) &&
-    ordinary.responses[0].response.grpc
-    is Some({ details: Written(_, Some(status)), .. }) else {
+    ordinary.responses[0].response.content
+    is Written({ grpc: Some({ encoded_status: Some(status), .. }), .. }) else {
     fail("no status encoded at load")
   }
   inspect(physical_equal(status.set, set), content="true")
@@ -411,8 +415,8 @@ test "encoded statuses are equal when they are encoded with the same set into th
     }
     let out = []
     for weighted in ordinary.responses {
-      guard weighted.response.grpc
-        is Some({ details: Written(_, Some(status)), .. }) else {
+      guard weighted.response.content
+        is Written({ grpc: Some({ encoded_status: Some(status), .. }), .. }) else {
         fail("no status encoded at load")
       }
       out.push(status)
@@ -486,8 +490,8 @@ test "an encoded status's Debug text shows its value, the octets of grpc-status-
   guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
     fail("not an ordinary Stub")
   }
-  guard ordinary.responses[0].response.grpc
-    is Some({ details: Written(_, Some(status)), .. }) else {
+  guard ordinary.responses[0].response.content
+    is Written({ grpc: Some({ encoded_status: Some(status), .. }), .. }) else {
     fail("no status encoded at load")
   }
   debug_inspect(

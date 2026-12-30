@@ -9,57 +9,42 @@
 
 ///|
 /// Reads `details`, the error details of a gRPC Stub's reply, the elements
-/// of `details` at `pointer`, with the Mock's set `set`. The reply ends with
-/// `status`, an error, and `message`, its status message as written.
-/// `stub_pointer` is the JSON Pointer of the Stub.
-///
-/// Details as written are encoded at once into google.rpc.Status, in base64
-/// without padding, as `grpc-status-details-bin` sends it; the first that
-/// is not an Any of a type of the set, as `DescriptorSet::encode_status`
-/// reads one, is reported at the JSON Pointer of the value at fault. With
-/// `template` on, each is a structured template that may read the Data
-/// buckets `buckets`: each must be an object with `@type`, and a `@type`
-/// written without an expression must name a type of the set. A detail's
-/// type, and every type it reaches, goes through the type checks of a
-/// method's types (`File::check_reaching`).
+/// of `details` at `pointer`, with the Mock's set `set`: with `template`
+/// on, each must be an object with `@type`, and a `@type` written without
+/// an expression must name a type of the set.
 fn File::read_details(
   self : File,
-  stub_pointer : String,
+  reader : TemplateReader,
   pointer : String,
   details : Array[Json],
   set : @protobuf.DescriptorSet,
-  status : @grpc.Status,
-  message : String,
-  template~ : Bool,
-  buckets~ : @template.Buckets,
-) -> GrpcDetails {
-  if template {
-    let parsed = []
-    for i, detail in details {
-      let at = child_pointer(pointer, i.to_string())
-      if !self.check_templated_detail(at, set, detail) {
-        continue
-      }
-      match
-        @template.Structured::parse(
-          detail,
-          pointer=template_pointer(stub_pointer, at),
-          env=self.env,
-          buckets~,
-          role="a detail",
-        ) {
-        Ok(template) => parsed.push(template)
-        Err(problems) =>
-          for problem in problems {
-            self.report_template_problem(stub_pointer, problem)
-          }
-      }
-    }
-    return Templated(ReadOnlyArray::from_array(parsed))
-  }
-  let written = ReadOnlyArray::from_array(details)
-  let mut served = true
+) -> Array[@template.Structured] {
+  let templates = []
   for i, detail in details {
+    let at = child_pointer(pointer, i.to_string())
+    if !reader.templated || self.check_templated_detail(at, set, detail) {
+      templates.push(reader.json(detail, at, role="a detail"))
+    }
+  }
+  templates
+}
+
+///|
+/// Encodes the error details of `reply`, as written at `pointer`, into
+/// google.rpc.Status, in base64 without padding, as
+/// `grpc-status-details-bin` sends it. A detail's type, and every type it
+/// reaches, goes through the type checks of a method's types
+/// (`File::check_reaching`). The first detail that is not an Any of a type
+/// of `set`, as `DescriptorSet::encode_status` reads one, is reported at the
+/// JSON Pointer of the value at fault, and there is no status.
+fn File::encode_details(
+  self : File,
+  pointer : String,
+  reply : GrpcReply,
+  set : @protobuf.DescriptorSet,
+) -> EncodedStatus? {
+  let mut served = true
+  for i, detail in reply.details {
     if detail is Object(members) &&
       members.get("@type") is Some(String(url)) &&
       @protobuf.type_name_of_url(url) is Some(name) &&
@@ -70,15 +55,19 @@ fn File::read_details(
       }
     }
   }
-  guard served else { return Written(written, None) }
-  let encoded = set.encode_status(status.code(), message, details[:]) catch {
+  guard served else { return None }
+  let encoded = set.encode_status(
+    reply.status.code(),
+    reply.message.unwrap_or(""),
+    reply.details.exact_view(),
+  ) catch {
     EncodeError(pointer=at, message~) => {
       self.error(pointer + at, message)
-      return Written(written, None)
+      return None
     }
   }
   let value = @utf8.encode(@base64.encode(encoded, padding=false))
-  Written(written, Some({ set, value, }))
+  Some({ set, value, })
 }
 
 ///|

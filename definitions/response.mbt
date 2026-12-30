@@ -1,86 +1,175 @@
 // Reading a Stub's response: its status, its headers, and a body given
 // inline, from a body file, as JSON, as Server-Sent Events or as an LLM
-// reply. With `template` on, the header values, the body, the events and
-// an LLM reply's strings are templates, parsed here, when the definition
-// set is loaded or the Stub is added, and rendered for each request by the
-// engine.
+// reply. Its members are checked first, in the order written. Then its
+// strings and JSON values are read as templates (`TemplateReader`), in the
+// order they render, since how a body escapes depends on its Content-Type:
+// a reader of a member returns what reads its templates.
 
 ///|
-/// The body of a response, as written: which field gives it, its JSON
-/// Pointer and its value.
-priv enum BodyField {
-  NoBody
-  Inline(String, String)
-  File(String, Bytes)
-  JsonBody(String, Json)
-  EventList(Array[EventDecl])
-  LlmField(LlmDecl)
+/// Reads the strings and JSON values of a Stub as templates.
+priv struct TemplateReader {
+  file : File
+  /// The JSON Pointer of the Stub: a template's own pointer is within it.
+  stub_pointer : String
+  /// The Data buckets the templates may read.
+  buckets : @template.Buckets
+  /// Whether they are templates, or, with `template` off, as written.
+  templated : Bool
+  /// How a text body is escaped, once the headers are read.
+  mut escaping : @template.Escaping
+  /// Whether one of the templates read so far reads Variables, and Data
+  /// buckets.
+  mut reads_variables : Bool
+  mut reads_data : Bool
 }
 
 ///|
-/// A Server-Sent Event as written.
-priv struct EventDecl {
-  delay_ms : Int32
-  /// The event type and its JSON Pointer.
-  event : (String, String)?
-  /// The event ID and its JSON Pointer.
-  id : (String, String)?
-  /// `data` or `json`, and its JSON Pointer.
-  data : EventValue
+/// What stands for a template with a problem, in a set that is not loaded:
+/// it inserts a value, so nothing takes it for literal text.
+let broken_text : @template.Text = match
+  @template.Text::parse("${path}", pointer="", kind=Body(Plain)) {
+  Ok(text) => text
+  Err(_) => abort("a reference to the path is a template")
 }
 
 ///|
-priv enum EventValue {
-  NoData
-  Data(String, String)
-  JsonData(String, Json)
+/// As `broken_text`, for a structured template.
+let broken_json : @template.Structured = match
+  @template.Structured::parse(Json::string("${path}"), pointer="") {
+  Ok(json) => json
+  Err(_) => abort("a reference to the path is a template")
 }
 
 ///|
-/// An `llm` as written: its declaration and timing, which are never
-/// templates, and its strings, each with its JSON Pointer, which make the
-/// reply's strings as written or are parsed as its templates.
-priv struct LlmDecl {
-  declaration : @llm.Declaration
-  timing : LlmTiming
-  /// The JSON Pointer of `llm`.
-  pointer : String
-  /// `text` and its JSON Pointer, when given.
-  text : (String, String)?
-  /// Each element of `chunks` and its JSON Pointer, when given.
-  chunks : Array[(String, String)]?
-  /// `id` and its JSON Pointer, when given.
-  id : (String, String)?
-  /// `model` and its JSON Pointer, when given.
-  model : (String, String)?
-  /// The tool calls that give both a name and arguments, in the order
-  /// written.
-  tool_calls : Array[ToolCallDecl]
-  /// The `message` of a valid `error` and its JSON Pointer.
-  error_message : (String, String)?
+/// Reads `source`, the string at `pointer`, of the kind `kind`, and reports
+/// its problem, if it has one.
+fn TemplateReader::text(
+  self : TemplateReader,
+  source : String,
+  pointer : String,
+  kind : @template.TextKind,
+) -> @template.Text {
+  let pointer = template_pointer(self.stub_pointer, pointer)
+  if !self.templated {
+    return @template.Text::as_written(source, pointer~)
+  }
+  match
+    @template.Text::parse(
+      source,
+      pointer~,
+      kind~,
+      env=self.file.env,
+      buckets=self.buckets,
+    ) {
+    Ok(text) => {
+      self.reads_variables = self.reads_variables || text.reads_vars()
+      self.reads_data = self.reads_data || text.reads_data()
+      text
+    }
+    Err(problem) => {
+      self.file.report_template_problem(self.stub_pointer, problem)
+      broken_text
+    }
+  }
 }
 
 ///|
-/// A tool call as written: each field with its JSON Pointer.
-priv struct ToolCallDecl {
-  name : (String, String)
-  /// An object or a string.
-  arguments : (Json, String)
-  id : (String, String)?
+/// Reads `source`, the JSON value at `pointer`, which messages name as
+/// `role` says, by default `json`, and reports every problem in it.
+fn TemplateReader::json(
+  self : TemplateReader,
+  source : Json,
+  pointer : String,
+  role? : String,
+) -> @template.Structured {
+  let pointer = template_pointer(self.stub_pointer, pointer)
+  if !self.templated {
+    return @template.Structured::as_written(source, pointer~)
+  }
+  match
+    @template.Structured::parse(
+      source,
+      pointer~,
+      env=self.file.env,
+      buckets=self.buckets,
+      role?,
+    ) {
+    Ok(json) => {
+      self.reads_variables = self.reads_variables || json.reads_vars()
+      self.reads_data = self.reads_data || json.reads_data()
+      json
+    }
+    Err(problems) => {
+      for problem in problems {
+        self.file.report_template_problem(self.stub_pointer, problem)
+      }
+      broken_json
+    }
+  }
 }
 
 ///|
-/// A gRPC Stub's `grpc` as written: its status, its message with its JSON
-/// Pointer, which is parsed as a template with `template` on, its
-/// trailing metadata as (name, value, JSON Pointer of the value), as
-/// `File::read_headers` reads metadata, whose values are parsed as
-/// templates with `template` on, and its error details with the JSON
-/// Pointer of `details`.
-priv struct GrpcDecl {
-  status : @grpc.Status
-  message : (String, String)?
-  trailers : Array[(String, String, String)]
-  details : (Array[Json], String)?
+/// Reads the values of `headers`, the header fields of the response as
+/// (name, value, JSON Pointer of the value), and how its `Content-Type`,
+/// which is never templated, escapes a text body.
+fn TemplateReader::headers(
+  self : TemplateReader,
+  headers : Array[(String, String, String)],
+) -> ReadOnlyArray[(String, @template.Text)] {
+  let fields = []
+  for header in headers {
+    let (name, value, pointer) = header
+    if name.to_lower() == "content-type" {
+      self.escaping = @template.escaping_for(Some(value))
+      if self.templated && value.contains("${") {
+        self.file.error(
+          pointer, "template: Content-Type is never templated, so it cannot contain ${",
+        )
+        continue
+      }
+    }
+    fields.push((name, self.text(value, pointer, HeaderValue)))
+  }
+  ReadOnlyArray::from_array(fields)
+}
+
+///|
+/// Reads the body `source`, at `pointer`: `body`, or a body file as text.
+fn TemplateReader::body(
+  self : TemplateReader,
+  source : String,
+  pointer : String,
+) -> BodyTemplate {
+  Value(Text(self.text(source, pointer, Body(self.escaping))))
+}
+
+///|
+/// The body of a response that gives none: an empty text.
+fn TemplateReader::no_body(self : TemplateReader) -> BodyTemplate {
+  self.body("", child_pointer(self.stub_pointer, "response"))
+}
+
+///|
+/// Reads the body file `bytes`, which `bodyFile` at `pointer` names: its
+/// bytes as they are, or, as a template, its text.
+fn TemplateReader::body_file(
+  self : TemplateReader,
+  bytes : Bytes,
+  pointer : String,
+) -> BodyTemplate {
+  if !self.templated {
+    return Bytes(bytes)
+  }
+  try @utf8.decode(bytes) catch {
+    _ => {
+      self.file.error(
+        pointer, "template: the body file is not UTF-8, so it cannot be a template",
+      )
+      Bytes(bytes)
+    }
+  } noraise {
+    source => self.body(source, pointer)
+  }
 }
 
 ///|
@@ -155,27 +244,16 @@ fn File::read_response(
   descriptor_set~ : @protobuf.DescriptorSet?,
 ) -> Response {
   let grpc = descriptor_set is Some(_)
-  let mut status = 0
-  let headers : Array[(String, String, String)] = []
-  let mut body : BodyField = NoBody
-  let mut template = false
-  let mut grpc_reply : GrpcDecl? = None
   guard json is Object(response) else {
     self.error(pointer, "must be an object")
-    return {
-      status,
-      headers: Written(ReadOnlyArray::from_array([])),
-      body: Bytes(b""),
-      serves_ranges: false,
-      reads_variables: false,
-      reads_data: false,
-      encoded: None,
-      grpc: None,
-    }
+    return no_response
   }
-  // An `llm` needs it before it is read below: its text is known only once
-  // rendered.
   let templated = response.get("template") is Some(True)
+  // Every gRPC reply has the HTTP status 200, which the Journal records.
+  let mut status = if grpc { 200 } else { 0 }
+  let headers : Array[(String, String, String)] = []
+  let mut body : (TemplateReader) -> BodyTemplate = TemplateReader::no_body
+  let mut reply : GrpcReader? = None
   for key, value in response {
     let field = child_pointer(pointer, key)
     match key {
@@ -184,24 +262,24 @@ fn File::read_response(
         headers.append(
           self.read_headers(field, value, metadata=grpc, templated~),
         )
-      "body" => body = Inline(field, self.string(field, value).unwrap_or(""))
-      "bodyFile" => body = File(field, self.read_body_file(field, value))
-      "json" => body = JsonBody(field, value)
-      "events" => body = EventList(self.read_events(field, value))
-      "llm" =>
-        body = match self.read_llm(field, value, templated~) {
-          Some(reply) => LlmField(reply)
-          None => NoBody
-        }
+      "body" => {
+        let text = self.string(field, value).unwrap_or("")
+        body = reader => reader.body(text, field)
+      }
+      "bodyFile" => {
+        let bytes = self.read_body_file(field, value)
+        body = reader => reader.body_file(bytes, field)
+      }
+      "json" => body = reader => Value(Json(reader.json(value, field)))
+      "events" => body = self.read_events(field, value)
+      "llm" => body = self.read_llm(field, value, templated~)
       "template" =>
-        match value {
-          True => template = true
-          False => template = false
-          _ => self.error(field, "must be true or false")
+        if !(value is (True | False)) {
+          self.error(field, "must be true or false")
         }
       "grpc" =>
-        if grpc {
-          grpc_reply = self.read_reply_grpc(field, value, templated~)
+        if descriptor_set is Some(set) {
+          reply = self.read_reply_grpc(field, value, set, templated~)
         } else {
           self.error(
             field, "is only for gRPC Stubs, and this is an HTTP Stub: its exact path names no method of its Mock's Descriptor set",
@@ -210,8 +288,70 @@ fn File::read_response(
       _ => self.unknown_field(field)
     }
   }
+  self.check_response_members(pointer, response, reply, grpc~)
+  // A JSON body is sent as JSON unless the Stub says otherwise. A gRPC
+  // Stub's reply is a message, encoded from it.
+  if !grpc &&
+    response.contains("json") &&
+    !headers.iter().any(header => header.0.to_lower() == "content-type") {
+    headers.push(("Content-Type", "application/json", pointer))
+  }
+  let reader = TemplateReader::{
+    file: self,
+    stub_pointer,
+    buckets,
+    templated,
+    escaping: Plain,
+    reads_variables: false,
+    reads_data: false,
+  }
+  let fields = reader.headers(headers)
+  let body = body(reader)
+  let templates = Templates::{
+    headers: fields,
+    body,
+    grpc: reply.map(reply => (reply.read)(reader)),
+  }
+  let response = {
+    status,
+    content: if templated {
+      Templated(templates)
+    } else {
+      Written(
+        self.render_written(stub_pointer, pointer, templates, descriptor_set),
+      )
+    },
+    // A 200 from a body file, without templates, serves byte ranges, unless
+    // its headers give Content-Range or Accept-Ranges themselves.
+    serves_ranges: status == 200 &&
+    body is Bytes(_) &&
+    !headers
+    .iter()
+    .any(header => header.0.to_lower() is ("content-range" | "accept-ranges")),
+    reads_variables: reader.reads_variables,
+    reads_data: reader.reads_data,
+    // A gRPC Stub's reply is encoded once its Stub is checked.
+    encoded: None,
+  }
+  if grpc {
+    self.check_metadata_size(pointer, response)
+  }
+  response
+}
+
+///|
+/// Reports which members of `response`, the response at `pointer`, cannot
+/// go together, and a missing `status`, which only an HTTP Stub's response
+/// needs. `reply` is what its `grpc` gives, for a gRPC Stub's.
+fn File::check_response_members(
+  self : File,
+  pointer : String,
+  response : Map[String, Json],
+  reply : GrpcReader?,
+  grpc~ : Bool,
+) -> Unit {
   // A unary call gets a reply message or an error, never both.
-  if grpc_reply is Some({ status, .. }) &&
+  if reply is Some({ status, .. }) &&
     !(status is Ok) &&
     response.contains("json") {
     self.error(
@@ -220,16 +360,14 @@ fn File::read_response(
     )
   }
   // gRPC sends error details only with an error.
-  if grpc_reply is Some({ status: Ok, details: Some((details, field)), .. }) &&
-    details.length() > 0 {
+  if reply is Some({ status: Ok, .. }) &&
+    response.get("grpc") is Some(Object({ "details": Array([_, ..]), .. })) {
     self.error(
-      field, "is not allowed with the gRPC status OK: gRPC sends error details only with an error",
+      grpc_details_pointer(pointer),
+      "is not allowed with the gRPC status OK: gRPC sends error details only with an error",
     )
   }
-  if grpc {
-    // Every gRPC reply has the HTTP status 200, which the Journal records.
-    status = 200
-  } else {
+  if !grpc {
     self.require(response, pointer, "status")
   }
   let bodies = ["body", "bodyFile", "json", "events", "llm"].filter(key => {
@@ -242,168 +380,58 @@ fn File::read_response(
       "has \{given}; give at most one of \"body\", \"bodyFile\", \"json\", \"events\" and \"llm\"",
     )
   }
-  // A JSON body is sent as JSON unless the Stub says otherwise. A gRPC
-  // Stub's reply is a message, encoded from it.
-  if !grpc &&
-    body is JsonBody(_, _) &&
-    !headers.iter().any(header => header.0.to_lower() == "content-type") {
-    headers.push(("Content-Type", "application/json", pointer))
+}
+
+///|
+/// What `templates`, those of the response as written at `pointer` of the
+/// Stub at `stub_pointer`, give to every request. Reports an LLM reply
+/// whose JSON reply or stream takes more than `@llm.max_reply_bytes` once
+/// encoded, as `@llm.check_reply_size` finds. The error details of a gRPC
+/// Stub, whose Mock's set is `set`, are encoded with it.
+fn File::render_written(
+  self : File,
+  stub_pointer : String,
+  pointer : String,
+  templates : Templates,
+  set : @protobuf.DescriptorSet?,
+) -> Rendered {
+  let rendered = templates.render(
+    @template.Context::as_written(),
+    grpc=set is Some(_),
+  ) catch {
+    // It inserts nothing, no bound holds it, and its metadata and its tool
+    // call ids are checked as it is read.
+    RenderError(at~, message~) =>
+      abort("a value as written at \{at}: \{message}")
   }
-  let (headers, body, serves_ranges) = if template {
-    // Templates that fail to parse are reported, and the set is not loaded,
-    // so the response they leave is never sent. Its headers stay templated,
-    // so that the load counts none of its blocks, as for any templated
-    // reply.
-    match self.parse_templates(stub_pointer, headers, body, buckets~) {
-      Some((headers, body)) =>
-        (ResponseHeaders::Templated(headers), body, false)
-      None =>
-        (
-          ResponseHeaders::Templated(ReadOnlyArray::from_array([])),
-          Bytes(b""),
-          false,
-        )
-    }
-  } else {
-    let written = ReadOnlyArray::from_iter(
-      headers.iter().map(header => (header.0, header.1)),
-    )
-    // A 200 from a body file, without templates, serves byte ranges, unless
-    // its headers give Content-Range or Accept-Ranges themselves.
-    let from_file = match body {
-      File(_, _) => true
-      NoBody | Inline(_, _) | JsonBody(_, _) | EventList(_) | LlmField(_) =>
-        false
-    }
-    let serves_ranges = status == 200 &&
-      from_file &&
-      !headers
-      .iter()
-      .any(header => header.0.to_lower() is ("content-range" | "accept-ranges"))
-    let body : ResponseBody = match body {
-      NoBody => Bytes(b"")
-      Inline(_, text) => Bytes(@utf8.encode(text))
-      File(_, bytes) => Bytes(bytes)
-      JsonBody(_, value) => Bytes(@template.compact_json_bytes(value))
-      EventList(events) =>
-        Events(
-          ReadOnlyArray::from_iter(
-            events
-            .iter()
-            .map(event => SseEvent::{
-              delay_ms: event.delay_ms,
-              event: event.event.map(field => field.0),
-              id: event.id.map(field => field.0),
-              data: match event.data {
-                NoData => ""
-                Data(_, data) => data
-                JsonData(_, value) => @template.compact_json(value)
-              },
-            }),
-          ),
-        )
-      LlmField(llm) => Llm(self.written_llm(stub_pointer, llm))
-    }
-    (ResponseHeaders::Written(written), body, serves_ranges)
+  if rendered.body is Llm(reply, strings) &&
+    @llm.check_reply_size(reply.declaration, strings) is Err(message) {
+    self.error(stub_pointer + reply.pointer, message)
   }
-  let grpc_reply : GrpcReply? = match grpc_reply {
-    None => None
-    Some({ status, message: message_decl, trailers, details, }) => {
-      let message : GrpcMessage? = match message_decl {
-        None => None
-        Some((text, field)) =>
-          if template {
-            // A message that fails to parse is reported, and the set is
-            // not loaded, so the reply it leaves is never sent.
-            match
-              @template.Text::parse(
-                text,
-                pointer=template_pointer(stub_pointer, field),
-                kind=Body(Plain),
-                env=self.env,
-                buckets~,
-              ) {
-              Ok(template) => Some(Templated(template))
-              Err(problem) => {
-                self.report_template_problem(stub_pointer, problem)
-                None
-              }
-            }
-          } else {
-            Some(Written(text))
-          }
-      }
-      let trailers : ResponseHeaders = if template {
-        Templated(self.parse_header_values(stub_pointer, trailers, buckets~))
-      } else {
-        Written(
-          ReadOnlyArray::from_iter(
-            trailers.iter().map(trailer => (trailer.0, trailer.1)),
-          ),
-        )
-      }
-      let details = match (details, descriptor_set) {
-        // Details with OK are a problem, reported above, and no details
-        // send no status.
-        (Some((details, field)), Some(set)) if !(status is Ok) &&
-          details.length() > 0 =>
-          self.read_details(
-            stub_pointer,
-            field,
-            details,
-            set,
-            status,
-            message_decl.map_or("", written => written.0),
-            template~,
-            buckets~,
-          )
-        _ => no_grpc_details
-      }
-      Some({ status, message, trailers, details, })
-    }
+  guard set is Some(set) &&
+    rendered.grpc is Some(reply) &&
+    !reply.details.is_empty() else {
+    return rendered
   }
-  // Whether the templated message, trailers or details read Variables,
-  // and Data buckets.
-  let (message_vars, message_data) = match grpc_reply {
-    Some({ message, trailers, details, .. }) => {
-      let (vars, data) = match message {
-        Some(Templated(text)) => (text.reads_vars(), text.reads_data())
-        _ => (false, false)
-      }
-      let (details_vars, details_data) = match details {
-        Templated(templates) =>
-          (
-            templates.any(@template.Structured::reads_vars),
-            templates.any(@template.Structured::reads_data),
-          )
-        Written(_, _) => (false, false)
-      }
-      (
-        vars || details_vars || trailers.reads(@template.Text::reads_vars),
-        data || details_data || trailers.reads(@template.Text::reads_data),
-      )
-    }
-    None => (false, false)
-  }
-  let response = {
-    status,
-    headers,
-    body,
-    serves_ranges,
-    reads_variables: headers.reads(@template.Text::reads_vars) ||
-    body.reads(@template.Text::reads_vars, @template.Structured::reads_vars) ||
-    message_vars,
-    reads_data: headers.reads(@template.Text::reads_data) ||
-    body.reads(@template.Text::reads_data, @template.Structured::reads_data) ||
-    message_data,
-    // A gRPC Stub's reply is encoded once its Stub is checked.
-    encoded: None,
-    grpc: grpc_reply,
-  }
-  if grpc {
-    self.check_metadata_size(pointer, response)
-  }
-  response
+  let encoded_status = self.encode_details(
+    grpc_details_pointer(pointer),
+    reply,
+    set,
+  )
+  { ..rendered, grpc: Some({ ..reply, encoded_status, }), }
+}
+
+///|
+/// The JSON Pointer of the error details of the reply at `pointer`.
+fn grpc_details_pointer(pointer : String) -> String {
+  child_pointer(child_pointer(pointer, "grpc"), "details")
+}
+
+///|
+/// A gRPC Stub's `grpc`, checked, and what reads its templates.
+priv struct GrpcReader {
+  status : @grpc.Status
+  read : (TemplateReader) -> GrpcTemplates
 }
 
 ///|
@@ -412,15 +440,16 @@ fn File::read_response(
 /// `OK`, `message`, any string, `trailers`, the trailing metadata, in the
 /// shape of `headers` and under gRPC's rules, as `File::read_headers`
 /// reads metadata, whose values are templates when `templated`, and
-/// `details`, an array of error details, which `File::read_details` reads
-/// once the reply's status and message are known. Returns `None` when it
-/// is not an object.
+/// `details`, an array of error details of types of `set`, which are read
+/// only for an error (`File::read_details`). Returns `None` when it is not
+/// an object.
 fn File::read_reply_grpc(
   self : File,
   pointer : String,
   json : Json,
+  set : @protobuf.DescriptorSet,
   templated~ : Bool,
-) -> GrpcDecl? {
+) -> GrpcReader? {
   guard json is Object(grpc) else {
     self.error(pointer, "must be an object")
     return None
@@ -428,7 +457,7 @@ fn File::read_reply_grpc(
   let mut status : @grpc.Status = Ok
   let mut message = None
   let trailers = []
-  let mut details = None
+  let mut details = []
   for key, value in grpc {
     let field = child_pointer(pointer, key)
     match key {
@@ -438,290 +467,41 @@ fn File::read_reply_grpc(
             status = named
           _ => self.error(field, "must be a gRPC status name: \{status_names}")
         }
-      "message" =>
-        if self.string(field, value) is Some(text) {
-          message = Some((text, field))
-        }
+      "message" => message = self.string(field, value)
       "trailers" =>
         trailers.append(
           self.read_headers(field, value, metadata=true, templated~),
         )
-      "details" =>
-        if value is Array(items) {
-          details = Some((items, field))
-        } else {
-          self.error(field, "must be an array")
-        }
+      "details" => details = self.array(field, value)
       _ => self.unknown_field(field)
     }
   }
-  Some({ status, message, trailers, details, })
-}
-
-///|
-/// Parses `fields`, header fields as (name, value, JSON Pointer of the
-/// value) of a response with `template` on, such as a gRPC reply's
-/// trailing metadata, each value as a text template of a header value, and
-/// reports every problem in them. `stub_pointer` is the JSON Pointer of
-/// the Stub: a template's own pointer is within the Stub. The templates may
-/// read the Data buckets `buckets`. Returns the fields that parse: a
-/// response with a problem is never sent, since the set is not loaded.
-fn File::parse_header_values(
-  self : File,
-  stub_pointer : String,
-  fields : Array[(String, String, String)],
-  buckets~ : @template.Buckets,
-) -> ReadOnlyArray[(String, @template.Text)] {
-  let parsed = []
-  for field in fields {
-    let (name, value, pointer) = field
-    match
-      @template.Text::parse(
-        value,
-        pointer=template_pointer(stub_pointer, pointer),
-        kind=HeaderValue,
-        env=self.env,
-        buckets~,
-      ) {
-      Ok(template) => parsed.push((name, template))
-      Err(problem) => self.report_template_problem(stub_pointer, problem)
+  let read = (reader : TemplateReader) => {
+    let message = message.map(text => {
+      reader.text(text, child_pointer(pointer, "message"), Body(Plain))
+    })
+    let trailers = trailers.map(field => {
+      (field.0, reader.text(field.1, field.2, HeaderValue))
+    })
+    let details = if status is Ok {
+      []
+    } else {
+      self.read_details(reader, child_pointer(pointer, "details"), details, set)
+    }
+    GrpcTemplates::{
+      status,
+      message,
+      trailers: ReadOnlyArray::from_array(trailers),
+      details: ReadOnlyArray::from_array(details),
     }
   }
-  ReadOnlyArray::from_array(parsed)
+  Some({ status, read, })
 }
 
 ///|
 /// gRPC's seventeen status names, in the order of their codes, as a
 /// problem lists them.
 let status_names : String = "OK, CANCELLED, UNKNOWN, INVALID_ARGUMENT, DEADLINE_EXCEEDED, NOT_FOUND, ALREADY_EXISTS, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, ABORTED, OUT_OF_RANGE, UNIMPLEMENTED, INTERNAL, UNAVAILABLE, DATA_LOSS or UNAUTHENTICATED"
-
-///|
-/// Parses the templates of a response with `template` on, from its header
-/// fields as (name, value, JSON Pointer) and its body, and reports every
-/// problem in them. Returns the header fields, their values text
-/// templates, and the body: its templates, or an LLM reply with its
-/// templates, or `None` when one of them has a problem. `stub_pointer` is
-/// the JSON Pointer of the Stub: a template's own pointer is within the
-/// Stub. The templates may read the Data buckets `buckets`.
-fn File::parse_templates(
-  self : File,
-  stub_pointer : String,
-  headers : Array[(String, String, String)],
-  body : BodyField,
-  buckets~ : @template.Buckets,
-) -> (ReadOnlyArray[(String, @template.Text)], ResponseBody)? {
-  let mut ok = true
-  let report = (problem : @template.Problem) => {
-    self.report_template_problem(stub_pointer, problem)
-    ok = false
-  }
-  let text = (source : String, pointer : String, kind : @template.TextKind) => {
-    match
-      @template.Text::parse(
-        source,
-        pointer=template_pointer(stub_pointer, pointer),
-        kind~,
-        env=self.env,
-        buckets~,
-      ) {
-      Ok(text) => Some(text)
-      Err(problem) => {
-        report(problem)
-        None
-      }
-    }
-  }
-  let structured = (value : Json, pointer : String) => {
-    match
-      @template.Structured::parse(
-        value,
-        pointer=template_pointer(stub_pointer, pointer),
-        env=self.env,
-        buckets~,
-      ) {
-      Ok(template) => Some(template)
-      Err(problems) => {
-        problems.each(report)
-        None
-      }
-    }
-  }
-  let mut content_type = None
-  let header_templates = []
-  for header in headers {
-    let (name, value, pointer) = header
-    if name.to_lower() == "content-type" {
-      content_type = Some(value)
-      if value.contains("${") {
-        self.error(
-          pointer, "template: Content-Type is never templated, so it cannot contain ${",
-        )
-        ok = false
-        continue
-      }
-    }
-    if text(value, pointer, HeaderValue) is Some(template) {
-      header_templates.push((name, template))
-    }
-  }
-  let escaping = @template.escaping_for(content_type)
-  let empty = (pointer : String) => {
-    text("", pointer, Body(escaping)).map(text => {
-      ResponseBody::Template(Text(text))
-    })
-  }
-  let body : ResponseBody? = match body {
-    NoBody => empty(child_pointer(stub_pointer, "response"))
-    Inline(pointer, source) =>
-      text(source, pointer, Body(escaping)).map(text => Template(Text(text)))
-    File(pointer, bytes) =>
-      try @utf8.decode(bytes) catch {
-        _ => {
-          self.error(
-            pointer, "template: the body file is not UTF-8, so it cannot be a template",
-          )
-          None
-        }
-      } noraise {
-        source =>
-          text(source, pointer, Body(escaping)).map(text => Template(Text(text)))
-      }
-    JsonBody(pointer, value) =>
-      structured(value, pointer).map(json => Template(Json(json)))
-    EventList(events) => {
-      let templates = []
-      for event in events {
-        let line = (field : (String, String)?) => {
-          match field {
-            None => Some(None)
-            Some((value, pointer)) =>
-              text(value, pointer, EventLine).map(text => Some(text))
-          }
-        }
-        // Each field is parsed, so that every problem is reported.
-        let event_type = line(event.event)
-        let id = line(event.id)
-        let data = match event.data {
-          NoData => None
-          Data(pointer, source) =>
-            text(source, pointer, EventData).map(text => EventData::Text(text))
-          JsonData(pointer, value) =>
-            structured(value, pointer).map(json => EventData::Json(json))
-        }
-        if event_type is Some(event_type) &&
-          id is Some(id) &&
-          data is Some(data) {
-          templates.push(EventTemplate::{
-            delay_ms: event.delay_ms,
-            event: event_type,
-            id,
-            data,
-          })
-        }
-      }
-      Some(Template(Events(ReadOnlyArray::from_array(templates))))
-    }
-    LlmField(llm) => {
-      // Never escaped: smock writes what they give into the JSON it builds.
-      let kind = @template.TextKind::Body(Plain)
-      // `Some(None)` for a field left out, `None` for one with a problem.
-      let optional = (field : (String, String)?) => {
-        match field {
-          None => Some(None)
-          Some((source, pointer)) =>
-            text(source, pointer, kind).map(text => Some(text))
-        }
-      }
-      // Each field is parsed, so that every problem is reported.
-      let id = optional(llm.id)
-      let model = optional(llm.model)
-      let reply_text = match (llm.chunks, llm.text) {
-        (Some(chunks), _) => {
-          let parsed = []
-          for chunk in chunks {
-            if text(chunk.0, chunk.1, kind) is Some(chunk) {
-              parsed.push(chunk)
-            }
-          }
-          if parsed.length() == chunks.length() {
-            Some(LlmText::Chunks(ReadOnlyArray::from_array(parsed)))
-          } else {
-            None
-          }
-        }
-        (None, Some((source, pointer))) =>
-          text(source, pointer, kind).map(text => LlmText::Whole(text))
-        (None, None) =>
-          text("", child_pointer(llm.pointer, "text"), kind).map(text => {
-            LlmText::Whole(text)
-          })
-      }
-      let tool_calls = []
-      // The call ids with no expression, which are checked as written.
-      let literal_ids = []
-      for call in llm.tool_calls {
-        let id = optional(call.id)
-        if id is Some(Some(id)) &&
-          id.literal() is Some(value) &&
-          call.id is Some((_, pointer)) {
-          literal_ids.push((value, pointer))
-        }
-        let name = text(call.name.0, call.name.1, kind)
-        let arguments = match call.arguments {
-          (String(source), pointer) =>
-            text(source, pointer, kind).map(text => {
-              ArgumentsTemplate::Text(text)
-            })
-          (value, pointer) =>
-            match
-              @template.Structured::parse(
-                value,
-                pointer=template_pointer(stub_pointer, pointer),
-                env=self.env,
-                buckets~,
-                role="a tool call's arguments",
-              ) {
-              Ok(template) => Some(ArgumentsTemplate::Json(template))
-              Err(problems) => {
-                problems.each(report)
-                None
-              }
-            }
-        }
-        if id is Some(id) && name is Some(name) && arguments is Some(arguments) {
-          tool_calls.push(ToolCallTemplate::{ id, name, arguments, })
-        }
-      }
-      // Templated ids are compared when they are rendered.
-      self.check_tool_call_ids(literal_ids)
-      let error_message = optional(llm.error_message)
-      if id is Some(id) &&
-        model is Some(model) &&
-        reply_text is Some(reply_text) &&
-        tool_calls.length() == llm.tool_calls.length() &&
-        error_message is Some(error_message) {
-        Some(
-          Llm({
-            declaration: llm.declaration,
-            strings: LlmStrings::Templated({
-              id,
-              model,
-              text: reply_text,
-              tool_calls: ReadOnlyArray::from_array(tool_calls),
-              error_message,
-            }),
-            timing: llm.timing,
-            pointer: template_pointer(stub_pointer, llm.pointer),
-          }),
-        )
-      } else {
-        None
-      }
-    }
-  }
-  guard ok && body is Some(body) else { return None }
-  Some((ReadOnlyArray::from_array(header_templates), body))
-}
 
 ///|
 /// The JSON Pointer `pointer`, of a field of the Stub at `stub_pointer`,
@@ -742,13 +522,14 @@ fn File::report_template_problem(
 }
 
 ///|
-/// Reads the Server-Sent Events of a response.
+/// Reads the Server-Sent Events of a response, the value `json` at
+/// `pointer`.
 fn File::read_events(
   self : File,
   pointer : String,
   json : Json,
-) -> Array[EventDecl] {
-  let events = []
+) -> (TemplateReader) -> BodyTemplate {
+  let events : Array[(TemplateReader) -> EventTemplate] = []
   for i, event in self.array(pointer, json) {
     let event_pointer = child_pointer(pointer, i.to_string())
     guard event is Object(fields) else {
@@ -758,23 +539,24 @@ fn File::read_events(
     let mut delay_ms = 0
     let mut event_type = None
     let mut id = None
-    let mut data = NoData
+    let mut data : (TemplateReader) -> ValueTemplate = _ => Text(broken_text)
     for key, value in fields {
       let field = child_pointer(event_pointer, key)
       match key {
         "delay" => delay_ms = self.read_milliseconds(field, value).unwrap_or(0)
         "event" =>
-          event_type = self
-            .string_without(field, value, "\r\n", "must be one line")
-            .map(value => (value, field))
+          event_type = self.string_without(
+            field, value, "\r\n", "must be one line",
+          )
         "id" =>
-          id = self
-            .string_without(
-              field, value, "\u{0}\r\n", "must be one line without NUL characters",
-            )
-            .map(value => (value, field))
-        "data" => data = Data(field, self.string(field, value).unwrap_or(""))
-        "json" => data = JsonData(field, value)
+          id = self.string_without(
+            field, value, "\u{0}\r\n", "must be one line without NUL characters",
+          )
+        "data" => {
+          let text = self.string(field, value).unwrap_or("")
+          data = reader => Text(reader.text(text, field, EventData))
+        }
+        "json" => data = reader => Json(reader.json(value, field))
         _ => self.unknown_field(field)
       }
     }
@@ -786,9 +568,20 @@ fn File::read_events(
       (false, false) => self.error(event_pointer, "needs \"data\" or \"json\"")
       _ => ()
     }
-    events.push(EventDecl::{ delay_ms, event: event_type, id, data, })
+    events.push(reader => {
+      let line = (text : String?, key : String) => {
+        text.map(text => {
+          reader.text(text, child_pointer(event_pointer, key), EventLine)
+        })
+      }
+      let event = line(event_type, "event")
+      let id = line(id, "id")
+      { delay_ms, event, id, data: data(reader), }
+    })
   }
-  events
+  reader => {
+    Events(ReadOnlyArray::from_iter(events.iter().map(event => event(reader))))
+  }
 }
 
 ///|
@@ -799,29 +592,30 @@ fn File::read_events(
 /// out; the reply's `id` and `model`, generated and the request's when left
 /// out; `usage`, 0 tokens when left out; `stopReason`, a word of that API,
 /// derived when left out; `timing`, no waits when left out; and `error`, a
-/// mid-stream error, none when left out. It has none when `api` is missing
-/// or names no API, and then neither the stop reason nor the error is
-/// checked. When `templated`, the response has `template` on, so the
+/// mid-stream error, none when left out. There is no body when `api` is
+/// missing or names no API, and then neither the stop reason nor the error
+/// is checked. When `templated`, the response has `template` on, so the
 /// error's `after` is not checked against the text, which is known only
-/// once it is rendered. The strings are kept with their JSON Pointers, and
-/// are parsed as templates once the whole response is read.
+/// once it is rendered. Two tool calls whose ids insert nothing and are the
+/// same are refused, since the call ids of a reply must differ; others are
+/// compared when they are rendered.
 fn File::read_llm(
   self : File,
   pointer : String,
   json : Json,
   templated~ : Bool,
-) -> LlmDecl? {
+) -> (TemplateReader) -> BodyTemplate {
   guard json is Object(fields) else {
     self.error(pointer, "must be an object")
-    return None
+    return TemplateReader::no_body
   }
   let mut api = None
-  let mut text = None
-  let mut chunks = None
+  let mut text : String? = None
+  let mut chunks : Array[String]? = None
   let mut chunk_size = None
   let mut tool_calls = []
-  let mut id = None
-  let mut model = None
+  let mut id : String? = None
+  let mut model : String? = None
   let mut usage = @llm.Usage(input=0, output=0)
   let mut timing = { first: None, interval: None, }
   for key, value in fields {
@@ -832,7 +626,7 @@ fn File::read_llm(
           Ok(named) => api = Some(named)
           Err(message) => self.error(field, message)
         }
-      "text" => text = Some((self.string(field, value).unwrap_or(""), field))
+      "text" => text = self.string(field, value)
       "chunks" => chunks = Some(self.read_chunks(field, value))
       "chunkSize" =>
         chunk_size = self
@@ -844,8 +638,8 @@ fn File::read_llm(
           )
           .map(n => n.to_int())
       "toolCalls" => tool_calls = self.read_tool_calls(field, value)
-      "id" => id = self.string(field, value).map(id => (id, field))
-      "model" => model = self.string(field, value).map(model => (model, field))
+      "id" => id = self.string(field, value)
+      "model" => model = self.string(field, value)
       "usage" => usage = self.read_usage(field, value)
       // Checked below, against the API, which may come after them.
       "stopReason" | "error" => ()
@@ -857,52 +651,86 @@ fn File::read_llm(
   if fields.contains("text") && fields.contains("chunks") {
     self.error(pointer, "has \"text\" and \"chunks\"; give at most one of them")
   }
-  guard api is Some(api) else { return None }
-  let stop_reason = match fields.get("stopReason") {
-    Some(value) =>
-      match @llm.read_stop_reason(api, value) {
-        Ok(reason) => Some(reason)
-        Err(message) => {
-          self.error(child_pointer(pointer, "stopReason"), message)
-          None
-        }
+  guard api is Some(api) else { return TemplateReader::no_body }
+  // The text as written: with `chunks`, their join, in place of `text`. A
+  // template's is known only once rendered.
+  let whole = match chunks {
+    _ if templated => None
+    Some(chunks) => Some(chunks.join(""))
+    None => Some(text.unwrap_or(""))
+  }
+  let (stop_reason, error) = self.read_llm_ending(api, pointer, fields, whole)
+  let declaration = @llm.Declaration(
+    api~,
+    chunk_size?,
+    usage~,
+    stop_reason?,
+    error?=error.map(error => error.0),
+  )
+  reader => {
+    // Never escaped: smock writes what they give into the JSON it builds.
+    let read = (source : String, pointer : String) => {
+      reader.text(source, pointer, Body(Plain))
+    }
+    let id = id.map(id => read(id, child_pointer(pointer, "id")))
+    let model = model.map(model => read(model, child_pointer(pointer, "model")))
+    let text : LlmText = match chunks {
+      Some(chunks) => {
+        let at = child_pointer(pointer, "chunks")
+        let pieces = chunks.mapi((i, chunk) => {
+          read(chunk, child_pointer(at, i.to_string()))
+        })
+        Chunks(ReadOnlyArray::from_array(pieces))
       }
+      None => Whole(read(text.unwrap_or(""), child_pointer(pointer, "text")))
+    }
+    let tool_calls = tool_calls.map(call => call(reader))
+    self.check_tool_call_ids(reader.stub_pointer, tool_calls)
+    let error_message = error.map(error => {
+      read(error.1, child_pointer(child_pointer(pointer, "error"), "message"))
+    })
+    Llm(
+      {
+        declaration,
+        timing,
+        pointer: template_pointer(reader.stub_pointer, pointer),
+      },
+      {
+        id,
+        model,
+        text,
+        tool_calls: ReadOnlyArray::from_array(tool_calls),
+        error_message,
+      },
+    )
+  }
+}
+
+///|
+/// Reads how the reply of an `llm` whose API is `api`, `fields` at
+/// `pointer`, ends: its `stopReason` and its `error`, each in the API's own
+/// words, and each none when left out or refused. `text` is the reply's
+/// text, as `File::read_llm_error` takes it.
+fn File::read_llm_ending(
+  self : File,
+  api : @llm.Api,
+  pointer : String,
+  fields : Map[String, Json],
+  text : String?,
+) -> (@llm.StopReason?, (@llm.MidStreamError, String)?) {
+  let mut stop_reason = None
+  if fields.get("stopReason") is Some(value) {
+    match @llm.read_stop_reason(api, value) {
+      Ok(reason) => stop_reason = Some(reason)
+      Err(message) => self.error(child_pointer(pointer, "stopReason"), message)
+    }
+  }
+  let error = match fields.get("error") {
+    Some(value) =>
+      self.read_llm_error(api, child_pointer(pointer, "error"), value, text)
     None => None
   }
-  let mut error = None
-  let mut error_message = None
-  if fields.get("error") is Some(value) {
-    // The text as written: with `chunks`, their join, in place of `text`.
-    // A template's is known only once rendered.
-    let whole = match chunks {
-      _ if templated => None
-      Some(chunks) => Some(chunks.map(chunk => chunk.0).join(""))
-      None => Some(text.map_or("", text => text.0))
-    }
-    let error_pointer = child_pointer(pointer, "error")
-    if self.read_llm_error(api, error_pointer, value, whole)
-      is Some((declared, message)) {
-      error = Some(declared)
-      error_message = Some((message, child_pointer(error_pointer, "message")))
-    }
-  }
-  Some({
-    declaration: @llm.Declaration(
-      api~,
-      chunk_size?,
-      usage~,
-      stop_reason?,
-      error?,
-    ),
-    timing,
-    pointer,
-    text,
-    chunks,
-    id,
-    model,
-    tool_calls,
-    error_message,
-  })
+  (stop_reason, error)
 }
 
 ///|
@@ -978,65 +806,21 @@ fn File::read_llm_error(
 }
 
 ///|
-/// The LLM reply that `llm` declares, its strings as written. Two of its
-/// tool calls with the same `id` are refused, since the call ids of a reply
-/// must differ, and so is a reply whose JSON reply or stream takes more
-/// than `@llm.max_reply_bytes` once encoded, as `@llm.check_reply_size`
-/// finds. `stub_pointer` is the JSON Pointer of its Stub.
-fn File::written_llm(
-  self : File,
-  stub_pointer : String,
-  llm : LlmDecl,
-) -> LlmReply {
-  let ids = []
-  let tool_calls = []
-  for call in llm.tool_calls {
-    if call.id is Some(id) {
-      ids.push(id)
-    }
-    tool_calls.push(
-      @llm.ToolCall(
-        name=call.name.0,
-        arguments=call.arguments.0,
-        id?=call.id.map(id => id.0),
-      ),
-    )
-  }
-  self.check_tool_call_ids(ids)
-  // With `chunks`, the text is their join, in place of `text`.
-  let strings = @llm.Strings(
-    text=llm.text.map_or("", text => text.0),
-    chunks?=llm.chunks.map(chunks => {
-      ReadOnlyArray::from_iter(chunks.iter().map(chunk => chunk.0))
-    }),
-    id?=llm.id.map(id => id.0),
-    model?=llm.model.map(model => model.0),
-    tool_calls=ReadOnlyArray::from_array(tool_calls),
-    error_message?=llm.error_message.map(message => message.0),
-  )
-  if @llm.check_reply_size(llm.declaration, strings) is Err(message) {
-    self.error(llm.pointer, message)
-  }
-  {
-    declaration: llm.declaration,
-    strings: LlmStrings::Written(strings),
-    timing: llm.timing,
-    pointer: template_pointer(stub_pointer, llm.pointer),
-  }
-}
-
-///|
-/// Reports each tool call id of `ids`, given as (id, JSON Pointer) in the
-/// order written, that an earlier one of them has: the call ids of a reply
-/// must differ.
+/// Reports the id of each tool call of `calls`, in the Stub at
+/// `stub_pointer`, that inserts nothing and is the id of an earlier one:
+/// the call ids of a reply must differ.
 fn File::check_tool_call_ids(
   self : File,
-  ids : Array[(String, String)],
+  stub_pointer : String,
+  calls : Array[ToolCallTemplate],
 ) -> Unit {
   // Where each id is given first.
   let first : Map[String, String] = Map([])
-  for entry in ids {
-    let (id, pointer) = entry
+  for call in calls {
+    guard call.id is Some(template) && template.literal() is Some(id) else {
+      continue
+    }
+    let pointer = stub_pointer + template.pointer
     match first.get(id) {
       Some(earlier) =>
         self.error(
@@ -1053,16 +837,14 @@ fn File::check_tool_call_ids(
 /// order the reply sends them. Each one needs `name`, a non-empty text that
 /// no vendor's naming rule checks, and `arguments`, a JSON object or a
 /// string, and may give `id`, its call id, as text. A call that lacks one
-/// of them is left out. Whether two of them have the same `id` is checked
-/// once the response is read, since a templated id is compared when it is
-/// rendered.
+/// of them is left out.
 fn File::read_tool_calls(
   self : File,
   pointer : String,
   json : Json,
-) -> Array[ToolCallDecl] {
+) -> Array[(TemplateReader) -> ToolCallTemplate] {
   let items = self.array(pointer, json)
-  let tool_calls = []
+  let tool_calls : Array[(TemplateReader) -> ToolCallTemplate] = []
   for i, item in items {
     let call_pointer = child_pointer(pointer, i.to_string())
     guard item is Object(fields) else {
@@ -1075,20 +857,38 @@ fn File::read_tool_calls(
     for key, value in fields {
       let field = child_pointer(call_pointer, key)
       match key {
-        "name" => name = self.name(field, value).map(name => (name, field))
+        "name" => name = self.name(field, value)
         "arguments" =>
           match value {
-            Object(_) | String(_) => arguments = Some((value, field))
+            Object(_) | String(_) => arguments = Some(value)
             _ => self.error(field, "must be an object or a string")
           }
-        "id" => id = self.string(field, value).map(id => (id, field))
+        "id" => id = self.string(field, value)
         _ => self.unknown_field(field)
       }
     }
     self.require(fields, call_pointer, "name")
     self.require(fields, call_pointer, "arguments")
     if name is Some(name) && arguments is Some(arguments) {
-      tool_calls.push(ToolCallDecl::{ name, arguments, id, })
+      tool_calls.push(reader => {
+        let read = (source : String, key : String) => {
+          reader.text(source, child_pointer(call_pointer, key), Body(Plain))
+        }
+        let id = id.map(id => read(id, "id"))
+        let name = read(name, "name")
+        let arguments : ValueTemplate = match arguments {
+          String(source) => Text(read(source, "arguments"))
+          object =>
+            Json(
+              reader.json(
+                object,
+                child_pointer(call_pointer, "arguments"),
+                role="a tool call's arguments",
+              ),
+            )
+        }
+        { id, name, arguments, }
+      })
     }
   }
   tool_calls
@@ -1126,13 +926,12 @@ fn File::read_token_count(self : File, pointer : String, json : Json) -> Int64 {
 
 ///|
 /// Reads the `chunks` of an `llm`: a list of at least one text, each one
-/// piece of the reply's text, an empty one included. Each comes with its
-/// JSON Pointer.
+/// piece of the reply's text, an empty one included.
 fn File::read_chunks(
   self : File,
   pointer : String,
   json : Json,
-) -> Array[(String, String)] {
+) -> Array[String] {
   let items = self.array(pointer, json)
   if json is Array([]) {
     self.error(pointer, "must not be an empty array")
@@ -1140,7 +939,7 @@ fn File::read_chunks(
   let chunks = []
   for i, item in items {
     let field = child_pointer(pointer, i.to_string())
-    chunks.push((self.string(field, item).unwrap_or(""), field))
+    chunks.push(self.string(field, item).unwrap_or(""))
   }
   chunks
 }

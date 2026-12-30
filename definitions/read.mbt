@@ -674,16 +674,7 @@ fn File::read_stub(self : File, pointer : String, json : Json) -> Stub? {
   let mut mock = ""
   let mut priority = None
   let mut request = no_conditions()
-  let mut response = Response::{
-    status: 0,
-    headers: Written(ReadOnlyArray::from_array([])),
-    body: Bytes(b""),
-    serves_ranges: false,
-    reads_variables: false,
-    reads_data: false,
-    encoded: None,
-    grpc: None,
-  }
+  let mut response = no_response
   let mut weighted = None
   let mut variables = no_variable_writes
   let mut data_writes = no_data_writes

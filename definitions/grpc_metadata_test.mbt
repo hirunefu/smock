@@ -9,18 +9,19 @@
 // (grpc_stubs_test.mbt) renders the problems.
 
 ///|
-/// One field of reply metadata as `reply_metadata` shows it: its name, then
-/// its value as written, or its template's source after `template`.
-fn shown_metadata(fields : @definitions.ResponseHeaders) -> String {
-  let shown = match fields {
-    Written(fields) =>
-      fields.iter().map(field => "\{field.0}: \{field.1.escape()}").collect()
-    Templated(fields) =>
-      fields
-      .iter()
-      .map(field => "\{field.0}: template \{field.1.source.escape()}")
-      .collect()
-  }
+/// Fields of reply metadata as `reply_metadata` shows them: each one's name,
+/// then its value as written.
+fn shown_metadata(fields : ReadOnlyArray[(String, String)]) -> String {
+  "[\{fields.map(field => "\{field.0}: \{field.1.escape()}").join(", ")}]"
+}
+
+///|
+/// As `shown_metadata`, for templates: each one's name, then its template's
+/// source after `template`.
+fn shown_templates(fields : ReadOnlyArray[(String, @template.Text)]) -> String {
+  let shown = fields.map(field => {
+    "\{field.0}: template \{field.1.source.escape()}"
+  })
   "[\{shown.join(", ")}]"
 }
 
@@ -46,13 +47,20 @@ fn reply_metadata(stubs : String) -> String raise {
       for stub in snapshot.mocks[0].stubs {
         guard stub.serves is Ordinary(ordinary) else { continue }
         for weighted in ordinary.responses {
-          let response = weighted.response
-          let trailers = match response.grpc {
-            Some(reply) => shown_metadata(reply.trailers)
-            None => "-"
+          let (headers, trailers) = match weighted.response.content {
+            Written({ headers, grpc, .. }) =>
+              (
+                shown_metadata(headers),
+                grpc.map(reply => shown_metadata(reply.trailers)),
+              )
+            Templated({ headers, grpc, .. }) =>
+              (
+                shown_templates(headers),
+                grpc.map(reply => shown_templates(reply.trailers)),
+              )
           }
           lines.push(
-            "\{stub.id}: headers \{shown_metadata(response.headers)} trailers \{trailers}",
+            "\{stub.id}: headers \{headers} trailers \{trailers.unwrap_or("-")}",
           )
         }
       }

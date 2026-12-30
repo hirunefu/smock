@@ -718,7 +718,7 @@ test "the snapshot holds a Stub's response as its only response, of weight 1, wh
     for i, weighted in ordinary.responses {
       let response = weighted.response
       out.push(
-        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, template \{response.body is Template(_)}",
+        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, template \{response.content is Templated({ body: Value(_), .. })}",
       )
     }
   }
@@ -755,12 +755,12 @@ test "the snapshot holds a Stub's responses in the order written, each with its 
     }
     for i, weighted in ordinary.responses {
       let response = weighted.response
-      let headers = match response.headers {
-        Written(fields) => fields.length()
-        Templated(fields) => fields.length()
+      let headers = match response.content {
+        Written({ headers, .. }) => headers.length()
+        Templated({ headers, .. }) => headers.length()
       }
       out.push(
-        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, headers \{headers}, template \{response.body is Template(_)}",
+        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, headers \{headers}, template \{response.content is Templated({ body: Value(_), .. })}",
       )
     }
   }
@@ -809,22 +809,25 @@ test "the snapshot holds what a response sends as one kind, and its header value
   }
   let out = []
   for i, weighted in ordinary.responses {
-    let response = weighted.response
-    let headers = match response.headers {
-      Written(fields) =>
+    let content = weighted.response.content
+    let headers = match content {
+      Written({ headers: fields, .. }) =>
         "headers as written: [\{fields.iter().map(f => "\{f.0}: \{f.1}").collect().join(", ")}]"
-      Templated(fields) =>
+      Templated({ headers: fields, .. }) =>
         "headers as templates: [\{fields.iter().map(f => f.0).collect().join(", ")}]"
     }
-    let body = match response.body {
-      Bytes(bytes) => "bytes [\{@utf8.decode_lossy(bytes)}]"
-      Events(events) => "\{events.length()} events"
-      Template(Text(_)) => "a text template"
-      Template(Json(_)) => "a JSON template"
-      Template(Events(events)) => "\{events.length()} event templates"
-      Llm({ declaration, strings: Written(strings), .. }) =>
+    let body = match content {
+      Written({ body: Bytes(bytes), .. }) =>
+        "bytes [\{@utf8.decode_lossy(bytes)}]"
+      Written({ body: Events(events), .. }) => "\{events.length()} events"
+      Written({ body: Llm({ declaration, .. }, strings), .. }) =>
         "an LLM reply for \{declaration.api.name()}, text [\{strings.text}]"
-      Llm({ declaration, strings: Templated(_), .. }) =>
+      Templated({ body: Bytes(_), .. }) => "bytes that are not a template"
+      Templated({ body: Value(Text(_)), .. }) => "a text template"
+      Templated({ body: Value(Json(_)), .. }) => "a JSON template"
+      Templated({ body: Events(events), .. }) =>
+        "\{events.length()} event templates"
+      Templated({ body: Llm({ declaration, .. }, _), .. }) =>
         "an LLM reply for \{declaration.api.name()}, its strings as templates"
     }
     out.push("\{i}: \{body}; \{headers}")
