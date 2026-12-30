@@ -74,6 +74,13 @@ test "proto2 fields print only when set, at their defaults too, and repeated fie
       #|{"history":[],"weights":[],"sizes":[],"orders":[],"states":{},"tags":[],"notes":{},"byId":{}}
     ),
   )
+  // parcel-unpacked.binpb: sizes, which a Parcel declares packed, unpacked.
+  inspect(
+    decoded(shipping_set, "shipping.Parcel", b"\x20\x03\x20\x04"),
+    content=(
+      #|{"history":[],"weights":[],"sizes":[3,4],"orders":[],"states":{},"tags":[],"notes":{},"byId":{}}
+    ),
+  )
 }
 
 ///|

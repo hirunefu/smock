@@ -202,7 +202,7 @@ test "names and values outside gRPC's grammar and -bin values that are not base6
         #|    mock: greeter
         #|    request: { path: /helloworld.Greeter/SayHello }
         #|    responses:
-        #|      - headers: { "x!y": a, "x y": b, "x/y": c, "é": d, "": e, x-tab: "a\tb", x-cafe: "café", x-smile: "☺" }
+        #|      - headers: { "x!y": a, "x y": b, "x/y": c, "é": d, "": e, x-tab: "a\tb", x-cafe: "café", x-smile: "☺", served-bin: "AA=" }
         #|        grpc: { trailers: { "x:y": a, x-tag: [ok, "a\tb"], x-line: "a\nb", trace-bin: "AA=", tag-bin: [AAE, "-_8", "A"] } }
         #|      - template: true
         #|        headers: { x-cafe: "café ${body.name}", x-line: "a\nb" }
@@ -218,6 +218,7 @@ test "names and values outside gRPC's grammar and -bin values that are not base6
       #|a.yaml: /stubs/0/responses/0/headers/x-tab: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
       #|a.yaml: /stubs/0/responses/0/headers/x-cafe: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
       #|a.yaml: /stubs/0/responses/0/headers/x-smile: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
+      #|a.yaml: /stubs/0/responses/0/headers/served-bin: must be standard base64, padded or not: a field whose name ends with -bin is binary
       #|a.yaml: /stubs/0/responses/0/grpc/trailers/x:y: is not a gRPC metadata name: in lower case, it may hold only 0-9, a-z, _, - and .
       #|a.yaml: /stubs/0/responses/0/grpc/trailers/x-tag/1: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
       #|a.yaml: /stubs/0/responses/0/grpc/trailers/x-line: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
