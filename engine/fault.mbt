@@ -20,10 +20,10 @@ fn seeded_generators(
 }
 
 ///|
-/// The last step of the match decision, Faults: `plan`, which comes without
-/// a delay or a Fault, with those that `stub` decides for the request whose
-/// one draw is `draw`, as `decide_faults` says. A Stub without `fault` keeps
-/// the plan as it is.
+/// `plan`, the answer decided for a request, which comes without a delay or
+/// a Fault, with those that `stub` decides for the request whose one draw is
+/// `draw`, as `decide_faults` says. A Stub without `fault` keeps the plan as
+/// it is.
 fn with_faults(
   plan : ResponsePlan,
   stub : @definitions.Stub,

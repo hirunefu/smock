@@ -502,7 +502,11 @@ fn spelled_out(words : ReadOnlyArray[String]) -> String {
 /// A CRUD Stub renders the answer its operation would give to the sample,
 /// from the sample's data, or else from its bucket's initial value, and
 /// shows its write, if it makes one, as the op of `dataWrites` that makes
-/// the same write (see `render_crud`). It has no response to pick: any
+/// the same write, with the item path's key and the body as the request sent
+/// it: `append`, with the new key filled in, for a create; `set` for a
+/// replace; `merge` for an update; and `remove`, which has no value, for a
+/// delete. A write that cannot be applied shows the CRUD Stub's own answer,
+/// a 400, 404, 409 or 500, and no write. It has no response to pick: any
 /// `response_index` raises `UnknownResponse`. A sample whose method and
 /// path fit none of its operations raises `NoOperation`.
 ///
@@ -519,9 +523,10 @@ fn spelled_out(words : ReadOnlyArray[String]) -> String {
 /// not fit their types. An HTTP Stub renders as a request, whatever the
 /// sample's Content-Type.
 ///
-/// Rendering decides no Fault, and changes nothing in the engine or in the
-/// sample: no generator advances, and no Variable or copy of a Data bucket
-/// is written or read.
+/// The steps are those of a request (`decide`), over a store made from the
+/// sample. Rendering moves no Scenario and decides no Fault, and changes
+/// nothing in the engine or in the sample: no generator advances, and no
+/// Variable or copy of a Data bucket is written or read.
 pub fn Engine::render(
   self : Engine,
   id : String,
@@ -533,156 +538,104 @@ pub fn Engine::render(
 ) -> Rendering raise RenderFailure {
   guard self.file_stub(id) is Some((stub, mock)) else { raise UnknownStub(id) }
   check_sample_data(sample.data, mock)
-  let count = match stub.serves {
-    Ordinary(ordinary) => ordinary.responses.length()
-    Crud(_) => 0
-  }
-  if response_index is Some(index) && (index < 0 || index >= count) {
-    raise UnknownResponse(stub=stub.id, index~, count~)
-  }
+  check_response_index(stub, response_index)
   let seed = match (seed, stub.fault) {
     (Some(seed), _) => seed
     (None, Some({ seed: Some(seed), .. })) => seed
     (None, _) => fresh_seed()
   }
-  match stub.serves {
-    Ordinary(ordinary) => {
-      // A gRPC Stub renders as a call, whatever the sample's method and
-      // Content-Type, which are only conditions.
-      let grpc = match (ordinary.grpc_method, mock.descriptor_set) {
-        (Some(rpc), Some(set)) => Some((set, rpc))
-        _ => None
-      }
-      let request = match grpc {
-        Some((set, rpc)) =>
-          sample.call_request(stub.id, set, rpc, self.body_limit)
-        None => sample.to_request()
-      }
-      let incoming = Incoming::new(request)
-      // The sample's data stands for the copies of a Session.
-      let copies = if sample.data.is_empty() { None } else { Some(sample.data) }
-      // The steps of the match decision that build the response, as for a
-      // request: the one draw, the writes, the pick, then rendering and
-      // planning, which answers the sample's Range field. No Scenario moves,
-      // nothing is written, and no Fault is decided.
-      let draw = @prng.Generator(seed).uint64()
-      // The writes render against the sample's `vars` and data, drawing from
-      // the helper generator first, and apply to the sample's data; the
-      // response renders on from there, and reads the state they leave.
-      let mut variables = Map([])
-      let mut data_writes = []
-      let mut context = None
-      let mut failed = None
-      if ordinary.writes_variables() || ordinary.writes_data() {
-        let first = first_context(
-          incoming,
-          now~,
-          draw~,
-          vars=Some(sample.vars),
-          data=mock.initial_data,
-          copies~,
-        )
-        try
-          preview_writes(
-            ordinary,
-            mock.buckets,
-            first,
-            sample.vars,
-            sample.data,
-          )
-        catch {
-          // A gRPC Stub's failures are smock's own answers in gRPC's form,
-          // as a call gets them.
-          ValueFailed(error) =>
-            failed = Some(
-              (
-                template_failed(stub.id, error, grpc=grpc is Some(_)),
-                Some(error),
-              ),
-            )
-          ApplyFailed(error) =>
-            failed = Some(
-              (data_write_failed(stub.id, error, grpc=grpc is Some(_)), None),
-            )
-          // Never raised: a rendering applies no bound.
-          StateLimitReached(message) =>
-            failed = Some(
-              (
-                state_limit_reached(stub.id, message, grpc=grpc is Some(_)),
-                None,
-              ),
-            )
-        } noraise {
-          preview => {
-            variables = preview.variables
-            data_writes = preview.writes
-            context = Some(preview.context)
-          }
-        }
-      }
-      let (response_index, plan, template_error) = match failed {
-        // Writes that failed pick no response, whichever was asked for.
-        Some((plan, error)) => (None, plan, error)
-        None => {
-          let response_index = match (response_index, ordinary.total_weight) {
-            // A Stub with `response` shows no index, whichever it was asked
-            // for.
-            (_, None) => None
-            (Some(index), Some(_)) => Some(index)
-            (None, Some(_)) => pick_response(ordinary, draw)
-          }
-          let response = ordinary.responses[response_index.unwrap_or(0)].response
-          try
-            plan_response(
-              response,
-              incoming,
-              context,
-              now~,
-              draw~,
-              vars=Some(sample.vars),
-              data=mock.initial_data,
-              copies~,
-              grpc=grpc is Some(_),
-            )
-          catch {
-            RenderError(at~, message~) => {
-              let error = TemplateError::{ at, message, }
-              (
-                response_index,
-                template_failed(stub.id, error, grpc=grpc is Some(_)),
-                Some(error),
-              )
-            }
-          } noraise {
-            plan => (response_index, plan, None)
-          }
-        }
-      }
-      // A gRPC Stub shows the answer a call gets from the plan.
-      let (plan, template_error) = match grpc {
-        Some((set, rpc)) =>
-          call_answer(set, rpc, plan, template_error, response_index)
-        None => (plan, template_error)
-      }
-      {
-        stub: stub.id,
-        mock: stub.mock,
-        time: now,
-        seed,
+  // A gRPC Stub renders as a call, whatever the sample's method and
+  // Content-Type, which are only conditions.
+  let grpc = match (stub.serves, mock.descriptor_set) {
+    (Ordinary({ grpc_method: Some(rpc), .. }), Some(set)) => Some((set, rpc))
+    _ => None
+  }
+  let incoming = Incoming::new(
+    match grpc {
+      Some((set, rpc)) =>
+        sample.call_request(stub.id, set, rpc, self.body_limit)
+      None => sample.to_request()
+    },
+    session?=sample.session,
+  )
+  check_operation(stub, incoming)
+  let decision = decide(
+    stub,
+    mock,
+    incoming,
+    SessionStore::of_sample(mock.name, sample),
+    now~,
+    draw=@prng.Generator(seed).uint64(),
+    grpc=grpc is Some(_),
+    wanted=response_index,
+  )
+  let response_index = decision.response_index
+  // A gRPC Stub shows the answer a call gets from the plan.
+  let (plan, template_error) = match grpc {
+    Some((set, rpc)) =>
+      call_answer(
+        set,
+        rpc,
+        decision.plan,
+        decision.template_error(),
         response_index,
-        variables,
-        data_writes,
-        status: plan.status,
-        headers: plan.headers,
-        body: plan.body,
-        grpc: plan.grpc,
-        template_error,
-        failed: incoming
-        .failed(ordinary.request)
-        .map(failed => incoming.explain(failed)),
-      }
-    }
-    Crud(crud) => render_crud(stub, mock, crud, sample, now~, seed~)
+      )
+    None => (decision.plan, decision.template_error())
+  }
+  let variables = Map([])
+  for i, name in decision.variables_written {
+    variables[name] = decision.values[i]
+  }
+  {
+    stub: stub.id,
+    mock: stub.mock,
+    time: now,
+    seed,
+    response_index,
+    variables,
+    data_writes: decision.data_writes,
+    status: plan.status,
+    headers: plan.headers,
+    body: plan.body,
+    grpc: plan.grpc,
+    template_error,
+    failed: match stub.serves {
+      Ordinary(ordinary) =>
+        incoming.explain_all(incoming.failed(ordinary.request))
+      // The sample fits an operation, and a CRUD Stub has no other
+      // conditions.
+      Crud(_) => []
+    },
+  }
+}
+
+///|
+/// Raises `UnknownResponse` when a rendering asks for the response at
+/// `index` of `stub`, which has none there.
+fn check_response_index(
+  stub : @definitions.Stub,
+  index : Int32?,
+) -> Unit raise RenderFailure {
+  let count = match stub.serves {
+    Ordinary(ordinary) => ordinary.responses.length()
+    Crud(_) => 0
+  }
+  if index is Some(index) && (index < 0 || index >= count) {
+    raise UnknownResponse(stub=stub.id, index~, count~)
+  }
+}
+
+///|
+/// Raises `NoOperation` when `stub` is a CRUD Stub and the sample
+/// `incoming` fits none of its operations.
+fn check_operation(
+  stub : @definitions.Stub,
+  incoming : Incoming,
+) -> Unit raise RenderFailure {
+  let meth = incoming.request.meth
+  let path = incoming.path
+  if stub.serves is Crud(crud) && crud.operation(meth, path) is None {
+    raise NoOperation(stub=stub.id, crud_path=crud.path, meth~, path~)
   }
 }
 
@@ -766,208 +719,6 @@ fn call_answer(
     }
   }
   (plan, error)
-}
-
-///|
-/// The rendering of the CRUD Stub `stub` of `mock`, which serves `crud`,
-/// for the sample request `sample`, received at `now`, with the seed
-/// `seed`: the answer of the operation the sample asks of the Stub, as a
-/// request with the same method, path, query and body would get it from
-/// the sample's data, or else from the bucket's initial value.
-///
-/// - A list or a read writes nothing.
-/// - A create, replace, update or delete applies its write to a copy of
-///   the sample's data, with a new `uuid` key from the helper generator
-///   seeded with the one draw. The rendering shows it as the op of
-///   `dataWrites` that makes the same write, with the item path's key and
-///   the body as the request sent it: `append`, with the new key filled
-///   in, for a create; `set` for a replace; `merge` for an update; and
-///   `remove`, which has no value, for a delete.
-/// - A write that cannot be applied shows the CRUD Stub's own answer, a
-///   400, 404, 409 or 500, and no write.
-///
-/// No bound applies, nothing is written, and the sample stays as it is.
-/// Raises `NoOperation` when the sample's method and path fit none of the
-/// Stub's operations.
-fn render_crud(
-  stub : @definitions.Stub,
-  mock : @definitions.Mock,
-  crud : @definitions.Crud,
-  sample : SampleRequest,
-  now~ : Int64,
-  seed~ : UInt64,
-) -> Rendering raise RenderFailure {
-  let incoming = Incoming::new(sample.to_request())
-  guard crud.operation(incoming.request.meth, incoming.path) is Some(op) else {
-    raise NoOperation(
-      stub=stub.id,
-      crud_path=crud.path,
-      meth=incoming.request.meth,
-      path=incoming.path,
-    )
-  }
-  let call = crud_call(crud, incoming)
-  // A Stub from the Definition files serves a keyed bucket of its Mock.
-  guard bucket_named(mock.buckets, crud.bucket) is Some(bucket) &&
-    bucket.key is Some(key_member) else {
-    abort("a CRUD Stub serves a keyed bucket of its Mock")
-  }
-  let draw = @prng.Generator(seed).uint64()
-  let data_writes = []
-  let plan = match op.write_op() {
-    None => {
-      let value = match sample.data.get(bucket.name) {
-        Some(value) => value
-        None => bucket.initial
-      }
-      crud_read(crud, stub.id, key_member, call, value, incoming)
-    }
-    Some(write_op) => {
-      // The sample's value stands for the Session's copy. A write changes
-      // the copy in place, so it changes a copy of it, and the sample stays
-      // as it is.
-      let copies = Map([])
-      if sample.data.get(bucket.name) is Some(value) {
-        copies[bucket.name] = deep_copy(value)
-      }
-      let working = WorkingCopies::new(
-        Some({ values: copies, bytes: Map([]), }),
-      )
-      // A replace or an update is shown with the body as sent, before the
-      // write gives it the item's key.
-      let sent = match (op, incoming.body_json()) {
-        (Replace | Update, Some(body)) => Some(deep_copy(body))
-        _ => None
-      }
-      try crud_apply(working, bucket, key_member, call, incoming, draw) catch {
-        failure => crud_refused(crud, stub.id, call, failure).plan
-      } noraise {
-        item => {
-          data_writes.push({
-            op: write_op,
-            bucket: bucket.name,
-            key: call.key,
-            value: if op is Create {
-              Some(item)
-            } else {
-              sent
-            },
-          })
-          crud_stored(crud, bucket.name, key_member, call, item).plan
-        }
-      }
-    }
-  }
-  {
-    stub: stub.id,
-    mock: stub.mock,
-    time: now,
-    seed,
-    response_index: None,
-    variables: Map([]),
-    data_writes,
-    status: plan.status,
-    headers: plan.headers,
-    body: plan.body,
-    grpc: None,
-    template_error: None,
-    // The sample fits an operation, and a CRUD Stub has no other
-    // conditions.
-    failed: [],
-  }
-}
-
-///|
-/// What a Stub's writes would leave, as a rendering shows them: the values
-/// of its `variables`, the writes of its `dataWrites`, and the rendering
-/// the response continues with.
-priv struct Preview {
-  variables : Map[String, Json]
-  writes : Array[RenderedWrite]
-  context : @template.Context
-}
-
-///|
-/// The writes of `ordinary`, a Stub that writes Variables or Data buckets,
-/// whose Mock declares the buckets `buckets`, as a rendering for a sample
-/// request with the Variables `vars` and the data `data` shows them. The
-/// values and keys render as at the match decision, from `first`, the
-/// first rendering for the sample; the writes apply in order to the
-/// sample's data, or else to a bucket's initial value, with new `uuid` keys
-/// drawn from the helper generator then. No bound applies, and nothing is
-/// written: neither `vars` nor `data` changes.
-///
-/// Returns the values and the writes, with the rendering the response
-/// continues with, which reads `vars` with the values written over them and
-/// the data after the writes. Raises `ValueFailed` when a value or a key
-/// fails to render, and `ApplyFailed` when a write cannot be applied. The
-/// writes' buckets are checked before anything renders, as
-/// `check_write_buckets` does at the match decision; a Stub from the
-/// Definition files always passes.
-fn preview_writes(
-  ordinary : @definitions.Ordinary,
-  buckets : ReadOnlyArray[@definitions.DataBucket],
-  first : @template.Context,
-  vars : Map[String, Json],
-  data : Map[String, Json],
-) -> Preview raise WriteFailure {
-  let writes = ordinary.data_writes
-  check_write_buckets(writes, buckets)
-  let values = Array(capacity=ordinary.variables.values.length())
-  let keys = Array(capacity=writes.length())
-  let write_values = Array(capacity=writes.length())
-  let last = render_writes(
-    ordinary,
-    first,
-    Some(vars),
-    values,
-    keys,
-    write_values,
-  ) catch {
-    RenderError(at~, message~) => raise ValueFailed({ at, message, })
-  }
-  // The sample's data stands for the Session's copies. Writes change those
-  // in place, so they change copies of them, and the sample stays as it is.
-  let copies = Map([])
-  for name, value in data {
-    copies[name] = deep_copy(value)
-  }
-  let working = WorkingCopies::new(Some({ values: copies, bytes: Map([]), }))
-  let rand = last.generator()
-  let shown = []
-  for i in 0..<writes.length() {
-    let write = writes[i]
-    let value = write_values[i]
-    // A value is shown as it rendered, copied before later writes can
-    // change it in place. An `append` is shown once it applies, with the
-    // new key it got; a `set` with a key is shown without the key it gets.
-    let rendered = if write.op is (Replace | Merge) {
-      Some(deep_copy(value))
-    } else {
-      None
-    }
-    working.apply(i, write, keys[i], value, buckets, rand)
-    shown.push({
-      op: write.op,
-      bucket: write.bucket,
-      key: keys[i],
-      value: if write.op is Append {
-        Some(deep_copy(value))
-      } else {
-        rendered
-      },
-    })
-  }
-  for reached in working.reached {
-    copies[reached.name] = reached.value
-  }
-  let variables = Map([])
-  let after = vars.copy()
-  for i, name in ordinary.variables.names {
-    variables[name] = values[i]
-    after[name] = values[i]
-  }
-  { variables, writes: shown, context: last.next(vars=after, copies~), }
 }
 
 ///|

@@ -113,17 +113,6 @@ pub(all) struct ContentError {
 }
 
 ///|
-/// The content error of `stub`, which serves `ordinary` and failed with
-/// `failure`.
-fn ContentError::new(
-  stub : @definitions.Stub,
-  ordinary : @definitions.Ordinary,
-  failure : ContentFailure,
-) -> ContentError {
-  { stub: stub.id, path: written_path(ordinary), failure, }
-}
-
-///|
 /// What kept the Stub that matched a request from serving its content.
 #derive(Debug)
 pub(all) enum ContentFailure {
@@ -313,7 +302,7 @@ pub fn Engine::Engine(
   header_size_limit~ : Int32 = @definitions.default_header_size_limit,
   body_limit~ : Int32 = default_body_limit,
 ) -> Engine {
-  let state = StateBound::new(state_max_bytes)
+  let state = StateBound::new(state_max_bytes.to_int64())
   {
     snapshot,
     generators: seeded_generators(snapshot),
@@ -672,173 +661,26 @@ pub fn Engine::handle(
     Some(mock) if stub is None => incoming.near_miss(ephemeral, mock, grpc)
     _ => None
   }
-  let mut response_index = None
-  let mut variables_written = none_written
-  let mut data_written = no_buckets_written
-  let mut crud_called = None
-  let mut content_error = None
-  let plan : ResponsePlan = match stub {
-    // The match decision: one sequence of steps, each taken in turn, which
-    // depend on what the Stub serves. A step that a Stub does not use costs
-    // it one test at most.
-    Some(stub) => {
-      guard mock is Some(mock) else {
-        abort("a matched Stub has the Mock that answered")
-      }
-      match stub.serves {
-        Ordinary(ordinary) => {
-          // The one draw. Every matched request takes exactly one output from
-          // its Stub's source, whatever it then draws: the Fault decisions
-          // draw from a generator seeded with it, the pick from one of its
-          // own, and the helpers from the request's helper generator, made
-          // from it once something is rendered.
-          let draw = self.source_of(stub, own, rand).uint64()
-          // Templates read the Data buckets of the Mock that answered: the
-          // copy of each that the Session holds, or else its initial value.
-          // The values of `variables` and `dataWrites` look the copies up,
-          // and a response only when one of its templates reads `data`.
-          let data = mock.initial_data
-          // 1. The writes: each data write's bucket is checked first, as a
-          //    reload may have removed or changed an Ephemeral Stub's, and
-          //    this draws nothing; the value of each Variable is rendered,
-          //    in the order written, then the value of each data write, all
-          //    against the state from before the request, drawing from the
-          //    helper generator first; the data writes are applied in
-          //    order to working copies; and all is stored at once, if it
-          //    fits within the bound on per-Session state. The response
-          //    renders on from there, and sees the state after the writes.
-          //    A value that fails to render, a data write that cannot be
-          //    applied, or writes that do not fit, write nothing, and no
-          //    response is picked: the request gets the template failure,
-          //    the data write failure, or 507, and a gRPC call each in
-          //    gRPC's form, INTERNAL or RESOURCE_EXHAUSTED.
-          let mut context : @template.Context? = None
-          let mut failed : ResponsePlan? = None
-          if ordinary.writes_variables() || ordinary.writes_data() {
-            let first = first_context(
-              incoming,
-              now~,
-              draw~,
-              vars=self.store.variables_of(stub.mock, session),
-              data~,
-              copies=self.store.copy_values(stub.mock, session),
-            )
-            try
-              self.write_state(
-                stub.mock,
-                mock.buckets,
-                ordinary,
-                session,
-                first,
-              )
-            catch {
-              ValueFailed(error) => {
-                content_error = Some(
-                  ContentError::new(stub, ordinary, Template(error)),
-                )
-                failed = Some(
-                  template_failed(stub.id, error, grpc=grpc is Some(_)),
-                )
-              }
-              ApplyFailed(error) => {
-                content_error = Some(
-                  ContentError::new(stub, ordinary, Data(error)),
-                )
-                failed = Some(
-                  data_write_failed(stub.id, error, grpc=grpc is Some(_)),
-                )
-              }
-              StateLimitReached(message) =>
-                failed = Some(
-                  state_limit_reached(stub.id, message, grpc=grpc is Some(_)),
-                )
-            } noraise {
-              written => {
-                context = Some(written.context)
-                variables_written = ordinary.variables.names
-                data_written = written.buckets
-              }
-            }
-          }
-          let plan = match failed {
-            Some(plan) => plan
-            None => {
-              // 2. The pick: the response the request gets. A Stub with
-              //    `response` has one, and draws nothing more.
-              response_index = pick_response(ordinary, draw)
-              let response = ordinary.responses[response_index.unwrap_or(0)].response
-              // 3. Rendering and planning: the response as written, or
-              //    rendered from its templates. One that serves byte ranges
-              //    answers the request's Range field. Only a response that
-              //    reads Variables, and does not continue from their values,
-              //    looks them up. The reply to a gRPC call, which only a
-              //    gRPC Stub matches, gets its gRPC part.
-              plan_response(
-                response,
-                incoming,
-                context,
-                now~,
-                draw~,
-                vars=if context is None && response.reads_variables {
-                  self.store.variables_of(stub.mock, session)
-                } else {
-                  None
-                },
-                data~,
-                copies=if context is None && response.reads_data {
-                  self.store.copy_values(stub.mock, session)
-                } else {
-                  None
-                },
-                grpc=grpc is Some(_),
-              ) catch {
-                RenderError(at~, message~) => {
-                  let error = TemplateError::{ at, message, }
-                  content_error = Some(
-                    ContentError::new(stub, ordinary, Template(error)),
-                  )
-                  template_failed(stub.id, error, grpc=grpc is Some(_))
-                }
-              }
-            }
-          }
-          // 4. Faults: a plan comes without a delay or a Fault, and gets the
-          //    Stub's.
-          with_faults(plan, stub, draw)
-        }
-        // A CRUD Stub has no Scenario clause. It takes its one draw, then
-        // answers: a list or a read from the Session's copy of its
-        // bucket, or else from the initial value; a create, replace,
-        // update or delete with its one write, made here, all or nothing,
-        // within the bound on per-Session state, before any delay. It
-        // gets its Faults, whatever its answer, and they do not undo the
-        // write.
-        Crud(crud) => {
-          let draw = self.source_of(stub, own, rand).uint64()
-          let answer = self.crud_answer(
+  let decision = match mock {
+    None => Decision(no_mock(host, self.snapshot, grpc~))
+    Some(mock) =>
+      match stub {
+        None => Decision(no_stub(mock, near_miss, grpc~))
+        Some(stub) =>
+          self.decide_request(
+            stub,
             mock,
-            stub.id,
-            crud,
             incoming,
-            session,
-            draw,
+            self.source_of(stub, own, rand),
+            now~,
+            grpc=grpc is Some(_),
           )
-          crud_called = Some(answer.call)
-          data_written = answer.written
-          with_faults(answer.plan, stub, draw)
-        }
-      }
-    }
-    None =>
-      match mock {
-        None => no_mock(host, self.snapshot, grpc~)
-        Some(mock) => no_stub(mock, near_miss, grpc~)
       }
   }
   let resolution = resolution_of(listing, mock)
   if resolution is ViaDefault(name) {
     // A mistyped Host must not silently succeed.
-    plan.headers.push(("Smock-Mock", via_default(name)))
+    decision.plan.headers.push(("Smock-Mock", via_default(name)))
   }
   let matched = matched_stub(own, stub)
   let journal = if self.journal.records(mock) {
@@ -850,17 +692,17 @@ pub fn Engine::handle(
         resolution~,
         matched~,
         scenario~,
-        response_index~,
-        variables_written~,
-        data_written~,
-        content_error~,
-        crud=crud_called,
+        response_index=decision.response_index,
+        variables_written=decision.variables_written,
+        data_written=decision.data_written,
+        content_error=decision.content_error,
+        crud=decision.crud,
         near_miss~,
         body_size=match grpc {
           Some(call) => call.octets
           None => request.body.length()
         },
-        plan~,
+        plan=decision.plan,
         digest=self.snapshot.digest,
         now~,
       ),
@@ -868,7 +710,15 @@ pub fn Engine::handle(
   } else {
     None
   }
-  { resolution, plan, journal, near_miss, matched, scenario, content_error, }
+  {
+    resolution,
+    plan: decision.plan,
+    journal,
+    near_miss,
+    matched,
+    scenario,
+    content_error: decision.content_error,
+  }
 }
 
 ///|
@@ -982,16 +832,36 @@ fn Engine::source_of(
 }
 
 ///|
-/// The path of a Stub that serves `ordinary`, as written: its exact path or
-/// the text of its path pattern. There is none for a Stub with no path
-/// condition.
-fn written_path(ordinary : @definitions.Ordinary) -> String? {
-  match ordinary.request.path {
-    Some(Has(Exact(path))) => Some(path)
-    Some(Has(Pattern(pattern))) => Some(pattern.source)
-    // A path condition is an exact path or a pattern, never an operator.
-    Some(Has(Any) | Not(_) | Exists(_)) | None => None
-  }
+/// Decides what `stub`, a Stub of `mock`, answers to the request
+/// `incoming`, which matched it, over the Sessions' own state (`decide`),
+/// and which Faults the answer gets.
+///
+/// The request takes exactly one output from `source`, its one draw,
+/// whatever it then draws: the Fault decisions draw from a generator seeded
+/// with it, the pick from one of its own, and the helpers from the request's
+/// helper generator, made from it once something is rendered.
+fn Engine::decide_request(
+  self : Engine,
+  stub : @definitions.Stub,
+  mock : @definitions.Mock,
+  incoming : Incoming,
+  source : @prng.Generator,
+  now~ : Int64,
+  grpc~ : Bool,
+) -> Decision {
+  let draw = source.uint64()
+  let decision = decide(
+    stub,
+    mock,
+    incoming,
+    self.store,
+    now~,
+    draw~,
+    grpc~,
+    wanted=None,
+  )
+  decision.plan = with_faults(decision.plan, stub, draw)
+  decision
 }
 
 ///|

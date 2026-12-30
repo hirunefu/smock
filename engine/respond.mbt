@@ -54,7 +54,7 @@ fn pick_response(ordinary : @definitions.Ordinary, draw : UInt64) -> Int32? {
 }
 
 ///|
-/// Step 5 of the match decision, rendering and planning: the plan of
+/// Rendering and planning, a step of the match decision: the plan of
 /// `response`, one of a Stub's responses, for the request `incoming`,
 /// without Faults. What the response sends is kept as written, or rendered
 /// from its templates (`Templates::render`), and is planned by the kind of
@@ -71,22 +71,21 @@ fn pick_response(ordinary : @definitions.Ordinary, draw : UInt64) -> Int32? {
 /// encoded when the files were loaded, if it was.
 ///
 /// The templates render in one rendering for the request: `context`, the
-/// one that the Stub's Variables left, or, without one, the request's first
-/// rendering, made here from `now`, `draw`, `vars`, `data` and `copies` as
-/// `first_context` makes it. A response as written makes none.
+/// one that the Stub's writes left, or, without one, the request's first
+/// rendering, which `response_context` makes from the other arguments. A
+/// response as written makes none.
 ///
 /// Raises `RenderError` when a template cannot be rendered, a rule across
 /// rendered values is broken, or an LLM reply is over the size bound: the
-/// request then gets `template_failed`.
+/// request then gets `content_failed`.
 fn plan_response(
   response : @definitions.Response,
   incoming : Incoming,
   context : @template.Context?,
+  mock : @definitions.Mock,
+  store : SessionStore,
   now~ : Int64,
   draw~ : UInt64,
-  vars~ : Map[String, Json]?,
-  data~ : Map[String, Json],
-  copies~ : Map[String, Json]?,
   grpc~ : Bool,
 ) -> ResponsePlan raise @template.RenderError {
   // Room for the fields that byte ranges add after the response's, or for
@@ -107,7 +106,7 @@ fn plan_response(
     Templated(templates) => {
       let context = match context {
         Some(context) => context
-        None => first_context(incoming, now~, draw~, vars~, data~, copies~)
+        None => response_context(response, incoming, mock, store, now~, draw~)
       }
       let headers = Array(capacity=templates.headers.length() + room)
       let (body, reply) = templates.render(context, headers, grpc~)
@@ -305,18 +304,44 @@ fn add_unless_given(
 }
 
 ///|
-/// The first rendering for the request `incoming`, received at `now`
-/// (milliseconds since the Unix epoch), whose one draw is `draw`: its
+/// The first rendering for the request `incoming` to `mock`, when it is that
+/// of `response`, since the Stub wrote nothing: `first_context` over what
+/// `store` holds for the request's Session. Each part of the state is looked
+/// up only when a template of the response reads it.
+fn response_context(
+  response : @definitions.Response,
+  incoming : Incoming,
+  mock : @definitions.Mock,
+  store : SessionStore,
+  now~ : Int64,
+  draw~ : UInt64,
+) -> @template.Context {
+  let vars = if response.reads_variables {
+    store.variables_of(mock.name, incoming.session)
+  } else {
+    None
+  }
+  let copies = if response.reads_data {
+    store.copy_values(mock.name, incoming.session)
+  } else {
+    None
+  }
+  first_context(incoming, mock, now~, draw~, vars~, copies~)
+}
+
+///|
+/// The first rendering for the request `incoming` to `mock`, received at
+/// `now` (milliseconds since the Unix epoch), whose one draw is `draw`: its
 /// helpers draw from the request's helper generator, made from `draw`,
 /// `vars.NAME` reads `vars`, and `data.NAME` reads the copy in `copies`, or
-/// else the initial value in `data`, each by name. Every rendering for the
+/// else the bucket's initial value, each by name. Every rendering for the
 /// request that follows from it reads the same data.
 fn first_context(
   incoming : Incoming,
+  mock : @definitions.Mock,
   now~ : Int64,
   draw~ : UInt64,
   vars~ : Map[String, Json]?,
-  data~ : Map[String, Json],
   copies~ : Map[String, Json]?,
 ) -> @template.Context {
   @template.Context::new(
@@ -324,7 +349,7 @@ fn first_context(
     now~,
     rand=@template.helper_generator(draw),
     vars?,
-    data~,
+    data=mock.initial_data,
     copies?,
   )
 }
@@ -339,26 +364,6 @@ fn template_input(incoming : Incoming) -> @template.Input {
     headers: incoming.request.headers,
     body: incoming.request.body,
   }
-}
-
-///|
-/// The response to a request whose template could not be rendered: 500,
-/// with what went wrong, or for a gRPC call (`grpc`), INTERNAL `template
-/// failed` in gRPC's form (`grpc_failure`).
-fn template_failed(
-  stub : String,
-  error : TemplateError,
-  grpc~ : Bool,
-) -> ResponsePlan {
-  if grpc {
-    return grpc_failure(Internal, template_failed_message)
-  }
-  json_failure(500, {
-    "error": "template failed",
-    "stub": Json::string(stub),
-    "at": Json::string(error.at),
-    "message": Json::string(error.message),
-  })
 }
 
 ///|

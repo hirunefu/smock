@@ -20,7 +20,7 @@ pub let default_state_max_bytes : Int32 = 64 * 1024 * 1024
 /// bound refused. Every store of per-Session state shares the engine's one.
 priv struct StateBound {
   /// The most bytes the count may hold.
-  max_bytes : Int32
+  max_bytes : Int64
   /// The bytes the count holds now. It never passes `max_bytes`, since a
   /// write that would take it there is refused.
   mut bytes : Int32
@@ -31,7 +31,7 @@ priv struct StateBound {
 
 ///|
 /// A bound of `max_bytes`, with nothing counted.
-fn StateBound::new(max_bytes : Int32) -> StateBound {
+fn StateBound::new(max_bytes : Int64) -> StateBound {
   { max_bytes, bytes: 0, refused: 0L, }
 }
 
@@ -39,7 +39,7 @@ fn StateBound::new(max_bytes : Int32) -> StateBound {
 /// Whether the count can grow by `more` bytes, which may be negative,
 /// without passing the bound.
 fn StateBound::fits(self : StateBound, more : Int64) -> Bool {
-  self.bytes.to_int64() + more <= self.max_bytes.to_int64()
+  self.bytes.to_int64() + more <= self.max_bytes
 }
 
 ///|
