@@ -3,7 +3,23 @@
 This file is temporary: it is deleted before its branch reaches main
 (#564). For each e2e test of the files below, it says whether a test in
 the process checks the same, for the person who checks that before the
-e2e test goes. No e2e test has been removed or cut yet.
+e2e test goes. The tables are as they were before any test went.
+
+The commits bfb1bbf1 to 0bed2a12 removed the tests, and each message names
+the tests that stand for them; 9af03ca2 names the one test of operators,
+which 1bba168b removed. Gone are the 122 covered and moved tests, and the
+15 of these rows that "could go":
+
+- as another e2e test shows the same: faults 9, render 8, check 5,
+  verify 3, variable_admin 4 and data_admin 4;
+- after the same commit extended another: responses 2 (by responses 1),
+  host 2 (host 1), operators 1 (cookies 1), admin 2 (admin 1),
+  grpc_state 4 (grpc_status 3) and grpc_request_metadata 3
+  (grpc_request_metadata 1);
+- import_openapi 28 to 30, for one new test without a server, `smock
+  import-openapi hands --hosts, --declare-mock off and --base-path on ...`.
+
+No test was cut, and no covered or moved test was kept.
 
 How to read a row:
 
