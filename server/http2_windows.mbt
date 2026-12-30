@@ -2,7 +2,7 @@
 // the client's windows goes out in a task of its own (a slow write), as the
 // client widens them, while the connection's other streams go on. The
 // `Conn` keeps the windows, and reports each widening as an event, which
-// `H2Connection::hand` (http2.mbt) passes on to `widened`.
+// `H2Connection::hand` (http2_received.mbt) passes on to `widened`.
 //
 // The streams that wait for window take it in the order they began to
 // wait: one woken for part of the connection window has that part set
@@ -41,6 +41,19 @@ priv struct WindowWait {
   /// written, until it takes what it is woken for (`trickle`), or the
   /// stream is reset (`unblock`). `H2Connection::watched` counts these.
   mut watched : Bool
+}
+
+///|
+/// The wait of a slow write with `rest` octets still to send.
+fn WindowWait::new(rest : Int32) -> WindowWait {
+  {
+    ready: @async.CondVar::Cond(),
+    rest,
+    woken: false,
+    claim: 0,
+    deadline: forever,
+    watched: false,
+  }
 }
 
 ///|
@@ -205,21 +218,36 @@ fn H2Connection::wake(
 /// The windows have held back `rest` octets of the body queued on `stream`:
 /// the stream waits for them from now, behind the streams that wait
 /// already, whatever runs before its task sends the rest (`trickle`).
-/// `queue` and `queue_reply` call it as they queue a response without all
-/// of its body; the task's wait costs no more than when the task made it.
+/// `queue_body` calls it as it queues a response without all of its body;
+/// the task's wait costs no more than when the task made it.
 fn H2Connection::begin_wait(
   self : H2Connection,
   stream : Int32,
   rest : Int32,
 ) -> Unit {
-  self.blocked[stream] = {
-    ready: @async.CondVar::Cond(),
-    rest,
-    woken: false,
-    claim: 0,
-    deadline: forever,
-    watched: false,
+  self.blocked[stream] = WindowWait::new(rest)
+}
+
+///|
+/// The task of a slow write, for which `claim` octets of the connection
+/// window were still set aside, has sent `n` of the `window` octets it might
+/// send. Returns how many stay set aside for it: what `n` left of `claim`,
+/// or none when the windows have shrunk since, which leave part of `claim`
+/// unsent. The streams waiting after this one may then send that part.
+fn H2Connection::spend_claim(
+  self : H2Connection,
+  claim : Int32,
+  n : Int32,
+  window~ : Int32,
+) -> Int32 {
+  if window < claim {
+    self.claimed -= claim
+    self.widened(0)
+    return 0
   }
+  let used = if n < claim { n } else { claim }
+  self.claimed -= used
+  claim - used
 }
 
 ///|
@@ -238,50 +266,6 @@ fn H2Connection::unblock(self : H2Connection, stream : Int32) -> Unit {
     self.claimed -= wait.claim
     self.widened(0)
   }
-}
-
-///|
-/// Sends `rest`, the part of the body of the response on `stream` that did
-/// not fit the windows when it was queued, in a task of its own, a slow
-/// write, which writes to `out` (`trickle`). `outcome` is what the engine
-/// decided for the request, `request`; it is counted when the task ends.
-/// With a partial Fault, `rest` is the rest of the half that Fault sends,
-/// and once it is queued the task resets the stream with RST_STREAM
-/// INTERNAL_ERROR (`reset_after`). With `trailers`, as for a gRPC reply,
-/// the last DATA does not end the stream: the trailers end it once `rest`
-/// is queued.
-///
-/// The task ends with its stream, as the task of a delay does (`wait`):
-/// when the body is queued in full and written, when a reset cancels it,
-/// or when the connection ends.
-fn[S : @io.Writer + ReadOutput] H2Connection::write_slowly(
-  self : H2Connection,
-  stream : Int32,
-  request : H2Request,
-  rest : BytesView,
-  outcome : @engine.Outcome,
-  out : WatchedStream[S],
-  trailers? : Array[@header.Header],
-) -> Unit {
-  // The read that brought the request in full.
-  let stopwatch = self.last_read
-  self.will_wait(stream, request, outcome)
-  let task = self.group.spawn(no_wait=true, () => {
-    defer self.ports.done(outcome, stopwatch)
-    let partial = outcome.plan.fault is Some(Partial)
-    let finished = self.trickle(
-      stream,
-      rest,
-      outcome.journal,
-      out,
-      end=!partial && trailers is None,
-    )
-    if finished && trailers is Some(trailers) {
-      self.end_with_trailers(stream, trailers)
-    }
-    self.end_task(stream, out, finished~, reset=partial)
-  })
-  self.waiting[stream] = task
 }
 
 ///|
@@ -392,17 +376,7 @@ async fn[S : @io.Writer + ReadOutput] H2Connection::trickle(
       }
       rest = rest[n:]
     }
-    if window < claim {
-      // Windows that shrank since leave part of what was set aside: the
-      // streams waiting after this one may send it.
-      self.claimed -= claim
-      claim = 0
-      self.widened(0)
-    } else {
-      let used = if n < claim { n } else { claim }
-      claim -= used
-      self.claimed -= used
-    }
+    claim = self.spend_claim(claim, n, window~)
     if last {
       if end {
         self.streams.ended_by_smock(stream)
@@ -418,14 +392,7 @@ async fn[S : @io.Writer + ReadOutput] H2Connection::trickle(
     let wait = match held {
       Some(wait) => wait
       None => {
-        let wait : WindowWait = {
-          ready: @async.CondVar::Cond(),
-          rest: 0,
-          woken: false,
-          claim: 0,
-          deadline: forever,
-          watched: false,
-        }
+        let wait = WindowWait::new(0)
         held = Some(wait)
         wait
       }

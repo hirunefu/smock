@@ -37,6 +37,7 @@ fn reply(outcome : @engine.Outcome) -> String {
   let body = match outcome.plan.body {
     Bytes(body) => @utf8.decode_lossy(body)
     Events(_) => "(events)"
+    Grpc(_) => "(gRPC)"
   }
   "\{outcome.plan.status} \{body}"
 }

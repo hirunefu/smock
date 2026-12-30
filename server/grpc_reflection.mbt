@@ -51,55 +51,67 @@ fn H2Connection::reflection_call(
 }
 
 ///|
-/// Answers `stream`, a call to reflection whose first message has arrived
-/// whole while the client still sends. The call is looked up again, from
-/// the definition set served now. One that still goes to the reflection
+/// Answers `stream`, the call `state` to reflection whose first message has
+/// arrived whole while the client still sends. The call is looked up again,
+/// from the definition set served now. One that still goes to the reflection
 /// service of its Mock is answered (`answer_reflection`), and RST_STREAM
-/// NO_ERROR follows. One that a reload has sent elsewhere is handled as
-/// from its HEADERS (`answer_from_headers`): answered at once, or left to
-/// wait for the end of its request when it can now reach a gRPC Stub.
+/// NO_ERROR follows. One that a reload has sent elsewhere is handled as from
+/// its HEADERS (`answer_from_headers`): answered at once, or left to wait for
+/// the end of its request when it can now reach a gRPC Stub.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   out : WatchedStream[S],
 ) -> Unit {
-  let mock = self.ports.engine.mock_for_call(
-    request.without_body(),
+  let found = self.ports.engine.find_call(
+    request.to_call(),
     authority?=request.authority,
   )
-  if mock is Some(found) && self.reflection_call(found, request) is Some(files) {
+  if found.mock is Some(mock) &&
+    self.reflection_call(mock, request) is Some(files) {
     self.requests.remove(stream)
-    self.answer_reflection(stream, request, found, files, out, ended=false)
+    let smock_mock = found.default_mock_field()
+    self.answer_reflection(
+      stream,
+      request,
+      state,
+      mock,
+      smock_mock,
+      files,
+      out,
+      ended=false,
+    )
     self.end_stream()
     return
   }
-  request.reflection = false
-  let _ = self.answer_from_headers(stream, request)
+  state.reflection = false
+  let _ = self.answer_from_headers(stream, request, state, out)
 }
 
 ///|
-/// Answers `stream`, a call to the reflection service of `mock`, whose set's
-/// files, as reflection sends them, are `files`, and whose request is
-/// `request`. A body whose first message is not whole gets the refusal
-/// that `refuse_call` sends, and so does a first message that does not
-/// read as a ServerReflectionRequest; messages after the first are not
+/// Answers `stream`, the call `state` to the reflection service of `mock`,
+/// whose set's files, as reflection sends them, are `files`, and whose
+/// request is `request`. A body whose first message is not whole gets the
+/// refusal that `refuse_call` sends, and so does a first message that does
+/// not read as a ServerReflectionRequest; messages after the first are not
 /// read. Otherwise the ServerReflectionResponse is sent as any reply is
 /// (`send_built_in`), followed by RST_STREAM NO_ERROR when the request has
-/// not `ended`. The answer carries `smock-mock` when the Default Mock gives
-/// it, and counts under the Mock with `stub=""`.
+/// not `ended`. The answer carries `smock-mock` when `smock_mock` gives its
+/// value, and counts under the Mock with `stub=""`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   mock : @definitions.Mock,
+  smock_mock : String?,
   files : ReadOnlyArray[Bytes],
   out : WatchedStream[S],
   ended~ : Bool,
 ) -> Unit {
-  guard request.deframer is Some(deframer) else {
-    abort("a gRPC call reads its framing")
-  }
+  let deframer = state.deframer
   if deframer.whole_messages() == 0 {
     let refusal : CallRefusal = match deframer.ending() {
       InPrefix => EndsInPrefix
@@ -109,8 +121,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
     self.refuse_call(stream, refusal, ended~)
     return
   }
-  let incoming = request.to_engine()
-  let body = incoming.body
+  let body = request.whole_body()
   let length = (body[1].to_int() << 24) |
     (body[2].to_int() << 16) |
     (body[3].to_int() << 8) |
@@ -139,7 +150,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
     stream,
     mock,
     reply,
-    self.ports.engine.default_mock_field(incoming, authority?=request.authority),
+    smock_mock,
     date=self.ports.dates.at(self.now),
     out,
     end_early=!ended,

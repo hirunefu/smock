@@ -235,13 +235,16 @@ fn Harness::catalog(
   ) catch {
     error => return "refused: \{error.message()}"
   }
-  let reply = match rendering.body {
-    Bytes(bytes) => @utf8.decode_lossy(bytes)
-    Events(_) => "events"
-  }
-  let status = match rendering.grpc {
-    Some(part) => part.status.name()
-    None => "no gRPC part"
+  guard rendering.to_json()
+    is {
+      "response": {
+        "body": { "data": String(reply), .. },
+        "grpc": { "status": String(status), .. },
+        ..
+      },
+      ..
+    } else {
+    return "no gRPC answer"
   }
   let failed = rendering.failed.map(failed => {
     guard failed.to_json() is { "condition": String(condition), .. } else {

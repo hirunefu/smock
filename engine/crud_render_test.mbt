@@ -24,6 +24,7 @@ fn Harness::render_answer(self : Harness, id : String, sample : Json) -> String 
   match rendering.body {
     Bytes(body) => out.write_string(@utf8.decode_lossy(body))
     Events(_) => out.write_string("(events)")
+    Grpc(_) => out.write_string("(gRPC)")
   }
   let writes = rendering.data_writes.map(write => write.to_json())
   out.write_string("\ndataWrites: \{Json::array(writes).stringify()}")

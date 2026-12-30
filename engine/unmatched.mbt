@@ -3,16 +3,20 @@
 // `noMatch` gives, and the UNIMPLEMENTED of a gRPC call.
 
 ///|
-/// The answer to a request, or to the gRPC call `grpc`, that `mock` answers
-/// and that no Stub matched, whose Near miss is `near_miss`.
+/// The answer to the request `incoming`, which `mock` answers and no Stub
+/// matched, and whose Near miss is `near_miss`.
 fn no_stub(
   mock : @definitions.Mock,
   near_miss : NearMiss?,
-  grpc~ : GrpcCall?,
+  incoming : Incoming,
 ) -> ResponsePlan {
-  match grpc {
-    Some(call) => grpc_unimplemented(unmatched_call(mock, call.path), near_miss)
-    None => no_match(mock, near_miss)
+  match incoming.kind {
+    HttpRequest => no_match(mock, near_miss)
+    GrpcCall(_) =>
+      grpc_unimplemented(
+        unmatched_call(mock, incoming.request.target),
+        near_miss,
+      )
   }
 }
 
@@ -37,7 +41,6 @@ fn no_match(mock : @definitions.Mock, near_miss : NearMiss?) -> ResponsePlan {
     body: Bytes(b"{\"error\":\"no Stub matched\"}"),
     delay_ms: 0,
     fault: None,
-    grpc: None,
   }
 }
 
@@ -61,46 +64,33 @@ fn unmatched_call(mock : @definitions.Mock, path : String) -> String {
 }
 
 ///|
-/// The response to a gRPC call that no gRPC Stub matches: Trailers-Only
-/// UNIMPLEMENTED with the fixed message `message`, such as `no Stub
-/// matched`, and the Near miss, if any, in the `smock-near-miss` trailer,
-/// in the form of the `Smock-Near-Miss` header. Its HTTP status is 200, as
-/// gRPC sends every answer. The Mock's `noMatch` applies to HTTP requests
+/// The answer to a gRPC call that no gRPC Stub matches: UNIMPLEMENTED with
+/// the fixed message `message`, such as `no Stub matched`, and the Near miss,
+/// if any, in the `smock-near-miss` trailer, in the form of the
+/// `Smock-Near-Miss` header. The Mock's `noMatch` applies to HTTP requests
 /// only, so neither its status nor its headers reach the call.
 fn grpc_unimplemented(message : String, near_miss : NearMiss?) -> ResponsePlan {
-  {
-    status: 200,
-    // Room for the Smock-Mock field the Default Mock adds.
-    headers: Array(capacity=1),
-    body: Bytes(b""),
-    delay_ms: 0,
-    fault: None,
-    grpc: Some({
-      status: Unimplemented,
-      message: Some(message),
-      trailers: match near_miss {
-        Some(near_miss) => [("smock-near-miss", near_miss.header_value())]
-        None => []
-      },
-      encoded: None,
-      details: [],
-      encoded_status: None,
-      own: true,
-    }),
-  }
+  own_answer(
+    Unimplemented,
+    message,
+    trailers=match near_miss {
+      Some(near_miss) => [("smock-near-miss", near_miss.header_value())]
+      None => []
+    },
+  )
 }
 
 ///|
-/// The response to a request whose Host, normalised as `host`, no Mock of
-/// `snapshot` lists, when there is no Default Mock: 404 with the Hosts the
-/// Mocks declare, normalised. A gRPC call, `grpc`, gets UNIMPLEMENTED in
+/// The response to the request `incoming`, whose Host, normalised as `host`,
+/// no Mock of `snapshot` lists, when there is no Default Mock: 404 with the
+/// Hosts the Mocks declare, normalised. A gRPC call gets UNIMPLEMENTED in
 /// gRPC's form.
 fn no_mock(
   host : String?,
   snapshot : @definitions.Snapshot,
-  grpc~ : GrpcCall?,
+  incoming : Incoming,
 ) -> ResponsePlan {
-  if grpc is Some(_) {
+  if incoming.kind is GrpcCall(_) {
     return grpc_unimplemented("no Mock for this Host", None)
   }
   let body : Json = {
@@ -116,6 +106,5 @@ fn no_mock(
     body: Bytes(@utf8.encode(body.stringify())),
     delay_ms: 0,
     fault: None,
-    grpc: None,
   }
 }

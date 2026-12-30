@@ -64,6 +64,8 @@ pub struct GrpcRendered {
   /// with the method's output type. `None` for an error, whose reply has no
   /// message.
   encoded : EncodedMessage?
+  /// How the reply ends, as `GrpcTemplates::grpc`. Without one, as
+  /// `ends_ok`.
   grpc : GrpcEnding?
 }
 
@@ -84,6 +86,17 @@ pub struct GrpcEnding {
   /// when the files were loaded. `None` for rendered ones, and without
   /// details.
   encoded_status : EncodedStatus?
+}
+
+///|
+/// How the reply of a response without `grpc` ends: with `OK`, and nothing
+/// else.
+pub let ends_ok : GrpcEnding = {
+  status: Ok,
+  message: None,
+  trailers: [],
+  details: [],
+  encoded_status: None,
 }
 
 ///|

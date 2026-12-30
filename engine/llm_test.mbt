@@ -57,6 +57,7 @@ fn body_text(outcome : @engine.Outcome) -> String {
   match outcome.plan.body {
     Bytes(body) => @utf8.decode_lossy(body)
     Events(_) => "(events)"
+    Grpc(_) => "(gRPC)"
   }
 }
 

@@ -45,6 +45,7 @@ fn Harness::body(
   let text = match outcome.plan.body {
     Bytes(bytes) => @utf8.decode_lossy(bytes)
     Events(events) => events.iter().map(sse_event).collect().join("\n")
+    Grpc(_) => "(gRPC)"
   }
   if outcome.plan.status == 200 {
     text

@@ -129,10 +129,7 @@ pub fn Outcome::without_fault(self : Outcome) -> Outcome {
   let plan = { ..self.plan, fault: None, }
   if self.journal is Some(entry) {
     entry.status = Some(plan.status)
-    entry.grpc_status = match plan.grpc {
-      Some(part) => Some(part.status)
-      None => None
-    }
+    entry.grpc_status = plan.planned_grpc_status()
     entry.fault = None
   }
   { ..self, plan, }

@@ -179,8 +179,8 @@ test "a request that sends again the method, the target or a header field of the
   // name is the same only in the same case, and a value is compared
   // without the white space around it." The server relies on it to decode
   // a field that a client sends with every request once per connection
-  // (DecodedHeaders::of in server/server.mbt; d66c05fa). The maintainer
-  // made it a promise of the interface on 2026-11-21 (#324).
+  // (DecodedHeaders::of in the server; d66c05fa). The maintainer made it a
+  // promise of the interface on 2026-11-21 (#324).
   let stream = "GET /a HTTP/1.1\r\nHost: a.example\r\nAccept: */*\r\nX-Id: 1\r\n\r\n" +
     "GET /a HTTP/1.1\r\nHost: a.example\r\nAccept: */*\r\nX-Id: 1\r\n\r\n" +
     "GET /a HTTP/1.1\r\nHost: a.example\r\nAccept: */*\r\nX-Id: 2\r\n\r\n" +

@@ -2,7 +2,7 @@
 // cannot serve its content, since a template fails, a data write cannot be
 // applied or its writes do not fit the bound on per-Session state, gets a
 // plan in gRPC's form, never smock's HTTP 500 or 507: HTTP status 200, no
-// body, and a gRPC part with smock's own status and fixed message, which
+// message, and an answer with smock's own status and fixed message, which
 // the Journal entry records. The set is gRPC's helloworld.proto
 // (greeter_set_test.mbt).
 
@@ -52,19 +52,18 @@ let failing_greeter : String =
 
 ///|
 /// The plan of `outcome` and how its Journal entry records the answer: the
-/// plan's HTTP status, headers and body, its gRPC part (`grpc_part`) and
-/// whether it is smock's own, then the entry's `status`, `grpcStatus`,
-/// `templateError` and `dataError`.
+/// plan's HTTP status and headers, its message, empty without one, how the
+/// answer ends (`grpc_part`) and whether it is smock's own, then the entry's
+/// `status`, `grpcStatus`, `templateError` and `dataError`.
 fn own_failure(outcome : @engine.Outcome) -> String {
   let plan = outcome.plan
   let lines = ["plan: \{plan.status}"]
   for header in plan.headers {
     lines.push("header: \{header.0}: \{header.1}")
   }
-  guard plan.body is Bytes(body) else { abort("a body of bytes") }
-  lines.push("body: \{text(body)}")
+  lines.push("body: \{text(reply_message(outcome).unwrap_or(b""))}")
   lines.push(grpc_part(outcome))
-  if outcome.plan.grpc is Some({ own: true, .. }) {
+  if is_own(outcome) {
     lines.push("smock's own")
   }
   guard outcome.journal is Some(entry) else { abort("no entry") }
@@ -81,7 +80,7 @@ fn own_failure(outcome : @engine.Outcome) -> String {
 }
 
 ///|
-test "a gRPC Stub that cannot serve its content gets HTTP status 200, no body, and a gRPC part with smock's own status and fixed message, which its entry records" {
+test "a gRPC Stub that cannot serve its content gets HTTP status 200, no message, and an answer with smock's own status and fixed message, which its entry records" {
   // Small enough that any Variable passes it.
   let h = harness(
     [("greeter.yaml", failing_greeter)],

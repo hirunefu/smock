@@ -52,6 +52,7 @@ fn Harness::step(
   let body = match outcome.plan.body {
     Bytes(body) => @utf8.decode_lossy(body)
     Events(_) => "(events)"
+    Grpc(_) => "(gRPC)"
   }
   let stub = matched_id(outcome).unwrap_or("no Stub")
   "\{outcome.plan.status} \{body} (\{stub}; \{moved(outcome)})"

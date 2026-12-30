@@ -18,6 +18,7 @@ fn bounded(outcome : @engine.Outcome) -> String {
     Bytes(body) if outcome.plan.status == 500 => @utf8.decode_lossy(body)
     Bytes(_) => "JSON"
     Events(_) => "stream"
+    Grpc(_) => "gRPC"
   }
   "\{outcome.plan.status} \{shown}\{journaled}"
 }

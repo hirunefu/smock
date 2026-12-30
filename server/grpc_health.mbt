@@ -136,42 +136,33 @@ fn H2Connection::health_call(
 let unknown_service_message : String = "unknown service"
 
 ///|
-/// Answers `stream`, a gRPC call to `called`, a method of the built-in
-/// health service of `mock`, whose request is `request`. `Watch` gets Trailers-Only
-/// UNIMPLEMENTED, followed by RST_STREAM NO_ERROR when the request has not
-/// `ended` (`end_early`). `Check` and `List` are answered once the request
-/// has ended: a body that is not one whole message gets the refusal that
+/// Answers `stream`, the gRPC call `state` to `called`, a method of the
+/// built-in health service of `mock`, whose request, `request`, has ended.
+/// `Watch` gets Trailers-Only UNIMPLEMENTED (`answer_watch`). For `Check` and
+/// `List`, a body that is not one whole message gets the refusal that
 /// `refuse_call` sends, and so does a message that does not decode as the
 /// method's input type. Otherwise the reply is sent as any reply is
 /// (`reply_built_in`), or, for a `Check` of a name that is not a service of
-/// the Mock's set, Trailers-Only NOT_FOUND. Once the drain has started,
-/// every reply says NOT_SERVING. The answer carries `smock-mock` when the
-/// Default Mock gives it, and counts under the Mock with `stub=""`.
+/// the Mock's set, Trailers-Only NOT_FOUND. Once the drain has started, every
+/// reply says NOT_SERVING. The answer carries `smock-mock` when `smock_mock`
+/// gives its value, and counts under the Mock with `stub=""`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   mock : @definitions.Mock,
+  smock_mock : String?,
   called : HealthMethod,
   out : WatchedStream[S],
-  ended~ : Bool,
 ) -> Unit {
   if called is Watch {
-    self.answer_watch(stream, request, mock, ended~)
+    self.answer_watch(stream, mock, smock_mock, ended=true)
     return
   }
-  guard request.deframer is Some(deframer) else {
-    abort("a gRPC call reads its framing")
-  }
-  if check_end(deframer) is Some(refusal) {
-    self.refuse_call(stream, refusal, ended=true)
+  if self.refuse_framing(stream, state) {
     return
   }
-  let incoming = request.to_engine()
-  let smock_mock = self.ports.engine.default_mock_field(
-    incoming,
-    authority?=request.authority,
-  )
   let date = self.ports.dates.at(self.now)
   let types = HealthTypes::get()
   let input = if called is Check {
@@ -179,7 +170,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
   } else {
     types.list_request
   }
-  let message = incoming.body[@grpc.prefix_length:]
+  let message = request.message()
   let json = @protobuf.decode_json(
     types.set,
     input,
@@ -195,46 +186,17 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
       return
     }
   }
-  let status = Json::string(
-    if self.ports.lifecycle.is_draining() {
+  // Once the drain has started, every answer says NOT_SERVING, an unknown
+  // name's included.
+  let draining = self.ports.lifecycle.is_draining()
+  let status : Json = {
+    "status": if draining {
       "NOT_SERVING"
     } else {
       "SERVING"
     },
-  )
-  if called is List {
-    // The status of `""` and of each service of the set, which the
-    // encoding sorts by name, as protoc's deterministic output does.
-    let statuses : Map[String, Json] = { "": { "status": status } }
-    if mock.descriptor_set is Some(set) {
-      for file in set.files {
-        for service in file.services {
-          statuses[service.full_name] = { "status": status }
-        }
-      }
-    }
-    self.reply_built_in(
-      stream,
-      mock,
-      types.set,
-      types.list_response,
-      { "statuses": Json::object(statuses) },
-      smock_mock,
-      date~,
-      out,
-    )
-    return
   }
-  let parsed = @json.parse(@utf8.decode(json)) catch { _ => Json::null() }
-  let service = match parsed {
-    Object({ "service": String(service), .. }) => service
-    _ => ""
-  }
-  // Once the drain has started, every answer says NOT_SERVING, an unknown
-  // name's included.
-  if !self.ports.lifecycle.is_draining() &&
-    service != "" &&
-    !has_service(mock, service) {
+  if called is Check && !draining && names_unknown_service(json, mock) {
     self.answer_built_in_status(
       stream,
       mock,
@@ -245,12 +207,17 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
     )
     return
   }
+  let (output, reply) = if called is List {
+    (types.list_response, list_reply(mock, status))
+  } else {
+    (types.check_response, status)
+  }
   self.reply_built_in(
     stream,
     mock,
     types.set,
-    types.check_response,
-    { "status": status },
+    output,
+    reply,
     smock_mock,
     date~,
     out,
@@ -258,16 +225,46 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
 }
 
 ///|
+/// The reply of `List` for `mock`: `status`, a HealthCheckResponse, for `""`
+/// and for each service of the Mock's set, which the encoding sorts by
+/// name, as protoc's deterministic output does.
+fn list_reply(mock : @definitions.Mock, status : Json) -> Json {
+  let statuses : Map[String, Json] = { "": status }
+  if mock.descriptor_set is Some(set) {
+    for file in set.files {
+      for service in file.services {
+        statuses[service.full_name] = status
+      }
+    }
+  }
+  { "statuses": Json::object(statuses) }
+}
+
+///|
+/// Whether `request`, a `Check`'s HealthCheckRequest as JSON, names a service
+/// that is not one of the set of `mock`. `""`, the server as a whole, is
+/// always known.
+fn names_unknown_service(request : Bytes, mock : @definitions.Mock) -> Bool {
+  let parsed = @json.parse(@utf8.decode(request)) catch { _ => Json::null() }
+  match parsed {
+    Object({ "service": String(service), .. }) =>
+      service != "" && !has_service(mock, service)
+    _ => false
+  }
+}
+
+///|
 /// Answers `stream`, a gRPC call to `Watch` of the built-in health service
-/// of `mock`, whose request is `request`, as a call to any streaming method
-/// is answered: Trailers-Only UNIMPLEMENTED `streaming methods are not
-/// served yet`, followed by RST_STREAM NO_ERROR when the request has not
-/// `ended` (`end_early`). It counts under the Mock with `stub=""`.
+/// of `mock`, as a call to any streaming method is answered: Trailers-Only
+/// UNIMPLEMENTED `streaming methods are not served yet`, with `smock-mock`
+/// when `smock_mock` gives its value, followed by RST_STREAM NO_ERROR when
+/// the request has not `ended` (`end_early`). It counts under the Mock with
+/// `stub=""`.
 fn H2Connection::answer_watch(
   self : H2Connection,
   stream : Int32,
-  request : H2Request,
   mock : @definitions.Mock,
+  smock_mock : String?,
   ended~ : Bool,
 ) -> Unit {
   self.answer_built_in_status(
@@ -275,10 +272,7 @@ fn H2Connection::answer_watch(
     mock,
     @grpc.Unimplemented,
     streaming_message,
-    self.ports.engine.default_mock_field(
-      request.without_body(),
-      authority?=request.authority,
-    ),
+    smock_mock,
     date=self.ports.dates.at(self.now),
   )
   if !ended {
@@ -331,30 +325,15 @@ fn[S : @io.Writer + ReadOutput] H2Connection::send_built_in(
   out : WatchedStream[S],
   end_early~ : Bool = false,
 ) -> Unit {
-  let head = reply_head(
-    match smock_mock {
-      Some(value) => [("Smock-Mock", value)]
-      None => []
-    },
-    date~,
-  )
-  let trailers = status_trailers(@grpc.Ok, None, [])
-  let rest = self.queue_reply(
-    stream,
-    head,
-    @grpc.frame(message),
-    trailers,
-    None,
-  )
-  if rest.length() > 0 {
-    self.write_built_in_slowly(
+  if self.queue_body(
       stream,
-      rest,
-      trailers,
-      mock.name,
-      out,
-      end_early~,
+      own_head(smock_mock, date~),
+      @grpc.frame(message),
+      Trailers(status_trailers(@grpc.Ok, None, [])),
+      None,
     )
+    is Some(unsent) {
+    self.write_built_in_slowly(stream, unsent, mock.name, out, end_early~)
     return
   }
   if end_early {
@@ -405,19 +384,17 @@ fn H2Connection::answer_built_in_status(
 }
 
 ///|
-/// Sends `rest`, the part of the framed message of a built-in service's
-/// reply on `stream` that did not fit the windows when it was queued, in a
-/// task of its own, which writes to `out` (`trickle`), then the trailers
-/// `trailers`, which end the stream, and, with `end_early`, RST_STREAM
-/// NO_ERROR, for a client that still sends. The answer counts under the
-/// Mock named `mock`, with `stub=""`, when the task ends. The task ends
-/// with its stream, as a slow write of a Stub's reply does
-/// (`write_slowly`).
+/// Sends `unsent`, what is left of a built-in service's reply on `stream`,
+/// in a task of its own, which writes to `out` (`send_rest`), and, with
+/// `end_early`, RST_STREAM NO_ERROR after it, for a client that still
+/// sends. The task ends with its stream, as `send_in_task`'s does. It
+/// differs from that one in what the engine never saw: there is no Journal
+/// entry and no line, and the answer counts under the Mock named `mock`,
+/// with `stub=""`.
 fn[S : @io.Writer + ReadOutput] H2Connection::write_built_in_slowly(
   self : H2Connection,
   stream : Int32,
-  rest : BytesView,
-  trailers : Array[@header.Header],
+  unsent : Unsent,
   mock : String,
   out : WatchedStream[S],
   end_early~ : Bool = false,
@@ -426,13 +403,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::write_built_in_slowly(
   let stopwatch = self.last_read
   let task = self.group.spawn(no_wait=true, () => {
     defer self.ports.built_in(mock, stopwatch)
-    let finished = self.trickle(stream, rest, None, out, end=false)
-    if finished {
-      self.end_with_trailers(stream, trailers)
-      if end_early {
-        // From the stream's own task, which then ends.
-        self.reset(stream, @http2.error_no_error, own_task=true)
-      }
+    let finished = self.send_rest(stream, unsent, None, out)
+    if finished && end_early {
+      // From the stream's own task, which then ends.
+      self.reset(stream, @http2.error_no_error, own_task=true)
     }
     self.end_task(stream, out, finished~)
   })

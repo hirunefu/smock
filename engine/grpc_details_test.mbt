@@ -1,10 +1,10 @@
-// Seam 1 tests of a gRPC reply's error details in its plan: the gRPC
-// part carries them as JSON, as written or rendered, and, for details as
-// written, google.rpc.Status as it was encoded at load, which the server
-// sends. A detail that fails to render is a template failure at its
-// pointer. The set is details.binpb, gRPC's helloworld.proto with
-// googleapis' error_details.proto (details_set_test.mbt); `Harness::call`
-// and `grpc_part` come from grpc_calls_test.mbt.
+// Seam 1 tests of a gRPC reply's error details in its plan: the answer
+// carries them, as written or rendered, encoded in google.rpc.Status, as the
+// value of `grpc-status-details-bin`. A detail that fails to render is a
+// template failure at its pointer. The set is details.binpb, gRPC's
+// helloworld.proto with googleapis' error_details.proto
+// (details_set_test.mbt); `Harness::call` and `grpc_part` come from
+// grpc_calls_test.mbt.
 
 ///|
 /// The body files of the Mock `greeter`: details.binpb.
@@ -13,16 +13,97 @@ fn details_body_files() -> Array[(String, Bytes)] raise {
 }
 
 ///|
-/// The details of the gRPC part of the plan of `outcome`, one line each,
-/// then the value of `grpc-status-details-bin` encoded at load, if there is
-/// one. `none` when the plan has no gRPC part.
-fn plan_details(outcome : @engine.Outcome) -> String raise {
-  guard outcome.plan.grpc is Some(part) else { return "none" }
-  let lines = part.details.iter().map(detail => detail.stringify()).to_array()
-  if part.encoded_status is Some(status) {
-    lines.push("encoded: \{@utf8.decode(status.value)}")
+/// The value of `grpc-status-details-bin` in the answer of `outcome`: `none`
+/// for an answer without details.
+fn details_value(outcome : @engine.Outcome) -> String raise {
+  match status_details(outcome) {
+    Some(value) => @utf8.decode(value)
+    None => "none"
   }
-  lines.join("\n")
+}
+
+///|
+/// The details in the answer of `outcome`, a call to a method of `set`, each
+/// an Any in ProtoJSON: read from the google.rpc.Status of its
+/// `grpc-status-details-bin`, whose field 3 holds them, each with its type's
+/// URL in field 1 and its message in field 2. A field at its default, which
+/// the encoding of the message does not tell from one left out, is left out.
+fn answer_details(
+  set : @protobuf.DescriptorSet,
+  outcome : @engine.Outcome,
+) -> Array[Json] raise {
+  guard status_details(outcome) is Some(value) else { return [] }
+  let value = @utf8.decode(value)
+  let status = @base64.decode(value + "=".repeat((4 - value.length() % 4) % 4))
+  let details = []
+  for any in fields(status, 3) {
+    let url = @utf8.decode(fields(any, 1)[0])
+    guard @protobuf.type_name_of_url(url) is Some(name) &&
+      set.find_message(name) is Some(message) else {
+      fail("no type \{url} in the set")
+    }
+    let json = @protobuf.decode_json(
+      set,
+      message,
+      fields(any, 2)[0],
+      limit=@engine.default_body_limit,
+    )
+    guard without_defaults(@json.parse(@utf8.decode(json))) is Object(members) else {
+      fail("a message is a JSON object")
+    }
+    let detail : Map[String, Json] = { "@type": Json::string(url) }
+    for name, value in members {
+      detail[name] = value
+    }
+    details.push(Json::object(detail))
+  }
+  details
+}
+
+///|
+/// The values of the length-delimited fields numbered `number` of
+/// `message`, in protobuf's binary encoding, in order.
+fn fields(message : BytesView, number : Int32) -> Array[BytesView] raise {
+  let reader = @protobuf.Reader(message)
+  let values = []
+  while !reader.at_end() {
+    if reader.tag() == number {
+      values.push(reader.length_delimited())
+    } else {
+      reader.skip()
+    }
+  }
+  values
+}
+
+///|
+/// `json` without the members of its objects that are an empty string, array
+/// or object, at any depth.
+fn without_defaults(json : Json) -> Json {
+  match json {
+    Object(members) => {
+      let kept = Map([])
+      for name, value in members {
+        if !(value is (String("") | Array([]))) &&
+          !(value is Object(members) && members.is_empty()) {
+          kept[name] = without_defaults(value)
+        }
+      }
+      Json::object(kept)
+    }
+    Array(items) => Json::array(items.map(without_defaults))
+    _ => json
+  }
+}
+
+///|
+/// The details in the answer of `outcome`, as `answer_details` reads them
+/// with the set of `self`, one line each.
+fn Harness::details(self : Harness, outcome : @engine.Outcome) -> String raise {
+  guard self.descriptor_set("/helloworld.Greeter/SayHello") is Some(set) else {
+    fail("the Mock has no set")
+  }
+  answer_details(set, outcome).map(detail => detail.stringify()).join("\n")
 }
 
 ///|
@@ -73,7 +154,7 @@ let details_greeter : String =
   #|        details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: "${body.nothing}" }]
 
 ///|
-test "the ticket's example: an error's details as written are the gRPC part's, with google.rpc.Status encoded at load" {
+test "the ticket's example: an error's details as written are in its answer, encoded in google.rpc.Status" {
   let h = harness(
     [("greeter.yaml", details_greeter)],
     body_files=details_body_files(),
@@ -91,18 +172,23 @@ test "the ticket's example: an error's details as written are the gRPC part's, w
       #|grpc-message: no user called Ann
     ),
   )
-  // The value is fixtures/protobuf/details/error-info.binpb in base64.
   inspect(
-    plan_details(written),
+    h.details(written),
     content=(
       #|{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"USER_UNKNOWN","domain":"greeter.svc"}
-      #|encoded: CAUSEm5vIHVzZXIgY2FsbGVkIEFubhpHCih0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvEhsKDFVTRVJfVU5LTk9XThILZ3JlZXRlci5zdmM
+    ),
+  )
+  // The value is fixtures/protobuf/details/error-info.binpb in base64.
+  inspect(
+    details_value(written),
+    content=(
+      #|CAUSEm5vIHVzZXIgY2FsbGVkIEFubhpHCih0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5ycGMuRXJyb3JJbmZvEhsKDFVTRVJfVU5LTk9XThILZ3JlZXRlci5zdmM
     ),
   )
 }
 
 ///|
-test "with template on, each detail renders after the trailers, as a structured template, and the server encodes it" {
+test "with template on, each detail renders after the trailers, as a structured template, and is encoded" {
   let h = harness(
     [("greeter.yaml", details_greeter)],
     body_files=details_body_files(),
@@ -126,7 +212,7 @@ test "with template on, each detail renders after the trailers, as a structured 
     ),
   )
   inspect(
-    plan_details(rendered),
+    h.details(rendered),
     content=(
       #|{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"USER_UNKNOWN","domain":"greeter.svc","metadata":{"name":"Ann"}}
       #|{"@type":"type.googleapis.com/google.rpc.BadRequest","fieldViolations":[{"field":"name","description":"no user called Ann"}]}
@@ -177,14 +263,20 @@ test "with template on, each detail renders after the trailers, as a structured 
       octets=5,
       headers=[("content-type", "application/grpc"), ("x-case", case_)],
     )
-    guard outcome.plan.grpc is Some(part) &&
-      part.trailers.iter().find_first(field => field.0 == "x-trace")
+    guard call_answer(outcome).trailers
+      .iter()
+      .find_first(field => field.0 == "x-trace")
       is Some((_, trace)) else {
       return "no trailer"
     }
-    match part.details {
-      [{ "reason": String(reason), .. }] => "\{trace} \{reason}"
-      _ => trace
+    match seeded.details(outcome) {
+      "" => trace
+      details => {
+        guard @json.parse(details) is { "reason": String(reason), .. } else {
+          return "no reason"
+        }
+        "\{trace} \{reason}"
+      }
     }
   }
   let apart = draw("apart")

@@ -8,6 +8,8 @@
 /// when a condition or a Scenario clause needs them.
 priv struct Incoming {
   request : Request
+  /// Whether it is an HTTP request or a gRPC call.
+  kind : Kind
   /// The request's Session, or `None` without one.
   session : String?
   /// The percent-decoded path, without the query.
@@ -32,6 +34,18 @@ priv struct Incoming {
   mut states : Map[String, String]?
   /// Whether `states` has been looked up.
   mut states_known : Bool
+}
+
+///|
+/// What a request is. It says which Stubs the request is tried against, and
+/// the form of smock's own answers to it.
+priv enum Kind {
+  /// An HTTP request, for the HTTP Stubs.
+  HttpRequest
+  /// A gRPC call to the method that its target names, for the gRPC Stubs on
+  /// that method. `None` for a call that no Stub can match, since the set of
+  /// its Mock has no unary method there, or no Mock answers it.
+  GrpcCall(CalledMethod?)
 }
 
 ///|
@@ -68,12 +82,14 @@ priv enum ParsedXml {
 /// only compared with request conditions, or rendered.
 fn Incoming::new(
   request : Request,
+  kind~ : Kind = HttpRequest,
   mock? : @definitions.Mock,
   session? : String,
   scenarios~ : ScenarioStates = no_scenario_states,
 ) -> Incoming {
   {
     request,
+    kind,
     session,
     path: decoded_path(request.target),
     query: None,
@@ -137,19 +153,18 @@ fn Incoming::first_match(
 
 ///|
 /// The first of `list`, the Ephemeral Stubs of the request's Mock and
-/// Session, that the request, or the gRPC call `call`, matches, or `None`
-/// when it matches none. Each is tried only for what it answers.
+/// Session, that the request matches, or `None` when it matches none. Each
+/// is tried only for what it answers.
 fn Incoming::first_ephemeral(
   self : Incoming,
   list : Array[EphemeralStub]?,
-  call : GrpcCall?,
 ) -> EphemeralStub? {
   guard list is Some(list) else { return None }
   for i in 0..<list.length() {
     let own = list[i]
-    let tried = match call {
-      Some(call) => own.answers_call(call.path)
-      None => own.answers is HttpRequests
+    let tried = match self.kind {
+      HttpRequest => own.answers is HttpRequests
+      GrpcCall(_) => own.answers_call(self.request.target)
     }
     if tried && self.matches(own.stub) {
       return Some(own)

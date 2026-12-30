@@ -18,16 +18,17 @@
 // - the mapping from a stream onto the engine's request (`H2Request`,
 //   http2_requests.mbt), with the header limits, which refuse a stream
 //   with 431, and the checks of HTTP/1.1's rules and of `--body-limit`,
-//   which refuse it with 400 or 413 (`H2Connection::refuse`);
+//   which refuse it with 400 or 413 (`H2Connection::refuse`,
+//   http2_received.mbt);
 // - the response encoding (`response_fields`, http2_responses.mbt);
 // - the writing of what the `Conn` queues, through the connection's one
 //   writer (`H2Writer`, http2_output.mbt);
 // - the tasks of the streams whose responses wait (`H2Connection::wait`,
-//   and `wait_call` for a gRPC call, which its deadline can end,
-//   grpc_deadlines.mbt), the slow writes of bodies larger than the client's
-//   windows, which resume as the client widens them
-//   (`H2Connection::write_slowly`, http2_windows.mbt), and the streams of
-//   Server-Sent Events (`H2Connection::start_events`, http2_events.mbt);
+//   http2_answers.mbt), whose delays a gRPC call's deadline can cut short
+//   (grpc_deadlines.mbt), the slow writes of bodies larger than the
+//   client's windows, which resume as the client widens them
+//   (`H2Connection::trickle`, http2_windows.mbt), and the streams of
+//   Server-Sent Events (`H2Connection::send_events`, http2_events.mbt);
 // - the HTTP/2 forms of the connection Faults (http2_faults.mbt): RST_STREAM
 //   for `reset`, half the response then RST_STREAM for `partial`, and
 //   GOAWAY for `close`;
@@ -142,59 +143,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
     }
     let out : WatchedStream[S] = { stream, watchdog, }
     let now = @async.now()
-    let idle_timeout = self.settings.idle_timeout_ms.to_int64()
-    let conn = @http2.Conn::new(Server, settings=h2_settings(self.settings))
-    let h2 : H2Connection = {
-      ports: self,
-      conn,
-      reader: FrameReader::new(read),
-      writer: H2Writer::new(conn),
-      requests: Map([]),
-      decoded: DecodedFields::new(),
-      streams: StreamRecord::new(),
-      no_work_frames: NoWorkFrames::new(),
-      settings_acked: false,
-      refused: 0,
-      refusal: Status(0),
-      continuing: 0,
-      connect: 0,
-      call_begun: 0,
-      first_message: 0,
-      waiting: Map([]),
-      past_deadline: Map([]),
-      deadline_ended: [],
-      blocked: Map([]),
-      watched: 0,
-      claimed: 0,
-      window_deadline: forever,
-      initial_window: 65535,
-      group,
-      watchdog,
-      idle_timeout,
-      read_timeout: self.settings.read_timeout_ms.to_int64(),
-      max_concurrent_streams: self.settings.http2_max_concurrent_streams,
-      header_size_limit: self.settings.header_size_limit,
-      header_count_limit: self.settings.header_count_limit,
-      body_limit: self.settings.body_limit,
-      now,
-      read_at: now,
-      idle_deadline: now + idle_timeout,
-      preface_deadline: forever,
-      header_at: now,
-      header_stream: 0,
-      became_idle: false,
-      reading: false,
-      closing: false,
-      close_at: forever,
-      failed: false,
-      drain: Off,
-      final_at: forever,
-      last_read: Stopwatch::start(),
-      lines: match self.mockoon {
-        Some(lines) => Some(H2Lines::new(lines))
-        None => None
-      },
-    }
+    let h2 = H2Connection::new(self, group, watchdog, read, now)
     // In the mockoon log format, the lines still to write once every task of
     // the connection has ended: those of streams whose tasks the end of the
     // connection cut short, as the drain or a write that timed out does.
@@ -251,40 +200,10 @@ priv struct H2Connection {
   /// Whether the client has acknowledged smock's SETTINGS, and so knows
   /// the concurrent-streams limit.
   mut settings_acked : Bool
-  /// The stream whose request smock refuses with `refusal` for the frame
-  /// being handled, or 0: 400 for a request HTTP/1.1's rules refuse, 413
-  /// for a body over `--body-limit`, 431 for a header list over
-  /// `--header-size-limit` or with more fields than `--header-count-limit`,
-  /// and a gRPC status for a gRPC call smock refuses. It gets that answer
-  /// once it is known whether that frame ended the stream: on its `End`
-  /// event, or else once the frame's events are all taken. One frame brings
-  /// at most one such stream. Both are set together (`will_refuse`,
-  /// `will_refuse_call`).
-  mut refused : Int32
-  /// The answer `refused` gets.
-  mut refusal : Refusal
-  /// The stream whose request, begun by the frame being handled, asks for
-  /// `100 Continue`, or 0. It gets it once the frame's events are all taken,
-  /// unless that frame ended the stream, since then no body is to come.
-  mut continuing : Int32
-  /// The stream whose CONNECT, begun by the frame being handled, goes to
-  /// the engine once that frame's events are all taken, or 0: a CONNECT
-  /// does not wait for its stream to end. When the frame also ends the
-  /// stream, its `End` answers it, and when it resets the stream, it never
-  /// reaches the engine.
-  mut connect : Int32
-  /// The stream whose gRPC call, begun by the frame being handled, is looked
-  /// up once that frame's events are all taken, or 0: a call that cannot
-  /// reach a gRPC Stub is answered then, without waiting for its message
-  /// (`answer_from_headers`). When the frame also ends the stream, its `End`
-  /// answers the call, and when it resets the stream, the call is dropped.
-  mut call_begun : Int32
-  /// The stream whose call to a built-in reflection service, its first
-  /// message made whole by the frame being handled, is answered once that
-  /// frame's events are all taken, or 0: then the client still sends
-  /// (`answer_first_message`). When the frame also ends the stream, its
-  /// `End` answers the call instead, with no RST_STREAM after it.
-  mut first_message : Int32
+  /// What the frame being handled leaves to do on `after_stream` once its
+  /// events are all taken. One frame leaves work on one stream at most.
+  mut after_frame : AfterFrame
+  mut after_stream : Int32
   /// The tasks of the streams whose response waits, by stream: from the end
   /// of the request until the response is queued in full, its body or its
   /// last event included, or the stream is reset. A task then lives on only
@@ -299,7 +218,7 @@ priv struct H2Connection {
   past_deadline : Map[Int32, PastDeadline]
   /// The gRPC calls smock ended at their deadlines with DEADLINE_EXCEEDED,
   /// by stream, oldest first, until the client's reset of each arrives: at
-  /// most `max_concurrent_streams` of them (`ended_at_deadline`). The first
+  /// most `max_concurrent_streams` of them (`end_at_deadline`). The first
   /// reset of each does not count among the frames that do no work
   /// (`deadline_reset`).
   deadline_ended : Array[Int32]
@@ -391,6 +310,68 @@ priv struct H2Connection {
   /// The Transaction recorded lines still to write, in the mockoon log
   /// format only.
   lines : H2Lines?
+}
+
+///|
+/// The state of a connection that `ports` serve in `group`, whose client has
+/// sent the octets `read` so far, at `now`. `watchdog` keeps its deadlines.
+fn H2Connection::new(
+  ports : MockPorts,
+  group : @async.TaskGroup[Unit],
+  watchdog : Watchdog,
+  read : Bytes,
+  now : Int64,
+) -> H2Connection {
+  let settings = ports.settings
+  let conn = @http2.Conn::new(Server, settings=h2_settings(settings))
+  let idle_timeout = settings.idle_timeout_ms.to_int64()
+  {
+    ports,
+    conn,
+    reader: FrameReader::new(read),
+    writer: H2Writer::new(conn),
+    requests: Map([]),
+    decoded: DecodedFields::new(),
+    streams: StreamRecord::new(),
+    no_work_frames: NoWorkFrames::new(),
+    settings_acked: false,
+    after_frame: Nothing,
+    after_stream: 0,
+    waiting: Map([]),
+    past_deadline: Map([]),
+    deadline_ended: [],
+    blocked: Map([]),
+    watched: 0,
+    claimed: 0,
+    window_deadline: forever,
+    initial_window: 65535,
+    group,
+    watchdog,
+    idle_timeout,
+    read_timeout: settings.read_timeout_ms.to_int64(),
+    max_concurrent_streams: settings.http2_max_concurrent_streams,
+    header_size_limit: settings.header_size_limit,
+    header_count_limit: settings.header_count_limit,
+    body_limit: settings.body_limit,
+    now,
+    read_at: now,
+    idle_deadline: now + idle_timeout,
+    preface_deadline: forever,
+    header_at: now,
+    header_stream: 0,
+    became_idle: false,
+    reading: false,
+    closing: false,
+    close_at: forever,
+    failed: false,
+    drain: Off,
+    final_at: forever,
+    last_read: Stopwatch::start(),
+    lines: match ports.mockoon {
+      Some(lines) => Some(H2Lines::new(lines))
+      None => None
+    },
+  }
 }
 
 ///|
@@ -531,265 +512,6 @@ fn H2Connection::judge(
     return false
   }
   true
-}
-
-///|
-/// Hands the `Conn` `octets`, the preface or one whole frame, and handles
-/// the events they produce, in order, until the `Conn` needs more. Returns
-/// false when they break the connection, and the `Conn` has queued its
-/// GOAWAY, or when a stream they end reset passes the bound on Rapid Reset
-/// (`reset_early`), which queues its own; the connection then ends. A
-/// header block past its bound as received is logged as a CONTINUATION
-/// flood (`flooded`). A stream's task writes to `out`.
-fn[S : @io.Writer + ReadOutput] H2Connection::hand(
-  self : H2Connection,
-  octets : BytesView,
-  out : WatchedStream[S],
-) -> Bool {
-  self.conn.receive(octets) catch {
-    _ => return false
-  }
-  for ;; {
-    let event = self.conn.next() catch {
-      Connection(code~, _) if code == @http2.error_enhance_your_calm => {
-        self.flooded(octets)
-        return false
-      }
-      _ => return false
-    }
-    match event {
-      NeedData | Closed => {
-        // A frame that ends the stream brings its `End` after its `Request`
-        // or `Data`, so a refused request still here has not ended.
-        if self.refused != 0 {
-          let stream = self.refused
-          self.refused = 0
-          self.refuse(stream, self.refusal, ended=false)
-        }
-        // The gRPC call this frame began is looked up now that its events
-        // brought no reset. HEADERS that also ended its stream had it
-        // answered on its `End`, and a reset dropped it: either way it is no
-        // longer among the requests.
-        if self.call_begun != 0 {
-          let stream = self.call_begun
-          self.call_begun = 0
-          if self.requests.get(stream) is Some(request) &&
-            self.answer_from_headers(stream, request) {
-            // Answered, so it gets no `100 Continue`.
-            if self.continuing == stream {
-              self.continuing = 0
-            }
-          }
-        }
-        // A reflection call whose first message this frame made whole, on
-        // a stream it did not end.
-        if self.first_message != 0 {
-          let stream = self.first_message
-          self.first_message = 0
-          if self.requests.get(stream) is Some(request) {
-            self.answer_first_message(stream, request, out)
-          }
-        }
-        if self.continuing != 0 {
-          let stream = self.continuing
-          self.continuing = 0
-          self.send_continue(stream)
-        }
-        // The CONNECT this frame began is answered now that its events
-        // brought no reset. HEADERS that also ended its stream answered it
-        // on its `End`, and a reset dropped it: either way it is no longer
-        // among the requests.
-        if self.connect != 0 {
-          let stream = self.connect
-          self.connect = 0
-          if self.requests.get(stream) is Some(request) {
-            self.requests.remove(stream)
-            self.respond(stream, request, out)
-            self.end_stream()
-          }
-        }
-        // A new stream whose field block brought no `Request` event was
-        // refused by moonhttp, which reports nothing for it, or ignored
-        // after the final GOAWAY of a drain.
-        let refused = self.streams.settle()
-        if refused != 0 && self.refused_at_open(refused, octets) {
-          return false
-        }
-        return true
-      }
-      Request(stream~, fields~) => {
-        self.streams.opened(stream)
-        // Counted as received, before the fields are mapped.
-        if is_list_over(fields, self.header_size_limit) {
-          self.will_refuse(stream, 431)
-          continue
-        }
-        let request = H2Request::new(
-          fields,
-          self.decoded,
-          deadline=self.header_at + self.read_timeout,
-        )
-        // Cookies are joined by now, so they count as one field.
-        if request.headers.length() > self.header_count_limit {
-          self.will_refuse(stream, 431)
-          continue
-        }
-        if @serverparsers.is_malformed_http2_request(
-            meth=request.meth,
-            target=request.target,
-            authority=request.authority,
-            headers=request.headers,
-          ) {
-          self.will_refuse(stream, 400)
-          continue
-        }
-        if request.grpc {
-          // gRPC's own checks of a call, after spec E's: a body over the
-          // limit by its `content-length` comes last among them.
-          if check_head(request, self.body_limit, arrived=self.header_at)
-            is Some(refusal) {
-            self.will_refuse_call(stream, refusal)
-            continue
-          }
-        } else if request.declared > self.body_limit.to_int64() {
-          // Refused before any of the body is read, as on HTTP/1.1.
-          self.will_refuse(stream, 413)
-          continue
-        }
-        if request.continues {
-          self.continuing = stream
-        }
-        // The watchdog has had its deadline since its HEADERS came.
-        self.idle_deadline = forever
-        self.requests[stream] = request
-        // A CONNECT goes to the engine when its HEADERS arrive, as soon as
-        // it is known that they brought no reset (RFC 9113, section 8.5). A
-        // gRPC call is refused before that.
-        if request.meth == "CONNECT" {
-          self.connect = stream
-        }
-        // A gRPC call is looked up as soon as its HEADERS are known to bring
-        // no reset, and answered then when it cannot reach a gRPC Stub.
-        if request.grpc {
-          self.call_begun = stream
-        }
-      }
-      Data(stream~, data~) => {
-        // DATA on a stream whose request has gone to the engine, as a
-        // CONNECT's has once its HEADERS arrived, is discarded.
-        if self.requests.get(stream) is Some(request) {
-          // A body that passes the limit is refused before it is kept, and
-          // so is a gRPC call's message whose prefix gRPC's rules refuse.
-          if data.length() > self.body_limit - request.received() {
-            self.requests.remove(stream)
-            if request.grpc {
-              self.will_refuse_call(stream, OverBodyLimit)
-            } else {
-              self.will_refuse(stream, 413)
-            }
-          } else if request.deframer is Some(deframer) {
-            match self.check_messages(request, deframer, data) {
-              Some(refusal) => {
-                self.requests.remove(stream)
-                self.will_refuse_call(stream, refusal)
-              }
-              None => {
-                request.receive(data)
-                // A reflection call is answered once its first message is
-                // whole, once the frame's events are all taken.
-                if request.reflection && deframer.whole_messages() > 0 {
-                  self.first_message = stream
-                }
-              }
-            }
-          } else {
-            request.receive(data)
-          }
-        }
-        // Handed back as it is taken, so that the windows reopen as the
-        // body arrives.
-        self.conn.acknowledge(stream, data.length()) catch {
-          _ => return false
-        }
-      }
-      End(stream~) => {
-        self.streams.ended_by_client(stream)
-        if stream == self.continuing {
-          self.continuing = 0
-        }
-        // Its `End` answers it, as the end of any call does.
-        if stream == self.first_message {
-          self.first_message = 0
-        }
-        if stream == self.refused {
-          self.refused = 0
-          self.refuse(stream, self.refusal, ended=true)
-        } else if self.requests.get(stream) is Some(request) {
-          self.requests.remove(stream)
-          self.respond(stream, request, out)
-          self.end_stream()
-        }
-      }
-      // A window the client widened, of a stream or of the connection, or
-      // every stream's, by a SETTINGS frame that raised the initial window.
-      WindowUpdated(stream~, ..) => self.window_updated(stream)
-      Settings(settings) => self.settings_received(settings)
-      // A reset from the client, or one moonhttp sent for the client's
-      // frames.
-      Reset(stream~, remote~, ..) => {
-        // Reset before smock finished its response: the defence against
-        // Rapid Reset and MadeYouReset counts it, below.
-        let early = self.streams.unfinished(stream)
-        // smock's own resets give no event, so one not from the client is
-        // moonhttp's.
-        if remote {
-          self.streams.reset_by_client(stream)
-        } else {
-          self.streams.remember(stream)
-        }
-        // moonhttp reset a refused request for one of RFC 9113's own
-        // rules, such as a `content-length` that HEADERS ending the stream
-        // do not match: the stream ends with that bare RST_STREAM.
-        if stream == self.refused {
-          self.refused = 0
-        }
-        if stream == self.continuing {
-          self.continuing = 0
-        }
-        // Whether the reset ends a gRPC call as DEADLINE_EXCEEDED.
-        let mut at_deadline = false
-        if self.requests.contains(stream) {
-          self.requests.remove(stream)
-          self.end_stream()
-        } else {
-          // A gRPC call's entry records DEADLINE_EXCEEDED for a client
-          // reset near its deadline before its task commits it.
-          if remote {
-            at_deadline = self.reset_near_deadline(stream)
-          }
-          self.stop_waiting(stream)
-        }
-        // A client that keeps deadlines resets each call at its own, so
-        // such a reset does not count. The stream is closed from here on,
-        // so a second reset of it counts among the frames that do no work.
-        if early && !at_deadline && self.reset_early(octets) {
-          return false
-        }
-      }
-      // The client knows the concurrent-streams limit from here on.
-      SettingsAcked(_) => self.settings_acked = true
-      // The client has read the first GOAWAY of the drain, which went out
-      // just before the PING.
-      PingAcked(payload) =>
-        if self.drain is Warned && payload == drain_ping {
-          self.final_goaway()
-        }
-      // Trailers are ignored. The `Conn` has acknowledged SETTINGS and
-      // answered PING itself, and the client's GOAWAY asks nothing of a
-      // stream.
-      _ => ()
-    }
-  }
 }
 
 ///|
@@ -1311,491 +1033,6 @@ fn H2Connection::final_goaway(self : H2Connection) -> Unit {
   self.conn.goaway() catch {
     _ => ()
   }
-}
-
-///|
-/// Answers the request that has arrived in full on `stream`, through the
-/// steps every request to the Mocks takes. A response with no delay whose
-/// body fits the windows is queued at once, while the event is handled,
-/// with no task, and so is a connection Fault with no delay (`reset_after`,
-/// `close_by_fault`, and `queue` for a partial one). One with a delay waits
-/// in a task of its own (`wait`), and so do the rest of a body larger than
-/// the windows (`write_slowly`) and the events of a stream of Server-Sent
-/// Events, whose HEADERS are queued at once (`start_events`); each writes
-/// to `out`. A gRPC call is answered by the gRPC layer (`answer_call`).
-fn[S : @io.Writer + ReadOutput] H2Connection::respond(
-  self : H2Connection,
-  stream : Int32,
-  request : H2Request,
-  out : WatchedStream[S],
-) -> Unit {
-  if request.grpc {
-    self.answer_call(stream, request, out)
-    return
-  }
-  let ports = self.ports
-  let incoming = request.to_engine()
-  let outcome = ports.decide(
-    incoming,
-    authority?=request.authority,
-    now=self.now,
-  )
-  let head = incoming.meth == "HEAD"
-  let connect = incoming.meth == "CONNECT"
-  if outcome.plan.delay_ms > 0 {
-    self.wait(stream, request, outcome, head~, connect~, out)
-    return
-  }
-  match outcome.plan.fault {
-    Some(Reset) => {
-      self.reset_after(stream, outcome.journal)
-      self.ended_in_place(request, outcome)
-      return
-    }
-    Some(Close) => {
-      self.close_by_fault(stream, outcome.journal, out)
-      self.ended_in_place(request, outcome)
-      return
-    }
-    _ => ()
-  }
-  match outcome.plan.body {
-    Events(events) => {
-      self.start_events(stream, request, outcome, events, head~, connect~, out)
-      return
-    }
-    Bytes(body) => {
-      let rest = self.queue(
-        stream,
-        outcome.plan,
-        body,
-        outcome.journal,
-        head~,
-        connect~,
-        now=self.now,
-      )
-      if rest.length() > 0 {
-        self.write_slowly(stream, request, rest, outcome, out)
-        return
-      }
-    }
-  }
-  self.ended_in_place(request, outcome)
-}
-
-///|
-/// Answers `stream`, whose request, `request`, the engine decided `outcome`
-/// for, and was a HEAD when `head` is true, or a CONNECT when `connect` is
-/// true, in a task of its own: once the plan's delay is over, the task
-/// queues the response, or carries out the plan's connection Fault, and
-/// writes it to `out`, while the connection's other streams are answered
-/// meanwhile.
-///
-/// The task ends with its stream, however the stream ends: when its
-/// response is queued and written, when a reset cancels it
-/// (`stop_waiting`), from the client, from moonhttp for the client's
-/// frames or from smock (`reset`), or when the connection ends. A body
-/// larger than the windows keeps the task until it is queued in full
-/// (`trickle`), and a stream of Server-Sent Events until its last event is
-/// (`send_events`). Until the response is queued, the Journal entry is
-/// committed when the task ends, as for a client that goes away, and the
-/// request is counted then.
-fn[S : @io.Writer + ReadOutput] H2Connection::wait(
-  self : H2Connection,
-  stream : Int32,
-  request : H2Request,
-  outcome : @engine.Outcome,
-  head~ : Bool,
-  connect~ : Bool,
-  out : WatchedStream[S],
-) -> Unit {
-  // The read that brought the request in full.
-  let stopwatch = self.last_read
-  self.will_wait(stream, request, outcome)
-  let task = self.group.spawn(no_wait=true, () => {
-    let ports = self.ports
-    let mut entry = outcome.journal
-    defer {
-      ports.commit(entry)
-      ports.done(outcome, stopwatch)
-    }
-    @async.sleep(outcome.plan.delay_ms)
-    // What was queued before goes out first, so that the response keeps
-    // within the output bound.
-    let mut finished = self.output_written(stream, out)
-    // Whether the task sent the rest of a partial Fault's response, which
-    // a reset then ends.
-    let mut reset = false
-    if finished {
-      // From here on the response ends the stream, and commits the entry.
-      entry = None
-      let now = @async.now()
-      let partial = outcome.plan.fault is Some(Partial)
-      match outcome.plan.fault {
-        Some(Reset) => self.reset_after(stream, outcome.journal)
-        Some(Close) => self.close_by_fault(stream, outcome.journal, out)
-        _ =>
-          match outcome.plan.body {
-            Events(events) => {
-              let more = self.open_events(
-                stream,
-                outcome.plan,
-                outcome.journal,
-                events.length(),
-                head~,
-                connect~,
-                now~,
-              )
-              if more {
-                finished = self.send_events(
-                  stream,
-                  events,
-                  outcome.journal,
-                  out,
-                  partial~,
-                )
-                reset = partial
-              }
-            }
-            Bytes(body) => {
-              let rest = self.queue(
-                stream,
-                outcome.plan,
-                body,
-                outcome.journal,
-                head~,
-                connect~,
-                now~,
-                bounded=true,
-              )
-              if rest.length() > 0 {
-                finished = self.trickle(
-                  stream,
-                  rest,
-                  outcome.journal,
-                  out,
-                  end=!partial,
-                )
-                reset = partial
-              }
-            }
-          }
-      }
-    }
-    self.end_task(stream, out, finished~, reset~)
-  })
-  self.waiting[stream] = task
-}
-
-///|
-/// Ends the task of `stream`, which writes to `out`. When `finished` is
-/// true, the task has queued the stream's response in full, and with
-/// `reset` RST_STREAM INTERNAL_ERROR follows it, as after the rest of a
-/// partial Fault's response (`reset_after`); what it queued is then
-/// written. When `finished` is false, a reset of the stream or the end of
-/// the connection came first, and left nothing of the task's to write.
-/// Either way the stream waits no more (`answered`), and in the mockoon log
-/// format the task then writes the stream's line, once what it queued is
-/// written (`H2Lines::write_waiting`).
-async fn[S : @io.Writer + ReadOutput] H2Connection::end_task(
-  self : H2Connection,
-  stream : Int32,
-  out : WatchedStream[S],
-  finished~ : Bool,
-  reset~ : Bool = false,
-) -> Unit {
-  if finished && reset {
-    self.reset_after(stream, None)
-  }
-  self.waiting.remove(stream)
-  if finished {
-    let _ = self.writer.write(out)
-  }
-  self.answered(out)
-  // In the mockoon log format, the stream's line, once its last frames are
-  // written, by another task if one was writing.
-  if self.lines is Some(lines) {
-    self.writer.wait()
-    lines.write_waiting(stream)
-  }
-}
-
-///|
-/// A stream's task has queued its response and asked the writer to write
-/// it to `out`: the stream is no longer in progress. When none is, and the
-/// reader already waits on the client with no deadline, as it does while
-/// only responses wait, the wait gets the idle timeout from now; once the
-/// final GOAWAY of a drain is queued, the connection closes instead
-/// (`close_after_goaway`).
-fn[S : @io.Writer + ReadOutput] H2Connection::answered(
-  self : H2Connection,
-  out : WatchedStream[S],
-) -> Unit {
-  self.end_stream()
-  let now = @async.now()
-  self.watch_windows(now)
-  guard !self.closing && self.became_idle && self.reading && self.idle() else {
-    return
-  }
-  if self.drain is Told {
-    self.close_after_goaway(out)
-    return
-  }
-  self.became_idle = false
-  self.idle_deadline = now + self.idle_timeout
-  self.watchdog.read_by(self.idle_deadline, now)
-}
-
-///|
-/// Queues on `stream`, at `now`, the response `plan` describes, whose body
-/// is `body`, to a request that was a HEAD when `head` is true, or a
-/// CONNECT when `connect` is true, and commits the Journal entry `entry`
-/// just before the frame that ends the stream. A response whose body fits
-/// the stream's windows is queued whole: its HEADERS, then its body as
-/// DATA, which ends the stream. A response to HEAD, and one that has no
-/// content, such as a 2xx to a CONNECT, sends no DATA: its HEADERS end the
-/// stream.
-///
-/// A body that does not fit gets its HEADERS and as much of the body as the
-/// windows allow; `queue` then returns the rest, which the caller sends in
-/// the stream's task as the windows widen (`trickle`), with the entry still
-/// to commit. When the windows held the rest back, the stream waits for
-/// window from then on (`begin_wait`). Otherwise it returns nothing.
-///
-/// With a partial Fault, the HEADERS carry the length of the whole `body`,
-/// and the DATA half of it, rounded down, which does not end the stream:
-/// RST_STREAM INTERNAL_ERROR ends it instead, the entry committed just
-/// before (`reset_after`). One that has no content to halve, such as a
-/// response to HEAD, sends its HEADERS without ending the stream, then the
-/// reset. A half that does not fit the windows is returned, as a body that
-/// does not fit is, and the caller resets the stream once it is sent. The
-/// other Faults, and a stream of Server-Sent Events, are not queued here.
-///
-/// It runs while the event is handled, when the stream has no task, or in
-/// the stream's own task, which goes on once it returns: so a reset here
-/// leaves the task be. In the task, `bounded` is true: the body queued now
-/// is also no more than the output bound leaves for one DATA frame
-/// (`H2Writer::frame_room`), and the task sends the rest as it is written.
-fn H2Connection::queue(
-  self : H2Connection,
-  stream : Int32,
-  plan : @engine.ResponsePlan,
-  body : BytesView,
-  entry : @engine.JournalEntry?,
-  head~ : Bool,
-  connect~ : Bool,
-  now~ : Int64,
-  bounded~ : Bool = false,
-) -> BytesView {
-  let ports = self.ports
-  let partial = plan.fault is Some(Partial)
-  // HEAD gets the length of the body without the body, as on HTTP/1.1. A
-  // 2xx to a CONNECT gets neither: smock opens no tunnel.
-  let sent = if !has_content(plan.status, connect~) || head {
-    body[0:0]
-  } else if partial {
-    body[0:body.length() / 2]
-  } else {
-    body
-  }
-  let fields = response_fields(
-    plan.status,
-    plan.headers,
-    body.length(),
-    date=ports.dates.at(now),
-    connect~,
-  )
-  if sent.length() == 0 {
-    self.headers_only(stream, fields, entry, partial~)
-    return sent
-  }
-  self.conn.headers(stream, fields) catch {
-    _ => {
-      self.reset_after(stream, entry)
-      return sent[0:0]
-    }
-  }
-  let window = self.room(stream)
-  let mut room = window
-  if bounded {
-    let bound = self.writer.frame_room()
-    if bound < room {
-      room = bound
-    }
-  }
-  if sent.length() > room {
-    if room > 0 {
-      self.conn.data(stream, sent[0:room]) catch {
-        _ => return sent[0:0]
-      }
-    }
-    // The windows, not the bound, held back the rest: the stream waits for
-    // them from now.
-    if room == window {
-      self.begin_wait(stream, sent.length() - room)
-    }
-    return sent[room:]
-  }
-  if partial {
-    // What is sent fits the windows, so the `Conn` takes it.
-    self.conn.data(stream, sent) catch {
-      _ => return sent[0:0]
-    }
-    self.reset_after(stream, entry)
-    return sent[0:0]
-  }
-  ports.commit(entry)
-  // The body fits the windows, so the `Conn` takes it.
-  self.conn.data(stream, sent, end=true) catch {
-    _ => return sent[0:0]
-  }
-  self.streams.ended_by_smock(stream)
-  sent[0:0]
-}
-
-///|
-/// Queues on `stream` the HEADERS `fields` of a response that sends no DATA,
-/// and commits the Journal entry `entry`: the HEADERS end the stream, with
-/// `entry` committed just before. With `partial`, as for a partial Fault,
-/// they do not: RST_STREAM INTERNAL_ERROR ends the stream instead, at once,
-/// with `entry` committed just before (`reset_after`). HEADERS the `Conn`
-/// refuses get that reset too. It runs where the response is queued, so the
-/// reset leaves the stream's task be.
-fn H2Connection::headers_only(
-  self : H2Connection,
-  stream : Int32,
-  fields : Array[@header.Header],
-  entry : @engine.JournalEntry?,
-  partial~ : Bool,
-) -> Unit {
-  if partial {
-    // HEADERS the `Conn` refuses get the same reset.
-    self.conn.headers(stream, fields) catch {
-      _ => ()
-    }
-    self.reset_after(stream, entry)
-    return
-  }
-  self.ports.commit(entry)
-  self.conn.headers(stream, fields, end=true) catch {
-    _ => {
-      self.reset_after(stream, None)
-      return
-    }
-  }
-  self.streams.ended_by_smock(stream)
-}
-
-///|
-/// What smock answers a request it refuses, with no Journal entry
-/// (`H2Connection::refuse`).
-priv enum Refusal {
-  /// The status, with no body, as HTTP/1.1 answers such a request.
-  Status(Int32)
-  /// The answer to a gRPC call smock refuses, as `refuse_call` sends it.
-  Call(CallRefusal)
-}
-
-///|
-/// The request on `stream` is refused with `status` once it is known
-/// whether the frame being handled ended the stream (`refused`): on its
-/// `End` event, or else once the frame's events are all taken.
-fn H2Connection::will_refuse(
-  self : H2Connection,
-  stream : Int32,
-  status : Int32,
-) -> Unit {
-  self.refused = stream
-  self.refusal = Status(status)
-}
-
-///|
-/// The gRPC call on `stream` is refused for `refusal`, once it is known
-/// whether the frame being handled ended the stream, as `will_refuse`
-/// refuses a request.
-fn H2Connection::will_refuse_call(
-  self : H2Connection,
-  stream : Int32,
-  refusal : CallRefusal,
-) -> Unit {
-  self.refused = stream
-  self.refusal = Call(refusal)
-}
-
-///|
-/// Answers `stream`, whose request smock refuses, with `refusal`, and
-/// counts it as rejected traffic. The request never reaches the engine, so
-/// it has no Journal entry. A refusal that is a status has no body, as
-/// HTTP/1.1 answers such a request: 400 for a request HTTP/1.1's rules
-/// refuse, 413 for a body over `--body-limit`, 431 for a header list over
-/// `--header-size-limit` or with more fields than `--header-count-limit`.
-/// A request that has not `ended` is then reset, so that the client stops
-/// sending it: with PROTOCOL_ERROR after a 400, as a malformed request (RFC
-/// 9113, section 8.1.1), and with NO_ERROR after a 413 or a 431 (section
-/// 8.1). One that has ended gets its status alone. No `connection` field is
-/// sent: the response ends only its stream. A refusal that is a gRPC
-/// status is sent as `refuse_call` sends it.
-fn H2Connection::refuse(
-  self : H2Connection,
-  stream : Int32,
-  refusal : Refusal,
-  ended~ : Bool,
-) -> Unit {
-  match refusal {
-    Status(status) => {
-      let fields = response_fields(
-        status,
-        [],
-        0,
-        date=self.ports.dates.at(self.now),
-      )
-      self.conn.headers(stream, fields, end=true) catch {
-        _ => {
-          self.reset(stream, @http2.error_internal_error)
-          return
-        }
-      }
-      self.streams.ended_by_smock(stream)
-      if !ended {
-        let code = if status == 400 {
-          @http2.error_protocol_error
-        } else {
-          @http2.error_no_error
-        }
-        self.reset(stream, code)
-      }
-      self.ports.rejected(self.last_read)
-    }
-    Call(refusal) => self.refuse_call(stream, refusal, ended~)
-  }
-  self.end_stream()
-}
-
-///|
-/// Tells the client to send the body of the request on `stream`, which asks
-/// for it and has not ended: `100 Continue`, with no `date`, as on HTTP/1.1
-/// (RFC 9110, section 6.6.1). An informational response does not end the
-/// stream.
-fn H2Connection::send_continue(self : H2Connection, stream : Int32) -> Unit {
-  self.conn.headers(stream, [{ name: b":status", value: b"100", }]) catch {
-    // The stream is open, so moonhttp takes it.
-    _ => ()
-  }
-}
-
-///|
-/// Commits the Journal entry `entry`, if there is one, then ends `stream`
-/// with RST_STREAM INTERNAL_ERROR: a reset Fault, the end of a partial one,
-/// or a response the `Conn` refuses. It is called where the response is
-/// queued, while the event is handled or in the stream's own task, so the
-/// reset leaves the task be.
-fn H2Connection::reset_after(
-  self : H2Connection,
-  stream : Int32,
-  entry : @engine.JournalEntry?,
-) -> Unit {
-  self.ports.commit(entry)
-  self.reset(stream, @http2.error_internal_error, own_task=true)
 }
 
 ///|

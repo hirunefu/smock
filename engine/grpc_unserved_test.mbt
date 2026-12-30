@@ -52,7 +52,7 @@ test "a call whose Host reaches no Mock, with no Default Mock, is planned UNIMPL
   )
   // No body, and none of the fields of an HTTP request's 404.
   inspect(
-    response(outcome),
+    head(outcome) + h.reply("/helloworld.Greeter/SayHello", outcome),
     content=(
       #|200
       #|
@@ -105,7 +105,7 @@ test "a call to a Mock without a set, to a method the set lacks or to a streamin
         ("x-tenant", "acme"),
       ])
       out.push("\{authority} \{path}:")
-      out.push(response(outcome))
+      out.push(head(outcome) + h.reply(path, outcome))
       out.push(grpc_part(outcome))
       out.push(answer_members(outcome).stringify())
     }
