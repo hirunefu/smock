@@ -683,33 +683,23 @@ pub fn Engine::handle(
     decision.plan.headers.push(("Smock-Mock", via_default(name)))
   }
   let matched = matched_stub(own, stub)
-  let journal = if self.journal.records(mock) {
-    Some(
-      self.journal.entry(
-        request,
-        session~,
-        host~,
-        resolution~,
-        matched~,
-        scenario~,
-        response_index=decision.response_index,
-        variables_written=decision.variables_written,
-        data_written=decision.data_written,
-        content_error=decision.content_error,
-        crud=decision.crud,
-        near_miss~,
-        body_size=match grpc {
-          Some(call) => call.octets
-          None => request.body.length()
-        },
-        plan=decision.plan,
-        digest=self.snapshot.digest,
-        now~,
-      ),
-    )
-  } else {
-    None
-  }
+  let journal = self.journal.entry(
+    mock,
+    request,
+    session~,
+    host~,
+    resolution~,
+    matched~,
+    scenario~,
+    near_miss~,
+    decision,
+    body_size=match grpc {
+      Some(call) => call.octets
+      None => request.body.length()
+    },
+    digest=self.snapshot.digest,
+    now~,
+  )
   {
     resolution,
     plan: decision.plan,
