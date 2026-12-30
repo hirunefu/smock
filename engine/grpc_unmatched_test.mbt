@@ -22,7 +22,7 @@ let tenant_stub : String =
   #|    response: { json: { message: Hello } }
 
 ///|
-test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matched and HTTP status 200, its Near miss in the smock-near-miss trailer, and none of the Mock's noMatch" {
+test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matched and HTTP status 200, its Near miss in the smock-near-miss trailer, and none of the Mock's noMatch, which answers an HTTP request to the same path" {
   for match_index in [true, false] {
     let h = harness(
       [("greeter.yaml", tenant_stub)],
@@ -65,6 +65,22 @@ test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matche
     // answers, such as UNIMPLEMENTED with its Near miss trailer, are sent
     // as they are" (grpc/metadata-and-status.md, "Metadata size").
     inspect("smock's own: \{is_own(outcome)}", content="smock's own: true")
+    // "The Mock's `noMatch` applies to HTTP requests only"
+    // (grpc/unmatched-and-refused-calls.md, "Unmatched calls"): it answers
+    // a POST to the same path, which has no Near miss, since the Mock has no
+    // HTTP Stub.
+    let http = h.send("POST", "/helloworld.Greeter/SayHello")
+    inspect(
+      "\{response(http)}\n\{answer_members(http).stringify()}",
+      content=(
+        #|501
+        #|Content-Type: application/json
+        #|X-Missing: yes
+        #|Smock-Mock: greeter; via=default
+        #|{"error":"no Stub matched"}
+        #|{"stub":null,"status":501,"templateError":null}
+      ),
+    )
   }
 }
 

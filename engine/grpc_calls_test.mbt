@@ -379,7 +379,17 @@ test "a call to a method without a gRPC Stub matches nothing, though HTTP Stubs 
 }
 
 ///|
-test "an unmatched call's Near miss is chosen among the Mock's gRPC Stubs, never an HTTP Stub" {
+/// The Near miss in the Journal entry of `outcome`, as the Admin API shows it.
+fn near_miss_json(outcome : @engine.Outcome) -> String {
+  guard outcome.journal is Some(entry) &&
+    entry.to_json() is Object({ "nearMiss": near_miss, .. }) else {
+    abort("no entry")
+  }
+  near_miss.stringify()
+}
+
+///|
+test "an unmatched call's Near miss is chosen among the Mock's gRPC Stubs, never an HTTP Stub, and a Mock without gRPC Stubs has none" {
   let files = [
     (
       "greeter.yaml",
@@ -423,7 +433,47 @@ test "an unmatched call's Near miss is chosen among the Mock's gRPC Stubs, never
         #|smock-near-miss: hello-ann; failed=header:x-tenant,body
       ),
     )
+    // The entry has "its full Near miss: each condition that the closest Stub
+    // failed, with what it expects and what the call sent"
+    // (grpc/unmatched-and-refused-calls.md, "Unmatched calls"): for the
+    // message, its decoded JSON.
+    inspect(
+      near_miss_json(outcome),
+      content=(
+        #|{"stub":"hello-ann","stubSource":"file","failed":[{"condition":"header:x-tenant","expected":"acme","actual":[]},{"condition":"body","expected":{"json":{"name":"Ann"}},"actual":["{\"name\":\"Tom\"}"]}]}
+      ),
+    )
   }
+  // A Mock without gRPC Stubs has none to name: no Near miss, and no trailer
+  // for one, though an HTTP Stub takes the path.
+  let http_only =
+    #|mocks:
+    #|  - name: greeter
+    #|    grpc: { descriptorSet: greeter.binpb }
+    #|stubs:
+    #|  - id: greeter-paths
+    #|    mock: greeter
+    #|    request: { method: POST, path: { pattern: "/helloworld\\.Greeter/.*" } }
+    #|    response: { status: 200, body: pattern }
+  let h = harness(
+    [("greeter.yaml", http_only)],
+    body_files=greeter_body_files(),
+  )
+  let outcome = h.call(
+    "/helloworld.Greeter/SayHello",
+    "{\"name\":\"Tom\"}",
+    octets=10,
+  )
+  inspect(
+    "\{head(outcome)}\{grpc_part(outcome)}\nnearMiss \{near_miss_json(outcome)}",
+    content=(
+      #|200
+      #|Smock-Mock: greeter; via=default
+      #|UNIMPLEMENTED
+      #|grpc-message: no Stub matched
+      #|nearMiss null
+    ),
+  )
 }
 
 ///|
