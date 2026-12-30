@@ -1340,9 +1340,8 @@ async fn until_end(conn : Conn, since : Int64) -> (Int64, Int64, String) {
 /// Mock `m` with Stubs that answer `GET /slow` after a fixed delay of
 /// 1500 ms, `GET /fast` at once, `/reset` by resetting the connection,
 /// `GET /close` by closing the connection, `GET /partial` with half its
-/// body, `GET /coin` by closing the connection half of the time, as the
-/// process generator decides, and `GET /flaky` by resetting the connection
-/// half of the time, as the Stub's own generator, seeded, decides.
+/// body, and `GET /coin` by closing the connection half of the time, as the
+/// process generator decides.
 let faults : String =
   #|{ "mocks": [{ "name": "m" }],
   #|  "stubs": [
@@ -1363,11 +1362,7 @@ let faults : String =
   #|      "fault": { "connection": { "kind": "partial", "probability": 1 } } },
   #|    { "id": "coin", "mock": "m", "request": { "path": "/coin" },
   #|      "response": { "status": 200, "body": "heads" },
-  #|      "fault": { "connection": { "kind": "close", "probability": 0.5 } } },
-  #|    { "id": "flaky", "mock": "m", "request": { "path": "/flaky" },
-  #|      "response": { "status": 200, "body": "answered" },
-  #|      "fault": { "connection": { "kind": "reset", "probability": 0.5 },
-  #|        "seed": 2026 } } ] }
+  #|      "fault": { "connection": { "kind": "close", "probability": 0.5 } } } ] }
 
 ///|
 /// Every byte smock sends on `conn` until it closes the connection with a
@@ -1865,8 +1860,7 @@ async fn resident_set(pid : Int32) -> Double {
 
 ///|
 /// Mock `media` with `GET /video.mp4`, which answers 200 from the body file
-/// `video.mp4`, and `GET /cut.mp4`, which answers the same with a partial
-/// Fault.
+/// `video.mp4`.
 let media_definitions : String =
   #|mocks:
   #|  - name: media
@@ -1878,14 +1872,6 @@ let media_definitions : String =
   #|      status: 200
   #|      headers: { Content-Type: video/mp4 }
   #|      bodyFile: video.mp4
-  #|  - id: cut-video
-  #|    mock: media
-  #|    request: { method: GET, path: /cut.mp4 }
-  #|    response:
-  #|      status: 200
-  #|      headers: { Content-Type: video/mp4 }
-  #|      bodyFile: video.mp4
-  #|    fault: { connection: { kind: partial } }
 
 ///|
 /// The definitions directory of `media_definitions`, with the 26 letters

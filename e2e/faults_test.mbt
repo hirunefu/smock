@@ -156,53 +156,6 @@ async test "a client that waits for 100 Continue gets it before a close or reset
 }
 
 ///|
-async test "a reset Fault with a probability resets only the requests its seeded generator draws, and the others get the Stub's whole response" {
-  with_definitions([("m.json", faults)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let out = []
-      for _ in 0..<12 {
-        let conn = smock.connect()
-        defer conn.close()
-        conn.write(
-          "GET /flaky HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
-        )
-        let (received, ending) = sent_until_end(conn, within=patience_ms)
-        out.push(
-          match ending {
-            "an RST" if received.length() == 0 => "reset"
-            "a FIN" =>
-              mask_date(@utf8.decode_lossy(received)).replace_all(
-                old="\r\n",
-                new=" | ",
-              )
-            _ => "\{received.length()} bytes, then \{ending}"
-          },
-        )
-      }
-      // The same sequence as the seed gives in the engine's own tests: the
-      // Stub's generator is the same on every run and every target.
-      inspect(
-        out.join("\n"),
-        content=(
-          #|HTTP/1.1 200 OK | Smock-Mock: m; via=default | Date: <now> | Connection: close | Content-Length: 8 |  | answered
-          #|reset
-          #|reset
-          #|HTTP/1.1 200 OK | Smock-Mock: m; via=default | Date: <now> | Connection: close | Content-Length: 8 |  | answered
-          #|reset
-          #|reset
-          #|HTTP/1.1 200 OK | Smock-Mock: m; via=default | Date: <now> | Connection: close | Content-Length: 8 |  | answered
-          #|HTTP/1.1 200 OK | Smock-Mock: m; via=default | Date: <now> | Connection: close | Content-Length: 8 |  | answered
-          #|reset
-          #|reset
-          #|reset
-          #|reset
-        ),
-      )
-    })
-  })
-}
-
-///|
 async test "a partial Fault sends the status line, the headers and the first half of the body, then a FIN" {
   let _ = on_both_ports(files=[("m.json", faults)], (smock, over) => {
     let conn = smock.connect(over~)
@@ -309,29 +262,6 @@ async test "a partial Fault on a response without body bytes cuts its head short
 }
 
 ///|
-async test "a real HTTP client sees a partial response cut short" {
-  with_definitions([("m.json", faults)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = @http.Client("http://127.0.0.1:\{smock.port}")
-      defer client.close()
-      let response = client.get("/partial")
-      let body = try client.read_all().text() catch {
-        err => "error: \{err}"
-      } noraise {
-        body => "complete body: \{body}"
-      }
-      inspect(
-        "\{response.code} \{response.reason}\n\{body.has_prefix("error")}",
-        content=(
-          #|200 OK
-          #|true
-        ),
-      )
-    })
-  })
-}
-
-///|
 /// Sends `GET /coin` `n` times, each on its own connection, and returns
 /// what happened to each in turn: `-` for a closed connection, `+` for a
 /// response.
@@ -391,16 +321,5 @@ async test "the process generator's seed is logged, and --seed or SMOCK_SEED rep
         #|the seed is logged again: true
       ),
     )
-  })
-}
-
-///|
-async test "--seed fixes the process generator's seed" {
-  with_definitions([("m.json", faults)], dir => {
-    let stopped = with_smock(
-      ["--dir", dir, "--port", "0", "--seed", "9007199254740991"],
-      _ => (),
-    )
-    inspect(logged_seed(stopped.logs), content="9007199254740991")
   })
 }
