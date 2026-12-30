@@ -201,11 +201,8 @@ build_set "--include_imports --include_source_info" annotated annotated.binpb an
 # source info, and Buf's field 8042 in each file.
 message buf-image buf/alpha/image/v1/image.proto buf.alpha.image.v1.Image greeter
 
-# Sets that protoc would never write, written as text: a file twice, a name
-# defined twice, and types that do not resolve.
-message invalid google/protobuf/descriptor.proto google.protobuf.FileDescriptorSet twice
+# A set that protoc would never write, written as text: a name defined twice.
 message invalid google/protobuf/descriptor.proto google.protobuf.FileDescriptorSet duplicate-name
-message invalid google/protobuf/descriptor.proto google.protobuf.FileDescriptorSet unresolved
 copy invalid/duplicate-name.binpb schema/v1/fixtures/body-files/duplicate-name.binpb
 
 # A method whose types hold a oneof and a proto3 optional field.
