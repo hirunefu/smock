@@ -22,7 +22,7 @@ let flaky_greeter : String =
   #|      - { weight: 1, grpc: { status: UNAVAILABLE, message: "try again ☺" } }
 
 ///|
-test "weighted responses that mix OK and an error plan each call with one of them, the error about one call in ten, with its status and message, which the Journal's grpcStatus records" {
+test "weighted responses that mix OK and an error plan each call with one of them, the error about one call in ten, with its status and message, which the Journal's grpcStatus records, as its responseIndex the response picked" {
   let h = harness(
     [("greeter.yaml", flaky_greeter)],
     body_files=greeter_body_files(),
@@ -58,6 +58,60 @@ test "weighted responses that mix OK and an error plan each call with one of the
   // The HTTP status of a gRPC reply stays 200.
   inspect(statuses.get("200 UNAVAILABLE") == Some(errors), content="true")
   inspect(statuses.get("200 OK") == Some(1000 - errors), content="true")
+  // The entry's `responseIndex` is "the index of the response the Stub gave
+  // among its `responses`" (admin-api.md, "The Journal"), a templated one and
+  // an error included.
+  let h = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: greeter.binpb }
+          #|stubs:
+          #|  - id: flaky
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    responses:
+          #|      - { weight: 2, json: { message: Hello } }
+          #|      - { weight: 1, template: true, json: { message: "Hi ${body.name}" } }
+          #|      - { weight: 1, grpc: { status: UNAVAILABLE, message: try again } }
+        ),
+      ),
+    ],
+    body_files=greeter_body_files(),
+  )
+  let answers = []
+  let counts = [0, 0, 0]
+  for _ in 0..<40 {
+    let outcome = h.call(
+      "/helloworld.Greeter/SayHello",
+      "{\"name\":\"Tom\"}",
+      octets=10,
+    )
+    guard outcome.journal is Some({ response_index: Some(index), .. }) else {
+      fail("no response index")
+    }
+    counts[index] += 1
+    let ending = grpc_part(outcome).replace_all(old="\n", new="; ")
+    let reply = h.reply("/helloworld.Greeter/SayHello", outcome)
+    let answer = "\{index}: \{ending}\{reply}"
+    if !answers.contains(answer) {
+      answers.push(answer)
+    }
+  }
+  answers.sort()
+  inspect(
+    answers.join("\n"),
+    content=(
+      #|0: OK{"message":"Hello"}
+      #|1: OK{"message":"Hi Tom"}
+      #|2: UNAVAILABLE; grpc-message: try again
+    ),
+  )
+  // The first has twice the weight of the last.
+  inspect(counts[0] > counts[2], content="true")
 }
 
 ///|
