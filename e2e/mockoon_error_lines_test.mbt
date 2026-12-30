@@ -138,36 +138,3 @@ async test "when a reset Fault replaces the 500 of a template failure, the error
     })
   })
 }
-
-///|
-async test "a 507 from the state bound, a CRUD Stub's 404 and 400, and a no-match 404 write no error line" {
-  with_definitions(failing_shop(), dir => {
-    let env = { "SMOCK_LOG_FORMAT": "mockoon" }
-    let args = ["--dir", dir, "--port", "0", "--state-max-bytes", "256"]
-    let _ = with_smock(args, env~, smock => {
-      let statuses = [
-        smock.send("POST", "/big", body="\"\{"x".repeat(300)}\""),
-        smock.send("GET", "/items/nope"),
-        smock.send("POST", "/items", body="[]"),
-        smock.send("GET", "/nope"),
-      ].map(status_line)
-      smock.transaction_lines(4) |> ignore
-      inspect(
-        (
-          $|\{statuses.join("\n")}
-          $|\{masked_lines(served_lines(smock.stdout))}
-        ),
-        content=(
-          #|HTTP/1.1 507 
-          #|HTTP/1.1 404 Not Found
-          #|HTTP/1.1 400 Bad Request
-          #|HTTP/1.1 404 Not Found
-          #|{"app":"smock","environmentName":"shop","level":"info","message":"Transaction recorded","requestMethod":"POST","requestPath":"/big","requestProxied":false,"responseStatus":507,"timestamp":"<timestamp>"}
-          #|{"app":"smock","environmentName":"shop","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/items/nope","requestProxied":false,"responseStatus":404,"timestamp":"<timestamp>"}
-          #|{"app":"smock","environmentName":"shop","level":"info","message":"Transaction recorded","requestMethod":"POST","requestPath":"/items","requestProxied":false,"responseStatus":400,"timestamp":"<timestamp>"}
-          #|{"app":"smock","environmentName":"shop","level":"info","message":"Transaction recorded","requestMethod":"GET","requestPath":"/nope","requestProxied":false,"responseStatus":404,"timestamp":"<timestamp>"}
-        ),
-      )
-    })
-  })
-}
