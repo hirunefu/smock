@@ -114,14 +114,14 @@ tests that "could go" for another e2e test would add 168 lines, and
 | grpc_reflection | 10 | 10 | 0 | 0 | 874 | 0 |
 | grpc_render | 5 | 2 | 3 | 0 | 331 | 164 |
 | grpc_replies | 5 | 1 | 4 | 0 | 363 | 278 |
-| grpc_request_metadata | 6 | 5 | 1 | 0 | 410 | 70 |
+| grpc_request_metadata | 6 | 6 | 0 | 0 | 410 | 0 |
 | grpc_sets | 3 | 3 | 0 | 0 | 279 | 0 |
 | grpc_state | 4 | 4 | 0 | 0 | 403 | 0 |
 | grpc_status | 4 | 3 | 1 | 0 | 266 | 32 |
 | grpc_stubs | 5 | 0 | 5 | 0 | 242 | 242 |
 | grpc_unmatched | 3 | 1 | 2 | 0 | 174 | 94 |
 | grpc_well_known | 5 | 2 | 2 | 1 | 300 | 197 |
-| All | 506 | 383 | 100 | 23 | 34609 | 6297 |
+| All | 506 | 384 | 99 | 23 | 34609 | 6227 |
 
 ## The e2e test that shows each documented feature
 
@@ -179,7 +179,7 @@ tests that "could go" for another e2e test would add 168 lines, and
 | | Faults | grpc_faults 1 to 8 |
 | docs/grpc/unmatched-and-refused-calls.md | unmatched calls, the Near miss trailer | grpc_unmatched 1 |
 | | calls answered from their HEADERS | grpc_headers 1 |
-| | smock's own failures | grpc 5, grpc_failures 1, 3 and 4 |
+| | smock's own failures | grpc 5, grpc_failures 1, 3 and 4, grpc_ephemeral 3 and grpc_proto2 1 (a reply that does not fit) |
 | | compression, protocol checks | grpc_checks 1 to 4 |
 | | the body limit, the decoder's limits | grpc_checks 2, grpc 4, grpc_limits 1, 2, 5 and 7 |
 | docs/grpc/rendering-and-journal.md | rendering a gRPC Stub | grpc_render 2 and 3 |
@@ -228,8 +228,8 @@ names it:
   each a `.txtpb` and a `.binpb` with its line in the script: `lists-more`,
   `maps-gaps`, `tagged-counts` and `tagged-tags` in collections/,
   `every-floats`, `every-infinity`, `every-specials` and `order-not-utf8` in
-  scalars/, `now`, `scale` and `wait` in wellknown/. The messages whose
-  octets a test in the process gives, and names, stay.
+  scalars/, `now` in wellknown/. The messages whose octets a test in the
+  process gives, and names, stay.
 
 ## The files that stay whole
 
@@ -918,7 +918,7 @@ no rows.
 | 2 | `a call meets the json body condition of a ...` | a `json` condition chooses between two Stubs | covered | engine/grpc_calls_test.mbt `a gRPC call matches only the gRPC Stubs ...`, whose reply is the message's JSON; its octets are engine/grpc_replies_test.mbt `the plan of a reply, as written or templated, ...`. Wire: grpc 1, grpc_messages 1 |
 | 3 | `an unmatched call gets Trailers-Only UNIMPLEMENTED, ...` | an unmatched call: the answer, the entry, a Near miss that names a gRPC Stub, the metric | covered | engine/grpc_calls_test.mbt `an unmatched call's Near miss is chosen ...`, to which the entry's Near miss was added, engine/grpc_unmatched_test.mbt `an unmatched call is planned UNIMPLEMENTED ...`, engine/grpc_unmatched_test.mbt `an unmatched call's entry records its ...`. Wire of the answer and the metric: grpc_unmatched 1 |
 | 4 | `a call whose message does not decode gets ...` | a message that does not decode: INTERNAL, no entry, the metric | stays | wire octets, `/metrics`; the test that keeps the refusal of a message wired |
-| 5 | `a gRPC Stub whose template fails gets Trailers-Only ...` | a template that fails: INTERNAL, never 500, and its entry | stays | wire octets, Admin API JSON; the test that keeps smock's own INTERNAL wired. The plan is engine/grpc_failures_test.mbt `a gRPC Stub that cannot serve its content ...` |
+| 5 | `a gRPC Stub whose template fails gets Trailers-Only ...` | a template that fails: INTERNAL, never 500, and its entry | stays | wire octets, Admin API JSON; the test that keeps smock's own INTERNAL wired for a template that fails. The plan and the entry are engine/grpc_failures_test.mbt `a gRPC Stub that cannot serve its content ...`. For a reply that does not fit, the server writes the entry: grpc_ephemeral 3 and grpc_proto2 1 |
 | 6 | `HTTP requests to the port that serves gRPC ...` | HTTP requests to the port that serves gRPC | stays | socket: HTTP/1.1, and h2c without a gRPC content type |
 | 7 | `a reply larger than the windows is sent as ...` | a reply larger than the windows, at once and after a delay | stays | flow control, clock |
 | 8 | `a call that the client resets while its delayed ...` | a call the client resets while its reply waits for window | stays | flow control, resets |
@@ -939,7 +939,7 @@ no rows.
 | ---: | --- | --- | --- | --- |
 | 1 | `the ticket's example: two encodings of one ...` | two encodings of one message: one text, one Stub, and the Near miss | covered | protobuf/collections_test.mbt `the ticket's example: two encodings of ...`, to which the tags alone were added, engine/grpc_calls_test.mbt `an unmatched call's Near miss is chosen ...` (the Near miss on a message). That a condition on a list and a map holds for a decoded message: definitions/grpc_conditions_test.mbt `conditions by proto names, enum numbers ...`. Wire: grpc_conditions 1, grpc_collections 4 |
 | 2 | `repeated fields are journaled as arrays: ...` | repeated fields: packed or not, joined, empty | covered | protobuf/collections_test.mbt `repeated fields print as arrays: packed ...`, protobuf/collections_test.mbt `the records of a repeated scalar are ...`, protobuf/collections_test.mbt `an empty repeated field prints [], and ...`. Conditions on a list: definitions/grpc_conditions_test.mbt `conditions by proto names, enum numbers ...`. Wire: grpc_collections 4 |
-| 3 | `maps are journaled as objects in key order, ...` | maps in key order, gaps, a repeated key, empty maps | covered | protobuf/collections_test.mbt `map entries print in key order: signed, ...`, protobuf/collections_test.mbt `a map entry without a key or a value ...`, protobuf/collections_test.mbt `an empty repeated field prints [], and ...`. Conditions on a map: definitions/grpc_conditions_test.mbt `conditions by proto names, enum numbers ...`. Wire: grpc_conditions 1 |
+| 3 | `maps are journaled as objects in key order, ...` | maps in key order, gaps, a repeated key, empty maps | covered | protobuf/collections_test.mbt `map entries print in key order: signed, ...`, protobuf/collections_test.mbt `a map entry without a key or a value ...`, protobuf/collections_test.mbt `an empty repeated field prints [], and ...`. Conditions on a map: definitions/grpc_conditions_test.mbt `conditions by proto names, enum numbers ...`; a bool key in one: protobuf/printed_test.mbt `a map key is in the form smock prints ...`. Wire: grpc_conditions 1 |
 | 4 | `a oneof member is journaled only when set, ...` | a oneof and a merged message field, met by operators | stays | the test that keeps `$exists` and the other operators of a `json` condition wired, on which matching.md's row leans |
 
 ## grpc_conditions
@@ -975,7 +975,7 @@ no rows.
 | ---: | --- | --- | --- | --- |
 | 1 | `the ticket's example: hello-unknown answers ...` | `hello-unknown`'s details, decoded by the client | stays | wire octets of `grpc-status-details-bin`; the test that keeps error details wired. The bytes are protobuf/status_test.mbt `the ticket's example: NOT_FOUND, its ...` |
 | 2 | `details as written: a RetryInfo's Duration, ...` | details as written, in the trailers after initial metadata | stays | wire octets: the trailers of an error with initial metadata. The bytes are protobuf/status_test.mbt `a RetryInfo's Duration and a BadRequest's ...`, protobuf/status_test.mbt `details go in the order given, a map's ...`, so it could be cut to one case |
-| 3 | `templated details render from the call, then ...` | templated details, and two that do not fit | covered | engine/grpc_octets_test.mbt `an error with rendered details carries ...`, engine/grpc_octets_test.mbt `a rendered reply or detail that does ...` (the same words at the detail's pointer). Wire: grpc_details 1 for the field, grpc 5 for the INTERNAL |
+| 3 | `templated details render from the call, then ...` | templated details, and two that do not fit | covered | engine/grpc_octets_test.mbt `an error with rendered details carries ...`, engine/grpc_octets_test.mbt `a rendered reply or detail that does ...` (the same words at the detail's pointer). Wire: grpc_details 1 for the field, grpc_ephemeral 3 and grpc_proto2 1 for the INTERNAL and its entry |
 | 4 | `rendered details count toward the trailers' ...` | details that take the trailers past `--header-size-limit` | stays | the server measures the block it sends |
 | 5 | `an error with details that a delay holds ...` | an error with details after a delay | stays | clock |
 | 6 | `smock check reports a detail type the set ...` | `smock check` on a type the set lacks and on details with OK | covered | definitions/grpc_details_test.mbt `details with OK are a load error, since ...`. Wire of the command and its exit status: check 4 |
@@ -998,7 +998,7 @@ no rows.
 | ---: | --- | --- | --- | --- |
 | 1 | `the ticket's example: an Any that holds a ...` | an Any of a message, of a Duration and of an Empty | covered | protobuf/dynamic_test.mbt `the ticket's example: an Any prints its ...`, protobuf/dynamic_test.mbt `the ticket's example: an Any is read ...`, definitions/grpc_dynamic_test.mbt `the ticket's example: conditions on an ...`, definitions/grpc_dynamic_test.mbt `conditions on Struct, Value, ListValue ...` (the Empty). Wire: grpc_dynamic 2 |
 | 2 | `every type, from protoc-encoded requests: ...` | Struct, Value, ListValue, NullValue and Any, in and out | stays | the test that keeps these types wired. The bytes and texts are protobuf/dynamic_test.mbt `every type at every place: a Struct in ...`, protobuf/dynamic_test.mbt `replies of every type have protoc's bytes, ...` |
-| 3 | `an Any whose type the set lacks: a request ...` | an Any whose type the set lacks, in a call and in a rendered reply | moved | engine/grpc_octets_test.mbt `an Any whose type the set lacks: a call ...`; the decoder's refusal is protobuf/dynamic_test.mbt `an Any that holds a type the set lacks, ...`. Wire: grpc 4, grpc 5 |
+| 3 | `an Any whose type the set lacks: a request ...` | an Any whose type the set lacks, in a call and in a rendered reply | moved | engine/grpc_octets_test.mbt `an Any whose type the set lacks: a call ...`; the decoder's refusal is protobuf/dynamic_test.mbt `an Any that holds a type the set lacks, ...`. Wire: grpc 4 for the call, grpc_ephemeral 3 and grpc_proto2 1 for the reply |
 | 4 | `smock check refuses an Any whose type the ...` | `smock check` on an Any's type and members | covered | definitions/grpc_dynamic_test.mbt `an Any's type that the set lacks, in ...`. Wire of the command and its exit status: check 4 |
 
 ## grpc_ephemeral
@@ -1007,7 +1007,7 @@ no rows.
 | ---: | --- | --- | --- | --- |
 | 1 | `an Ephemeral gRPC Stub added through the ...` | an Ephemeral gRPC Stub answers its Session's calls first | stays | Admin API contract; the test that keeps Ephemeral gRPC Stubs wired. The matching is engine/grpc_ephemeral_test.mbt `an Ephemeral Stub on a unary method of ...` |
 | 2 | `an Ephemeral gRPC Stub that does not fit ...` | one that does not fit the set: 400 `invalid_stub`, as `smock check` says | stays | Admin API status and code. The problems are engine/grpc_ephemeral_test.mbt `an Ephemeral gRPC Stub is checked against ...` |
-| 3 | `an Ephemeral gRPC Stub is not read again ...` | one whose reply or method a reload takes away | stays | file system, the answer from the HEADERS. The decoding is engine/grpc_octets_test.mbt `once a reload swaps the Mock's set, calls ...` |
+| 3 | `an Ephemeral gRPC Stub is not read again ...` | one whose reply or method a reload takes away | stays | file system, the answer from the HEADERS. The decoding is engine/grpc_octets_test.mbt `once a reload swaps the Mock's set, calls ...`. It and grpc_proto2 1 are the tests that keep the entry of a reply that does not fit wired: the server, not the engine, puts INTERNAL and the `templateError` in it. So its step of version 1 stays, whatever else is cut |
 
 ## grpc_extensions
 
@@ -1023,7 +1023,7 @@ no rows.
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
 | 1 | `the ticket's example: a gRPC Stub whose writes ...` | the state bound: RESOURCE_EXHAUSTED; an item read back by a CRUD Stub | stays | a setting of the process; the test that keeps the state bound of a call wired |
-| 2 | `a template that fails in variables, in a ...` | a template or a data write that fails: each place, its answer and its entry | covered | engine/grpc_failures_test.mbt `a gRPC Stub that cannot serve its content ...`, with the same Stubs. Wire: grpc 5 |
+| 2 | `a template that fails in variables, in a ...` | a template or a data write that fails: each place, its answer and its entry | covered | engine/grpc_failures_test.mbt `a gRPC Stub that cannot serve its content ...`, with the same Stubs; the JSON of a `dataError` is engine/data_writes_test.mbt `every Journal entry records the Data ...`. Wire: grpc 5, for a template. No e2e test that stays has `data write failed`, on a call or on HTTP: the server sends the status and the message of smock's own answer as the engine gives them, which grpc 5 and grpc_failures 1 show with two others |
 | 3 | `smock's own failure is sent as it is, never ...` | smock's own failure to a client with a small header list limit | stays | SETTINGS, the server measures the block it sends |
 | 4 | `smock's own failure under a partial Fault ...` | smock's own failure under a partial Fault | stays | wire octets, resets |
 
@@ -1064,9 +1064,9 @@ no rows.
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
 | 1 | `a call's entry records grpcStatus OK beside ...` | `grpcStatus` in entries, queries, verification and the unmatched list | stays | Admin API contract; the test that keeps a call's entry wired |
-| 2 | `smock's INTERNAL answers to calls that reached ...` | a template that fails and a reply that does not fit: INTERNAL in the entry | covered | engine/grpc_failures_test.mbt `a gRPC Stub that cannot serve its content ...`, engine/grpc_octets_test.mbt `a rendered reply or detail that does ...`, engine/grpc_journal_test.mbt `the final-status method sets the gRPC ...`. Wire: grpc 5 |
+| 2 | `smock's INTERNAL answers to calls that reached ...` | a template that fails and a reply that does not fit: INTERNAL in the entry | covered | engine/grpc_failures_test.mbt `a gRPC Stub that cannot serve its content ...`, engine/grpc_octets_test.mbt `a rendered reply or detail that does ...`, engine/grpc_journal_test.mbt `the final-status method sets the gRPC ...`. Wire: grpc 5 for the template, grpc_ephemeral 3 and grpc_proto2 1 for the reply |
 | 3 | `with --journal off, a call whose rendered ...` | the same with `--journal off` | stays | a setting of the process: the answers of a server without a Journal |
-| 4 | `a rendered reply that a Variable set through ...` | a rendered reply deeper than 1024 levels, through a Variable | moved | engine/grpc_octets_test.mbt `a call whose rendered reply nests deeper ...`. The server has no copy of these words now, which the comment of the e2e test still names. Wire: grpc 5; a Variable of the Admin API: variable_admin 1 |
+| 4 | `a rendered reply that a Variable set through ...` | a rendered reply deeper than 1024 levels, through a Variable | moved | engine/grpc_octets_test.mbt `a call whose rendered reply nests deeper ...`. The server has no copy of these words now, which the comment of the e2e test still names. Wire: grpc_ephemeral 3 and grpc_proto2 1; a Variable of the Admin API: variable_admin 1 |
 | 5 | `a call's decoded body longer than --journal-body-limit ...` | a body cut at `--journal-body-limit`, its size the octets received | covered | engine/grpc_calls_test.mbt `a call's JSON is cut at the Journal's ...`. Wire of the setting: journal 8 |
 
 ## grpc_limits
@@ -1088,7 +1088,7 @@ no rows.
 | 1 | `the ticket's example: an Order with the largest ...` | the Order of messages.md: Journal, condition, template, Near miss | stays | the test that keeps the decoded form wired |
 | 2 | `every scalar type, 64-bit integers at their ...` | every scalar type, defaults, presence, enums, unknown fields, the last of two values | moved | protobuf/message_test.mbt `each scalar type at its largest value, ...`, protobuf/message_test.mbt `each signed scalar type at its smallest ...`, protobuf/message_test.mbt `fields without presence are printed at ...`, protobuf/message_test.mbt `a float prints in the shortest form that ...`, protobuf/message_test.mbt `an enum prints its value's name, the ...`, protobuf/message_test.mbt `the last value of a field wins, and unknown ...`, definitions/grpc_conditions_test.mbt `a field without presence meets a condition ...`, written for this row, with the texts of `order-twice` and `order-newer`. Wire: grpc_messages 1 |
 | 3 | `a request message that does not parse, such ...` | a message that does not parse | covered | protobuf/message_test.mbt `a message that does not parse is an error ...`, engine/grpc_octets_test.mbt `a message that does not decode raises ...`. Wire of the answer, the empty Journal and the metric: grpc 4 |
-| 4 | `smock check accepts a gRPC Stub whose input ...` | `smock check` passes input types with Timestamps and Structs | covered | definitions/grpc_stubs_test.mbt `an input type of fields of every scalar ...`, definitions/grpc_well_known_test.mbt `the ticket's example: a condition in ...`, definitions/grpc_dynamic_test.mbt `conditions on Struct, Value, ListValue ...`. Wire: check 1 |
+| 4 | `smock check accepts a gRPC Stub whose input ...` | `smock check` passes input types with Timestamps and Structs | covered | definitions/grpc_stubs_test.mbt `an input type of fields of every scalar ...`, definitions/grpc_well_known_test.mbt `the ticket's example: a condition in ...`, definitions/grpc_well_known_test.mbt `conditions on a FieldMask, the wrappers ...`, definitions/grpc_dynamic_test.mbt `conditions on Struct, Value, ListValue ...`. None has a map of Timestamps, but the third has a list of them and a map of Durations, and the check follows the type of a map's values whatever it is. Wire: check 1 |
 
 ## grpc_metadata
 
@@ -1120,7 +1120,7 @@ no rows.
 
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
-| 1 | `the ticket's example: an Order with the id ...` | a proto2 message without a required field, in and out | stays | the test that keeps proto2 types wired |
+| 1 | `the ticket's example: an Order with the id ...` | a proto2 message without a required field, in and out | stays | the test that keeps proto2 types wired. Its templated call and grpc_ephemeral 3 keep the entry of a reply that does not fit wired, so that call stays, whatever else is cut |
 | 2 | `proto2 fields are journaled only when set; ...` | presence, closed enums, packed scalars, strings that are not UTF-8 | moved | protobuf/proto2_test.mbt `the ticket's example: an Order with the ...`, protobuf/proto2_test.mbt `proto2 fields print only when set, at ...`, to which the unpacked `sizes` were added, protobuf/proto2_test.mbt `an unknown value of a closed enum is ...`, protobuf/proto2_test.mbt `a proto2 string that is not UTF-8 is ...`, definitions/grpc_proto2_test.mbt `a condition on a proto2 message sees ...`, written for this row. Wire: grpc_proto2 1 |
 | 3 | `a reply of a proto2 type has protoc's bytes: ...` | a proto2 reply has protoc's bytes | covered | protobuf/proto2_test.mbt `a Parcel has protoc's bytes: proto2 fields ...`. Wire: grpc_proto2 1 |
 | 4 | `smock check refuses a static reply without ...` | `smock check` on required fields, closed enums, editions files and MessageSets | covered | definitions/grpc_proto2_test.mbt `the ticket's example: a method of proto2 ...`, definitions/grpc_proto2_test.mbt `a condition on a closed enum takes only ...`, definitions/grpc_proto2_test.mbt `a method whose types are, or reach, types ...`. Wire of the command and its exit status: check 4 |
@@ -1157,7 +1157,7 @@ no rows.
 | 1 | `the gRPC Stubs' example: a static reply with ...` | a static reply of an int64, an enum and a list | stays | wire octets; the test that keeps the encoded reply wired |
 | 2 | `static replies with both spellings of names, ...` | static replies of the other types | covered | protobuf/encode_test.mbt `every scalar type at its largest value, ...`, protobuf/encode_test.mbt `every signed scalar type at its smallest ...`, protobuf/encode_test.mbt `repeated fields are packed, unless a ...`, protobuf/encode_test.mbt `map entries are sorted by key, each with ...`, protobuf/encode_test.mbt `a message, a proto3 optional field and ...`, definitions/grpc_stubs_test.mbt `a static reply is encoded when the files ...`, engine/grpc_octets_test.mbt `a Stub without json answers an empty ...` (no `json`). Wire: grpc_replies 1 |
 | 3 | `a templated reply is rendered from the request, ...` | a templated reply is rendered, read as ProtoJSON and encoded | covered | engine/grpc_replies_test.mbt `the plan of a reply, as written or templated, ...`, engine/grpc_octets_test.mbt `a Stub without json answers an empty ...`, engine/grpc_metadata_test.mbt `with template on, metadata values render ...` (its header). Wire: grpc_messages 1, grpc_conditions 4, grpc_metadata 4 |
-| 4 | `a templated reply that does not fit the output ...` | a templated reply that does not fit | covered | engine/grpc_octets_test.mbt `a rendered reply or detail that does ...`; the words for each kind of value are protobuf/encode_test.mbt `JSON that is not a message of the type ...`. Wire: grpc 5 |
+| 4 | `a templated reply that does not fit the output ...` | a templated reply that does not fit | covered | engine/grpc_octets_test.mbt `a rendered reply or detail that does ...`; the words for each kind of value are protobuf/encode_test.mbt `JSON that is not a message of the type ...`. Wire: grpc_ephemeral 3 and grpc_proto2 1 |
 | 5 | `smock check reports a static reply that is ...` | `smock check` on a static reply, and on output types that reach Struct and Value | covered | definitions/grpc_stubs_test.mbt `a gRPC Stub's json reply is read as ProtoJSON ...`, protobuf/encode_test.mbt `JSON that is not a message of the type ...`, definitions/grpc_stubs_test.mbt `a gRPC Stub's json reply gets no Content-Type, ...` (a templated one), definitions/grpc_dynamic_test.mbt `conditions on Struct, Value, ListValue ...`, definitions/grpc_stubs_test.mbt `a method whose input or output type comes ...` (a type of a proto2 file). Wire of the command and its exit status: check 4 |
 
 ## grpc_request_metadata
@@ -1166,7 +1166,7 @@ no rows.
 | ---: | --- | --- | --- | --- |
 | 1 | `the ticket's example: a -bin condition written ...` | a `-bin` condition, padded and unpadded calls, `baggage` | stays | the server strips the padding; the test that keeps request metadata wired |
 | 2 | `every field of a call's metadata is a header, ...` | every metadata field is a header | stays | wire octets as HPACK carries them |
-| 3 | `-bin values lose their padding in each comma-separated ...` | `-bin` values with commas, in conditions, `$not` and a pattern | covered | engine/grpc_render_test.mbt `binary metadata in the sample loses its ...`, to which the ten cases were added, definitions/grpc_metadata_test.mbt `a gRPC Stub's exact headers conditions ...`, grpc/metadata_test.mbt `a call's binary metadata loses the padding ...`. Wire: grpc_request_metadata 1 and 4 |
+| 3 | `-bin values lose their padding in each comma-separated ...` | `-bin` values with commas, in conditions, `$not` and a pattern | stays | only the server strips the padding of a call, and no other e2e test sends a value with a comma. The rest is engine/grpc_render_test.mbt `binary metadata in the sample loses its ...`, to which the ten cases were added, definitions/grpc_metadata_test.mbt `a gRPC Stub's exact headers conditions ...`, grpc/metadata_test.mbt `a call's binary metadata loses the padding ...`, so it could be cut to `AAA=,BBB=`. Could go if grpc_request_metadata 1 sent that value |
 | 4 | `Journal filters see a call's -bin metadata ...` | the Journal's filters on `-bin` values; HTTP requests keep their padding | stays | only the server strips the padding, for gRPC calls alone |
 | 5 | `each call's Session comes from its baggage ...` | two Sessions on one connection | stays | the only test of two Sessions on one HTTP/2 connection |
 | 6 | `--session-header and --session-member say ...` | `--session-header` and `--session-member` | stays | settings of the process |
@@ -1221,6 +1221,6 @@ no rows.
 | ---: | --- | --- | --- | --- |
 | 1 | `the ticket's example: a Timestamp 1.5 s after ...` | a Timestamp and a Duration, in and out | stays | the test that keeps well-known types wired |
 | 2 | `every type in its printed form, from protoc-encoded ...` | every type in its printed form, conditions on it, replies in other forms | moved | protobuf/well_known_test.mbt `every type in its printed form: Timestamp, ...`, protobuf/well_known_test.mbt `a message of a well-known type is printed ...`, protobuf/well_known_test.mbt `replies in the printed forms have protoc's ...`, definitions/grpc_well_known_test.mbt `conditions in the printed forms hold ...`, written for this row, definitions/grpc_well_known_test.mbt `conditions on a FieldMask, the wrappers ...`. Wire: grpc_well_known 1 |
-| 3 | `a well-known type as a method's whole input ...` | a type as a method's whole input or output | covered | definitions/grpc_well_known_test.mbt `a well-known type as a method's whole ...`, protobuf/well_known_test.mbt `a well-known type is printed in its form ...`, protobuf/well_known_test.mbt `a well-known type as a method's whole ...`, engine/grpc_octets_test.mbt `a call's message is decoded with the ...`. Wire: grpc_well_known 1, grpc_dynamic 2 (whole types) |
-| 4 | `a templated reply renders a request's Timestamp ...` | a templated Timestamp and Duration, one out of range, and a request out of range | stays | the only test in which a well-known type goes through a templated reply; the sets of the engine's tests have no message with one. The two failures are engine/grpc_octets_test.mbt `a rendered reply or detail that does ...` (a Duration, by the same words), protobuf/well_known_test.mbt `a Timestamp or a Duration out of its ...` and engine/grpc_octets_test.mbt `a message that does not decode raises ...`, so it could be cut to its first call |
+| 3 | `a well-known type as a method's whole input ...` | a type as a method's whole input or output | covered | definitions/grpc_well_known_test.mbt `a well-known type as a method's whole ...`, to which the messages that meet the conditions were added, protobuf/well_known_test.mbt `a well-known type is printed in its form ...`, protobuf/well_known_test.mbt `a well-known type as a method's whole ...`, to which `"0.1"` was added, engine/grpc_octets_test.mbt `a call's message is decoded with the ...`. Wire: grpc_well_known 1, grpc_dynamic 2 (whole types) |
+| 4 | `a templated reply renders a request's Timestamp ...` | a templated Timestamp and Duration, one out of range, and a request out of range | stays | the only test in which a well-known type goes through a templated reply; the sets of the engine's tests have no message with one. The two failures are engine/grpc_octets_test.mbt `a rendered reply or detail that does ...` (a Duration, by the same words), protobuf/well_known_test.mbt `a Timestamp or a Duration out of its ...` and engine/grpc_octets_test.mbt `a message that does not decode raises ...`, so it could be cut to its first call: grpc_ephemeral 3 and grpc_proto2 1 keep the entry of a reply that does not fit wired, and grpc 4 a call that does not decode |
 | 5 | `smock check refuses a condition that ProtoJSON ...` | `smock check` on conditions in forms smock never prints, and a reply out of range | covered | definitions/grpc_well_known_test.mbt `the ticket's example: a condition in ...`, definitions/grpc_well_known_test.mbt `conditions on a FieldMask, the wrappers ...`, definitions/grpc_well_known_test.mbt `a static reply with a value out of its ...`. Wire of the command and its exit status: check 4 |
