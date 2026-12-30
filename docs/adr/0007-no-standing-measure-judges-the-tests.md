@@ -4,7 +4,7 @@ status: accepted
 
 # Review and the suites hold the tests, and no standing measure judges them
 
-Decided by the maintainer on 2026-12-31, for the spec that makes smock cheaper to change ([#564](https://github.com/hirunefu/smock/issues/564)). It supersedes [ADR 0006](0006-tests-are-judged-by-four-ledgers.md). The tests are held by three things: the review of each change, smock's own suites, and suites from outside smock (h2spec, the YAML test suite, protobuf's conformance suite, grpcurl and the vendors' LLM SDKs). No standing measure judges the tests: no mutation run, exclusion list, ledger, coverage floor or report of weakened tests stops a merge or a release, and none is kept up to date. Coverage is still reported, and gates nothing. The rules that a reviewer holds a test to are in [What makes a good test](../../CONTRIBUTING.md#what-makes-a-good-test) and [Removing a test](../../CONTRIBUTING.md#removing-a-test).
+Decided by the maintainer on 2026-12-31, for the spec that makes smock cheaper to change ([#564](https://github.com/hirunefu/smock/issues/564)). It supersedes [ADR 0006](0006-tests-are-judged-by-four-ledgers.md). The tests are held by three things: the review of each change, smock's own suites, and suites from outside smock (h2spec, the YAML test suite, protobuf's conformance suite, grpcurl and the vendors' LLM SDKs). No standing measure judges the tests: no mutation run, exclusion list, ledger, coverage floor or report of weakened tests stops a merge or a release, and none is kept up to date. Coverage is still reported, and no count of it gates anything. The rules that a reviewer holds a test to are in [What makes a good test](../../CONTRIBUTING.md#what-makes-a-good-test) and [Removing a test](../../CONTRIBUTING.md#removing-a-test).
 
 The tag `test-review-machinery` names the last commit that has the tools. A one-off audit with mutants can be made from it: take the tools and their data from the tag into a branch that is never merged, run the mutants of the packages in question, and read the survivors. CONTRIBUTING.md at the tag says how the tools run. What an audit finds becomes tests and issues, and nothing else of it is kept.
 
@@ -27,6 +27,8 @@ So the value came from the audit, and the cost from keeping it standing. The nex
 
 - A new weak test in a package without I/O is no longer shown by a run of mutants.
 - A fall in coverage no longer fails CI.
+- Nothing reports which code of `server` and `cmd/smock` the e2e tests reach. The coverage report counts the in-process tests alone, so every point of `cmd/smock` shows as uncovered.
+- The properties no longer run with a new random seed each week. Each only ever sees the inputs that its committed seed gives.
 - A deleted, skipped or weakened test is no longer listed before a merge. Whoever reads the diff looks for it.
 - No list says which test checks each documented feature, message and limit.
 - A regression of smock's speed that a merge brings, outside a change that its author knows to touch the request path, shows only before the next release.
