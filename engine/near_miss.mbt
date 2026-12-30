@@ -201,17 +201,19 @@ priv enum Failed {
 /// candidates, in matching order, the one with the fewest failed
 /// conditions, the earlier one on a tie. The candidates are those of
 /// `ephemeral`, the Ephemeral Stubs of the Mock and the request's Session,
-/// that answer what the request is, a gRPC call when `call` is given, then
-/// the Mock's Stubs from Definition files: its HTTP Stubs for an HTTP
-/// request, and for a gRPC call every gRPC Stub, so that a call to a method
-/// that no Stub is on has a Near miss too. There is none without candidates.
+/// that answer what the request is, then the Mock's Stubs from Definition
+/// files: its HTTP Stubs for an HTTP request, and for a gRPC call every gRPC
+/// Stub, so that a call to a method that no Stub is on has a Near miss too.
+/// There is none without candidates.
 fn Incoming::near_miss(
   self : Incoming,
   ephemeral : Array[EphemeralStub]?,
   mock : @definitions.Mock,
-  call : GrpcCall?,
 ) -> NearMiss? {
-  let answers : Answers = if call is None { HttpRequests } else { GrpcCalls }
+  let answers : Answers = match self.kind {
+    HttpRequest => HttpRequests
+    GrpcCall => GrpcCalls
+  }
   let mut best : (@definitions.Stub, StubSource, Array[Failed])? = None
   if ephemeral is Some(list) {
     for i in 0..<list.length() {

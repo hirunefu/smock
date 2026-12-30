@@ -642,6 +642,10 @@ pub fn Engine::handle(
   let mock = self.mock_answering(listing)
   let incoming = Incoming::new(
     request,
+    kind=match grpc {
+      Some(_) => GrpcCall
+      None => HttpRequest
+    },
     mock?,
     session?,
     scenarios=self.scenarios,
@@ -652,10 +656,10 @@ pub fn Engine::handle(
     Some(mock) => self.ephemeral.of(mock.name, session)
     None => None
   }
-  let own = incoming.first_ephemeral(ephemeral, grpc)
+  let own = incoming.first_ephemeral(ephemeral)
   let stub = match own {
     Some(own) => Some(own.stub)
-    None => self.first_file_stub(mock, incoming, grpc)
+    None => self.first_file_stub(mock, incoming)
   }
   // The Scenario moves before the response is built: whatever happens to the
   // response, a delay, a connection Fault or a template error, the next
@@ -665,14 +669,14 @@ pub fn Engine::handle(
     None => None
   }
   let near_miss = match mock {
-    Some(mock) if stub is None => incoming.near_miss(ephemeral, mock, grpc)
+    Some(mock) if stub is None => incoming.near_miss(ephemeral, mock)
     _ => None
   }
   let decision = match mock {
-    None => Decision(no_mock(host, self.snapshot, grpc~))
+    None => Decision(no_mock(host, self.snapshot, incoming))
     Some(mock) =>
       match stub {
-        None => Decision(no_stub(mock, near_miss, grpc~))
+        None => Decision(no_stub(mock, near_miss, incoming))
         Some(stub) => self.decide_request(stub, own, mock, incoming, rand, now~)
       }
   }
@@ -759,25 +763,27 @@ fn via_default(mock : String) -> String {
 
 ///|
 /// The first Stub of `mock` from the Definition files that the request
-/// `incoming`, or the gRPC call `call`, matches. A request is matched
-/// against the HTTP Stubs alone, which the match index only narrows, and a
-/// call against the gRPC Stubs on its method, which the snapshot lists by
-/// path, with or without the index.
+/// `incoming` matches. An HTTP request is matched against the HTTP Stubs
+/// alone, which the match index only narrows, and a gRPC call against the
+/// gRPC Stubs on its method, which the snapshot lists by path, with or
+/// without the index.
 fn Engine::first_file_stub(
   self : Engine,
   mock : @definitions.Mock?,
   incoming : Incoming,
-  call : GrpcCall?,
 ) -> @definitions.Stub? {
   guard mock is Some(mock) else { return None }
-  if call is Some(call) {
-    incoming.first_match(mock.grpc_candidates(call.path))
-  } else if self.match_index {
-    mock.first_candidate(incoming.request.meth, incoming.path, stub => {
-      incoming.matches(stub)
-    })
-  } else {
-    incoming.first_match(mock.http_stubs)
+  match incoming.kind {
+    HttpRequest =>
+      if self.match_index {
+        mock.first_candidate(incoming.request.meth, incoming.path, stub => {
+          incoming.matches(stub)
+        })
+      } else {
+        incoming.first_match(mock.http_stubs)
+      }
+    GrpcCall =>
+      incoming.first_match(mock.grpc_candidates(incoming.request.target))
   }
 }
 

@@ -3,16 +3,20 @@
 // `noMatch` gives, and the UNIMPLEMENTED of a gRPC call.
 
 ///|
-/// The answer to a request, or to the gRPC call `grpc`, that `mock` answers
-/// and that no Stub matched, whose Near miss is `near_miss`.
+/// The answer to the request `incoming`, which `mock` answers and no Stub
+/// matched, and whose Near miss is `near_miss`.
 fn no_stub(
   mock : @definitions.Mock,
   near_miss : NearMiss?,
-  grpc~ : GrpcCall?,
+  incoming : Incoming,
 ) -> ResponsePlan {
-  match grpc {
-    Some(call) => grpc_unimplemented(unmatched_call(mock, call.path), near_miss)
-    None => no_match(mock, near_miss)
+  match incoming.kind {
+    HttpRequest => no_match(mock, near_miss)
+    GrpcCall =>
+      grpc_unimplemented(
+        unmatched_call(mock, incoming.request.target),
+        near_miss,
+      )
   }
 }
 
@@ -91,16 +95,16 @@ fn grpc_unimplemented(message : String, near_miss : NearMiss?) -> ResponsePlan {
 }
 
 ///|
-/// The response to a request whose Host, normalised as `host`, no Mock of
-/// `snapshot` lists, when there is no Default Mock: 404 with the Hosts the
-/// Mocks declare, normalised. A gRPC call, `grpc`, gets UNIMPLEMENTED in
+/// The response to the request `incoming`, whose Host, normalised as `host`,
+/// no Mock of `snapshot` lists, when there is no Default Mock: 404 with the
+/// Hosts the Mocks declare, normalised. A gRPC call gets UNIMPLEMENTED in
 /// gRPC's form.
 fn no_mock(
   host : String?,
   snapshot : @definitions.Snapshot,
-  grpc~ : GrpcCall?,
+  incoming : Incoming,
 ) -> ResponsePlan {
-  if grpc is Some(_) {
+  if incoming.kind is GrpcCall {
     return grpc_unimplemented("no Mock for this Host", None)
   }
   let body : Json = {
