@@ -2042,14 +2042,13 @@ async fn Smock::render(
   sample? : String,
   body? : String,
   query~ : String = "",
-  token~ : String? = Some(test_token),
 ) -> AdminResponse {
   let body = match (sample, body) {
     (Some(file), _) => Some(@fs.read_file(file).text())
     (None, body) => body
   }
   let path = "/v1/stubs/\{@percent.encode(id)}/render\{query}"
-  let response = self.admin("POST", path, body?, token~)
+  let response = self.admin("POST", path, body?)
   response
 }
 
