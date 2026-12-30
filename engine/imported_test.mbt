@@ -50,8 +50,8 @@ fn without_warnings(files : Array[(String, String)]) -> Harness raise {
 
 ///|
 /// What each of `requests`, a GET given as its target and its header
-/// fields, gets: the status, the Mock, the Stub from a Definition file that
-/// answered, and the body unless it is empty, one per line.
+/// fields, gets: the status, the Mock and the Stub that its Journal entry
+/// names, and the body unless it is empty, one per line.
 fn Harness::gets(
   self : Harness,
   requests : Array[(String, Array[(String, String)])],
@@ -61,14 +61,10 @@ fn Harness::gets(
     let (target, headers) = request
     let outcome = self.send("GET", target, headers~)
     guard outcome.journal is Some(entry) else { fail("no Journal entry") }
-    let stub = match outcome.matched {
-      Some(FromFile(id)) => id
-      Some(Ephemeral(id)) => "Ephemeral Stub \{id}"
-      None => "no Stub"
-    }
     guard outcome.plan.body is Bytes(body) else { fail("not a byte body") }
     let sent = [target, ..headers.map(header => "[\{header.0}: \{header.1}]")]
     let mock = entry.mock.unwrap_or("no Mock")
+    let stub = entry.stub.unwrap_or("no Stub")
     let body = if body.is_empty() { "" } else { ": \{@utf8.decode(body)}" }
     lines.push(
       "\{sent.join(" ")} -> \{outcome.plan.status} \{mock}, \{stub}\{body}",
