@@ -260,8 +260,9 @@ comes off its list.
 - Each file of `scripts/grpcurl/calls/` is a grpcurl command and what it
   prints, and the gRPC guide shows only those calls.
 - `e2e/golden/` holds what `smock import-openapi` writes for two
-  documents. A change to the import, or to `openapi/admin.json`, writes
-  them again with the command that the failing test prints.
+  documents. A change to the import, to `openapi/admin.json` or to a part
+  of the Schema that it refers to may change them. The failing test prints
+  the command that writes them again.
 - The goldens in `engine/llm_golden_*_test.mbt` and
   `e2e/mockoon_golden_test.mbt` compare smock's output with the vendors'
   examples and with lines that Mockoon wrote. Each names the differences
