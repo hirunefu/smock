@@ -14,7 +14,7 @@ How to read a row:
   server is native only, so what only server does has no test in the
   process. "Could be cut to" says which part would be enough, since the
   tests named there have the rest; "could go" names the e2e test that shows
-  the same.
+  the same, and "could go if" what that test lacks today.
 - **covered**: the tests named check every assertion of the e2e test, some
   of them after an addition, which the row says. "Wire" names a test that
   stays and takes the same path through the socket or the process.
@@ -36,7 +36,7 @@ tests that "could go" for another e2e test would add 168 lines, and
 | llm_timing | 3 | 3 | 0 | 0 | 189 | 0 |
 | llm_conversation | 1 | 1 | 0 | 0 | 308 | 0 |
 | patterns | 5 | 1 | 4 | 0 | 157 | 122 |
-| host | 5 | 1 | 4 | 0 | 197 | 155 |
+| host | 5 | 2 | 3 | 0 | 197 | 122 |
 | templates | 4 | 1 | 3 | 0 | 273 | 151 |
 | template_env | 4 | 3 | 1 | 0 | 184 | 39 |
 | scenarios | 3 | 1 | 2 | 0 | 152 | 85 |
@@ -46,7 +46,7 @@ tests that "could go" for another e2e test would add 168 lines, and
 | range | 2 | 1 | 1 | 0 | 85 | 26 |
 | near_miss | 2 | 0 | 2 | 0 | 87 | 87 |
 | xml | 1 | 1 | 0 | 0 | 83 | 0 |
-| operators | 1 | 0 | 1 | 0 | 110 | 110 |
+| operators | 1 | 1 | 0 | 0 | 110 | 0 |
 | form | 1 | 1 | 0 | 0 | 111 | 0 |
 | cookies | 1 | 1 | 0 | 0 | 73 | 0 |
 | faults | 11 | 9 | 2 | 0 | 406 | 57 |
@@ -57,7 +57,7 @@ tests that "could go" for another e2e test would add 168 lines, and
 | render | 17 | 11 | 4 | 2 | 1144 | 347 |
 | check | 12 | 10 | 1 | 1 | 420 | 83 |
 | framing | 3 | 3 | 0 | 0 | 270 | 0 |
-| admin | 14 | 12 | 2 | 0 | 639 | 25 |
+| admin | 14 | 13 | 1 | 0 | 639 | 14 |
 | journal | 11 | 9 | 2 | 0 | 625 | 131 |
 | journal_bound | 4 | 4 | 0 | 0 | 224 | 0 |
 | verify | 8 | 7 | 1 | 0 | 447 | 36 |
@@ -77,7 +77,7 @@ tests that "could go" for another e2e test would add 168 lines, and
 | traffic | 8 | 8 | 0 | 0 | 365 | 0 |
 | probes | 4 | 4 | 0 | 0 | 235 | 0 |
 | process_metrics | 4 | 4 | 0 | 0 | 494 | 0 |
-| import_openapi | 41 | 27 | 4 | 10 | 3007 | 1114 |
+| import_openapi | 41 | 30 | 4 | 7 | 3007 | 857 |
 | import_openapi_golden | 4 | 4 | 0 | 0 | 165 | 0 |
 | reload | 18 | 18 | 0 | 0 | 969 | 0 |
 | settings | 5 | 4 | 0 | 1 | 282 | 13 |
@@ -88,19 +88,20 @@ tests that "could go" for another e2e test would add 168 lines, and
 | http2_responses | 7 | 6 | 1 | 0 | 443 | 72 |
 | http2_events | 7 | 7 | 0 | 0 | 553 | 0 |
 | http2_bodies | 4 | 4 | 0 | 0 | 455 | 0 |
-| All | 351 | 273 | 61 | 17 | 22993 | 3990 |
+| All | 351 | 279 | 58 | 14 | 22993 | 3579 |
 
 ## The e2e test that shows each documented feature
 
 | Document | Feature | E2e test that stays |
 | --- | --- | --- |
-| docs/definition-files.md | Hosts, the Default Mock | host 1, responses 1 |
+| docs/definition-files.md | Hosts, the Default Mock, an absolute-form target | host 1, responses 1, host 2 |
 | | YAML | directory 2, e2e/serve_test.mbt `smock serve answers a request that matches a Stub declared ...` |
 | | reloading | reload 1 and 2 |
 | | checking, warnings | check 1, 2 and 4 |
 | docs/definition-files/matching.md | method, path, query, headers, body; the Near miss | responses 1 |
 | | patterns | patterns 1 |
-| | `$not`; `$exists`, in a `json` condition | cookies 1; e2e/grpc_collections_test.mbt `a oneof member is journaled only when ...` |
+| | `$not`, `$exists` | cookies 1, operators 1 |
+| | operators in a `json` condition | e2e/grpc_collections_test.mbt `a oneof member is journaled only when ...`; only the grpc_* files have them, so their round keeps one |
 | | cookies, forms, XML | cookies 1, form 1, xml 1 |
 | | `noMatch.headers` | date 3 |
 | | unmatched requests | verify 6 |
@@ -121,6 +122,7 @@ tests that "could go" for another e2e test would add 168 lines, and
 | docs/commands.md | `check`, `render`, `import-openapi` | check 1, render 1, import_openapi 1 |
 | docs/importing-openapi.md | the guide's example, served | import_openapi_golden 3 and 4 |
 | | an override, a Session's Ephemeral Stub | import_openapi 23 and 24 |
+| | `--hosts`, `--declare-mock off`, `--base-path` | import_openapi 28, 29 and 30 |
 | docs/admin-api.md | Ephemeral Stubs, reset | sessions 1 and 4 |
 | | rendering a Stub | render 4 and 6 |
 | | authentication, status, errors, replicas | admin 3, 1, 9 and 13 |
@@ -240,8 +242,8 @@ round.
 
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
-| 1 | `requests reach the Mock whose Hosts include ...` | Hosts by case, port, trailing dot and address, on both ports | stays | the test that keeps Hosts wired; TLS: the name sent by SNI does not choose the Mock. engine/host_test.mbt `Hosts are compared case-insensitively, ...` has each form, so it could be cut to one request for each Mock, one of them absolute-form |
-| 2 | `the authority of an absolute-form target ...` | absolute-form targets win over the Host header, and an unknown one reaches the Default Mock | covered | engine/host_test.mbt `the authority of an absolute-form target ...`, to which the Default Mock was added; engine/host_test.mbt `an absolute-form target is matched on ...`. Wire: e2e/mockoon_log_test.mbt sends absolute-form targets; see host 1 |
+| 1 | `requests reach the Mock whose Hosts include ...` | Hosts by case, port, trailing dot and address, on both ports | stays | the test that keeps Hosts wired; TLS: the name sent by SNI does not choose the Mock. engine/host_test.mbt `Hosts are compared case-insensitively, ...` has each form, so it could be cut to one request for each Mock |
+| 2 | `the authority of an absolute-form target ...` | absolute-form targets win over the Host header, and an unknown one reaches the Default Mock | stays | the only test whose target names another Host than its `Host` header: in the targets that mockoon_log 1 sends, the two agree. engine/host_test.mbt `the authority of an absolute-form target ...`, to which the Default Mock was added, and engine/host_test.mbt `an absolute-form target is matched on ...` have each form, so it could be cut to its first request. Could go if host 1 sent that one |
 | 3 | `the Default Mock answers an unknown Host ...` | the Default Mock for an unknown Host and for none, and `Smock-Mock` | covered | engine/host_test.mbt `the Mock marked default answers a request ...`, engine/host_test.mbt `Smock-Mock follows the Stub's own headers`, engine/host_test.mbt `a request without a Host resolves like ...`. Wire: host 1, responses 1 |
 | 4 | `without a Default Mock, an unknown Host or ...` | no Default Mock: 404 with the accepted Hosts | covered | engine/host_test.mbt `without a Default Mock, a request whose ...`, engine/host_test.mbt `a request without a Host resolves like ...`. Wire: journal 2, verify 6 |
 | 5 | `two Mocks claiming one Host, or two Default ...` | one Host in two Mocks, two Default Mocks | covered | definitions/definitions_test.mbt `two Mocks that claim the same Host after ...`, definitions/definitions_test.mbt `more than one Mock marked default is ...`. Wire: as responses 4 |
@@ -319,7 +321,7 @@ round.
 
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
-| 1 | `over HTTP, $not and $exists decide which ...` | `$not` and `$exists` on headers and the query, in the Near miss and in a Journal filter | covered | engine/operators_test.mbt `a failed operator counts once in the ...`, engine/operators_test.mbt `the Near miss shows a failed operator ...`, engine/operators_test.mbt `the Journal and render show a failed ...`, engine/operators_test.mbt `a Journal filter's header values take ...`. Wire: cookies 1 (`$not`) |
+| 1 | `over HTTP, $not and $exists decide which ...` | `$not` and `$exists` on headers and the query, in the Near miss and in a Journal filter | stays | the test that keeps `$exists` wired: no other has it on a header or a query parameter. engine/operators_test.mbt `a failed operator counts once in the ...`, engine/operators_test.mbt `the Near miss shows a failed operator ...`, engine/operators_test.mbt `the Journal and render show a failed ...` and engine/operators_test.mbt `a Journal filter's header values take ...` have the rest, so it could be cut to the first and the third request. Could go if cookies 1 gave a query parameter `$exists: false` |
 
 ## form
 
@@ -331,7 +333,7 @@ round.
 
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
-| 1 | `over HTTP, cookies from two Cookie lines ...` | cookies of two Cookie lines, `$not`, a pattern, and the failed one in the header and the Journal | stays | the test that keeps `cookies` and operators wired; two lines of one field on the wire |
+| 1 | `over HTTP, cookies from two Cookie lines ...` | cookies of two Cookie lines, `$not`, a pattern, and the failed one in the header and the Journal | stays | the test that keeps `cookies` and `$not` wired; two lines of one field on the wire |
 
 ## faults
 
@@ -443,7 +445,7 @@ round.
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
 | 1 | `status shows the build smock --version prints, ...` | the build and the Mocks in the status | stays | process, Admin API contract; the test that keeps the status wired |
-| 2 | `without Definition files, status shows the ...` | the empty Default Mock without Definition files | covered | engine/status_test.mbt `without Definition files, status lists ...`. Wire: admin 1 |
+| 2 | `without Definition files, status shows the ...` | the empty Default Mock without Definition files | stays | Admin API contract: the only test of the JSON of a Mock without Hosts, which the server writes. The Mock itself is engine/status_test.mbt `without Definition files, status lists ...`, and directory 3 and mockoon_started_stopped 2 run without `--dir`. Could go if admin 1 had a Mock without Hosts |
 | 3 | `a missing or wrong bearer token gets 401 ...` | 401 for a missing and a wrong token, 200 for the right one | stays | Admin API authentication, for every operation at one gate; the test that keeps it wired |
 | 4 | `with --admin-auth off, no operation needs ...` | `--admin-auth off`, and the startup entry that says so | stays | Admin API authentication, log stream |
 | 5 | `authentication is on by default, and the ...` | authentication is on by default | stays | Admin API authentication, log stream |
@@ -675,9 +677,9 @@ round.
 | 25 | `smock serves an imported response's sampled ...` | a sampled body with its Content-Type | moved | engine/imported_test.mbt `an imported response is sent with its ...`; the file is importopenapi/bodies_test.mbt `a response's body is one fixed sample ...`. Wire: import_openapi_golden 4 |
 | 26 | `smock serves an imported file with a pattern: ...` | a concrete path before a pattern, and an encoded `/` | moved | engine/imported_test.mbt `an imported file answers under its server's ...`; the file is importopenapi/paths_test.mbt `a path with parameters becomes a pattern ...`. Wire: import_openapi_golden 4 |
 | 27 | `smock serves an imported file with Smock-Example: ...` | `Smock-Example`, alone and with `Smock-Status` | moved | engine/imported_test.mbt `an imported file answers with the main ...`; the file is importopenapi/examples_test.mbt `every further named example gets a Stub ...`. Wire: import_openapi_golden 4 |
-| 28 | `a Mock imported with --hosts answers requests ...` | `--hosts` beside a Default Mock | moved | engine/imported_test.mbt `an imported file serves the Hosts of ...`; the file is importopenapi/mock_test.mbt `the Mock is declared with the Hosts given, ...`. Wire: host 1, import_openapi_golden 4 |
-| 29 | `a file imported with --declare-mock off holds ...` | `--declare-mock off` beside a Mock declared by hand | moved | engine/imported_test.mbt `an imported file serves the Hosts of ...`; the file is importopenapi/mock_test.mbt `with declare_mock off, the file holds ...`. Wire: import_openapi_golden 4 |
-| 30 | `smock serves an imported file under its server's ...` | the server's path, and `--base-path` | moved | engine/imported_test.mbt `an imported file answers under its server's ...`; the file is importopenapi/servers_test.mbt `the path of the document's server is ...`, importopenapi/servers_test.mbt `a base path replaces every prefix, and ...`. Wire: import_openapi_golden 4 |
+| 28 | `a Mock imported with --hosts answers requests ...` | `--hosts` beside a Default Mock | stays | a documented example; the test that keeps `--hosts` wired. The answers are engine/imported_test.mbt `an imported file serves the Hosts of ...`, and the file is importopenapi/mock_test.mbt `the Mock is declared with the Hosts given, ...`, so it could be cut to the import and the file's `mocks` |
+| 29 | `a file imported with --declare-mock off holds ...` | `--declare-mock off` beside a Mock declared by hand | stays | a documented example; the test that keeps `--declare-mock` wired. The answers are engine/imported_test.mbt `an imported file serves the Hosts of ...`, and the file is importopenapi/mock_test.mbt `with declare_mock off, the file holds ...`, so it could be cut to the import and the file, without `mocks` |
+| 30 | `smock serves an imported file under its server's ...` | the server's path, and `--base-path` | stays | a documented example; the test that keeps `--base-path` wired. The answers are engine/imported_test.mbt `an imported file answers under its server's ...`, and the files are importopenapi/servers_test.mbt `the path of the document's server is ...` and importopenapi/servers_test.mbt `a base path replaces every prefix, and ...`, so it could be cut to the import with `--base-path` and the file's first path. Cut so, import_openapi 28 to 30 could be one test that starts no server |
 | 31 | `smock serves an imported response's documented ...` | documented headers, without those smock sets | moved | engine/imported_test.mbt `an imported response is sent with its ...`; the file is importopenapi/headers_test.mbt `each header a response documents is written ...`, importopenapi/headers_test.mbt `Content-Type, Content-Length, Transfer-Encoding ...`. Wire: responses 1 |
 | 32 | `smock import-openapi follows references to ...` | references to other files under `--ref-dir` | stays | file system |
 | 33 | `smock import-openapi reports a referenced file that is ...` | a referenced file that is missing or outside | stays | file system, exit status 1 |
