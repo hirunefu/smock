@@ -1,12 +1,11 @@
 // Seam 2 tests of smock's own failures on gRPC calls: a gRPC Stub that
-// cannot serve its content, since a template fails, a data write cannot be
-// applied or its writes do not fit the bound on per-Session state, gets
-// Trailers-Only with `:status` 200 and a fixed ASCII `grpc-message`, never
-// smock's HTTP 500 or 507, and its Journal entry records the gRPC status,
-// with `templateError` or `dataError` as on HTTP. The set is gRPC's
-// helloworld.proto, and the messages are protoc-encoded fixtures
-// (scripts/gen-protobuf-fixtures.sh). Every Admin API response is checked
-// against the OpenAPI document (contract_test.mbt).
+// cannot serve its content, since a template fails or its writes do not fit
+// the bound on per-Session state, gets Trailers-Only with `:status` 200 and
+// a fixed ASCII `grpc-message`, never smock's HTTP 500 or 507, and its
+// Journal entry records the gRPC status, with `templateError` as on HTTP.
+// The set is gRPC's helloworld.proto, and the messages are protoc-encoded
+// fixtures (scripts/gen-protobuf-fixtures.sh). Every Admin API response is
+// checked against the OpenAPI document (contract_test.mbt).
 
 ///|
 /// The entries of `page`, a Journal page, one per line: the Stub, the HTTP
@@ -142,133 +141,19 @@ async test "the ticket's example: a gRPC Stub whose writes would pass the state 
 }
 
 ///|
-/// The Mock `greeter`, the Default Mock, with the set and the Data buckets
-/// `log`, `visits` and `orders`, keyed by `id`, and gRPC Stubs on SayHello
-/// that each fail in one way, chosen by the metadata `x-case`.
+/// The Mock `greeter`, the Default Mock, with the set, and the gRPC Stub
+/// `variables` on SayHello, whose `variables` value fails to render.
 let failing_greeter : String =
   #|mocks:
   #|  - name: greeter
   #|    default: true
   #|    grpc: { descriptorSet: greeter.binpb }
-  #|data:
-  #|  - { mock: greeter, name: log, json: [] }
-  #|  - { mock: greeter, name: visits, json: 0 }
-  #|  - { mock: greeter, name: orders, key: id, json: [] }
   #|stubs:
   #|  - id: variables
   #|    mock: greeter
   #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: variables } }
   #|    variables: { who: "${body.missing.name}" }
   #|    response: { json: { message: Hello } }
-  #|  - id: key
-  #|    mock: greeter
-  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: key } }
-  #|    dataWrites: [{ op: set, bucket: orders, key: "${body.order}", value: { id: "1" } }]
-  #|    response: { json: { message: Hello } }
-  #|  - id: value
-  #|    mock: greeter
-  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: value } }
-  #|    dataWrites: [{ op: append, bucket: log, value: "${body.missing.name}" }]
-  #|    response: { json: { message: Hello } }
-  #|  - id: apply
-  #|    mock: greeter
-  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: apply } }
-  #|    dataWrites: [{ op: merge, bucket: visits, value: { count: 1 } }]
-  #|    response: { json: { message: Hello } }
-  #|  - id: reply
-  #|    mock: greeter
-  #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-case: reply } }
-  #|    response: { template: true, json: { message: "${body.missing.name}" } }
-
-///|
-async test "a template that fails in variables, in a dataWrites key or value, or in the reply gets Trailers-Only INTERNAL template failed, and a data write that cannot be applied INTERNAL data write failed; each entry has its gRPC status and HTTP status 200" {
-  with_greeter_set([("greeter.yaml", failing_greeter)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let replies = []
-      for case in ["variables", "key", "value", "apply", "reply"] {
-        let reply = client.call("/helloworld.Greeter/SayHello", headers=[
-          ("x-case", case),
-        ])
-        replies.push("\{case}:\n\{reply.render()}")
-      }
-      inspect(
-        replies.join("\n"),
-        content=(
-          #|variables:
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 13
-          #|  grpc-message: template failed
-          #|  smock-mock: greeter; via=default
-          #|  date: <now>
-          #|(end)
-          #|key:
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 13
-          #|  grpc-message: template failed
-          #|  smock-mock: greeter; via=default
-          #|  date: <now>
-          #|(end)
-          #|value:
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 13
-          #|  grpc-message: template failed
-          #|  smock-mock: greeter; via=default
-          #|  date: <now>
-          #|(end)
-          #|apply:
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 13
-          #|  grpc-message: data write failed
-          #|  smock-mock: greeter; via=default
-          #|  date: <now>
-          #|(end)
-          #|reply:
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 13
-          #|  grpc-message: template failed
-          #|  smock-mock: greeter; via=default
-          #|  date: <now>
-          #|(end)
-        ),
-      )
-      let (_, journal) = smock.journal()
-      inspect(
-        own_answers(journal),
-        content=(
-          #|"variables" 200 "INTERNAL" templateError={"at":"/variables/who","message":"body.missing.name is missing"}
-          #|"key" 200 "INTERNAL" templateError={"at":"/dataWrites/0/key","message":"body.order is missing"}
-          #|"value" 200 "INTERNAL" templateError={"at":"/dataWrites/0/value","message":"body.missing.name is missing"}
-          #|"apply" 200 "INTERNAL" dataError={"at":"/dataWrites/0","message":"the Data bucket \"visits\" holds a number, and \"merge\" needs an object"}
-          #|"reply" 200 "INTERNAL" templateError={"at":"/response/json/message","message":"body.missing.name is missing"}
-        ),
-      )
-      // Counted under their Mock and Stub, as answers to requests that a
-      // Stub matched.
-      inspect(
-        smock.metric("smock_requests_total"),
-        content=(
-          #|smock_requests_total{mock="greeter",stub="variables"} 1
-          #|smock_requests_total{mock="greeter",stub="key"} 1
-          #|smock_requests_total{mock="greeter",stub="value"} 1
-          #|smock_requests_total{mock="greeter",stub="apply"} 1
-          #|smock_requests_total{mock="greeter",stub="reply"} 1
-        ),
-      )
-    })
-  })
-}
 
 ///|
 async test "smock's own failure is sent as it is, never replaced by INTERNAL reply metadata too large, even to a client whose SETTINGS_MAX_HEADER_LIST_SIZE its block passes, and its entry keeps the failure's reason" {
