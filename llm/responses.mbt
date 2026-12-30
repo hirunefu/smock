@@ -237,26 +237,17 @@ fn response_object(
 }
 
 ///|
-/// Adds the Responses stream that says `content` to `out`. Each event has
-/// an `event:` line equal to its `type`, and one `data:` line of compact
-/// JSON whose `sequence_number` counts from 0, in the members and the order
-/// of the reference's stream example: `response.created` and
-/// `response.in_progress` give the Response object in progress; the message
-/// item is opened at `output_index` 0, then its `output_text` part, then
-/// one `response.output_text.delta` follows per piece, and the part and the
-/// item are closed, unless tool calls follow empty text: then there is no
-/// message item. Each tool call's `function_call` item follows at the next
-/// `output_index`, opened with empty arguments, then one
-/// `response.function_call_arguments.delta` per piece of its arguments, and
-/// its arguments and the item are closed. `response.completed`, or
-/// `response.incomplete` when a stop reason is written, gives the whole
-/// Response object. No `[DONE]` follows. The closing event's `completed_at`
-/// is the time received until `Reply::complete` adds the stream's waits. A
-/// declared mid-stream error cuts the text after its `after` code points,
-/// with no message item when it cuts at 0, and follows it as an `error`
-/// event with the message `strings.error_message`, in place of the item's
-/// closing events, the tool calls and every event after them, so the stream
-/// has no closing event.
+/// Adds the Responses stream that says `content` to `out`, in the members
+/// and the order of the reference's stream example. Each event has an
+/// `event:` line equal to its `type`, and one `data:` line of compact JSON
+/// whose `sequence_number` counts from 0. The opening events are followed by
+/// the message item, unless tool calls follow empty text, then by the
+/// function call item of each tool call, then by the closing event. No
+/// `[DONE]` follows. A declared mid-stream error cuts the text after its
+/// `after` code points, with no message item when it cuts at 0, and follows
+/// it as an `error` event with the message `strings.error_message`, in
+/// place of the item's closing events, the tool calls and every event after
+/// them, so the stream has no closing event.
 fn responses_stream(content : Content, out : Stream) -> Unit raise PastBound {
   let { declaration, strings, ids, .. } = content
   let tool_calls = strings.tool_calls
@@ -267,55 +258,11 @@ fn responses_stream(content : Content, out : Stream) -> Unit raise PastBound {
   out.make_room(
     room(text_pieces.length(), more=tool_calls.length(), each=4, fixed=8),
   )
-  // The Response in progress, the same in both opening events.
-  let opening = response_object(
-    content,
-    status="in_progress",
-    completed_at=Json::null(),
-    incomplete_details=Json::null(),
-    output=[],
-    usage=Json::null(),
-  )
-  // Both opening events copy the settings the request gives, which may be
-  // large, so their bytes are counted before the object is written once:
-  // a stream they would take past the bound stops before them.
-  let length = @template.compact_length(Json::object(opening))
-  out.check_bound(
-    more=response_bytes("response.created", length, 0) +
-      response_bytes("response.in_progress", length, 1),
-  )
-  let opening = "\"response\":\{@template.compact_json(Json::object(opening))}"
-  out.push_numbered(NoWait, "response.created", opening)
-  out.push_numbered(NoWait, "response.in_progress", opening)
-  let status = responses_status(declaration)
+  add_response_opening(content, out)
   // The items the closing event's Response holds, in output_index order.
   let output : Array[Json] = Array(capacity=room(tool_calls.length(), fixed=1))
-  // What each event of the message item's text part gives first, its item
-  // id and indexes, once the item is opened at output_index 0.
   let part_of = if has_message {
-    let item_id = quoted(ids.message)
-    out.push_numbered(
-      NoWait,
-      "response.output_item.added",
-      "\"output_index\":0,\"item\":{\"id\":\{item_id},\"type\":\"message\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}",
-    )
-    let part_of = "\"item_id\":\{item_id},\"output_index\":0,\"content_index\":0"
-    out.push_numbered(
-      NoWait,
-      "response.content_part.added",
-      "\{part_of},\"part\":\{@template.compact_json(output_text_part(""))}",
-    )
-    for piece in text_pieces {
-      // A stream over the bound is not sent, so it stops here.
-      out.check_bound()
-      out.push_numbered(
-        out.piece_wait(),
-        "response.output_text.delta",
-        "\{part_of},\"delta\":\{quoted(piece)}",
-        after=no_logprobs,
-      )
-    }
-    part_of
+    add_message_text(ids.message, text_pieces, out)
   } else {
     ""
   }
@@ -330,99 +277,201 @@ fn responses_stream(content : Content, out : Stream) -> Unit raise PastBound {
     return
   }
   if has_message {
-    // Each closing event of the item carries the whole text.
-    out.check_bound()
-    // A reply with no piece waits before its first closing event. With
-    // tool calls after it, the text is not empty, so it has a piece.
-    out.push_numbered(
-      out.closing_wait(),
-      "response.output_text.done",
-      "\{part_of},\"text\":\{quoted(strings.text)}",
-      after=no_logprobs,
-    )
-    out.check_bound()
-    out.push_numbered(
-      out.closing_wait(),
-      "response.content_part.done",
-      "\{part_of},\"part\":\{@template.compact_json(output_text_part(strings.text))}",
-    )
-    out.check_bound()
-    let item = message_item(ids.message, status, strings.text)
-    out.push_numbered(
-      out.closing_wait(),
-      "response.output_item.done",
-      "\"output_index\":0,\"item\":\{@template.compact_json(item)}",
-    )
-    output.push(item)
+    output.push(add_message_end(content, part_of, out))
   }
   for k in 0..<tool_calls.length() {
-    out.check_bound()
-    let call = tool_calls[k]
-    let output_index = output.length()
-    let item_id = ids.functions[k]
-    let call_id = ids.calls[k]
-    let added = function_call_item(
-      call,
-      id=item_id,
-      call_id~,
-      arguments="",
-      status="in_progress",
-    )
-    out.push_numbered(
-      NoWait,
-      "response.output_item.added",
-      "\"output_index\":\{output_index},\"item\":\{@template.compact_json(added)}",
-    )
-    let arguments_of = "\"item_id\":\{quoted(item_id)},\"output_index\":\{output_index}"
-    for piece in pieces(call.arguments, declaration.chunk_size) {
-      out.check_bound()
-      out.push_numbered(
-        out.piece_wait(),
-        "response.function_call_arguments.delta",
-        "\{arguments_of},\"delta\":\{quoted(piece)}",
-      )
-    }
-    // An earlier item's closing events follow at once, so that a reply
-    // waits only before its pieces; the last item's are the reply's first
-    // closing events, which a reply with no piece waits before.
-    let last = k == tool_calls.length() - 1
-    // Each closing event of the item carries the whole arguments.
-    out.check_bound()
-    out.push_numbered(
-      if last {
-        out.closing_wait()
-      } else {
-        NoWait
-      },
-      "response.function_call_arguments.done",
-      "\{arguments_of},\"arguments\":\{quoted(call.arguments)}",
-    )
-    out.check_bound()
-    let item = function_call_item(
-      call,
-      id=item_id,
-      call_id~,
-      arguments=call.arguments,
-      status="completed",
-    )
-    out.push_numbered(
-      NoWait,
-      "response.output_item.done",
-      "\"output_index\":\{output_index},\"item\":\{@template.compact_json(item)}",
-    )
-    output.push(item)
+    output.push(add_function_call(content, k, output.length(), out))
   }
-  // The closing event carries the whole text and every item.
+  add_response_closing(content, output, out)
+}
+
+///|
+/// Adds `response.created` and `response.in_progress`, which give the
+/// Response object in progress.
+fn add_response_opening(
+  content : Content,
+  out : Stream,
+) -> Unit raise PastBound {
+  // The same in both events.
+  let response = Json::object(
+    response_object(
+      content,
+      status="in_progress",
+      completed_at=Json::null(),
+      incomplete_details=Json::null(),
+      output=[],
+      usage=Json::null(),
+    ),
+  )
+  // Both events copy the settings the request gives, which may be large, so
+  // their bytes are counted before the object is written once: a stream
+  // they would take past the bound stops before them.
+  let length = @template.compact_length(response)
+  out.check_bound(
+    more=response_bytes("response.created", length, 0) +
+      response_bytes("response.in_progress", length, 1),
+  )
+  let opening = "\"response\":\{@template.compact_json(response)}"
+  out.push_numbered(NoWait, "response.created", opening)
+  out.push_numbered(NoWait, "response.in_progress", opening)
+}
+
+///|
+/// Adds the events that open the message item, whose id is `id`, at
+/// `output_index` 0, and its `output_text` part, then one
+/// `response.output_text.delta` for each of `pieces`. Gives what every event
+/// of the part begins with: its item id and indexes.
+fn add_message_text(
+  id : String,
+  pieces : ArrayView[String],
+  out : Stream,
+) -> String raise PastBound {
+  let item_id = quoted(id)
+  out.push_numbered(
+    NoWait,
+    "response.output_item.added",
+    "\"output_index\":0,\"item\":{\"id\":\{item_id},\"type\":\"message\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}",
+  )
+  let part_of = "\"item_id\":\{item_id},\"output_index\":0,\"content_index\":0"
+  out.push_numbered(
+    NoWait,
+    "response.content_part.added",
+    "\{part_of},\"part\":\{@template.compact_json(output_text_part(""))}",
+  )
+  for piece in pieces {
+    out.check_bound()
+    out.push_numbered(
+      out.piece_wait(),
+      "response.output_text.delta",
+      "\{part_of},\"delta\":\{quoted(piece)}",
+      after=no_logprobs,
+    )
+  }
+  part_of
+}
+
+///|
+/// Adds the events that close the message item's text, its part, which
+/// `part_of` names, and the item, each with the whole text. Gives the item.
+fn add_message_end(
+  content : Content,
+  part_of : String,
+  out : Stream,
+) -> Json raise PastBound {
+  let { declaration, strings, ids, .. } = content
+  // A reply with no piece waits before its first closing event. With tool
+  // calls after it, the text is not empty, so it has a piece.
   out.check_bound()
-  // Until the waits are handed over, the Response completes when it is
-  // received, as with no wait. An incomplete one never completes.
-  let completes = declaration.stop_reason is None
-  let response = ended_response(content, output)
+  out.push_numbered(
+    out.closing_wait(),
+    "response.output_text.done",
+    "\{part_of},\"text\":\{quoted(strings.text)}",
+    after=no_logprobs,
+  )
+  out.check_bound()
+  out.push_numbered(
+    out.closing_wait(),
+    "response.content_part.done",
+    "\{part_of},\"part\":\{@template.compact_json(output_text_part(strings.text))}",
+  )
+  out.check_bound()
+  let status = responses_status(declaration)
+  let item = message_item(ids.message, status, strings.text)
+  out.push_numbered(
+    out.closing_wait(),
+    "response.output_item.done",
+    "\"output_index\":0,\"item\":\{@template.compact_json(item)}",
+  )
+  item
+}
+
+///|
+/// Adds the events of the function call item of the tool call `k`, at
+/// `output_index`: it is opened with empty arguments, then one
+/// `response.function_call_arguments.delta` follows per piece of them, and
+/// its arguments and the item are closed, each with the whole arguments.
+/// Gives the item.
+fn add_function_call(
+  content : Content,
+  k : Int32,
+  output_index : Int32,
+  out : Stream,
+) -> Json raise PastBound {
+  let { declaration, strings, ids, .. } = content
+  let call = strings.tool_calls[k]
+  let id = ids.functions[k]
+  let call_id = ids.calls[k]
+  out.check_bound()
+  let added = function_call_item(
+    call,
+    id~,
+    call_id~,
+    arguments="",
+    status="in_progress",
+  )
+  out.push_numbered(
+    NoWait,
+    "response.output_item.added",
+    "\"output_index\":\{output_index},\"item\":\{@template.compact_json(added)}",
+  )
+  let arguments_of = "\"item_id\":\{quoted(id)},\"output_index\":\{output_index}"
+  for piece in pieces(call.arguments, declaration.chunk_size) {
+    out.check_bound()
+    out.push_numbered(
+      out.piece_wait(),
+      "response.function_call_arguments.delta",
+      "\{arguments_of},\"delta\":\{quoted(piece)}",
+    )
+  }
+  // An earlier item's closing events follow at once, so that a reply waits
+  // only before its pieces; the last item's are the reply's first closing
+  // events, which a reply with no piece waits before.
+  let last = k == strings.tool_calls.length() - 1
+  out.check_bound()
+  out.push_numbered(
+    if last {
+      out.closing_wait()
+    } else {
+      NoWait
+    },
+    "response.function_call_arguments.done",
+    "\{arguments_of},\"arguments\":\{quoted(call.arguments)}",
+  )
+  out.check_bound()
+  let item = function_call_item(
+    call,
+    id~,
+    call_id~,
+    arguments=call.arguments,
+    status="completed",
+  )
+  out.push_numbered(
+    NoWait,
+    "response.output_item.done",
+    "\"output_index\":\{output_index},\"item\":\{@template.compact_json(item)}",
+  )
+  item
+}
+
+///|
+/// Adds the closing event, `response.completed`, or `response.incomplete`
+/// when a stop reason is written: the whole Response object, with the items
+/// `output`. Its `completed_at` is the time received until
+/// `Reply::complete` adds the stream's waits; an incomplete Response never
+/// completes.
+fn add_response_closing(
+  content : Content,
+  output : Array[Json],
+  out : Stream,
+) -> Unit raise PastBound {
+  out.check_bound()
+  let completes = content.declaration.stop_reason is None
   let kind = if completes {
     "response.completed"
   } else {
     "response.incomplete"
   }
+  let response = ended_response(content, output)
   // It copies the request's settings too, so its bytes are counted before
   // it is written.
   let sequence_number = out.events.length()
