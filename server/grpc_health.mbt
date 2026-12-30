@@ -136,20 +136,21 @@ fn H2Connection::health_call(
 let unknown_service_message : String = "unknown service"
 
 ///|
-/// Answers `stream`, a gRPC call to `called`, a method of the built-in
-/// health service of `mock`, whose request, `request`, has ended. `Watch`
-/// gets Trailers-Only UNIMPLEMENTED (`answer_watch`). For `Check` and
+/// Answers `stream`, the gRPC call `state` to `called`, a method of the
+/// built-in health service of `mock`, whose request, `request`, has ended.
+/// `Watch` gets Trailers-Only UNIMPLEMENTED (`answer_watch`). For `Check` and
 /// `List`, a body that is not one whole message gets the refusal that
 /// `refuse_call` sends, and so does a message that does not decode as the
 /// method's input type. Otherwise the reply is sent as any reply is
 /// (`reply_built_in`), or, for a `Check` of a name that is not a service of
-/// the Mock's set, Trailers-Only NOT_FOUND. Once the drain has started,
-/// every reply says NOT_SERVING. The answer carries `smock-mock` when
-/// `smock_mock` gives its value, and counts under the Mock with `stub=""`.
+/// the Mock's set, Trailers-Only NOT_FOUND. Once the drain has started, every
+/// reply says NOT_SERVING. The answer carries `smock-mock` when `smock_mock`
+/// gives its value, and counts under the Mock with `stub=""`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   mock : @definitions.Mock,
   smock_mock : String?,
   called : HealthMethod,
@@ -159,7 +160,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
     self.answer_watch(stream, mock, smock_mock, ended=true)
     return
   }
-  if self.refuse_framing(stream, request) {
+  if self.refuse_framing(stream, state) {
     return
   }
   let date = self.ports.dates.at(self.now)

@@ -69,15 +69,15 @@ fn is_served_subtype(subtype : BytesView) -> Bool {
 }
 
 ///|
-/// Answers `stream`, a gRPC call whose HEADERS have just arrived, with
-/// `request` as they give it, when the call cannot reach a gRPC Stub: when
-/// its Host reaches no Mock, its Mock has no Descriptor set, or its `:path`
-/// names no unary method of the set (`@engine.FoundCall::is_served`). Returns
-/// whether it answered it. The call is then no longer among the requests:
-/// the engine, which reads no message of such a call, plans UNIMPLEMENTED
-/// with the fixed message that says why, and journals it as unmatched with
-/// the count of octets received so far. The answer is sent at once
-/// (`answer_found`), and RST_STREAM NO_ERROR follows it. A call that can
+/// Answers `stream`, the gRPC call `state` whose HEADERS have just arrived,
+/// with `request` as they give it, when the call cannot reach a gRPC Stub:
+/// when its Host reaches no Mock, its Mock has no Descriptor set, or its
+/// `:path` names no unary method of the set (`@engine.FoundCall::is_served`).
+/// Returns whether it answered it. The call is then no longer among the
+/// requests: the engine, which reads no message of such a call, plans
+/// UNIMPLEMENTED with the fixed message that says why, and journals it as
+/// unmatched with the count of octets received so far. The answer is sent at
+/// once (`answer_found`), and RST_STREAM NO_ERROR follows it. A call that can
 /// reach a gRPC Stub waits for the end of its request, which looks it up
 /// again, and so does a call to a built-in service of the Mock, but `Watch`,
 /// answered at once: a call to reflection is marked as one, so that it is
@@ -87,6 +87,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_from_headers(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   out : WatchedStream[S],
 ) -> Bool {
   let found = self.ports.engine.find_call(
@@ -106,7 +107,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_from_headers(
   // The Mock's built-in reflection service, unless a Stub is on its path:
   // its call is answered once its first message is whole.
   if found.mock is Some(mock) && self.reflection_call(mock, request) is Some(_) {
-    request.reflection = true
+    state.reflection = true
     return false
   }
   // A call to a method of the set that streams, or to none, cannot reach a
@@ -133,16 +134,18 @@ fn H2Connection::end_early(self : H2Connection, stream : Int32) -> Unit {
 }
 
 ///|
-/// Answers the gRPC call that has arrived in full on `stream`: through the
-/// engine (`answer_found`), or with the refusal that `refuse_call` sends,
-/// when its body is not one whole message (`check_end`). The call's Mock and
-/// its set are looked up again first, and a call that cannot reach a gRPC
-/// Stub now is answered as from its HEADERS (`answer_from_headers`), whatever
-/// its body is. What is left to a task writes to `out`.
+/// Answers the gRPC call `state` that has arrived in full on `stream`, with
+/// the request `request`: through the engine (`answer_found`), or with the
+/// refusal that `refuse_call` sends, when its body is not one whole message
+/// (`check_end`). The call's Mock and its set are looked up again first, and
+/// a call that cannot reach a gRPC Stub now is answered as from its HEADERS
+/// (`answer_from_headers`), whatever its body is. What is left to a task
+/// writes to `out`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   out : WatchedStream[S],
 ) -> Unit {
   // The second lookup, from the definition set served now: a reload since
@@ -155,7 +158,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
   )
   if found.mock is Some(mock) && self.health_call(mock, request) is Some(called) {
     let smock_mock = found.default_mock_field()
-    self.answer_health(stream, request, mock, smock_mock, called, out)
+    self.answer_health(stream, request, state, mock, smock_mock, called, out)
     return
   }
   if found.mock is Some(mock) &&
@@ -164,6 +167,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
     self.answer_reflection(
       stream,
       request,
+      state,
       mock,
       smock_mock,
       files,
@@ -172,7 +176,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
     )
     return
   }
-  if found.is_served() && self.refuse_framing(stream, request) {
+  if found.is_served() && self.refuse_framing(stream, state) {
     return
   }
   self.answer_found(stream, request, found, out)
@@ -202,19 +206,16 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_found(
 }
 
 ///|
-/// Refuses the gRPC call that has arrived in full on `stream`, whose request
-/// is `request`, when its body is not one whole message (`check_end`), and
-/// returns whether it did. Each prefix was checked as it arrived, so the one
-/// message of a call that is not refused is as it is, uncompressed.
+/// Refuses the gRPC call `state` that has arrived in full on `stream`, when
+/// its body is not one whole message (`check_end`), and returns whether it
+/// did. Each prefix was checked as it arrived, so the one message of a call
+/// that is not refused is as it is, uncompressed.
 fn H2Connection::refuse_framing(
   self : H2Connection,
   stream : Int32,
-  request : H2Request,
+  state : CallState,
 ) -> Bool {
-  guard request.deframer is Some(deframer) else {
-    abort("a gRPC call reads its framing")
-  }
-  guard check_end(deframer) is Some(refusal) else { return false }
+  guard check_end(state.deframer) is Some(refusal) else { return false }
   self.refuse_call(stream, refusal, ended=true)
   true
 }

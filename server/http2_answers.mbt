@@ -15,8 +15,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::respond(
   request : H2Request,
   out : WatchedStream[S],
 ) -> Unit {
-  if request.grpc {
-    self.answer_call(stream, request, out)
+  if request.grpc is Some(state) {
+    self.answer_call(stream, request, state, out)
     return
   }
   let outcome = self.ports.decide(
@@ -122,7 +122,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait(
   let stopwatch = self.last_read
   // The task holds no more of the request, so that its body is let go.
   let meth = request.meth
-  let deadline = request.call_deadline
+  let deadline = match request.grpc {
+    Some(state) => state.deadline
+    None => forever
+  }
   let delay = outcome.plan.delay_ms
   // Whether the delay would end after the deadline, which the `forever` of
   // an HTTP request, or of a call without one, never passes.

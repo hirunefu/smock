@@ -41,21 +41,26 @@ priv struct H2Request {
   /// When the read timeout ends it, in `@async.now()` milliseconds: the
   /// read timeout after the read that brought its first frame.
   deadline : Int64
-  /// Whether it is a gRPC call: its `content-type` is `application/grpc`,
-  /// alone or followed by `+` or `;`.
-  grpc : Bool
-  /// Whether it is a gRPC call whose content subtype smock does not serve:
-  /// any but none or `proto`, such as `json`. Of several `content-type`
-  /// fields that make it a call, the last decides, as in grpc-go.
+  /// What it holds as a gRPC call, which it is when its `content-type` is
+  /// `application/grpc`, alone or followed by `+` or `;`. `None` for an HTTP
+  /// request.
+  grpc : CallState?
+}
+
+///|
+/// What only a gRPC call holds while its request arrives.
+priv struct CallState {
+  /// Whether smock does not serve its content subtype: any but none or
+  /// `proto`, such as `json`. Of several `content-type` fields that make a
+  /// request a call, the last decides, as in grpc-go.
   unserved_subtype : Bool
-  /// For a gRPC call, how far the framing of its messages is read, as its
-  /// body arrives; `None` for an HTTP request.
-  deframer : @grpc.Deframer?
-  /// For a gRPC call with a `grpc-timeout`, when its deadline passes, in
-  /// `@async.now()` milliseconds: the timeout after the read that brought
-  /// its HEADERS (`check_head`). `forever` for a call without one, or
-  /// whose timeout no delay can outlast, and for an HTTP request.
-  mut call_deadline : Int64
+  /// How far the framing of its messages is read, as its body arrives.
+  deframer : @grpc.Deframer
+  /// With a `grpc-timeout`, when its deadline passes, in `@async.now()`
+  /// milliseconds: the timeout after the read that brought its HEADERS
+  /// (`check_head`). `forever` for a call without one, or whose timeout no
+  /// delay can outlast.
+  mut deadline : Int64
   /// Whether it is a call to the built-in reflection service of its Mock,
   /// as found when its HEADERS arrived (`answer_from_headers`): it is
   /// answered as soon as its first message is whole, even while the
@@ -154,8 +159,7 @@ fn H2Request::new(
   let mut cookies : StringBuilder? = None
   let mut declared = -1L
   let mut expects = false
-  let mut grpc = false
-  let mut unserved_subtype = false
+  let mut grpc : CallState? = None
   for place in 0..<fields.length() {
     let field = fields[place]
     let name = field.name
@@ -196,8 +200,12 @@ fn H2Request::new(
         expects = true
       } else if name == b"content-type" &&
         @grpc.content_subtype(field.value[:]) is Some(subtype) {
-        grpc = true
-        unserved_subtype = !is_served_subtype(subtype)
+        grpc = Some({
+          unserved_subtype: !is_served_subtype(subtype),
+          deframer: @grpc.Deframer(),
+          deadline: forever,
+          reflection: false,
+        })
       }
       headers.push(text)
     }
@@ -209,7 +217,7 @@ fn H2Request::new(
   // A gRPC call's binary metadata loses its padding, so that padded and
   // unpadded clients look alike to the Stubs and in the Journal. An HTTP
   // request's fields stay as received.
-  if grpc {
+  if grpc is Some(_) {
     unpad_binary_metadata(headers)
   }
   // Only a CONNECT has no `:path`, as moonhttp sees to: its target is
@@ -228,14 +236,6 @@ fn H2Request::new(
     parts: None,
     deadline,
     grpc,
-    unserved_subtype,
-    deframer: if grpc {
-      Some(@grpc.Deframer())
-    } else {
-      None
-    },
-    call_deadline: forever,
-    reflection: false,
   }
 }
 

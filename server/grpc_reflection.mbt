@@ -51,17 +51,18 @@ fn H2Connection::reflection_call(
 }
 
 ///|
-/// Answers `stream`, a call to reflection whose first message has arrived
-/// whole while the client still sends. The call is looked up again, from
-/// the definition set served now. One that still goes to the reflection
+/// Answers `stream`, the call `state` to reflection whose first message has
+/// arrived whole while the client still sends. The call is looked up again,
+/// from the definition set served now. One that still goes to the reflection
 /// service of its Mock is answered (`answer_reflection`), and RST_STREAM
-/// NO_ERROR follows. One that a reload has sent elsewhere is handled as
-/// from its HEADERS (`answer_from_headers`): answered at once, or left to
-/// wait for the end of its request when it can now reach a gRPC Stub.
+/// NO_ERROR follows. One that a reload has sent elsewhere is handled as from
+/// its HEADERS (`answer_from_headers`): answered at once, or left to wait for
+/// the end of its request when it can now reach a gRPC Stub.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   out : WatchedStream[S],
 ) -> Unit {
   let found = self.ports.engine.find_call(
@@ -75,6 +76,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
     self.answer_reflection(
       stream,
       request,
+      state,
       mock,
       smock_mock,
       files,
@@ -84,16 +86,16 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
     self.end_stream()
     return
   }
-  request.reflection = false
-  let _ = self.answer_from_headers(stream, request, out)
+  state.reflection = false
+  let _ = self.answer_from_headers(stream, request, state, out)
 }
 
 ///|
-/// Answers `stream`, a call to the reflection service of `mock`, whose set's
-/// files, as reflection sends them, are `files`, and whose request is
-/// `request`. A body whose first message is not whole gets the refusal
-/// that `refuse_call` sends, and so does a first message that does not
-/// read as a ServerReflectionRequest; messages after the first are not
+/// Answers `stream`, the call `state` to the reflection service of `mock`,
+/// whose set's files, as reflection sends them, are `files`, and whose
+/// request is `request`. A body whose first message is not whole gets the
+/// refusal that `refuse_call` sends, and so does a first message that does
+/// not read as a ServerReflectionRequest; messages after the first are not
 /// read. Otherwise the ServerReflectionResponse is sent as any reply is
 /// (`send_built_in`), followed by RST_STREAM NO_ERROR when the request has
 /// not `ended`. The answer carries `smock-mock` when `smock_mock` gives its
@@ -102,15 +104,14 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  state : CallState,
   mock : @definitions.Mock,
   smock_mock : String?,
   files : ReadOnlyArray[Bytes],
   out : WatchedStream[S],
   ended~ : Bool,
 ) -> Unit {
-  guard request.deframer is Some(deframer) else {
-    abort("a gRPC call reads its framing")
-  }
+  let deframer = state.deframer
   if deframer.whole_messages() == 0 {
     let refusal : CallRefusal = match deframer.ending() {
       InPrefix => EndsInPrefix

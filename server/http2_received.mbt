@@ -115,9 +115,9 @@ fn H2Connection::head_refusal(
     ) {
     return Some(Status(400))
   }
-  if request.grpc {
+  if request.grpc is Some(state) {
     // The length is the last of the call's own checks.
-    match check_head(request, self.body_limit, arrived=self.header_at) {
+    match check_head(request, state, self.body_limit, arrived=self.header_at) {
       Some(refusal) => Some(Call(refusal))
       None => None
     }
@@ -145,9 +145,9 @@ fn H2Connection::data_received(
     return
   }
   request.receive(data)
-  if request.reflection &&
-    request.deframer is Some(deframer) &&
-    deframer.whole_messages() > 0 {
+  if request.grpc is Some(state) &&
+    state.reflection &&
+    state.deframer.whole_messages() > 0 {
     self.leave(stream, FirstMessage)
   }
 }
@@ -162,10 +162,16 @@ fn H2Connection::data_refusal(
   data : Bytes,
 ) -> Refusal? {
   if data.length() > self.body_limit - request.received() {
-    return Some(if request.grpc { Call(OverBodyLimit) } else { Status(413) })
+    return Some(
+      if request.grpc is Some(_) {
+        Call(OverBodyLimit)
+      } else {
+        Status(413)
+      },
+    )
   }
-  guard request.deframer is Some(deframer) &&
-    self.check_messages(request, deframer, data) is Some(refusal) else {
+  guard request.grpc is Some(state) &&
+    self.check_messages(request, state.deframer, data) is Some(refusal) else {
     return None
   }
   Some(Call(refusal))
@@ -262,8 +268,9 @@ fn[S : @io.Writer + ReadOutput] H2Connection::frame_taken(
         self.request_begun(stream, request, out)
       }
     FirstMessage =>
-      if self.requests.get(stream) is Some(request) {
-        self.answer_first_message(stream, request, out)
+      if self.requests.get(stream) is Some(request) &&
+        request.grpc is Some(state) {
+        self.answer_first_message(stream, request, state, out)
       }
   }
   // A new stream whose field block brought no `Request` event was
@@ -286,7 +293,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::request_begun(
   request : H2Request,
   out : WatchedStream[S],
 ) -> Unit {
-  if request.grpc && self.answer_from_headers(stream, request, out) {
+  if request.grpc is Some(state) &&
+    self.answer_from_headers(stream, request, state, out) {
     return
   }
   if request.continues {
