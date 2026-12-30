@@ -143,55 +143,7 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
     }
     let out : WatchedStream[S] = { stream, watchdog, }
     let now = @async.now()
-    let idle_timeout = self.settings.idle_timeout_ms.to_int64()
-    let conn = @http2.Conn::new(Server, settings=h2_settings(self.settings))
-    let h2 : H2Connection = {
-      ports: self,
-      conn,
-      reader: FrameReader::new(read),
-      writer: H2Writer::new(conn),
-      requests: Map([]),
-      decoded: DecodedFields::new(),
-      streams: StreamRecord::new(),
-      no_work_frames: NoWorkFrames::new(),
-      settings_acked: false,
-      after_frame: Nothing,
-      after_stream: 0,
-      waiting: Map([]),
-      past_deadline: Map([]),
-      deadline_ended: [],
-      blocked: Map([]),
-      watched: 0,
-      claimed: 0,
-      window_deadline: forever,
-      initial_window: 65535,
-      group,
-      watchdog,
-      idle_timeout,
-      read_timeout: self.settings.read_timeout_ms.to_int64(),
-      max_concurrent_streams: self.settings.http2_max_concurrent_streams,
-      header_size_limit: self.settings.header_size_limit,
-      header_count_limit: self.settings.header_count_limit,
-      body_limit: self.settings.body_limit,
-      now,
-      read_at: now,
-      idle_deadline: now + idle_timeout,
-      preface_deadline: forever,
-      header_at: now,
-      header_stream: 0,
-      became_idle: false,
-      reading: false,
-      closing: false,
-      close_at: forever,
-      failed: false,
-      drain: Off,
-      final_at: forever,
-      last_read: Stopwatch::start(),
-      lines: match self.mockoon {
-        Some(lines) => Some(H2Lines::new(lines))
-        None => None
-      },
-    }
+    let h2 = H2Connection::new(self, group, watchdog, read, now)
     // In the mockoon log format, the lines still to write once every task of
     // the connection has ended: those of streams whose tasks the end of the
     // connection cut short, as the drain or a write that timed out does.
@@ -358,6 +310,68 @@ priv struct H2Connection {
   /// The Transaction recorded lines still to write, in the mockoon log
   /// format only.
   lines : H2Lines?
+}
+
+///|
+/// The state of a connection that `ports` serve in `group`, whose client has
+/// sent the octets `read` so far, at `now`. `watchdog` keeps its deadlines.
+fn H2Connection::new(
+  ports : MockPorts,
+  group : @async.TaskGroup[Unit],
+  watchdog : Watchdog,
+  read : Bytes,
+  now : Int64,
+) -> H2Connection {
+  let settings = ports.settings
+  let conn = @http2.Conn::new(Server, settings=h2_settings(settings))
+  let idle_timeout = settings.idle_timeout_ms.to_int64()
+  {
+    ports,
+    conn,
+    reader: FrameReader::new(read),
+    writer: H2Writer::new(conn),
+    requests: Map([]),
+    decoded: DecodedFields::new(),
+    streams: StreamRecord::new(),
+    no_work_frames: NoWorkFrames::new(),
+    settings_acked: false,
+    after_frame: Nothing,
+    after_stream: 0,
+    waiting: Map([]),
+    past_deadline: Map([]),
+    deadline_ended: [],
+    blocked: Map([]),
+    watched: 0,
+    claimed: 0,
+    window_deadline: forever,
+    initial_window: 65535,
+    group,
+    watchdog,
+    idle_timeout,
+    read_timeout: settings.read_timeout_ms.to_int64(),
+    max_concurrent_streams: settings.http2_max_concurrent_streams,
+    header_size_limit: settings.header_size_limit,
+    header_count_limit: settings.header_count_limit,
+    body_limit: settings.body_limit,
+    now,
+    read_at: now,
+    idle_deadline: now + idle_timeout,
+    preface_deadline: forever,
+    header_at: now,
+    header_stream: 0,
+    became_idle: false,
+    reading: false,
+    closing: false,
+    close_at: forever,
+    failed: false,
+    drain: Off,
+    final_at: forever,
+    last_read: Stopwatch::start(),
+    lines: match ports.mockoon {
+      Some(lines) => Some(H2Lines::new(lines))
+      None => None
+    },
+  }
 }
 
 ///|
