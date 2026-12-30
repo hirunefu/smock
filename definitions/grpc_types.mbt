@@ -14,27 +14,15 @@ priv struct ServedTypes {
 }
 
 ///|
-/// Reports at `pointer`, a gRPC Stub's path, what gRPC Stubs do not serve
-/// of `output`, the output type of its method, a message of `set`, and of
-/// each type it reaches, as `File::check_reaching` says.
-/// Returns whether every type it reaches is served.
-fn File::check_output(
-  self : File,
-  pointer : String,
-  set : @protobuf.DescriptorSet,
-  output : @protobuf.MessageDescriptor,
-) -> Bool {
-  self.check_reaching(pointer, "output", set, output)
-}
-
-///|
-/// Reports at `pointer` what gRPC Stubs do not serve of `top`, a message of
-/// `set` that a gRPC Stub sends as its `side` type, such as `output` or
-/// `detail`, and of each type it reaches through its fields and the
-/// extensions that extend it, each once, a map's values included: what
+/// Reports at `pointer`, a gRPC Stub's path or a detail's `@type`, what gRPC
+/// Stubs do not serve of `top`, a message of `set` that is the Stub's `side`
+/// type: `input` or `output`, those of its method, or `detail`. It reports
+/// that of each type `top` reaches too, each once, through its fields and
+/// the extensions that extend it, a map's values included: what
 /// `File::check_reached` and `File::check_field` refuse. Every other field
-/// is served, groups and the well-known types included, as
-/// `File::check_input` words its problems. Returns whether every type it
+/// or extension is served, singular or repeated, a map or in a oneof: one of
+/// any scalar type, of an enum, or of a message or a group, which is checked
+/// in turn, the well-known types included. Returns whether every type it
 /// reaches is served.
 fn File::check_reaching(
   self : File,
@@ -159,51 +147,6 @@ fn File::check_field(
     )
   }
   false
-}
-
-///|
-/// Reports at `pointer`, a gRPC Stub's path, what gRPC Stubs do not serve
-/// of `input`, the input type of its method, a message of `set`, and of
-/// each type it reaches through its fields and the extensions that extend
-/// it, a map's values included, each once: what `File::check_reached` and
-/// `File::check_field` refuse. Every other field or extension is served,
-/// singular or repeated, a map or in a oneof: one of any scalar type, of an
-/// enum, or of a message or a group, which is checked in turn, the
-/// well-known types included. Returns whether every type it reaches is
-/// served.
-fn File::check_input(
-  self : File,
-  pointer : String,
-  set : @protobuf.DescriptorSet,
-  input : @protobuf.MessageDescriptor,
-) -> Bool {
-  let mut served = true
-  let seen : Set[String] = Set([input.full_name])
-  let pending = [input]
-  while pending.pop() is Some(message) {
-    if !self.check_reached(pointer, "input", input, message) {
-      served = false
-      continue
-    }
-    let reached_types = []
-    for field in fields_and_extensions(message) {
-      if !self.check_field(pointer, "input", input, field, set, seen) {
-        served = false
-        continue
-      }
-      if set.message_of(value_of(set, field)) is Some(type_) &&
-        !seen.contains(type_.full_name) {
-        seen.add(type_.full_name)
-        reached_types.push(type_)
-      }
-    }
-    // The types this one reaches are checked next, in the order of its
-    // fields.
-    for i = reached_types.length() - 1; i >= 0; i = i - 1 {
-      pending.push(reached_types[i])
-    }
-  }
-  served
 }
 
 ///|

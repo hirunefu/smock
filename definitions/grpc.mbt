@@ -88,10 +88,9 @@ impl KindReader for GrpcReader with fn serves(self) {
 ///|
 /// Checks the gRPC Stub `stub`, at `pointer`, against `named`, the method
 /// its exact path names. Its fields must make sense on a gRPC Stub, as
-/// `File::refuse_fields` says. The method must be unary. Its input type
-/// must be served, as `File::check_input` says, and its output type, as
-/// `File::check_output` says. Returns each of them that is served, and
-/// neither for a streaming method.
+/// `File::refuse_fields` says. The method must be unary, and its input type
+/// and its output type must be served, as `File::check_reaching` says.
+/// Returns each of them that is served, and neither for a streaming method.
 fn File::check_grpc_stub(
   self : File,
   pointer : String,
@@ -117,12 +116,12 @@ fn File::check_grpc_stub(
   let input = named.set.input_of(rpc)
   let output = named.set.output_of(rpc)
   {
-    input: if self.check_input(path, named.set, input) {
+    input: if self.check_reaching(path, "input", named.set, input) {
       Some(input)
     } else {
       None
     },
-    output: if self.check_output(path, named.set, output) {
+    output: if self.check_reaching(path, "output", named.set, output) {
       Some(output)
     } else {
       None
