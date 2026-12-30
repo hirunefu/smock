@@ -135,11 +135,9 @@ test "import-openapi: --output names a .json, .yaml or .yml file, whose own name
 test "import-openapi: without --mock, without --output or without the document, the command line is refused as missing a required argument" {
   // docs/commands.md, smock import-openapi: --mock and --output are each
   // "Required", and the command exits with "2 for a usage error". The
-  // words are the command-line parser's, which e2e/import_openapi_test.mbt
-  // "smock import-openapi rejects bad arguments as usage errors, on stderr
-  // with exit status 2" pins too: the maintainer decided on 2026-11-18 that
-  // the words of usage errors stay as they are (#320). The usage and the
-  // help that follow the first line are the help's own test.
+  // words are the command-line parser's: the maintainer decided on
+  // 2026-11-18 that the words of usage errors stay as they are (#320). The
+  // usage and the help that follow the first line are the help's own test.
   // These words are moonbitlang/core's argparse's, not smock's: the
   // maintainer confirmed on 2026-11-21 (#329) that the decision of
   // 2026-11-18 covers them, as the reasons of usage errors that no document
