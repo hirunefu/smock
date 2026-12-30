@@ -47,6 +47,15 @@ priv enum Answers {
 }
 
 ///|
+/// Whether the Ephemeral Stub is tried for a gRPC call to `path`, the
+/// `:path` it sends: whether it answers gRPC calls and is on that method. A
+/// path with a query or an encoded octet, which names no method, reaches
+/// none.
+fn EphemeralStub::answers_call(self : EphemeralStub, path : String) -> Bool {
+  self.answers is GrpcCalls && self.stub.grpc_path() is Some(on) && on == path
+}
+
+///|
 /// `{id, mock, session}` and then the members of the Stub as it was added.
 pub impl ToJson for EphemeralStub with fn to_json(self) {
   let out : Map[String, Json] = {

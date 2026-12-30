@@ -841,7 +841,10 @@ pub fn Snapshot::mock_for_host(self : Snapshot, host : String) -> Mock? {
 /// the Mock marked `default`, or else the only Mock when there is exactly
 /// one. Otherwise there is none.
 pub fn Snapshot::default_mock(self : Snapshot) -> Mock? {
-  self.default_index.map(i => self.mocks[i])
+  match self.default_index {
+    Some(i) => Some(self.mocks[i])
+    None => None
+  }
 }
 
 ///|
