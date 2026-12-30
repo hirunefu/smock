@@ -1,7 +1,29 @@
-// gRPC calls: the method a call is made to, and what the call gets, a gRPC
-// Stub's reply or an answer of smock's own. An answer leaves the engine
-// ready to frame: its message and its error details are encoded here, for
-// the server and for a rendering alike.
+// gRPC calls: a call, the method it is made to, and what it gets, a gRPC
+// Stub's reply or an answer of smock's own. A call comes into the engine as
+// the octets of its message, and its answer leaves ready to frame: messages
+// and error details are decoded and encoded here, for the calls the server
+// receives and for a rendering alike.
+
+///|
+/// A gRPC call as the engine sees it, once the server has checked its head
+/// and its framing.
+#derive(Debug)
+pub(all) struct Call {
+  /// The path that names the method called, such as
+  /// `/helloworld.Greeter/SayHello`: the exact path of the gRPC Stubs on
+  /// the method.
+  path : String
+  /// The metadata, in the order sent, the values of binary metadata without
+  /// their padding.
+  metadata : Array[(String, String)]
+  /// The request message, in protobuf's binary encoding, without the prefix
+  /// that frames it. Empty for a call that is answered without it, since no
+  /// Stub can match it.
+  message : BytesView
+  /// The count of octets the call's DATA frames brought: the size of the
+  /// body as received, which the Journal entry records.
+  octets : Int32
+}
 
 ///|
 /// The answer to a gRPC call, ready to frame: a gRPC Stub's reply, or an
@@ -89,6 +111,78 @@ fn CalledMethod::find(
     return None
   }
   Some({ set, rpc, })
+}
+
+///|
+/// The JSON of `message`, a message in protobuf's binary encoding, read with
+/// the method's input type: what the Stubs see as the body of a call.
+///
+/// Raises `DecodeError` when the message does not parse, when it holds a
+/// value smock cannot print, or when it is or holds a value of a type of an
+/// editions file or a MessageSet; `TooLarge` when its JSON takes more than
+/// `limit` octets as it is printed; and `TooManyValues` when the JSON holds
+/// more values than a message of its size may print.
+fn CalledMethod::decode_message(
+  self : CalledMethod,
+  message : BytesView,
+  limit : Int32,
+) -> Bytes raise @protobuf.DecodeError {
+  @protobuf.decode_json(self.set, self.set.input_of(self.rpc), message, limit~)
+}
+
+///|
+/// Decides the answer to `call`, as `handle` decides the response to a
+/// request, with the same `authority`, `session`, `now` and `rand`. The Stubs
+/// and the Journal see the call as a POST to its path over HTTP/2, with its
+/// metadata as headers and its message, decoded into JSON, as the body.
+///
+/// A call is matched only against the Mock's gRPC Stubs on its method: the
+/// Session's Ephemeral gRPC Stubs, in their order, then those of the
+/// Definition files, in matching order. Its Near miss is chosen among every
+/// gRPC Stub of the Mock, the Session's Ephemeral gRPC Stubs first. An
+/// Ephemeral gRPC Stub whose method a reload took away answers no call. A
+/// call that none matches is planned UNIMPLEMENTED, with a fixed message
+/// that says why and its Near miss in a trailer, never with the Mock's
+/// `noMatch`, and so is a call whose Host reaches no Mock. The message of a
+/// call that no Stub can match, since its Mock has no unary method at its
+/// path, is not read.
+///
+/// Raises what `CalledMethod::decode_message` raises, with `--body-limit` as
+/// the limit, for a message that does not decode. Nothing is decided for
+/// such a call then: no Stub is tried, no number is drawn, and it has no
+/// Journal entry. The server refuses it.
+pub fn Engine::handle_call(
+  self : Engine,
+  call : Call,
+  authority? : String,
+  session~ : String?,
+  now~ : Int64,
+  rand~ : @prng.Generator,
+) -> Outcome raise @protobuf.DecodeError {
+  let host = host_of(call.path, call.metadata, authority)
+  let listing = self.mock_listing(host)
+  let called = CalledMethod::find(self.mock_answering(listing), call.path)
+  let body = match called {
+    Some(called) => called.decode_message(call.message, self.body_limit)
+    None => b""
+  }
+  let request = {
+    meth: "POST",
+    target: call.path,
+    version: "HTTP/2",
+    headers: call.metadata,
+    body,
+  }
+  self.answer(
+    request,
+    GrpcCall(called),
+    host,
+    listing,
+    session,
+    body_size=call.octets,
+    now~,
+    rand~,
+  )
 }
 
 ///|
@@ -362,7 +456,7 @@ fn SampleRequest::call_request(
   let encoded = set.encode_json(input, normalised) catch {
     EncodeError(pointer~, message~) => raise refused(pointer, message)
   }
-  let body = @protobuf.decode_json(set, input, encoded, limit=body_limit) catch {
+  let body = called.decode_message(encoded, body_limit) catch {
     TooLarge(limit~) =>
       raise refused(
         "",

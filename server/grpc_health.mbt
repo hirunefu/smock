@@ -167,9 +167,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
     self.refuse_call(stream, refusal, ended=true)
     return
   }
-  let incoming = request.to_engine()
   let smock_mock = self.ports.engine.default_mock_field(
-    incoming,
+    request.to_call(),
     authority?=request.authority,
   )
   let date = self.ports.dates.at(self.now)
@@ -179,7 +178,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
   } else {
     types.list_request
   }
-  let message = incoming.body[@grpc.prefix_length:]
+  let message = request.whole_body()[@grpc.prefix_length:]
   let json = @protobuf.decode_json(
     types.set,
     input,
@@ -276,7 +275,7 @@ fn H2Connection::answer_watch(
     @grpc.Unimplemented,
     streaming_message,
     self.ports.engine.default_mock_field(
-      request.without_body(),
+      request.to_call(),
       authority?=request.authority,
     ),
     date=self.ports.dates.at(self.now),

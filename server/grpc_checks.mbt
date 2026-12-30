@@ -16,9 +16,9 @@
 // announces, then by its flag (`H2Connection::check_messages`). Once the
 // request has ended, its framing: a request that ends inside a prefix or
 // a message, and one with no message or several (`check_end`). Then its
-// message, as it is decoded: one that does not parse, one whose decoded
-// JSON passes `--body-limit`, and one whose decoded JSON holds more values
-// than a message of its size may print (`decoding_refusal`).
+// message, as the engine decodes it: one that does not parse, one whose
+// decoded JSON passes `--body-limit`, and one whose decoded JSON holds more
+// values than a message of its size may print (`decoding_refusal`).
 
 ///|
 /// Why smock refuses a gRPC call, and so how it answers it.

@@ -1,9 +1,10 @@
 // The mapping from an HTTP/2 stream onto the engine's request: a stream's
-// request reaches the engine once it has ended, or a CONNECT once its
-// HEADERS have arrived, as one request with the version `HTTP/2`, and
-// `:authority` as the engine's authority input. Its field section is mapped
-// when it arrives, on the stream's `Request` event, so that what is checked
-// and counted there is what the engine will see.
+// request reaches the engine once it has ended, or a CONNECT once its HEADERS
+// have arrived, as one request with the version `HTTP/2`, or as one
+// `@engine.Call` when it is a gRPC call, and `:authority` as the engine's
+// authority input. Its field section is mapped when it arrives, on the
+// stream's `Request` event, so that what is checked and counted there is what
+// the engine will see.
 
 ///|
 /// A request arriving on one HTTP/2 stream, from its HEADERS until the
@@ -299,16 +300,32 @@ fn H2Request::receive(self : H2Request, data : Bytes) -> Unit {
 }
 
 ///|
-/// The engine's view of the request as `to_engine` gives it, with an empty
-/// body: how a gRPC call that cannot reach a gRPC Stub goes to the engine,
-/// from its HEADERS or once it has ended.
-fn H2Request::without_body(self : H2Request) -> @engine.Request {
+/// The whole body, once the request has ended. A body that came in several
+/// DATA frames is joined into one, and the buffer that held them is let go,
+/// so that the request holds its body once while the engine works on it.
+fn H2Request::whole_body(self : H2Request) -> Bytes {
+  if self.parts is Some(parts) {
+    self.body = parts.to_bytes()
+    self.parts = None
+  }
+  self.body
+}
+
+///|
+/// The engine's view of the request, a gRPC call, with `message`, the octets
+/// of its message without their prefix. Without `message`, it is the call as
+/// its HEADERS give it, and the octets received so far: how a call is looked
+/// up, and how one that cannot reach a gRPC Stub goes to the engine.
+/// `authority` goes to the engine beside it.
+fn H2Request::to_call(
+  self : H2Request,
+  message~ : BytesView = b"",
+) -> @engine.Call {
   {
-    meth: self.meth,
-    target: self.target,
-    version: "HTTP/2",
-    headers: self.headers,
-    body: b"",
+    path: self.target,
+    metadata: self.headers,
+    message,
+    octets: self.received(),
   }
 }
 
@@ -317,20 +334,13 @@ fn H2Request::without_body(self : H2Request) -> @engine.Request {
 /// once its HEADERS have arrived: `:method` is the method, `:path` the
 /// target as sent (`:authority` for a CONNECT), the version `HTTP/2`, and
 /// the headers the regular fields; pseudo-header fields are not among them.
-/// `authority` goes to the engine beside it. A body that came in several
-/// DATA frames is joined into one, and the buffer that held them is let
-/// go, so that the request holds its body once while the engine, or the
-/// gRPC layer's decoder, works on it.
+/// `authority` goes to the engine beside it.
 fn H2Request::to_engine(self : H2Request) -> @engine.Request {
-  if self.parts is Some(parts) {
-    self.body = parts.to_bytes()
-    self.parts = None
-  }
   {
     meth: self.meth,
     target: self.target,
     version: "HTTP/2",
     headers: self.headers,
-    body: self.body,
+    body: self.whole_body(),
   }
 }

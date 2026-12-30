@@ -1,65 +1,60 @@
 // The gRPC layer of the HTTP/2 mapping, on the plain and TLS ports alike: an
-// HTTP/2 stream whose `content-type` is `application/grpc`, alone or
-// followed by `+` or `;`, is a gRPC unary call (`@grpc.content_subtype`).
-// One whose content subtype is neither none nor `proto`, such as `json`, is
-// refused from its HEADERS, after spec E's checks, with Trailers-Only
-// UNIMPLEMENTED. Every other stream is an HTTP request. The call's
-// Mock and its Descriptor set are looked up twice, from the definition set
-// served at the time. When the call's HEADERS arrive, a call that cannot
-// reach a gRPC Stub, since its Host reaches no Mock, its Mock has no set,
-// or its `:path` names no unary method of the set, is answered at once,
-// without waiting for its message. Once the request has ended, the call is
-// looked up again, its one message is taken from the body and decoded into
-// JSON, and the engine decides the call as a POST to the method's path,
-// with the metadata as headers, `-bin` values without their padding
-// (`H2Request::new`), the JSON as the body and the gRPC call marker. The
-// engine's answer has its message and its error details encoded. A reply is
-// written as gRPC writes it: HEADERS with the reply's initial metadata, one
-// DATA frame with the framed message, then trailers with `grpc-status: 0`,
-// the reply's `grpc-message`, if it gives one, and its trailing metadata.
-// The second lookup, the decoding and `handle` run with no await between
-// them, so a reload never splits them, and a call that the reload
-// leaves without a gRPC Stub to reach gets the answer it would have got
-// from its HEADERS. At both lookups, a call to a method of the Mock's
-// built-in health or reflection service that no Stub is on goes to the
-// service, before the set's method is looked up (grpc_health.mbt,
-// grpc_reflection.mbt). A call to reflection, which streams, is answered
-// as soon as its first message is whole, even while the client still
-// sends.
+// HTTP/2 stream whose `content-type` is `application/grpc`, alone or followed
+// by `+` or `;`, is a gRPC unary call (`@grpc.content_subtype`). One whose
+// content subtype is neither none nor `proto`, such as `json`, is refused
+// from its HEADERS, after spec E's checks, with Trailers-Only UNIMPLEMENTED.
+// Every other stream is an HTTP request. The call's Mock and its Descriptor
+// set are looked up twice, from the definition set served at the time. When
+// the call's HEADERS arrive, a call that cannot reach a gRPC Stub, since its
+// Host reaches no Mock, its Mock has no set, or its `:path` names no unary
+// method of the set, is answered at once, without waiting for its message.
+// Once the request has ended, the call is looked up again, its one message is
+// taken from the body, and the engine takes the call as it is: its path, its
+// metadata, `-bin` values without their padding (`H2Request::new`), and the
+// octets of its message, which it decodes. Its answer is ready to frame, with
+// its message and its error details encoded (`@engine.Engine::handle_call`).
+// A reply is written as gRPC writes it: HEADERS with the reply's initial
+// metadata, one DATA frame with the framed message, then trailers with
+// `grpc-status: 0`, the reply's `grpc-message`, if it gives one, and its
+// trailing metadata. The second lookup and `handle_call` run with no await
+// between them, so a reload never splits them, and a call that the reload
+// leaves without a gRPC Stub to reach gets the answer it would have got from
+// its HEADERS. At both lookups, a call to a method of the Mock's built-in
+// health or reflection service that no Stub is on goes to the service, before
+// the set's method is looked up (grpc_health.mbt, grpc_reflection.mbt). A
+// call to reflection, which streams, is answered as soon as its first message
+// is whole, even while the client still sends.
 //
-// A call that cannot reach a gRPC Stub still goes to the engine, with an
-// empty body, which plans its UNIMPLEMENTED answer and journals it as
-// unmatched. smock's own HTTP answers never reach a call: a Stub that
-// cannot serve its content, or whose reply does not fit its types, gets the
-// engine's answer in gRPC's form, INTERNAL `template failed` or `data write
-// failed`, or RESOURCE_EXHAUSTED `state limit reached`. An answer whose
-// status is not OK, such as a gRPC Stub's error, that UNIMPLEMENTED or
-// smock's own failure, is sent as Trailers-Only, one HEADERS block that
-// ends the stream, with `:status` 200, its `grpc-status`, its
-// `grpc-message`, its error details in google.rpc.Status, as
-// `grpc-status-details-bin`, and its trailers, such as the Near miss,
-// unless the reply has initial metadata: it then gets HEADERS with it, then
-// the trailers.
-// Metadata goes out as spec E sends header fields: names in lower case,
-// values trimmed, and the fields HTTP/2 forbids left out. A `grpc-message`
-// is the status message percent-encoded, so any Unicode text fits in the
-// field (`@grpc.percent_encode`). Both blocks of a Stub's reply are built
-// before either is sent, and a reply with a block over
-// `--header-size-limit`, or over the SETTINGS_MAX_HEADER_LIST_SIZE the
-// client advertised, gets Trailers-Only INTERNAL `reply metadata too large`
-// instead (`answer_too_large`). A Stub's delay holds its answer back, in
-// the stream's task, unless the call's deadline cuts it short with
-// DEADLINE_EXCEEDED (grpc_deadlines.mbt). A Stub's connection Fault resets
-// the call's stream or closes its connection in place of its answer, or
-// sends half of it (grpc_faults.mbt). An answer sent before the client
-// has ended its request is followed by RST_STREAM NO_ERROR (`end_early`).
-// What gRPC's rules refuse in a call, checked as soon as it arrives, and a
-// message that does not decode, get Trailers-Only too, with their
-// `grpc-status` and a fixed `grpc-message`, and `:status` 200 but for a
-// method other than POST and a malformed `grpc-timeout`
-// (grpc_checks.mbt). A call that does not reach the engine is counted as
-// rejected traffic and is not journaled; one that does is journaled as the
-// engine planned it, or with smock's own gRPC status, such as INTERNAL or
+// A call that cannot reach a gRPC Stub still goes to the engine, without its
+// message, which plans its UNIMPLEMENTED answer and journals it as unmatched.
+// smock's own HTTP answers never reach a call: a Stub that cannot serve its
+// content, or whose reply does not fit its types, gets the engine's answer in
+// gRPC's form, INTERNAL `template failed` or `data write failed`, or
+// RESOURCE_EXHAUSTED `state limit reached`. An answer whose status is not OK,
+// such as a gRPC Stub's error, that UNIMPLEMENTED or smock's own failure, is
+// sent as Trailers-Only, one HEADERS block that ends the stream, with
+// `:status` 200, its `grpc-status`, its `grpc-message`, its error details in
+// google.rpc.Status, as `grpc-status-details-bin`, and its trailers, such as
+// the Near miss, unless the reply has initial metadata: it then gets HEADERS
+// with it, then the trailers. Metadata goes out as spec E sends header
+// fields: names in lower case, values trimmed, and the fields HTTP/2 forbids
+// left out. A `grpc-message` is the status message percent-encoded, so any
+// Unicode text fits in the field (`@grpc.percent_encode`). Both blocks of a
+// Stub's reply are built before either is sent, and a reply with a block over
+// `--header-size-limit`, or over the SETTINGS_MAX_HEADER_LIST_SIZE the client
+// advertised, gets Trailers-Only INTERNAL `reply metadata too large` instead
+// (`answer_too_large`). A Stub's delay holds its answer back, in the stream's
+// task, unless the call's deadline cuts it short with DEADLINE_EXCEEDED
+// (grpc_deadlines.mbt). A Stub's connection Fault resets the call's stream or
+// closes its connection in place of its answer, or sends half of it
+// (grpc_faults.mbt). An answer sent before the client has ended its request
+// is followed by RST_STREAM NO_ERROR (`end_early`). What gRPC's rules refuse
+// in a call, checked as soon as it arrives, and a message that does not
+// decode, get Trailers-Only too, with their `grpc-status` and a fixed
+// `grpc-message`, and `:status` 200 but for a method other than POST and a
+// malformed `grpc-timeout` (grpc_checks.mbt). A call refused so is counted as
+// rejected traffic and is not journaled; one that the engine decides is
+// journaled as planned, or with smock's own gRPC status, such as INTERNAL or
 // DEADLINE_EXCEEDED, which the entry records before it is committed.
 
 ///|
@@ -92,7 +87,7 @@ fn H2Connection::answer_from_headers(
   request : H2Request,
 ) -> Bool {
   let mock = self.ports.engine.mock_for_call(
-    request.without_body(),
+    request.to_call(),
     authority?=request.authority,
   )
   // A method of the Mock's built-in health service that no Stub is on:
@@ -125,8 +120,8 @@ fn H2Connection::answer_from_headers(
 
 ///|
 /// Answers `stream`, a gRPC call whose request is `request` and that cannot
-/// reach a gRPC Stub, through the engine, which decides it with an empty
-/// body and the count of octets received so far: it plans Trailers-Only
+/// reach a gRPC Stub, through the engine, which decides it without its
+/// message and with the count of octets received so far: it plans
 /// UNIMPLEMENTED with the fixed message that says why, and journals the
 /// call as unmatched. A call whose request has not `ended` then gets
 /// RST_STREAM NO_ERROR (`end_early`).
@@ -136,12 +131,13 @@ fn H2Connection::answer_unserved(
   request : H2Request,
   ended~ : Bool,
 ) -> Unit {
-  let outcome = self.ports.decide(
-    request.without_body(),
+  let outcome = self.ports.decide_call(
+    request.to_call(),
     authority?=request.authority,
-    grpc={ path: request.target, octets: request.received(), },
     now=self.now,
-  )
+  ) catch {
+    _ => abort("the engine reads no message of a call that no Stub can match")
+  }
   self.answer_status(stream, outcome, date=self.ports.dates.at(self.now))
   self.ended_in_place(request, outcome)
   if !ended {
@@ -177,12 +173,14 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
   out : WatchedStream[S],
 ) -> Unit {
   let ports = self.ports
-  let incoming = request.to_engine()
   // The second lookup, from the definition set served now: a reload since
   // the HEADERS may have changed the Mock, its set or the method. A method
   // of the Mock's built-in health service that no Stub is on goes to the
   // service.
-  let mock = ports.engine.mock_for_call(incoming, authority?=request.authority)
+  let mock = ports.engine.mock_for_call(
+    request.to_call(),
+    authority?=request.authority,
+  )
   if mock is Some(found) && self.health_call(found, request) is Some(called) {
     self.answer_health(stream, request, found, called, out, ended=true)
     return
@@ -192,7 +190,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
     return
   }
   guard mock is Some({ descriptor_set: Some(set), .. }) &&
-    set.unary_method(incoming.target) is Some(rpc) else {
+    set.unary_method(request.target) is Some(_) else {
     self.answer_unserved(stream, request, ended=true)
     return
   }
@@ -205,18 +203,13 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
     self.refuse_call(stream, refusal, ended=true)
     return
   }
-  // A message that does not parse, that holds a value smock cannot print,
-  // or that is or holds a value of a type of an editions file or a
-  // MessageSet, does not decode, and neither does one whose decoded JSON
-  // passes the body limit as it is printed, or holds more values than a
-  // message of its size may print.
-  let message = incoming.body[@grpc.prefix_length:]
-  let json = @protobuf.decode_json(
-    set,
-    set.input_of(rpc),
-    message,
-    limit=self.body_limit,
+  let message = request.whole_body()[@grpc.prefix_length:]
+  let outcome = ports.decide_call(
+    request.to_call(message~),
+    authority?=request.authority,
+    now=self.now,
   ) catch {
+    // The message does not decode.
     error => {
       self.refuse_call(
         stream,
@@ -226,12 +219,6 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
       return
     }
   }
-  let outcome = ports.decide(
-    { ..incoming, body: json, },
-    authority?=request.authority,
-    grpc={ path: incoming.target, octets: incoming.body.length(), },
-    now=self.now,
-  )
   // A delay waits in the stream's task, which the call's deadline can cut
   // short.
   if outcome.plan.delay_ms > 0 {

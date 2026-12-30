@@ -65,7 +65,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
   out : WatchedStream[S],
 ) -> Unit {
   let mock = self.ports.engine.mock_for_call(
-    request.without_body(),
+    request.to_call(),
     authority?=request.authority,
   )
   if mock is Some(found) && self.reflection_call(found, request) is Some(files) {
@@ -109,8 +109,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
     self.refuse_call(stream, refusal, ended~)
     return
   }
-  let incoming = request.to_engine()
-  let body = incoming.body
+  let body = request.whole_body()
   let length = (body[1].to_int() << 24) |
     (body[2].to_int() << 16) |
     (body[3].to_int() << 8) |
@@ -139,7 +138,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
     stream,
     mock,
     reply,
-    self.ports.engine.default_mock_field(incoming, authority?=request.authority),
+    self.ports.engine.default_mock_field(
+      request.to_call(),
+      authority?=request.authority,
+    ),
     date=self.ports.dates.at(self.now),
     out,
     end_early=!ended,

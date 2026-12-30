@@ -1,5 +1,5 @@
 // Seam 1 tests of gRPC calls: the call that finds a call's Mock and its
-// Descriptor set, and `handle` with the gRPC call marker. A gRPC call is
+// Descriptor set, and `handle_call`. A gRPC call is
 // matched only against its Mock's gRPC Stubs on its method, in matching
 // order, its Near miss is chosen among every gRPC Stub of the Mock, and its
 // Journal entry records the decoded JSON body with the octets its DATA
@@ -14,9 +14,11 @@ fn greeter_body_files() -> Array[(String, Bytes)] raise {
 
 ///|
 /// Sends a gRPC call to the method `path` names, such as
-/// `/helloworld.Greeter/SayHello`, whose message was decoded as `json` from
-/// `octets` octets of DATA, by default without a Session, and returns the
-/// engine's outcome.
+/// `/helloworld.Greeter/SayHello`, whose message is `json`, encoded as a
+/// client that holds the set encodes it, received in `octets` octets of
+/// DATA, by default without a Session, and returns the engine's outcome. A
+/// call to no unary method of its Mock's set goes without its message, as
+/// the server answers one.
 fn Harness::call(
   self : Harness,
   path : String,
@@ -24,21 +26,26 @@ fn Harness::call(
   octets~ : Int32,
   authority? : String,
   headers~ : Array[(String, String)] = [("content-type", "application/grpc")],
+  session? : String,
 ) -> @engine.Outcome {
-  self.engine.handle(
-    {
-      meth: "POST",
-      target: path,
-      version: "HTTP/2",
-      headers,
-      body: @utf8.encode(json),
-    },
+  let call : @engine.Call = { path, metadata: headers, message: b"", octets, }
+  let message = match self.engine.mock_for_call(call, authority?) {
+    Some({ descriptor_set: Some(set), .. }) if set.unary_method(path)
+      is Some(rpc) =>
+      set.encode_json(set.input_of(rpc), @json.parse(json)) catch {
+        error => abort("\{json} is not a message of \{path}: \{error}")
+      }
+    _ => b""
+  }
+  self.engine.handle_call(
+    { ..call, message, },
     authority?,
-    grpc={ path, octets, },
-    session=None,
+    session~,
     now=self.now,
     rand=self.rand,
-  )
+  ) catch {
+    error => abort("a message that was encoded decodes: \{error}")
+  }
 }
 
 ///|
@@ -80,14 +87,9 @@ fn Harness::descriptor_set(
   self : Harness,
   path : String,
 ) -> @protobuf.DescriptorSet? {
-  let mock = self.engine.mock_for_call({
-    meth: "POST",
-    target: path,
-    version: "HTTP/2",
-    headers: [],
-    body: b"",
-  })
-  mock.bind(mock => mock.descriptor_set)
+  self.engine
+  .mock_for_call({ path, metadata: [], message: b"", octets: 0, })
+  .bind(mock => mock.descriptor_set)
 }
 
 ///|
@@ -121,14 +123,13 @@ let two_mocks : String =
 test "a call's Mock is the Mock that lists its Host, or else the Default Mock, each with its set; without either there is none" {
   let h = harness([("mocks.yaml", two_mocks)], body_files=greeter_body_files())
   let shown = (authority : String) => {
-    let request : @engine.Request = {
-      meth: "POST",
-      target: "/helloworld.Greeter/SayHello",
-      version: "HTTP/2",
-      headers: [],
-      body: b"",
+    let call : @engine.Call = {
+      path: "/helloworld.Greeter/SayHello",
+      metadata: [],
+      message: b"",
+      octets: 0,
     }
-    match h.engine.mock_for_call(request, authority~) {
+    match h.engine.mock_for_call(call, authority~) {
       Some(mock) =>
         "\{authority}: \{mock.name}, set: \{mock.descriptor_set is Some(_)}"
       None => "\{authority}: no Mock"
@@ -156,14 +157,13 @@ test "a call's Mock is the Mock that lists its Host, or else the Default Mock, e
   // header that says so", `Smock-Mock: users; via=default`
   // (definition-files.md, "Hosts and the Default Mock").
   let field = (authority : String) => {
-    let request : @engine.Request = {
-      meth: "POST",
-      target: "/grpc.health.v1.Health/Check",
-      version: "HTTP/2",
-      headers: [],
-      body: b"",
+    let call : @engine.Call = {
+      path: "/grpc.health.v1.Health/Check",
+      metadata: [],
+      message: b"",
+      octets: 0,
     }
-    let value = h.engine.default_mock_field(request, authority~)
+    let value = h.engine.default_mock_field(call, authority~)
     "\{authority}: \{value.unwrap_or("none")}"
   }
   inspect(
@@ -192,20 +192,19 @@ test "a call's Mock is the Mock that lists its Host, or else the Default Mock, e
     ],
     body_files=greeter_body_files(),
   )
-  let request : @engine.Request = {
-    meth: "POST",
-    target: "/helloworld.Greeter/SayHello",
-    version: "HTTP/2",
-    headers: [("host", "nowhere.svc")],
-    body: b"",
+  let call : @engine.Call = {
+    path: "/helloworld.Greeter/SayHello",
+    metadata: [("host", "nowhere.svc")],
+    message: b"",
+    octets: 0,
   }
-  inspect(no_default.engine.mock_for_call(request) is None, content="true")
+  inspect(no_default.engine.mock_for_call(call) is None, content="true")
   // No Default Mock answers, so no answer carries the field.
-  inspect(no_default.engine.default_mock_field(request) is None, content="true")
-  // Without :authority, the host field gives the Host, as for `handle`.
+  inspect(no_default.engine.default_mock_field(call) is None, content="true")
+  // Without :authority, the host field gives the Host, as for `handle_call`.
   inspect(
     no_default.engine
-    .mock_for_call({ ..request, headers: [("host", "other.svc")], })
+    .mock_for_call({ ..call, metadata: [("host", "other.svc")], })
     .map(mock => mock.name)
     .unwrap_or("none"),
     content="other",
@@ -215,7 +214,7 @@ test "a call's Mock is the Mock that lists its Host, or else the Default Mock, e
   // (http2.md, "What a Stub sees"). Without a Default Mock no Mock answers
   // it: "With neither, the call gets UNIMPLEMENTED `no Mock for this Host`"
   // (grpc.md, "The call's Mock").
-  let no_host : @engine.Request = { ..request, headers: [], }
+  let no_host : @engine.Call = { ..call, metadata: [], }
   let answers = (h : Harness) => {
     h.engine.mock_for_call(no_host).map(mock => mock.name).unwrap_or("no Mock")
   }
@@ -292,7 +291,7 @@ test "a gRPC call matches only the gRPC Stubs on its method, in matching order, 
       ),
     )
     inspect(grpc_part(tom), content="OK")
-    // The same request without the marker is an HTTP request.
+    // The same request, not a gRPC call, is an HTTP request.
     let http = h.send(
       "POST",
       "/helloworld.Greeter/SayHello",

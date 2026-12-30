@@ -3,8 +3,9 @@
 // request and builds the engine's request from it, each header value
 // decoded as `header_text` decodes it. Then:
 //
-// 1. `MockPorts::decide`: the engine decides the answer, for the Session
-//    the request's header fields carry;
+// 1. `MockPorts::decide`, or `MockPorts::decide_call` for a gRPC call: the
+//    engine decides the answer, for the Session the request's header fields
+//    carry;
 // 2. the loop writes the response the plan describes, with its own writer,
 //    and commits the Journal entry with `MockPorts::commit` when it says:
 //    just before the response's last bytes, or when the request ends
@@ -34,22 +35,40 @@ fn header_text(value : BytesView) -> String {
 ///|
 /// Decides the answer to `request`, received at `now`, for the Session its
 /// header fields carry. `authority`, when given, is the request's Host,
-/// ahead of its target and of any `host` field, and `grpc` marks a gRPC
-/// call (see `@engine.Engine::handle`). The caller then writes the response the
+/// ahead of its target and of any `host` field (see
+/// `@engine.Engine::handle`). The caller then writes the response the
 /// outcome's plan describes, commits its Journal entry with `commit`, and
 /// ends with `done`.
 fn MockPorts::decide(
   self : MockPorts,
   request : @engine.Request,
   authority? : String,
-  grpc? : @engine.GrpcCall,
   now~ : Int64,
 ) -> @engine.Outcome {
   self.engine.handle(
     request,
     authority?,
-    grpc?,
     session=self.sessions.session_of(request.headers),
+    now~,
+    rand=self.rand,
+  )
+}
+
+///|
+/// Decides the answer to the gRPC call `call`, as `decide` does for a
+/// request, for the Session its metadata carries. Raises the engine's error
+/// when the call's message does not decode (`@engine.Engine::handle_call`):
+/// the caller then refuses the call, and takes none of the other steps.
+fn MockPorts::decide_call(
+  self : MockPorts,
+  call : @engine.Call,
+  authority? : String,
+  now~ : Int64,
+) -> @engine.Outcome raise @protobuf.DecodeError {
+  self.engine.handle_call(
+    call,
+    authority?,
+    session=self.sessions.session_of(call.metadata),
     now~,
     rand=self.rand,
   )
