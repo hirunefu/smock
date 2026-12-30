@@ -110,6 +110,44 @@ test "a condition on a closed enum takes only the numbers it defines" {
 }
 
 ///|
+test "a condition on a proto2 message sees only the fields the message sets, and none for an unknown number of a closed enum" {
+  // "Every singular field of a proto2 message has presence", and a number
+  // that a closed enum does not define "never prints", so "A singular field
+  // keeps the value it had" (docs/grpc/messages.md, "proto2 types"). The
+  // messages are fixtures/protobuf/shipping/parcel.binpb, whose label is set
+  // and empty; an empty one; and parcel-unknown.binpb then
+  // carrier-unknown.binpb, which parsers read as one message, with numbers
+  // that State lacks after the state SHIPPED and the carrier's name.
+  let messages = [
+    "080110001002180118ac02220203042a020807320408081200320b08ffffffffffffffffff013a050a016110003a050a0162100242004a01784a0052060a016b120176580060007204706f73747a06080212020802",
+    "", "08010809120d000902ffffffffffffffffff013a050a016110013a050a016110093a050a016210097204706f73746807",
+  ].map(octets => printed_message(shipping_set, "shipping.Parcel", octets))
+  inspect(
+    grpc_verdicts(
+      "shipping",
+      shipping_set,
+      (
+        #|  - id: by-post
+        #|    mock: shipping
+        #|    request:
+        #|      path: /shipping.Orders/Track
+        #|      body: { json: { carrierName: post, state: SHIPPED, label: { $exists: false } } }
+        #|    response: { json: {} }
+        #|  - id: labelled
+        #|    mock: shipping
+        #|    request: { path: /shipping.Orders/Track, body: { json: { label: { $exists: true } } } }
+        #|    response: { json: {} }
+      ),
+      messages,
+    ),
+    content=(
+      #|by-post: {"carrierName":"post","state":"SHIPPED","label":{"$exists":false}} false false true
+      #|labelled: {"label":{"$exists":true}} true false false
+    ),
+  )
+}
+
+///|
 test "a method whose types are, or reach, types of an editions file or a MessageSet is a load error; one with a group or a type that an extension extends is served" {
   inspect(
     check_shipping(

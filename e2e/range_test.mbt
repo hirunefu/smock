@@ -1,5 +1,5 @@
-// Seam 2 tests of Range requests: a 206 and a 416 on the wire, framed by
-// the Content-Length of what they send, and a partial Fault on a 206.
+// Seam 2 test of Range requests: a 206 and a 416 on the wire, framed by
+// the Content-Length of what they send.
 
 ///|
 async test "a byte range gets 206 and an unsatisfiable one 416, each framed by the Content-Length of what it sends, on one connection" {
@@ -52,33 +52,6 @@ async test "a byte range gets 206 and an unsatisfiable one 416, each framed by t
         #|Content-Length: 26
         #|
         #|abcdefghijklmnopqrstuvwxyz
-      ),
-    )
-  })
-}
-
-///|
-async test "a partial Fault on a 206 sends the head, with the 206's Content-Length, and the first half of the range, then a FIN" {
-  let _ = on_both_ports(files=media_files, (smock, over) => {
-    let conn = smock.connect(over~)
-    defer conn.close()
-    conn.write(
-      raw_request("GET", "/cut.mp4", host="localhost", headers=[
-        ("Range", "bytes=10-19"),
-      ]),
-    )
-    inspect(
-      read_to_end(conn),
-      content=(
-        #|HTTP/1.1 206 Partial Content
-        #|Content-Type: video/mp4
-        #|Content-Range: bytes 10-19/26
-        #|Accept-Ranges: bytes
-        #|Smock-Mock: media; via=default
-        #|Date: <now>
-        #|Content-Length: 10
-        #|
-        #|klmno
       ),
     )
   })

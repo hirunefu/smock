@@ -711,7 +711,7 @@ test "rendered details are shown as JSON when they fit their types, and a detail
 }
 
 ///|
-test "binary metadata in the sample loses its padding, as a call's does, so it meets the Stub's conditions and templates read it unpadded" {
+test "binary metadata in the sample loses its padding, as a call's does, so it meets the Stub's conditions, exact, in $not or a pattern, and templates read it unpadded" {
   let h = harness(
     [("greeter.yaml", render_greeter)],
     body_files=details_body_files(),
@@ -729,4 +729,72 @@ test "binary metadata in the sample loses its padding, as a call's does, so it m
     fail("no response")
   }
   json_inspect([body, failed], content=["{\"message\":\"AAE\"}", []])
+  // Each comma-separated element of a call's value loses the `=` that end
+  // it, and each of a condition's, inside `$not` too; "A pattern sees the
+  // unpadded value" (definition-files/grpc.md, "gRPC Stub conditions"). Each
+  // field line is one value (grpc/metadata-and-status.md, "Request
+  // metadata"), so two of them are not the one a proxy joins, and smock does
+  // not decode a value (the same section).
+  let h = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: details.binpb }
+          #|stubs:
+          #|  - id: joined
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { list-bin: "AAA=,BBB=" } }
+          #|    response: { json: { message: joined } }
+          #|  - id: unpadded
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { tag-bin: { pattern: "[A-Za-z0-9+/]+" } } }
+          #|    response: { json: { message: unpadded } }
+          #|  - id: not
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { skip-bin: { $not: "AAE=" } } }
+          #|    response: { json: { message: not } }
+        ),
+      ),
+    ],
+    body_files=details_body_files(),
+  )
+  let met = (id : String, name : String, values : Json) => {
+    let sample : Json = {
+      "path": "/helloworld.Greeter/SayHello",
+      "headers": Json::object(Map([(name, values)])),
+    }
+    guard @json.parse(h.render(id, sample)) is { "failed": failed, .. } else {
+      return "no rendering"
+    }
+    "\{id}, \{values.stringify()}: \{failed.stringify()}"
+  }
+  inspect(
+    [
+      met("joined", "list-bin", "AAA=,BBB="),
+      met("joined", "list-bin", "AAA,BBB"),
+      met("joined", "list-bin", "AAA,BBB=="),
+      met("joined", "list-bin", ["AAA=", "BBB="]),
+      met("unpadded", "tag-bin", "AA=="),
+      met("unpadded", "tag-bin", "+/8"),
+      met("not", "skip-bin", "AAE="),
+      met("not", "skip-bin", "AAE"),
+      met("not", "skip-bin", "AAAA"),
+      met("not", "skip-bin", "not base64!="),
+    ].join("\n"),
+    content=(
+      #|joined, "AAA=,BBB=": []
+      #|joined, "AAA,BBB": []
+      #|joined, "AAA,BBB==": []
+      #|joined, ["AAA=","BBB="]: [{"condition":"header:list-bin","expected":"AAA,BBB","actual":["AAA","BBB"]}]
+      #|unpadded, "AA==": []
+      #|unpadded, "+/8": []
+      #|not, "AAE=": [{"condition":"header:skip-bin","expected":{"$not":"AAE"},"actual":["AAE"]}]
+      #|not, "AAE": [{"condition":"header:skip-bin","expected":{"$not":"AAE"},"actual":["AAE"]}]
+      #|not, "AAAA": []
+      #|not, "not base64!=": []
+    ),
+  )
 }

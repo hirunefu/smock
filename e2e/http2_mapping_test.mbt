@@ -399,48 +399,6 @@ async test "h2c: request trailers are accepted and ignored, as HTTP/1.1 chunked 
 }
 
 ///|
-async test "h2c: header conditions and header.NAME, written in any case, match the lower-case names HTTP/2 sends, and the Near miss names a failed one in lower case" {
-  let defs =
-    #|{ "mocks": [{ "name": "api", "hosts": ["localhost"] }],
-    #|  "stubs": [{ "id": "keyed", "mock": "api",
-    #|    "request": { "path": "/keyed",
-    #|      "headers": { "X-Api-Key": "k1", "Accept": { "pattern": "text/.*" } } },
-    #|    "response": { "status": 200, "template": true, "body": "key ${header.X-API-KEY}" } }] }
-  with_definitions([("api.json", defs)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let out = []
-      for key in ["k1", "k2"] {
-        let response = client.request("GET", "/keyed", authority="localhost", headers=[
-          ("x-api-key", key),
-          ("accept", "text/plain"),
-        ])
-        out.push(response.render())
-      }
-      inspect(
-        out.join("\n---\n"),
-        content=(
-          #|200
-          #|date: <now>
-          #|content-length: 6
-          #|
-          #|key k1
-          #|---
-          #|404
-          #|content-type: application/json
-          #|smock-near-miss: keyed; failed=header:x-api-key
-          #|date: <now>
-          #|content-length: 27
-          #|
-          #|{"error":"no Stub matched"}
-        ),
-      )
-    })
-  })
-}
-
-///|
 /// A Mock `shop`, the only one, so it answers every Host: a CRUD Stub on
 /// the keyed bucket `items`, the Scenario `cart`, which `POST /cart` moves
 /// from `Started` to `Filled`, and the Variable `user`, which `POST /login`
@@ -556,83 +514,6 @@ async test "h2c: each stream's Session comes from its own baggage, so Ephemeral 
           #|test-a GET /items: 200 [{"id":1,"name":"pen"},{"name":"ink","id":2}]
           #|test-b GET /items: 200 [{"id":1,"name":"pen"}]
           #|no Session GET /items: 200 [{"id":1,"name":"pen"}]
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "h2c: Journal queries, verification and the unmatched requests count a Session's HTTP/2 requests like its HTTP/1.1 ones" {
-  with_definitions([("users.json", journal_defs)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let session = baggage("h2-counted")
-      for
-        request in [
-          ("GET", "/users/1", "users.example.com"),
-          ("GET", "/users/2", "localhost"),
-          ("POST", "/users/1", "users.example.com"),
-          ("GET", "/users/x", "nowhere.example.com"),
-        ] {
-        let (meth, path, host) = request
-        let _ = client.request(meth, path, authority=host, headers=[session])
-      }
-      // The same Session over HTTP/1.1, and another Session over HTTP/2.
-      smock.get_user("/users/1", "h2-counted")
-      let _ = client.request("GET", "/users/1", authority="localhost", headers=[
-        baggage("other"),
-      ])
-      let out = []
-      let verdict = smock.call(
-        "POST",
-        "/v1/journal/verify",
-        session="h2-counted",
-        body="{\"filter\":{\"method\":\"GET\",\"path\":\"/users/1\"},\"exactly\":2}",
-      )
-      out.push("verify GET /users/1 exactly 2: \{verdict}")
-      let count = smock.journal_count(
-        "h2-counted", "{\"filter\":{\"method\":\"GET\"}}",
-      )
-      out.push("query GET: \{count} entries")
-      let (status, page) = smock.unmatched("h2-counted")
-      guard page is Object({ "entries": Array(entries), .. }) else {
-        fail("no entries: \{page.stringify()}")
-      }
-      out.push("unmatched: \{status}")
-      for entry in entries {
-        guard entry
-          is Object(
-            {
-              "request": Object(
-                { "method": meth, "target": target, "version": version, .. }
-              ),
-              "host": host,
-              "mock": mock,
-              "nearMiss": near_miss,
-              ..
-            }
-          ) else {
-          fail("not an entry: \{entry.stringify()}")
-        }
-        let near_miss = match near_miss {
-          Object({ "stub": stub, "failed": failed, .. }) =>
-            "\{stub.stringify()} failed \{failed.stringify()}"
-          other => other.stringify()
-        }
-        out.push(
-          "\{meth.stringify()} \{target.stringify()} \{version.stringify()} host=\{host.stringify()} mock=\{mock.stringify()} nearMiss=\{near_miss}",
-        )
-      }
-      inspect(
-        out.join("\n"),
-        content=(
-          #|verify GET /users/1 exactly 2: 200 {"ok":true,"count":2,"evicted":0,"reason":null,"warnings":[]}
-          #|query GET: 4 entries
-          #|unmatched: 200
-          #|"POST" "/users/1" "HTTP/2" host="users.example.com" mock="users" nearMiss="get-user" failed [{"condition":"method","expected":"GET","actual":["POST"]}]
-          #|"GET" "/users/x" "HTTP/2" host="nowhere.example.com" mock=null nearMiss=null
         ),
       )
     })

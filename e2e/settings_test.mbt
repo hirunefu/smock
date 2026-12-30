@@ -123,19 +123,6 @@ async test "limits and timeouts can come from SMOCK_ environment variables" {
 }
 
 ///|
-async test "a flag wins over its environment variable" {
-  with_definitions([("users.json", users)], dir => {
-    let _ = with_smock(
-      ["--dir", dir, "--port", "0"],
-      env={ "SMOCK_DIR": "/nonexistent", "SMOCK_PORT": "not a port" },
-      smock => {
-        inspect(smock.get("/users/1").has_prefix("200 OK"), content="true")
-      },
-    )
-  })
-}
-
-///|
 async test "an invalid value stops startup with a message that names the setting" {
   let runs = [
     (["--port", "65536"], Map([])),

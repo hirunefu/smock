@@ -205,6 +205,10 @@ test "a [full.name] key that names no extension of the set, or one that extends 
     shop_encoded("shop.Itinerary", "{\"[shop.priority]\": 1}"),
     content="error: /[shop.priority]: is not an extension of shop.Itinerary: shop.priority extends shop.Order",
   )
+  inspect(
+    shop_encoded("shop.Itinerary", "{\"note\": {\"[shop.priority]\": 3}}"),
+    content="error: /note/[shop.priority]: is not an extension of shop.Itinerary.Note: shop.priority extends shop.Order",
+  )
   // An extension's value is checked against its type, at its key.
   inspect(
     shop_encoded("shop.Order", "{\"[shop.Gift.gift]\": {\"wrap\": 1}}"),

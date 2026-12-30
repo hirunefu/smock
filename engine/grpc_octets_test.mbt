@@ -3,7 +3,8 @@
 // octets of its answer, ready to frame. The sets are gRPC's helloworld.proto
 // (greeter_set_test.mbt) and its second version, whose messages have one more
 // field, `version` (greeter_v2_set_test.mbt), details.binpb
-// (details_set_test.mbt) and wide.proto (wide_set_test.mbt).
+// (details_set_test.mbt), wide.proto (wide_set_test.mbt) and notes.binpb
+// (notes_set_test.mbt).
 
 ///|
 /// The method these tests call.
@@ -474,6 +475,105 @@ test "once a reload swaps the Mock's set, calls are decoded with the new one, an
       #|unknown, {"name":"Tom"}: INTERNAL
       #|grpc-message: template failed
       #|in place of NOT_FOUND: /response/grpc/details/0/@type: names the type google.rpc.ErrorInfo, which the Descriptor set does not define
+    ),
+  )
+}
+
+///|
+test "an Any whose type the set lacks: a call that sends one does not decode, and a rendered reply that names one gets INTERNAL template failed at its @type" {
+  // notes.binpb has a method that takes and gives an Any.
+  let h = harness(
+    [
+      (
+        "calls.yaml",
+        (
+          #|mocks:
+          #|  - name: calls
+          #|    grpc: { descriptorSet: notes.binpb }
+          #|stubs:
+          #|  - id: echo
+          #|    mock: calls
+          #|    request: { path: /shop.calls.Calls/Place }
+          #|    response: { template: true, json: { "@type": "type.googleapis.com/${header.x-type}", value: {} } }
+        ),
+      ),
+    ],
+    body_files=[
+      ("notes.binpb", @hex.decode(notes_set.replace_all(old="\n", new=""))),
+    ],
+  )
+  let place = "/shop.calls.Calls/Place"
+  let reply = (type_ : String) => {
+    let outcome = h.call_octets(place, b"", headers=[("x-type", type_)])
+    "\{type_}: \{answer_octets(outcome)}"
+  }
+  // fixtures/protobuf/wellknown/any-missing.binpb: an Any that names
+  // missing.Greeting.
+  let missing = @hex.decode(
+    "0a24747970652e676f6f676c65617069732e636f6d2f6d697373696e672e4772656574696e6712050a03546f6d",
+  )
+  inspect(
+    [
+      "a request of missing.Greeting: \{h.taken(place, missing)}",
+      reply("missing.Greeting"),
+      reply("google.protobuf.Any"),
+    ].join("\n"),
+    // The last reply holds an empty Any: field 1, the 39 octets of its type's
+    // URL, and no field 2, which is at its default.
+    content=(
+      #|a request of missing.Greeting: does not decode
+      #|missing.Greeting: INTERNAL
+      #|grpc-message: template failed
+      #|in place of OK: /response/json/@type: names the type missing.Greeting, which the Descriptor set does not define
+      #|google.protobuf.Any: OK
+      #|message: 0a27747970652e676f6f676c65617069732e636f6d2f676f6f676c652e70726f746f6275662e416e79
+    ),
+  )
+}
+
+///|
+test "a call whose rendered reply nests deeper than 1024 levels, through a Variable, gets INTERNAL template failed at the reply's whole json" {
+  // "A rendered reply that nests deeper than 1024 levels of objects and
+  // arrays gets the same INTERNAL", its `templateError` "at the JSON Pointer
+  // of the whole `json`, such as `/response/json`" (grpc/messages.md, The
+  // reply), in the words the maintainer chose on 2026-12-24 (#333).
+  let h = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: greeter.binpb }
+          #|stubs:
+          #|  - id: deep
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response: { template: true, json: { message: ["${vars.deep}"] } }
+        ),
+      ),
+    ],
+    body_files=greeter_body_files(),
+  )
+  // 1,023 arrays, one in the other, which the reply holds in an array of its
+  // object: 1,025 levels.
+  let mut value = Json::array([])
+  for _ in 0..<1022 {
+    value = Json::array([value])
+  }
+  let _ = h.engine.set_variable(
+    mock="greeter",
+    session=None,
+    name="deep",
+    value,
+  )
+  let outcome = h.call_octets(hello_path, b"\x0a\x03Tom")
+  inspect(
+    answer_octets(outcome),
+    content=(
+      #|INTERNAL
+      #|grpc-message: template failed
+      #|in place of OK: /response/json: the rendered reply nests deeper than 1024 levels, the most smock reads
     ),
   )
 }

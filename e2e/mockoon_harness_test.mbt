@@ -52,10 +52,7 @@ fn time_has_form(time : String) -> Bool {
 /// data write merges into a number; `count`, at `POST /count`, whose
 /// Variable's value reads `body.count`; `slow-order` and `reset-order`, at
 /// `POST /slow-orders` and `POST /reset-orders`, which fail as
-/// `create-order` does, after a delay of 1 s and with a reset Fault. Then
-/// Stubs whose answers are not failures of their content: `big`, at
-/// `POST /big`, whose Variable takes the whole body, and the CRUD Stub
-/// `items`, at `/items`.
+/// `create-order` does, after a delay of 1 s and with a reset Fault.
 fn failing_shop(journal~ : Bool = true) -> Array[(String, String)] {
   [
     (
@@ -65,7 +62,6 @@ fn failing_shop(journal~ : Bool = true) -> Array[(String, String)] {
         $|  - { name: shop, journal: \{journal} }
         $|data:
         $|  - { mock: shop, name: visits, json: 0 }
-        $|  - { mock: shop, name: items, key: id, json: [] }
         $|stubs:
         $|  - id: create-order
         $|    mock: shop
@@ -91,14 +87,6 @@ fn failing_shop(journal~ : Bool = true) -> Array[(String, String)] {
         $|    request: { method: POST, path: /reset-orders }
         $|    response: { status: 201, template: true, json: { name: "${body.customer.name}" } }
         $|    fault: { connection: { kind: reset } }
-        $|  - id: big
-        $|    mock: shop
-        $|    request: { method: POST, path: /big }
-        $|    variables: { big: "${body}" }
-        $|    response: { status: 204 }
-        $|  - id: items
-        $|    mock: shop
-        $|    crud: { bucket: items, path: /items }
       ),
     ),
   ]

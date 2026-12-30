@@ -104,6 +104,55 @@ test "an extension's value is checked and normalised at its place, as a field's 
 }
 
 ///|
+test "conditions on extensions and groups hold for the messages protoc encodes, as smock decodes them" {
+  // fixtures/protobuf/extensions/order.binpb, order-full.binpb and
+  // itinerary.binpb.
+  let messages = [
+    printed_message(extensions_set, "shop.Order", "0807a00603"),
+    printed_message(
+      extensions_set, "shop.Order", "0808120467696674a006feffffffffffffffff01aa060161aa0600b3060a0766726167696c65b406f206050a03726564c00c01",
+    ),
+    printed_message(
+      extensions_set, "shop.Itinerary", "0a04746f7572131a05506172697323280930112414131a044c796f6e143b4208627920747261696e3c",
+    ),
+  ]
+  inspect(
+    grpc_verdicts(
+      "shop",
+      extensions_set,
+      (
+        #|  - id: example
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[shop.priority]": 3 } } }
+        #|    response: {}
+        #|  - id: full
+        #|    mock: shop
+        #|    request:
+        #|      path: /shop.Orders/Place
+        #|      body:
+        #|        json:
+        #|          "[shop.codes]": { $includes: "" }
+        #|          "[shop.label]": { text: fragile }
+        #|          "[shop.Gift.gift]": { wrap: red }
+        #|    response: {}
+        #|  - id: tour
+        #|    mock: shop
+        #|    request:
+        #|      path: /shop.Orders/Plan
+        #|      body: { json: { stop: { $includes: { city: Paris, window: { opens: 9 } } }, note: { text: by train } } }
+        #|    response: {}
+      ),
+      messages,
+    ),
+    content=(
+      #|example: {"[shop.priority]":3} true false false
+      #|full: {"[shop.codes]":{"$includes":""},"[shop.label]":{"text":"fragile"},"[shop.Gift.gift]":{"wrap":"red"}} false true false
+      #|tour: {"stop":{"$includes":{"city":"Paris","window":{"opens":9}}},"note":{"text":"by train"}} false false true
+    ),
+  )
+}
+
+///|
 test "a [full.name] key that names no extension of the set, or one that extends another type, is a problem in a condition and in a reply" {
   inspect(
     shop_conditions(

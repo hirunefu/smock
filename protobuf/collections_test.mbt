@@ -38,6 +38,18 @@ test "the ticket's example: two encodings of one message, one with its fields in
     string_field(w, 1, "b")
   })
   assert_eq(collected("Tagged", reversed), text)
+  // The tags alone: "A repeated field prints `[]` and a map `{}`"
+  // (docs/grpc/messages.md, "The request message as JSON").
+  let tags = nested(w => {
+    string_field(w, 1, "a")
+    string_field(w, 1, "b")
+  })
+  inspect(
+    collected("Tagged", tags),
+    content=(
+      #|{"tags":["a","b"],"counts":{}}
+    ),
+  )
 }
 
 ///|
