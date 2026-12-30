@@ -351,7 +351,7 @@ async test "health: once SIGTERM starts the drain, every Check and List says NOT
         )
         out.push(calls_journaled(smock))
         out.push(smock.metric("smock_requests_total"))
-        // The call in flight sends its message, and finishes.
+        // The call still in flight sends its message, and finishes.
         raw.send([
           Data(
             stream_id=1,
