@@ -280,37 +280,49 @@ async test "health: once SIGTERM starts the drain, every Check and List says NOT
         defer raw.close()
         let start = @async.now()
         let hello_path = "/helloworld.Greeter/SayHello"
-        // A call in flight: its HEADERS have arrived, and its message has
-        // not.
-        raw.send([
-          headers_frame(
-            1,
-            raw.block(call_fields(hello_path, "localhost")),
-            end_stream=false,
-          ),
-          Ping(payload=b"\x00\x00\x00\x00\x00\x00\x00\x01", ack=false),
-        ])
-        let out = [raw.frames_until_ping_ack()]
-        smock.terminate()
-        // The client does not acknowledge the drain's PING yet, so smock
-        // still takes new streams.
-        let warned = raw.frames_until(start, frame => {
-          frame is Ping(ack=false, ..)
-        })
-        out.append(warned.shown)
+        // The calls in flight: their HEADERS have arrived, and their messages
+        // have not. A call begun after SIGTERM would have to come before the
+        // final GOAWAY, a second after the drain's PING, which a busy machine
+        // can miss (#293).
         let calls = [
           (3, check_path, b""),
           (5, check_path, health_fixture("check-nope")),
           (7, list_path, b""),
         ]
+        let begun = [
+          headers_frame(
+            1,
+            raw.block(call_fields(hello_path, "localhost")),
+            end_stream=false,
+          ),
+        ]
         for call in calls {
-          let (stream, path, message) = call
-          raw.send([
+          let (stream, path, _) = call
+          begun.push(
             headers_frame(
               stream,
               raw.block(call_fields(path, "localhost")),
               end_stream=false,
             ),
+          )
+        }
+        raw.send(
+          [
+            ..begun,
+            Ping(payload=b"\x00\x00\x00\x00\x00\x00\x00\x01", ack=false),
+          ],
+        )
+        let out = [raw.frames_until_ping_ack()]
+        smock.terminate()
+        // The drain has started once its PING has come.
+        let warned = raw.frames_until(start, frame => {
+          frame is Ping(ack=false, ..)
+        })
+        out.append(warned.shown)
+        // Each Check and List sends its message now, and is answered then.
+        for call in calls {
+          let (stream, _, message) = call
+          raw.send([
             Data(
               stream_id=stream,
               data=framed(message),
@@ -339,7 +351,7 @@ async test "health: once SIGTERM starts the drain, every Check and List says NOT
         )
         out.push(calls_journaled(smock))
         out.push(smock.metric("smock_requests_total"))
-        // The call in flight sends its message, and finishes.
+        // The call still in flight sends its message, and finishes.
         raw.send([
           Data(
             stream_id=1,

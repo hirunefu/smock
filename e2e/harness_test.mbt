@@ -2021,8 +2021,8 @@ async fn render_output(
 }
 
 ///|
-/// The body of the rendering `smock render` prints, without the replica
-/// and the warnings, as one line of JSON.
+/// The `stub`, `mock`, `response` and `failed` of the rendering that
+/// `smock render` prints, as one line of JSON.
 fn rendered(json : Json) -> String {
   guard json is Object(members) else { return "not an object" }
   let out : Map[String, Json] = Map([])
