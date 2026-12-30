@@ -72,77 +72,55 @@ fn is_served_subtype(subtype : BytesView) -> Bool {
 /// Answers `stream`, a gRPC call whose HEADERS have just arrived, with
 /// `request` as they give it, when the call cannot reach a gRPC Stub: when
 /// its Host reaches no Mock, its Mock has no Descriptor set, or its `:path`
-/// names no unary method of the set. Returns whether it answered it. The
-/// call is then no longer among the requests: its answer is sent at once,
-/// without waiting for its message (`answer_unserved`), and RST_STREAM
-/// NO_ERROR follows it. A call that can reach a gRPC Stub waits for the end
-/// of its request, which looks it up again, and so does a call to a
-/// built-in service of the Mock, but `Watch`, answered at once: a call to
-/// reflection is marked as one, so that it is answered as soon as its first
-/// message is whole (`answer_first_message`). It also serves a call to
-/// reflection that a reload has sent elsewhere.
-fn H2Connection::answer_from_headers(
+/// names no unary method of the set (`@engine.FoundCall::is_served`). Returns
+/// whether it answered it. The call is then no longer among the requests:
+/// the engine, which reads no message of such a call, plans UNIMPLEMENTED
+/// with the fixed message that says why, and journals it as unmatched with
+/// the count of octets received so far. The answer is sent at once
+/// (`answer_found`), and RST_STREAM NO_ERROR follows it. A call that can
+/// reach a gRPC Stub waits for the end of its request, which looks it up
+/// again, and so does a call to a built-in service of the Mock, but `Watch`,
+/// answered at once: a call to reflection is marked as one, so that it is
+/// answered as soon as its first message is whole (`answer_first_message`).
+/// It also serves a call to reflection that a reload has sent elsewhere.
+fn[S : @io.Writer + ReadOutput] H2Connection::answer_from_headers(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
+  out : WatchedStream[S],
 ) -> Bool {
-  let mock = self.ports.engine.mock_for_call(
+  let found = self.ports.engine.find_call(
     request.to_call(),
     authority?=request.authority,
   )
   // A method of the Mock's built-in health service that no Stub is on:
   // `Check` and `List` wait for their message, and `Watch`, which streams,
   // is answered now, as a streaming method of the set would be.
-  if mock is Some(found) && self.health_call(found, request) is Some(called) {
+  if found.mock is Some(mock) && self.health_call(mock, request) is Some(called) {
     guard called is Watch else { return false }
     self.requests.remove(stream)
-    self.answer_watch(stream, request, found, ended=false)
+    self.answer_watch(stream, mock, found.default_mock_field(), ended=false)
     self.end_stream()
     return true
   }
   // The Mock's built-in reflection service, unless a Stub is on its path:
   // its call is answered once its first message is whole.
-  if mock is Some(found) && self.reflection_call(found, request) is Some(_) {
+  if found.mock is Some(mock) && self.reflection_call(mock, request) is Some(_) {
     request.reflection = true
     return false
   }
   // A call to a method of the set that streams, or to none, cannot reach a
   // gRPC Stub.
-  if mock is Some({ descriptor_set: Some(set), .. }) &&
-    set.unary_method(request.target) is Some(_) {
+  if found.is_served() {
     return false
   }
   self.requests.remove(stream)
-  self.answer_unserved(stream, request, ended=false)
+  // Its answer, smock's own, has no delay and no message, so all of it is
+  // queued before the reset.
+  self.answer_found(stream, request, found, out)
+  self.end_early(stream)
   self.end_stream()
   true
-}
-
-///|
-/// Answers `stream`, a gRPC call whose request is `request` and that cannot
-/// reach a gRPC Stub, through the engine, which decides it without its
-/// message and with the count of octets received so far: it plans
-/// UNIMPLEMENTED with the fixed message that says why, and journals the
-/// call as unmatched. A call whose request has not `ended` then gets
-/// RST_STREAM NO_ERROR (`end_early`).
-fn H2Connection::answer_unserved(
-  self : H2Connection,
-  stream : Int32,
-  request : H2Request,
-  ended~ : Bool,
-) -> Unit {
-  let outcome = self.ports.decide_call(
-    request.to_call(),
-    authority?=request.authority,
-    now=self.now,
-  ) catch {
-    _ => abort("the engine reads no message of a call that no Stub can match")
-  }
-  self.answer_status(stream, outcome, date=self.ports.dates.at(self.now))
-  self.ended_in_place(request, outcome)
-  if !ended {
-    self.end_early(stream)
-  }
 }
 
 ///|
@@ -156,54 +134,67 @@ fn H2Connection::end_early(self : H2Connection, stream : Int32) -> Unit {
 
 ///|
 /// Answers the gRPC call that has arrived in full on `stream`: through the
-/// engine, when the call can be served, or else with the refusal that
-/// `refuse_call` sends, when its body is not one whole message
-/// (`check_end`) or the message does not decode. The call's Mock and its
-/// set are looked up again first, and a call that cannot reach a gRPC Stub
-/// now is answered as from its HEADERS (`answer_unserved`). The engine's
-/// answer is sent as an HTTP response is (`answer`), and what is left to a
-/// task writes to `out`.
+/// engine (`answer_found`), or with the refusal that `refuse_call` sends,
+/// when its body is not one whole message (`check_end`). The call's Mock and
+/// its set are looked up again first, and a call that cannot reach a gRPC
+/// Stub now is answered as from its HEADERS (`answer_from_headers`), whatever
+/// its body is. What is left to a task writes to `out`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
   out : WatchedStream[S],
 ) -> Unit {
-  let ports = self.ports
   // The second lookup, from the definition set served now: a reload since
   // the HEADERS may have changed the Mock, its set or the method. A method
   // of the Mock's built-in health service that no Stub is on goes to the
   // service.
-  let call = request.to_call(message=request.message())
-  let mock = ports.engine.mock_for_call(call, authority?=request.authority)
-  if mock is Some(found) && self.health_call(found, request) is Some(called) {
-    self.answer_health(stream, request, found, called, out)
-    return
-  }
-  if mock is Some(found) && self.reflection_call(found, request) is Some(files) {
-    self.answer_reflection(stream, request, found, files, out, ended=true)
-    return
-  }
-  guard mock is Some({ descriptor_set: Some(set), .. }) &&
-    set.unary_method(request.target) is Some(_) else {
-    self.answer_unserved(stream, request, ended=true)
-    return
-  }
-  if self.refuse_framing(stream, request) {
-    return
-  }
-  let outcome = ports.decide_call(
-    call,
+  let found = self.ports.engine.find_call(
+    request.to_call(message=request.message()),
     authority?=request.authority,
-    now=self.now,
-  ) catch {
-    // The message does not decode.
+  )
+  if found.mock is Some(mock) && self.health_call(mock, request) is Some(called) {
+    let smock_mock = found.default_mock_field()
+    self.answer_health(stream, request, mock, smock_mock, called, out)
+    return
+  }
+  if found.mock is Some(mock) &&
+    self.reflection_call(mock, request) is Some(files) {
+    let smock_mock = found.default_mock_field()
+    self.answer_reflection(
+      stream,
+      request,
+      mock,
+      smock_mock,
+      files,
+      out,
+      ended=true,
+    )
+    return
+  }
+  if found.is_served() && self.refuse_framing(stream, request) {
+    return
+  }
+  self.answer_found(stream, request, found, out)
+}
+
+///|
+/// Answers `stream`, whose request, `request`, is the gRPC call `found`,
+/// through the engine, or with the refusal that `refuse_call` sends when the
+/// call's message does not decode. The engine's answer is sent as an HTTP
+/// response is (`answer`), and what is left to a task writes to `out`.
+fn[S : @io.Writer + ReadOutput] H2Connection::answer_found(
+  self : H2Connection,
+  stream : Int32,
+  request : H2Request,
+  found : @engine.FoundCall,
+  out : WatchedStream[S],
+) -> Unit {
+  let outcome = self.ports.decide_call(found, now=self.now) catch {
+    // Only a call that has arrived in full has its message read.
     error => {
-      self.refuse_call(
-        stream,
-        decoding_refusal(error, call.message.length()),
-        ended=true,
-      )
+      let refusal = decoding_refusal(error, found.call.message.length())
+      self.refuse_call(stream, refusal, ended=true)
       return
     }
   }

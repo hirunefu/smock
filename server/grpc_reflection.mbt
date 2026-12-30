@@ -64,18 +64,28 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
   request : H2Request,
   out : WatchedStream[S],
 ) -> Unit {
-  let mock = self.ports.engine.mock_for_call(
+  let found = self.ports.engine.find_call(
     request.to_call(),
     authority?=request.authority,
   )
-  if mock is Some(found) && self.reflection_call(found, request) is Some(files) {
+  if found.mock is Some(mock) &&
+    self.reflection_call(mock, request) is Some(files) {
     self.requests.remove(stream)
-    self.answer_reflection(stream, request, found, files, out, ended=false)
+    let smock_mock = found.default_mock_field()
+    self.answer_reflection(
+      stream,
+      request,
+      mock,
+      smock_mock,
+      files,
+      out,
+      ended=false,
+    )
     self.end_stream()
     return
   }
   request.reflection = false
-  let _ = self.answer_from_headers(stream, request)
+  let _ = self.answer_from_headers(stream, request, out)
 }
 
 ///|
@@ -86,13 +96,14 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_first_message(
 /// read as a ServerReflectionRequest; messages after the first are not
 /// read. Otherwise the ServerReflectionResponse is sent as any reply is
 /// (`send_built_in`), followed by RST_STREAM NO_ERROR when the request has
-/// not `ended`. The answer carries `smock-mock` when the Default Mock gives
-/// it, and counts under the Mock with `stub=""`.
+/// not `ended`. The answer carries `smock-mock` when `smock_mock` gives its
+/// value, and counts under the Mock with `stub=""`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
   mock : @definitions.Mock,
+  smock_mock : String?,
   files : ReadOnlyArray[Bytes],
   out : WatchedStream[S],
   ended~ : Bool,
@@ -138,10 +149,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_reflection(
     stream,
     mock,
     reply,
-    self.ports.engine.default_mock_field(
-      request.to_call(),
-      authority?=request.authority,
-    ),
+    smock_mock,
     date=self.ports.dates.at(self.now),
     out,
     end_early=!ended,

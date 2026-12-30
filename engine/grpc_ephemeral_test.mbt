@@ -413,7 +413,7 @@ test "a call goes to the Stubs rather than to a built-in service when its Mock h
   )
   let goes = (authority : String, path : String, session : String?) => {
     let call : @engine.Call = { path, metadata: [], message: b"", octets: 0, }
-    guard h.engine.mock_for_call(call, authority~) is Some(mock) else {
+    guard h.engine.find_call(call, authority~).mock is Some(mock) else {
       return "no Mock"
     }
     let to = if h.engine.has_grpc_stub(mock, path, session~) {

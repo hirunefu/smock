@@ -144,27 +144,24 @@ let unknown_service_message : String = "unknown service"
 /// method's input type. Otherwise the reply is sent as any reply is
 /// (`reply_built_in`), or, for a `Check` of a name that is not a service of
 /// the Mock's set, Trailers-Only NOT_FOUND. Once the drain has started,
-/// every reply says NOT_SERVING. The answer carries `smock-mock` when the
-/// Default Mock gives it, and counts under the Mock with `stub=""`.
+/// every reply says NOT_SERVING. The answer carries `smock-mock` when
+/// `smock_mock` gives its value, and counts under the Mock with `stub=""`.
 fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
   mock : @definitions.Mock,
+  smock_mock : String?,
   called : HealthMethod,
   out : WatchedStream[S],
 ) -> Unit {
   if called is Watch {
-    self.answer_watch(stream, request, mock, ended=true)
+    self.answer_watch(stream, mock, smock_mock, ended=true)
     return
   }
   if self.refuse_framing(stream, request) {
     return
   }
-  let smock_mock = self.ports.engine.default_mock_field(
-    request.to_call(),
-    authority?=request.authority,
-  )
   let date = self.ports.dates.at(self.now)
   let types = HealthTypes::get()
   let input = if called is Check {
@@ -257,15 +254,16 @@ fn names_unknown_service(request : Bytes, mock : @definitions.Mock) -> Bool {
 
 ///|
 /// Answers `stream`, a gRPC call to `Watch` of the built-in health service
-/// of `mock`, whose request is `request`, as a call to any streaming method
-/// is answered: Trailers-Only UNIMPLEMENTED `streaming methods are not
-/// served yet`, followed by RST_STREAM NO_ERROR when the request has not
-/// `ended` (`end_early`). It counts under the Mock with `stub=""`.
+/// of `mock`, as a call to any streaming method is answered: Trailers-Only
+/// UNIMPLEMENTED `streaming methods are not served yet`, with `smock-mock`
+/// when `smock_mock` gives its value, followed by RST_STREAM NO_ERROR when
+/// the request has not `ended` (`end_early`). It counts under the Mock with
+/// `stub=""`.
 fn H2Connection::answer_watch(
   self : H2Connection,
   stream : Int32,
-  request : H2Request,
   mock : @definitions.Mock,
+  smock_mock : String?,
   ended~ : Bool,
 ) -> Unit {
   self.answer_built_in_status(
@@ -273,10 +271,7 @@ fn H2Connection::answer_watch(
     mock,
     @grpc.Unimplemented,
     streaming_message,
-    self.ports.engine.default_mock_field(
-      request.to_call(),
-      authority?=request.authority,
-    ),
+    smock_mock,
     date=self.ports.dates.at(self.now),
   )
   if !ended {

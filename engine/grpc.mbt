@@ -17,8 +17,7 @@ pub(all) struct Call {
   /// their padding.
   metadata : Array[(String, String)]
   /// The request message, in protobuf's binary encoding, without the prefix
-  /// that frames it. Empty for a call that is answered without it, since no
-  /// Stub can match it.
+  /// that frames it. Empty for a call that is looked up before it arrives.
   message : BytesView
   /// The count of octets the call's DATA frames brought: the size of the
   /// body as received, which the Journal entry records.
@@ -135,10 +134,64 @@ fn CalledMethod::decode_message(
 }
 
 ///|
-/// Decides the answer to `call`, as `handle` decides the response to a
-/// request, with the same `authority`, `session`, `now` and `rand`. The Stubs
-/// and the Journal see the call as a POST to its path over HTTP/2, with its
-/// metadata as headers and its message, decoded into JSON, as the body.
+/// A gRPC call with what it is made to, as the definition set served says
+/// when `Engine::find_call` looks it up: which Mock answers it, and whether a
+/// gRPC Stub can match it.
+pub struct FoundCall {
+  /// The call as it was looked up.
+  call : Call
+  /// The Mock that answers the call: the Mock whose Hosts include its Host,
+  /// else the Default Mock. `None` when neither answers. It is the engine's
+  /// own, not a copy: do not change what it holds.
+  mock : @definitions.Mock?
+  /// The call's Host, normalised, if it has one.
+  priv host : String?
+  /// The Mock that lists the Host, if one does.
+  priv listing : @definitions.Mock?
+  /// The method the call is made to, as `CalledMethod::find` gives it.
+  priv called : CalledMethod?
+}
+
+///|
+/// Looks up what `call` is made to in the snapshot served. `authority`, when
+/// given, is the call's Host, as `handle` takes it.
+pub fn Engine::find_call(
+  self : Engine,
+  call : Call,
+  authority? : String,
+) -> FoundCall {
+  let host = host_of(call.path, call.metadata, authority)
+  let listing = self.mock_listing(host)
+  let mock = self.mock_answering(listing)
+  { call, mock, host, listing, called: CalledMethod::find(mock, call.path), }
+}
+
+///|
+/// Whether a gRPC Stub can match the call, by its method: whether a Mock
+/// answers it whose Descriptor set has a unary method at its path. Any other
+/// call gets UNIMPLEMENTED, whatever its message.
+pub fn FoundCall::is_served(self : FoundCall) -> Bool {
+  self.called is Some(_)
+}
+
+///|
+/// The value of smock's own `Smock-Mock` field on an answer to the call that
+/// no Stub gives, such as a built-in service's: the Mock's name and
+/// `via=default` when the Default Mock answers the call, as `handle_call`
+/// adds it to every answer of the Default Mock, and `None` otherwise.
+pub fn FoundCall::default_mock_field(self : FoundCall) -> String? {
+  match resolution_of(self.listing, self.mock) {
+    ViaDefault(name) => Some(via_default(name))
+    ByHost(_) | NoMock => None
+  }
+}
+
+///|
+/// Decides the answer to `found`, a gRPC call, as `handle` decides the
+/// response to a request, with the same `session`, `now` and `rand`. The
+/// caller has looked it up since the last reload. The Stubs and the Journal
+/// see the call as a POST to its path over HTTP/2, with its metadata as
+/// headers and its message, decoded into JSON, as the body.
 ///
 /// A call is matched only against the Mock's gRPC Stubs on its method: the
 /// Session's Ephemeral gRPC Stubs, in their order, then those of the
@@ -157,15 +210,12 @@ fn CalledMethod::decode_message(
 /// Journal entry. The server refuses it.
 pub fn Engine::handle_call(
   self : Engine,
-  call : Call,
-  authority? : String,
+  found : FoundCall,
   session~ : String?,
   now~ : Int64,
   rand~ : @prng.Generator,
 ) -> Outcome raise @protobuf.DecodeError {
-  let host = host_of(call.path, call.metadata, authority)
-  let listing = self.mock_listing(host)
-  let called = CalledMethod::find(self.mock_answering(listing), call.path)
+  let { call, called, host, listing, .. } = found
   let body = match called {
     Some(called) => called.decode_message(call.message, self.body_limit)
     None => b""

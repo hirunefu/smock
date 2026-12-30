@@ -19,7 +19,12 @@ fn Harness::call_octets(
   headers~ : Array[(String, String)] = [],
 ) -> @engine.Outcome raise @protobuf.DecodeError {
   self.engine.handle_call(
-    { path, metadata: headers, message, octets: 5 + message.length(), },
+    self.engine.find_call({
+      path,
+      metadata: headers,
+      message,
+      octets: 5 + message.length(),
+    }),
     session=None,
     now=self.now,
     rand=self.rand,

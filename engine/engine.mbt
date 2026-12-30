@@ -349,23 +349,6 @@ pub fn Engine::mock_for_host(self : Engine, host : String) -> String? {
 }
 
 ///|
-/// The Mock that answers `call`, from the snapshot served, chosen as
-/// `handle_call` chooses it: the Mock whose Hosts include the call's Host,
-/// given by `authority` when given, else the Default Mock.
-/// `None` when neither answers. Its Descriptor set, if it has one, is its
-/// `descriptor_set`. Unlike `mock_for_host`, it answers with the Default
-/// Mock, since a call that it answers is served. The Mock is the engine's
-/// own, not a copy: do not change what it holds.
-pub fn Engine::mock_for_call(
-  self : Engine,
-  call : Call,
-  authority? : String,
-) -> @definitions.Mock? {
-  let host = host_of(call.path, call.metadata, authority)
-  self.mock_answering(self.mock_listing(host))
-}
-
-///|
 /// Whether a gRPC call to `path`, the `:path` it sends, of the Mock `mock`
 /// in `session` goes to the Stubs, as `handle_call` matches it: whether the
 /// Mock has a gRPC Stub on the path in its Definition files, or the
@@ -390,28 +373,6 @@ pub fn Engine::has_grpc_stub(
     }
   }
   false
-}
-
-///|
-/// The value of smock's own `Smock-Mock` field on an answer to `call` that
-/// no Stub gives, such as a built-in service's: the Mock's name and
-/// `via=default` when the Default Mock answers the call, as `handle_call`
-/// adds it to every answer of the Default Mock, or `None` when
-/// there is no Default Mock, or when a Mock's Hosts include the call's
-/// Host, given by `authority` when given.
-pub fn Engine::default_mock_field(
-  self : Engine,
-  call : Call,
-  authority? : String,
-) -> String? {
-  let host = host_of(call.path, call.metadata, authority)
-  if self.mock_listing(host) is Some(_) {
-    return None
-  }
-  match self.snapshot.default_mock() {
-    Some(mock) => Some(via_default(mock.name))
-    None => None
-  }
 }
 
 ///|

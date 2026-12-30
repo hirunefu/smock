@@ -96,20 +96,18 @@ fn MockPorts::decide(
 }
 
 ///|
-/// Decides the answer to the gRPC call `call`, as `decide` does for a
+/// Decides the answer to `found`, a gRPC call, as `decide` does for a
 /// request, for the Session its metadata carries. Raises the engine's error
 /// when the call's message does not decode (`@engine.Engine::handle_call`):
 /// the caller then refuses the call, and takes none of the other steps.
 fn MockPorts::decide_call(
   self : MockPorts,
-  call : @engine.Call,
-  authority? : String,
+  found : @engine.FoundCall,
   now~ : Int64,
 ) -> @engine.Outcome raise @protobuf.DecodeError {
   self.engine.handle_call(
-    call,
-    authority?,
-    session=self.sessions.session_of(call.metadata),
+    found,
+    session=self.sessions.session_of(found.call.metadata),
     now~,
     rand=self.rand,
   )

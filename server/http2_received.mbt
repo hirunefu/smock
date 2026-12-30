@@ -286,7 +286,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::request_begun(
   request : H2Request,
   out : WatchedStream[S],
 ) -> Unit {
-  if request.grpc && self.answer_from_headers(stream, request) {
+  if request.grpc && self.answer_from_headers(stream, request, out) {
     return
   }
   if request.continues {
