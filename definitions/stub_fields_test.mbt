@@ -637,6 +637,21 @@ test "a body-file path that would leave the body-file subdirectory is a diagnost
 }
 
 ///|
+test "a body file with template on must be UTF-8, and one with template off need not be" {
+  let response = (i : Int32, template : Bool) => {
+    "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \"template\": \{template}, \"bodyFile\": \"logo.png\" } }"
+  }
+  inspect(
+    stub_problems([false, true].mapi(response), body_files=[
+      ("logo.png", b"\x89PNG"),
+    ]),
+    content=(
+      #|a.json: /stubs/1/response/bodyFile: template: the body file is not UTF-8, so it cannot be a template
+    ),
+  )
+}
+
+///|
 test "a response gives at most one of body, bodyFile, json and events" {
   let response = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \{fields} } }"

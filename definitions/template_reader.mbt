@@ -197,7 +197,7 @@ fn TemplateReader::body_file(
       self.file.error(
         pointer, "template: the body file is not UTF-8, so it cannot be a template",
       )
-      Bytes(bytes)
+      Value(Text(broken_text))
     }
   } noraise {
     source => self.body(source, pointer)
