@@ -136,9 +136,9 @@ fn File::check_grpc_stub(
 /// `variables`, `dataWrites`, `fault`, `request.method` when it is `POST`,
 /// `request.path`, `request.headers`, a `json` body condition, and
 /// `headers`, `json`, `grpc`, `template` and `weight` in a reply. `query`,
-/// `cookies`, every other body condition, another method, and a reply's
-/// `status`, `body`, `bodyFile`, `events` and `llm` make no sense on a gRPC
-/// Stub (`File::refuse_reply`). A member that no Stub has is reported as
+/// `cookies`, every other body condition of `body_kinds`, another method,
+/// and a reply's `status` and every other body (`File::refuse_reply`) make
+/// no sense on a gRPC Stub. A member that no Stub has is reported as
 /// unknown where it is read, and a method that is not an HTTP token as
 /// such.
 fn File::refuse_fields(
@@ -170,7 +170,7 @@ fn File::refuse_fields(
               )
             ("body", Object(body)) =>
               for kind, _ in body {
-                if kind is ("pattern" | "form" | "xml") {
+                if kind != "json" && body_kinds.contains(kind) {
                   self.no_sense(child_pointer(field, kind), matched_as_json)
                 }
               }
@@ -195,35 +195,26 @@ let matched_as_json : String = "a call's message is matched as JSON, with a json
 
 ///|
 /// Reports each member of `response`, a reply of a gRPC Stub at `pointer`,
-/// that it cannot give: `status`, `body`, `bodyFile`, `events` and `llm`,
-/// which make no sense on a gRPC Stub. It may give `headers`, its initial
-/// metadata, `json`, `grpc`, `template` and `weight`.
+/// that it cannot give: `status`, and every one of `response_bodies` but
+/// `json`, which make no sense on a gRPC Stub. It may give `headers`, its
+/// initial metadata, `json`, `grpc`, `template` and `weight`.
 fn File::refuse_reply(
   self : File,
   pointer : String,
   response : Map[String, Json],
 ) -> Unit {
   for name, _ in response {
-    let field = child_pointer(pointer, name)
-    match name {
+    let why = match name {
       "status" =>
-        self.no_sense(
-          field, "a gRPC reply's HTTP status is always 200, and grpc.status gives its gRPC status",
-        )
-      "body" | "bodyFile" =>
-        self.no_sense(
-          field, "its reply message is json, which smock encodes with the method's output type",
-        )
-      "events" =>
-        self.no_sense(
-          field, "a unary call gets one reply message, not an event stream",
-        )
-      "llm" =>
-        self.no_sense(
-          field, "an LLM reply is written in an LLM API's HTTP wire form",
-        )
-      _ => ()
+        "a gRPC reply's HTTP status is always 200, and grpc.status gives its gRPC status"
+      "events" => "a unary call gets one reply message, not an event stream"
+      "llm" => "an LLM reply is written in an LLM API's HTTP wire form"
+      "json" => continue
+      _ if response_bodies.contains(name) =>
+        "its reply message is json, which smock encodes with the method's output type"
+      _ => continue
     }
+    self.no_sense(child_pointer(pointer, name), why)
   }
 }
 
