@@ -24,8 +24,8 @@
 // - the writing of what the `Conn` queues, through the connection's one
 //   writer (`H2Writer`, http2_output.mbt);
 // - the tasks of the streams whose responses wait (`H2Connection::wait`,
-//   http2_answers.mbt, and `wait_call` for a gRPC call, which its deadline
-//   can end, grpc_deadlines.mbt), the slow writes of bodies larger than the
+//   http2_answers.mbt), whose delays a gRPC call's deadline can cut short
+//   (grpc_deadlines.mbt), the slow writes of bodies larger than the
 //   client's windows, which resume as the client widens them
 //   (`H2Connection::trickle`, http2_windows.mbt), and the streams of
 //   Server-Sent Events (`H2Connection::send_events`, http2_events.mbt);
@@ -300,7 +300,7 @@ priv struct H2Connection {
   past_deadline : Map[Int32, PastDeadline]
   /// The gRPC calls smock ended at their deadlines with DEADLINE_EXCEEDED,
   /// by stream, oldest first, until the client's reset of each arrives: at
-  /// most `max_concurrent_streams` of them (`ended_at_deadline`). The first
+  /// most `max_concurrent_streams` of them (`end_at_deadline`). The first
   /// reset of each does not count among the frames that do no work
   /// (`deadline_reset`).
   deadline_ended : Array[Int32]

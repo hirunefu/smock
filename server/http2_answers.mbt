@@ -43,11 +43,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer(
   out : WatchedStream[S],
 ) -> Unit {
   if outcome.plan.delay_ms > 0 {
-    if request.grpc {
-      self.wait_call(stream, request, outcome, out)
-    } else {
-      self.wait(stream, request, outcome, out)
-    }
+    self.wait(stream, request, outcome, out)
     return
   }
   match self.send_answer(stream, request.meth, outcome, out, now=self.now) {
@@ -97,21 +93,24 @@ fn[S : @io.Writer + ReadOutput] H2Connection::send_answer(
 }
 
 ///|
-/// Answers `stream`, whose request, `request`, the engine decided `outcome`
-/// for, in a task of its own: once the plan's delay is over, the task
-/// queues the response, or carries out the plan's connection Fault, and
-/// writes it to `out`, while the connection's other streams are answered
-/// meanwhile.
+/// Answers `stream`, whose request, `request`, an HTTP request or a gRPC
+/// call, the engine decided `outcome` for with a delay, in a task of its
+/// own: once the delay is over, the task sends the answer, or carries out
+/// the plan's connection Fault (`send_answer`), and writes it to `out`,
+/// while the connection's other streams are answered meanwhile. When a gRPC
+/// call's deadline comes before the delay is over, the task sleeps until the
+/// deadline instead, and then ends the call (`end_at_deadline`). From the
+/// end of the sleep on, the deadline no longer counts: a reply whose HEADERS
+/// are out finishes as planned.
 ///
 /// The task ends with its stream, however the stream ends: when its
-/// response is queued and written, when a reset cancels it
-/// (`stop_waiting`), from the client, from moonhttp for the client's
-/// frames or from smock (`reset`), or when the connection ends. A body
-/// larger than the windows keeps the task until it is queued in full
-/// (`trickle`), and a stream of Server-Sent Events until its last event is
-/// (`send_events`). Until the response is queued, the Journal entry is
-/// committed when the task ends, as for a client that goes away, and the
-/// request is counted then.
+/// answer is queued and written, when a reset cancels it (`stop_waiting`),
+/// from the client, from moonhttp for the client's frames or from smock
+/// (`reset`), or when the connection ends. A body larger than the windows
+/// keeps the task until it is queued in full (`trickle`), and a stream of
+/// Server-Sent Events until its last event is (`send_events`). Until the
+/// answer is queued, the Journal entry is committed when the task ends, as
+/// for a client that goes away, and the request is counted then.
 fn[S : @io.Writer + ReadOutput] H2Connection::wait(
   self : H2Connection,
   stream : Int32,
@@ -123,22 +122,38 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait(
   let stopwatch = self.last_read
   // The task holds no more of the request, so that its body is let go.
   let meth = request.meth
+  let deadline = request.call_deadline
+  let delay = outcome.plan.delay_ms
+  // Whether the delay would end after the deadline, which the `forever` of
+  // an HTTP request, or of a call without one, never passes.
+  let cut = delay.to_int64() > deadline - self.now
+  let outcome = if cut {
+    self.will_pass_deadline(stream, deadline, outcome)
+  } else {
+    outcome
+  }
   self.will_wait(stream, request, outcome)
   let task = self.group.spawn(no_wait=true, () => {
     let ports = self.ports
     let mut entry = outcome.journal
     defer {
+      if cut {
+        self.past_deadline.remove(stream)
+      }
       ports.commit(entry)
       ports.done(outcome, stopwatch)
     }
-    @async.sleep(outcome.plan.delay_ms)
-    // What was queued before goes out first, so that the response keeps
-    // within the output bound.
+    @async.sleep(if cut { time_left(deadline) } else { delay })
+    // What was queued before goes out first, so that the answer keeps
+    // within the output bound. A reset meanwhile, once the deadline has
+    // passed, ends the call as DEADLINE_EXCEEDED.
     let mut finished = self.output_written(stream, out)
     if finished {
-      // From here on the response ends the stream, and commits the entry.
+      // From here on the answer ends the stream, and commits the entry.
       entry = None
-      if self.send_answer(
+      if cut {
+        self.end_at_deadline(stream, outcome)
+      } else if self.send_answer(
           stream,
           meth,
           outcome,

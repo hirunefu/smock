@@ -40,96 +40,67 @@ priv struct PastDeadline {
 }
 
 ///|
-/// Answers `stream`, a gRPC call whose request is `request`, which the
-/// engine decided `outcome` for with a delay, in a task of its own, as
-/// `wait` answers an HTTP request: once the delay is over, the task sends
-/// the engine's answer (`send_answer`), or carries out the plan's
-/// connection Fault (grpc_faults.mbt), and writes it to `out`, while the
-/// connection's other streams are answered meanwhile. When the delay would
-/// end after the call's deadline, the task sleeps until the deadline
-/// instead, and then ends the call with Trailers-Only DEADLINE_EXCEEDED
-/// `deadline exceeded`, which the call's Journal entry records before it
-/// is committed, and the plan's connection Fault, which would come after
-/// the delay, never comes: the entry has the plan's HTTP status, and no
-/// Fault, whatever ends the call. Scenario moves, Variables and data
-/// writes stand, as after any delay. A deadline that has already passed,
-/// as a timeout of 0 gives, ends the call at once. From the end of the
-/// sleep on, the deadline no longer counts: a reply whose HEADERS are out
-/// finishes as planned.
-///
-/// The task ends with its stream, as `wait`'s does. While a delay runs
-/// past the deadline, the call is among those `past_deadline` holds, so
-/// that a client reset near the deadline ends it as DEADLINE_EXCEEDED
-/// (`reset_near_deadline`); any other reset leaves its entry as planned.
-/// Until the answer is queued, the entry is committed when the task ends,
-/// and the call is counted then.
-fn[S : @io.Writer + ReadOutput] H2Connection::wait_call(
+/// The delay of `stream`, a gRPC call that the engine decided `outcome` for,
+/// would end after the call's deadline, `deadline`. Returns the outcome
+/// without the plan's connection Fault: it would come after the delay, so it
+/// never comes, whatever ends the call, and the call's Journal entry has the
+/// plan's HTTP status. Scenario moves, Variables and data writes stand, as
+/// after any delay. While the delay runs, the call is among those
+/// `past_deadline` holds, so that a client reset near the deadline ends it as
+/// DEADLINE_EXCEEDED (`reset_near_deadline`); any other reset leaves its
+/// entry as planned.
+fn H2Connection::will_pass_deadline(
   self : H2Connection,
   stream : Int32,
-  request : H2Request,
+  deadline : Int64,
   outcome : @engine.Outcome,
-  out : WatchedStream[S],
-) -> Unit {
-  // The read that brought the request in full.
-  let stopwatch = self.last_read
-  // The task holds no more of the request, so that its body is let go.
-  let meth = request.meth
-  let delay = outcome.plan.delay_ms
-  let deadline = request.call_deadline
-  // Whether the delay would end after the deadline, which `forever` never
-  // passes. The plan's connection Fault, which would come after the delay,
-  // then never comes, whatever ends the call.
-  let cut = delay.to_int64() > deadline - self.now
-  let outcome = if cut { outcome.without_fault() } else { outcome }
-  if cut {
-    self.past_deadline[stream] = { deadline, entry: outcome.journal, }
+) -> @engine.Outcome {
+  let outcome = outcome.without_fault()
+  self.past_deadline[stream] = { deadline, entry: outcome.journal, }
+  outcome
+}
+
+///|
+/// How long a task that waits for `deadline` sleeps, in milliseconds. A
+/// deadline that has already passed, as a timeout of 0 gives, ends the call
+/// at once: 0, so that the task always waits once.
+fn time_left(deadline : Int64) -> Int32 {
+  let left = deadline - @async.now()
+  if left > 0L {
+    left.to_int()
+  } else {
+    0
   }
-  self.will_wait(stream, request, outcome)
-  let task = self.group.spawn(no_wait=true, () => {
-    let ports = self.ports
-    let mut entry = outcome.journal
-    defer {
-      if cut {
-        self.past_deadline.remove(stream)
-      }
-      ports.commit(entry)
-      ports.done(outcome, stopwatch)
-    }
-    if cut {
-      // At least 0 ms, so that the task always waits once.
-      let left = deadline - @async.now()
-      @async.sleep(if left > 0L { left.to_int() } else { 0 })
-    } else {
-      @async.sleep(delay)
-    }
-    // What was queued before goes out first, so that the answer keeps
-    // within the output bound. A reset meanwhile, once the deadline has
-    // passed, ends the call as DEADLINE_EXCEEDED.
-    let mut finished = self.output_written(stream, out)
-    if finished {
-      // From here on the answer ends the stream, and commits the entry.
-      entry = None
-      if cut {
-        self.past_deadline.remove(stream)
-      }
-      let now = @async.now()
-      if cut {
-        self.answer_own(
-          stream,
-          outcome,
-          DeadlineExceeded,
-          deadline_message,
-          date=ports.dates.at(now),
-        )
-        self.ended_at_deadline(stream)
-      } else if self.send_answer(stream, meth, outcome, out, now~, bounded=true)
-        is Some(unsent) {
-        finished = self.send_rest(stream, unsent, outcome.journal, out)
-      }
-    }
-    self.end_task(stream, out, finished~)
-  })
-  self.waiting[stream] = task
+}
+
+///|
+/// Ends `stream`, a gRPC call that the engine decided `outcome` for, at its
+/// deadline, with Trailers-Only DEADLINE_EXCEEDED `deadline exceeded`, which
+/// the call's Journal entry records before it is committed.
+///
+/// Keeps the stream's ID until the client's reset of it arrives
+/// (`deadline_reset`), since a client that keeps deadlines resets the
+/// stream at its own, about when smock's passes. A client that read the
+/// answer first sends none, so at most `--http2-max-concurrent-streams` IDs
+/// are kept, the oldest dropped first.
+fn H2Connection::end_at_deadline(
+  self : H2Connection,
+  stream : Int32,
+  outcome : @engine.Outcome,
+) -> Unit {
+  self.past_deadline.remove(stream)
+  self.answer_own(
+    stream,
+    outcome,
+    DeadlineExceeded,
+    deadline_message,
+    date=self.ports.dates.at(@async.now()),
+  )
+  let ended = self.deadline_ended
+  if ended.length() >= self.max_concurrent_streams {
+    let _ = ended.remove(0)
+  }
+  ended.push(stream)
 }
 
 ///|
@@ -157,21 +128,6 @@ fn H2Connection::reset_near_deadline(
     entry.set_grpc_status(DeadlineExceeded)
   }
   true
-}
-
-///|
-/// smock has ended `stream`, a gRPC call, at its deadline with
-/// DEADLINE_EXCEEDED. Keeps its ID until the client's reset of it arrives
-/// (`deadline_reset`), since a client that keeps deadlines resets the
-/// stream at its own, about when smock's passes. A client that read the
-/// answer first sends none, so at most `--http2-max-concurrent-streams` IDs
-/// are kept, the oldest dropped first.
-fn H2Connection::ended_at_deadline(self : H2Connection, stream : Int32) -> Unit {
-  let ended = self.deadline_ended
-  if ended.length() >= self.max_concurrent_streams {
-    let _ = ended.remove(0)
-  }
-  ended.push(stream)
 }
 
 ///|

@@ -18,10 +18,11 @@
 //
 // Each runs where the answer would: in place, while the event is handled,
 // when the Stub has no delay, and otherwise in the stream's task, once the
-// delay is over (`wait_call`). A delay that the call's deadline cuts short
-// never ends, so its Fault never comes: the call gets DEADLINE_EXCEEDED
-// (grpc_deadlines.mbt). The Journal entry of a call that a reset or close
-// Fault ends has no status and no gRPC status; a partial one keeps both.
+// delay is over (`H2Connection::wait`). A delay that the call's deadline
+// cuts short never ends, so its Fault never comes: the call gets
+// DEADLINE_EXCEEDED (grpc_deadlines.mbt). The Journal entry of a call that
+// a reset or close Fault ends has no status and no gRPC status; a partial
+// one keeps both.
 
 ///|
 /// Sends on `stream`, a gRPC call that the engine decided `outcome` for
