@@ -18,7 +18,7 @@ pub struct Fault {
 ///|
 /// The longest duration a Definition file can give, in milliseconds, such
 /// as a delay: the largest `Int`, about 24 days.
-pub let max_milliseconds : Int32 = @int.MAX_VALUE
+let max_milliseconds : Int32 = @int.MAX_VALUE
 
 ///|
 /// The largest seed, 2^53 - 1: up to it, a JSON number holds every integer
