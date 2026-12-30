@@ -199,6 +199,49 @@ fn SessionStore::write_variables(
 }
 
 ///|
+/// Stores at once what a request writes, if it fits within the bound on
+/// per-Session state: the Variables `names` of `mock` for `session`, each
+/// with the value at the same index of `values`, and the working copies
+/// `working`, when it writes to Data buckets. `before` is what the space's
+/// Variables are now, which only a write of Variables reads. Returns why,
+/// and stores nothing, when the writes do not fit, which the bound counts
+/// as a refusal.
+fn SessionStore::take(
+  self : SessionStore,
+  mock : String,
+  session : String?,
+  names : ReadOnlyArray[String],
+  values : Array[Json],
+  working : WorkingCopies?,
+  before~ : Map[String, Json]?,
+) -> String? {
+  let variable_growth = self.variable_growth(
+    mock, session, before, names, values,
+  )
+  // A space counts once: with the Variables when any is written.
+  let mut space_growth = 0L
+  let mut data_growth = 0L
+  if working is Some(working) {
+    if names.length() == 0 {
+      space_growth = self.space_growth(mock, session)
+    }
+    data_growth = working.growth()
+  }
+  let growth = variable_growth + space_growth + data_growth
+  if !self.state.fits(growth) {
+    if working is Some(working) {
+      working.undo()
+    }
+    return Some(self.state.refuse(growth))
+  }
+  self.write_variables(mock, session, names, values, growth=variable_growth)
+  if working is Some(working) {
+    working.store(self, mock, session, space_growth~)
+  }
+  None
+}
+
+///|
 /// Removes the Variable `name` of `mock` for `session` and gives back the
 /// bytes it counted, and those of its space when the space holds nothing
 /// more, so that no map is left empty. Returns whether there was such a

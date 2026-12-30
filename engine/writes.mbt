@@ -62,8 +62,8 @@ let no_buckets_written : ReadOnlyArray[String] = ReadOnlyArray::from_array([])
 /// - The writes of `dataWrites` are applied in order, as if to working
 ///   copies of the buckets. New `uuid` keys draw from the helper generator
 ///   then, in write order.
-/// - The bound on per-Session state is checked.
-/// - The Variables and the copies are stored at once.
+/// - The Variables and the copies are stored at once, if they fit within
+///   the bound on per-Session state (`take`).
 ///
 /// Returns the rendering the response continues with, which reads the
 /// state after the writes, and the buckets written. When a write's bucket
@@ -105,44 +105,17 @@ fn Engine::write_state(
       ),
     )
   }
-  let variable_growth = self.store.variable_growth(
-    mock,
-    session,
-    before,
-    variables.names,
-    values,
-  )
-  // A space counts once: with the Variables when the Stub writes any.
-  let mut space_growth = 0L
-  let mut data_growth = 0L
-  if working is Some(working) {
-    if variables.names.length() == 0 {
-      space_growth = self.store.space_growth(mock, session)
-    }
-    data_growth = working.growth()
+  if self.store.take(mock, session, variables.names, values, working, before~)
+    is Some(message) {
+    raise StateLimitReached(message)
   }
-  let growth = variable_growth + space_growth + data_growth
-  if !self.state.fits(growth) {
-    if working is Some(working) {
-      working.undo()
-    }
-    raise StateLimitReached(self.state.refuse(growth))
-  }
-  self.store.write_variables(
-    mock,
-    session,
-    variables.names,
-    values,
-    growth=variable_growth,
-  )
   match working {
     None =>
       {
         context: last.next(vars?=self.store.variables_of(mock, session)),
         buckets: no_buckets_written,
       }
-    Some(working) => {
-      working.store(self.store, mock, session, space_growth~)
+    Some(working) =>
       {
         context: last.next(
           vars?=self.store.variables_of(mock, session),
@@ -150,7 +123,6 @@ fn Engine::write_state(
         ),
         buckets: ReadOnlyArray::from_array(working.names()),
       }
-    }
   }
 }
 

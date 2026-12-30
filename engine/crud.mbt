@@ -182,11 +182,11 @@ fn crud_read(
 ///
 /// - The write is applied to a working copy of the Session's copy of the
 ///   bucket, or of its initial value, as `crud_apply` says.
-/// - The bound on per-Session state is checked: a Session's first write to
-///   the bucket counts the whole copy it leaves. A write that does not fit
-///   answers 507, and counts as refused.
-/// - The copy is stored, and the answer is the item stored, or the item
-///   removed: 201 with `Location` for a create, else 200.
+/// - The copy is stored, if it fits within the bound on per-Session state: a
+///   Session's first write to the bucket counts the whole copy it leaves. A
+///   write that does not fit answers 507, and counts as refused.
+/// - The answer is the item stored, or the item removed: 201 with
+///   `Location` for a create, else 200.
 ///
 /// A write that cannot be applied answers 400 `body is not a JSON object`,
 /// `invalid key` or `key does not match the path`, 404 `no item with this
@@ -208,18 +208,21 @@ fn Engine::crud_write(
   let item = crud_apply(working, bucket, key_member, call, incoming, draw) catch {
     failure => return crud_refused(crud, stub, call, failure)
   }
-  let space_growth = self.store.space_growth(mock, session)
-  let growth = space_growth + working.growth()
-  if !self.state.fits(growth) {
-    working.undo()
-    let message = self.state.refuse(growth)
+  if self.store.take(
+      mock,
+      session,
+      none_written,
+      [],
+      Some(working),
+      before=None,
+    )
+    is Some(message) {
     return {
       plan: crud_failed(crud, 507, state_limit_body(stub, message)),
       call,
       written: no_buckets_written,
     }
   }
-  working.store(self.store, mock, session, space_growth~)
   crud_stored(crud, bucket.name, key_member, call, item)
 }
 
