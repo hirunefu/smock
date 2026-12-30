@@ -1755,7 +1755,7 @@ let no_match_names_set_by_smock : Array[String] = [
 /// (`File::check_metadata_name`, `File::metadata_value`): the names are
 /// returned in lower case, as HTTP/2 sends them, and a `-bin` value as
 /// written without its base64 padding. With `templated`, the values are
-/// templates, whose rendered values the engine checks.
+/// templates, whose rendered values `Templates::render` checks.
 fn File::read_headers(
   self : File,
   pointer : String,

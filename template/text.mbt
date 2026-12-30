@@ -82,7 +82,7 @@ priv enum Part {
 }
 
 ///|
-/// A text template, parsed.
+/// A text template: parsed, or a text as written (`Text::as_written`).
 pub struct Text {
   /// The template as written.
   source : String

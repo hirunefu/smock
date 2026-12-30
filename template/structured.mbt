@@ -25,8 +25,9 @@ priv enum Node {
 }
 
 ///|
-/// A structured template, parsed: the `json` of a response or of a
-/// Server-Sent Event, with `template` on.
+/// A structured template, such as the `json` of a response or of a
+/// Server-Sent Event: parsed, or a value as written
+/// (`Structured::as_written`).
 pub struct Structured {
   /// The template as written.
   source : Json
@@ -69,9 +70,10 @@ pub fn Structured::reads_data(self : Structured) -> Bool {
 }
 
 ///|
-/// The value itself, when the whole template is one value with nothing in
-/// it to render, as one as written is, or `None`. An object or an array
-/// that was parsed is never one.
+/// The value, when the template holds it whole, with nothing to render: a
+/// value as written, or a parsed string, number, boolean or null without an
+/// expression. `None` for any other template, so for every parsed object or
+/// array.
 pub fn Structured::written(self : Structured) -> Json? {
   match self.root {
     Static(json) => Some(json)

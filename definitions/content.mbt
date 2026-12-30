@@ -494,6 +494,8 @@ fn LlmTemplates::render(
             id?=call_id,
           )
         Json(json) =>
+          // An object as written is kept, so that a Messages reply need not
+          // read its text back.
           match json.written() {
             Some(object) => @llm.ToolCall(name~, arguments=object, id?=call_id)
             None =>
