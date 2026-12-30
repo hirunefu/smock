@@ -19,13 +19,6 @@ pub(all) struct CheckSettings {
 }
 
 ///|
-/// The settings of `smock check`: those of `smock serve` that decide how
-/// the definitions directory is loaded.
-let check_settings : Array[Setting] = [
-  body_file_dir_setting, template_env_setting, header_size_limit_setting,
-]
-
-///|
 /// The `check` subcommand: the definitions directory as its argument, and
 /// a flag and a variable for every setting.
 pub fn check_command() -> @argparse.Command {
@@ -39,7 +32,7 @@ pub fn check_command() -> @argparse.Command {
         num_args=@argparse.ValueRange::single(),
       ),
     ],
-    options=check_settings.map(option),
+    options=loading_settings.map(option),
   )
 }
 
@@ -48,10 +41,12 @@ pub fn check_command() -> @argparse.Command {
 pub fn CheckSettings::from_matches(
   matches : @argparse.Matches,
 ) -> CheckSettings raise InvalidSetting {
+  let dir = Given::argument(matches, "dir").required()
+  let loading = read_settings(loading_settings, matches)
   {
-    dir: Given::argument(matches, "dir").required(),
-    body_file_dir: Given::setting(matches, body_file_dir_setting.name).inner_path(),
-    template_env: Given::setting(matches, template_env_setting.name).environment_names(),
-    header_size_limit: header_size_limit_value(matches),
+    dir,
+    body_file_dir: loading.body_file_dir,
+    template_env: loading.template_env,
+    header_size_limit: loading.header_size_limit,
   }
 }

@@ -57,9 +57,7 @@ pub fn render_command() -> @argparse.Command {
         about="The definitions directory, read as smock serve reads it.",
         required=true,
       ),
-      option(body_file_dir_setting),
-      option(template_env_setting),
-      option(header_size_limit_setting),
+      ..loading_settings.map(option),
       @argparse.OptionArg(
         "request",
         long="request",
@@ -136,11 +134,12 @@ pub fn RenderSettings::from_matches(
     parse_response_index,
     response_index_reason(),
   )
+  let loading = read_settings(loading_settings, matches)
   {
     dir,
-    body_file_dir: Given::setting(matches, body_file_dir_setting.name).inner_path(),
-    template_env: Given::setting(matches, template_env_setting.name).environment_names(),
-    header_size_limit: header_size_limit_value(matches),
+    body_file_dir: loading.body_file_dir,
+    template_env: loading.template_env,
+    header_size_limit: loading.header_size_limit,
     stub: Given::argument(matches, "stub-id").text().unwrap_or(""),
     request_file,
     time,

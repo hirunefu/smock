@@ -10,11 +10,22 @@ pub(all) enum LogFormat {
 }
 
 ///|
+/// What a `ServeSettings` holds before `--log-format` is read.
+impl Default for LogFormat with fn default() {
+  Json
+}
+
+///|
 /// The settings of `smock serve`. Every setting is a flag, such as
 /// `--port`, with a matching environment variable, such as `SMOCK_PORT`. The
 /// flag wins over the variable, and the variable over the default. Settings
 /// never live in Definition files.
-#derive(Debug)
+///
+/// A new setting is a field here and a row of a table below, which gives its
+/// name, its help, its default and how it is read into its field. `Default`
+/// gives no setting's default: it is what the first row starts from, with
+/// nothing read.
+#derive(Debug, Default)
 pub(all) struct ServeSettings {
   /// The definitions directory, or `None` for no Definition files.
   dir : String?
@@ -115,145 +126,243 @@ pub(all) struct TlsFiles {
 }
 
 ///|
-let serve_settings : Array[Setting] = [
+/// The definitions directory, and the ports with their certificates and
+/// token.
+let listener_settings : Array[Setting] = [
   {
     name: "dir",
     about: "The definitions directory. Without it, smock serves one empty Default Mock.",
     default: None,
+    read: (s, given) => { ..s, dir: given.optional(), },
   },
   {
     name: "port",
     about: "The plain HTTP port. 0 picks a free port.",
     default: Some("8080"),
+    read: (s, given) => { ..s, port: given.port(), },
   },
   {
     name: "tls-port",
     about: "The HTTPS port, separate from the plain port. 0 picks a free port.",
     default: Some("8443"),
+    read: (s, given) => {
+      ..s,
+      tls_port: given.port(others=[("port", s.port)]),
+    },
   },
   {
     name: "tls-cert-file",
     about: "The PEM certificate chain for the HTTPS port: the leaf certificate, then its intermediates. Without it and --tls-key-file, smock generates a self-signed certificate in memory for localhost, 127.0.0.1, ::1 and every Mock Host.",
     default: None,
+    // The next row reads it, since one is refused without the other.
+    read: (s, _) => s,
   },
   {
     name: "tls-key-file",
     about: "The PEM private key of the leaf certificate in --tls-cert-file.",
     default: None,
+    read: (s, given) => {
+      ..s,
+      tls: tls_files(given.other("tls-cert-file"), given),
+    },
   },
   {
     name: "tls-mock-certs",
     about: "Certificates of single Mocks, chosen by SNI: a JSON object that maps each Mock name to its PEM files, such as {\"users\":{\"certFile\":\"/certs/users/tls.crt\",\"keyFile\":\"/certs/users/tls.key\"}}. A handshake whose SNI is a Host of a listed Mock gets that Mock's certificate; any other gets the default certificate: --tls-cert-file, or without it the self-signed one. Empty by default.",
     default: None,
+    read: (s, given) => { ..s, tls_mock_certs: given.mock_certs(), },
   },
   {
     name: "tls-http2",
     about: "Whether the HTTPS port offers HTTP/2 by ALPN: on or off. On, it offers h2, then http/1.1, with every certificate; off, http/1.1 alone. The plain port serves h2c either way.",
     default: Some("on"),
+    read: (s, given) => { ..s, tls_http2: given.on_off(), },
   },
   {
     name: "admin-port",
     about: "The Admin API port, separate from the plain and TLS ports. 0 picks a free port.",
     default: Some("9090"),
+    read: (s, given) => {
+      let others = [("port", s.port), ("tls-port", s.tls_port)]
+      { ..s, admin_port: given.port(others~), }
+    },
   },
   {
     name: "admin-auth",
     about: "Whether the Admin API needs a bearer token: on or off. Turn it off only for local use.",
     default: Some("on"),
+    read: (s, given) => { ..s, admin_auth: given.on_off(), },
   },
   {
     name: "admin-token-file",
     about: "A file that holds the Admin API token. Without it, the token comes from the environment variable SMOCK_ADMIN_TOKEN.",
     default: None,
+    read: (s, given) => { ..s, admin_token_file: given.optional(), },
   },
-  {
-    name: "replicas",
-    about: "How many replicas the deployment runs, from 1 to \{max_replicas}. Above 1, every Admin API response warns that state is per replica.",
-    default: Some("1"),
-  },
+]
+
+///|
+/// How many replicas the Admin API's replica warning tells of.
+let replicas_setting : Setting = {
+  name: "replicas",
+  about: "How many replicas the deployment runs, from 1 to \{max_replicas}. Above 1, every Admin API response warns that state is per replica.",
+  default: Some("1"),
+  read: (s, given) => { ..s, replicas: given.int(min=1, max=max_replicas), },
+}
+
+///|
+/// How a request names its Session.
+let session_settings : Array[Setting] = [
   {
     name: "session-header",
     about: "The request header that carries the Session, as W3C Baggage, on requests and Admin API calls.",
     default: Some("baggage"),
+    read: (s, given) => {
+      let reason = "must be a header name, such as baggage"
+      { ..s, session_header: given.token(reason), }
+    },
   },
   {
     name: "session-member",
     about: "The member of the Session header whose value is the Session key.",
     default: Some("smock-session"),
+    read: (s, given) => {
+      let reason = "must be a W3C Baggage key, such as smock-session"
+      { ..s, session_member: given.token(reason), }
+    },
   },
-  {
-    name: "log-format",
-    about: "The log format: json or mockoon.",
-    default: Some("json"),
-  },
-  body_file_dir_setting,
-  template_env_setting,
-  header_size_limit_setting,
+]
+
+///|
+/// How smock writes its log entries.
+let log_format_setting : Setting = {
+  name: "log-format",
+  about: "The log format: json or mockoon.",
+  default: Some("json"),
+  read: (s, given) => { ..s, log_format: given.log_format(), },
+}
+
+///|
+/// What requests, connections, the Journal and the state may take, and the
+/// seed.
+let limit_settings : Array[Setting] = [
   {
     name: "header-count-limit",
     about: "The most header fields a request may have, from 1 to \{max_size}. More get 431.",
     default: Some("100"),
+    read: (s, given) => {
+      ..s,
+      header_count_limit: given.int(min=1, max=max_size),
+    },
   },
   {
     name: "body-limit",
     about: "The longest request body, in bytes, from 0 to \{max_size}. Longer bodies get 413, and a gRPC call RESOURCE_EXHAUSTED.",
     default: Some("10485760"),
+    read: (s, given) => { ..s, body_limit: given.int(min=0, max=max_size), },
   },
   {
     name: "http2-max-concurrent-streams",
     about: "The most streams an HTTP/2 connection may have in progress at once, from 1 to \{max_http2_streams}. A stream past it is refused with REFUSED_STREAM.",
     default: Some("100"),
+    read: (s, given) => {
+      let streams = given.int(min=1, max=max_http2_streams)
+      { ..s, http2_max_concurrent_streams: streams, }
+    },
   },
   {
     name: "read-timeout-ms",
     about: "How long a request may take to arrive from its first byte to its last, in milliseconds, from 1 to \{max_duration_ms}. Then the connection closes; over HTTP/2, a request that does not arrive in time resets its stream instead.",
     default: Some("30000"),
+    read: (s, given) => {
+      ..s,
+      read_timeout_ms: given.int(min=1, max=max_duration_ms),
+    },
   },
   {
     name: "idle-timeout-ms",
     about: "How long a connection may wait for a request, in milliseconds, from 1 to \{max_duration_ms}. Then it closes.",
     default: Some("60000"),
+    read: (s, given) => {
+      ..s,
+      idle_timeout_ms: given.int(min=1, max=max_duration_ms),
+    },
   },
   {
     name: "write-timeout-ms",
     about: "How long a write to a client may make no progress, as when the client stops reading, in milliseconds, from 1 to \{max_duration_ms}. Then the connection closes.",
     default: Some("30000"),
+    read: (s, given) => {
+      ..s,
+      write_timeout_ms: given.int(min=1, max=max_duration_ms),
+    },
   },
   {
     name: "drain-timeout-ms",
     about: "How long smock may drain after SIGTERM, in milliseconds, from 0 to \{max_duration_ms}: responses in progress, Server-Sent Event streams and delays still running then are cut, and smock exits.",
     default: Some("20000"),
+    read: (s, given) => {
+      ..s,
+      drain_timeout_ms: given.int(min=0, max=max_duration_ms),
+    },
   },
   {
     name: "seed",
     about: "The seed of the process random generator, from 0 to \{max_seed}. Faults of Stubs without their own seed draw from it. Without it, smock picks a seed at startup and logs it.",
     default: None,
+    read: (s, given) => { ..s, seed: given.parsed(parse_seed, seed_reason()), },
   },
   {
     name: "journal",
     about: "Whether smock records the requests it receives in the Journal: on or off. Off, it records none, and Journal queries are refused.",
     default: Some(if journal_defaults.enabled { "on" } else { "off" }),
+    read: (s, given) => { ..s, journal: given.on_off(), },
   },
   {
     name: "journal-max-entries",
     about: "The most entries the Journal holds, from 1 to \{max_size}. Beyond it, the oldest entries are evicted.",
     default: Some(journal_defaults.max_entries.to_string()),
+    read: (s, given) => {
+      ..s,
+      journal_max_entries: given.int(min=1, max=max_size),
+    },
   },
   {
     name: "journal-max-bytes",
     about: "The most bytes the Journal's entries take: each counts 256, two per character of its request line, header fields, names and Near miss values, 32 per value its Near miss keeps from a form or an XML body, and the body bytes it keeps. Beyond it, the oldest entries are evicted. Default: a quarter of the memory limit of smock's cgroup (cgroup v2 memory.max), at least \{min_byte_bound} (1 MiB) and at most \{journal_defaults.max_bytes} (64 MiB); \{journal_defaults.max_bytes} when there is no limit or it cannot be read.",
     default: None,
+    read: (s, given) => { ..s, journal_max_bytes: given.byte_bound(), },
   },
   {
     name: "journal-body-limit",
     about: "The most bytes of a request body a Journal entry keeps, from 0 to \{max_size}; the rest is cut. Its Near miss keeps the values of form fields and XML paths up to the same total, each counting 32 bytes more.",
     default: Some(journal_defaults.body_limit.to_string()),
+    read: (s, given) => {
+      ..s,
+      journal_body_limit: given.int(min=0, max=max_size),
+    },
   },
   {
     name: "state-max-bytes",
     about: "The most bytes the per-Session state of the whole process takes, across every Mock and Session: each Mock and Session that holds Variables counts its Mock name, its Session key and 64; each Variable counts its name, 64, and its value as compact JSON with 16 more per JSON value in it. A request or an Admin API set whose writes would pass it writes nothing and gets 507, and a gRPC call RESOURCE_EXHAUSTED. Scenario state does not count. Default: an eighth of the memory limit of smock's cgroup (cgroup v2 memory.max), at least \{min_byte_bound} (1 MiB) and at most \{@engine.default_state_max_bytes} (64 MiB); \{@engine.default_state_max_bytes} when there is no limit or it cannot be read.",
     default: None,
+    read: (s, given) => { ..s, state_max_bytes: given.byte_bound(), },
   },
+]
+
+///|
+/// The settings of `smock serve`, in the order of its help.
+let serve_settings : Array[Setting] = [
+  ..listener_settings, replicas_setting, ..session_settings, log_format_setting,
+  ..loading_settings, ..limit_settings,
+]
+
+///|
+/// The settings of `smock serve` in the order they are read. Of several
+/// problems, the first in this order is reported.
+let serve_settings_as_read : Array[Setting] = [
+  ..listener_settings, log_format_setting, body_file_dir_setting, ..session_settings,
+  replicas_setting, template_env_setting, header_size_limit_setting, ..limit_settings,
 ]
 
 ///|
@@ -276,91 +385,54 @@ pub fn serve_command() -> @argparse.Command {
 pub fn ServeSettings::from_matches(
   matches : @argparse.Matches,
 ) -> ServeSettings raise InvalidSetting {
-  let given = (name : String) => Given::setting(matches, name)
-  let dir = given("dir").optional()
-  let port = given("port").int(min=0, max=65535)
-  let tls_port = given("tls-port").int(min=0, max=65535)
-  if tls_port != 0 && tls_port == port {
-    raise given("tls-port").refused(
-      "must differ from --port (SMOCK_PORT)",
-      value=tls_port.to_string(),
-    )
+  read_settings(serve_settings_as_read, matches)
+}
+
+///|
+/// A port, 0 for a free one. It differs from each of `others`, ports read
+/// before it with the names of their settings, unless it is 0.
+fn Given::port(
+  self : Given,
+  others~ : Array[(String, Int32)] = [],
+) -> Int32 raise InvalidSetting {
+  let port = self.int(min=0, max=65535)
+  for other in others {
+    let (name, taken) = other
+    if port != 0 && port == taken {
+      raise self.refused(
+        "must differ from --\{name} (\{env_name(name)})",
+        value=port.to_string(),
+      )
+    }
   }
-  let tls = match
-    (given("tls-cert-file").optional(), given("tls-key-file").optional()) {
+  port
+}
+
+///|
+/// The certificate and key files of the TLS port, or `None` when neither is
+/// given: one needs the other.
+fn tls_files(cert : Given, key : Given) -> TlsFiles? raise InvalidSetting {
+  match (cert.optional(), key.optional()) {
     (Some(cert_file), Some(key_file)) => Some({ cert_file, key_file, })
     (None, None) => None
-    (Some(_), None) =>
-      raise given("tls-cert-file").refused(
-        "needs --tls-key-file (\{env_name("tls-key-file")}) as well",
-      )
-    (None, Some(_)) =>
-      raise given("tls-key-file").refused(
-        "needs --tls-cert-file (\{env_name("tls-cert-file")}) as well",
-      )
+    (Some(_), None) => raise cert.refused(needs(key))
+    (None, Some(_)) => raise key.refused(needs(cert))
   }
-  let tls_mock_certs = given("tls-mock-certs").mock_certs()
-  let tls_http2 = given("tls-http2").on_off()
-  let admin_port = given("admin-port").int(min=0, max=65535)
-  if admin_port != 0 && admin_port == port {
-    raise given("admin-port").refused(
-      "must differ from --port (SMOCK_PORT)",
-      value=admin_port.to_string(),
-    )
-  }
-  if admin_port != 0 && admin_port == tls_port {
-    raise given("admin-port").refused(
-      "must differ from --tls-port (SMOCK_TLS_PORT)",
-      value=admin_port.to_string(),
-    )
-  }
-  let admin_auth = given("admin-auth").on_off()
-  let admin_token_file = given("admin-token-file").optional()
-  let log_format = match given("log-format").text() {
+}
+
+///|
+/// Why a setting is refused without `other`.
+fn needs(other : Given) -> String {
+  "needs --\{other.name} (\{env_name(other.name)}) as well"
+}
+
+///|
+/// The name of a log format.
+fn Given::log_format(self : Given) -> LogFormat raise InvalidSetting {
+  match self.text() {
     Some("json") => Json
     Some("mockoon") => Mockoon
-    _ => raise given("log-format").refused("must be json or mockoon")
-  }
-  let body_file_dir = given("body-file-dir").inner_path()
-  let session_header = given("session-header").token(
-    "must be a header name, such as baggage",
-  )
-  let session_member = given("session-member").token(
-    "must be a W3C Baggage key, such as smock-session",
-  )
-  {
-    dir,
-    port,
-    tls_port,
-    tls,
-    tls_mock_certs,
-    tls_http2,
-    admin_port,
-    admin_auth,
-    admin_token_file,
-    replicas: given("replicas").int(min=1, max=max_replicas),
-    session_header,
-    session_member,
-    log_format,
-    body_file_dir,
-    template_env: given("template-env").environment_names(),
-    header_size_limit: header_size_limit_value(matches),
-    header_count_limit: given("header-count-limit").int(min=1, max=max_size),
-    body_limit: given("body-limit").int(min=0, max=max_size),
-    http2_max_concurrent_streams: given("http2-max-concurrent-streams").int(
-      min=1,
-      max=max_http2_streams,
-    ),
-    read_timeout_ms: given("read-timeout-ms").int(min=1, max=max_duration_ms),
-    idle_timeout_ms: given("idle-timeout-ms").int(min=1, max=max_duration_ms),
-    write_timeout_ms: given("write-timeout-ms").int(min=1, max=max_duration_ms),
-    drain_timeout_ms: given("drain-timeout-ms").int(min=0, max=max_duration_ms),
-    seed: given("seed").parsed(parse_seed, seed_reason()),
-    journal: given("journal").on_off(),
-    journal_max_entries: given("journal-max-entries").int(min=1, max=max_size),
-    journal_max_bytes: given("journal-max-bytes").byte_bound(),
-    journal_body_limit: given("journal-body-limit").int(min=0, max=max_size),
-    state_max_bytes: given("state-max-bytes").byte_bound(),
+    _ => raise self.refused("must be json or mockoon")
   }
 }
 

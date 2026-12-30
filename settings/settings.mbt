@@ -30,12 +30,32 @@ pub fn InvalidSetting::message(self : InvalidSetting) -> String {
 }
 
 ///|
-/// A setting: its name (the flag without `--`), what it does and its
-/// default. Later settings are added to `serve_settings`.
+/// A setting of `smock serve`: a flag with a matching variable.
 priv struct Setting {
+  /// Its name: the flag without `--`.
   name : String
+  /// What it does, as the help says it.
   about : String
+  /// Its value when neither the flag nor the variable gives one, if it has
+  /// one.
   default : String?
+  /// The settings read before it with its own field set to what it was
+  /// given, once that is checked.
+  read : (ServeSettings, Given) -> ServeSettings raise InvalidSetting
+}
+
+///|
+/// Reads and checks the settings `rows` from `matches`, in their order, and
+/// leaves every other setting unread. The first problem is raised.
+fn read_settings(
+  rows : Array[Setting],
+  matches : @argparse.Matches,
+) -> ServeSettings raise InvalidSetting {
+  let mut settings : ServeSettings = Default::default()
+  for row in rows {
+    settings = (row.read)(settings, Given::setting(matches, row.name))
+  }
+  settings
 }
 
 ///|
@@ -45,6 +65,7 @@ let body_file_dir_setting : Setting = {
   name: "body-file-dir",
   about: "The body-file subdirectory of the definitions directory.",
   default: Some("files"),
+  read: (s, given) => { ..s, body_file_dir: given.inner_path(), },
 }
 
 ///|
@@ -55,6 +76,7 @@ let template_env_setting : Setting = {
   name: "template-env",
   about: "The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default.",
   default: None,
+  read: (s, given) => { ..s, template_env: given.environment_names(), },
 }
 
 ///|
@@ -65,7 +87,18 @@ let header_size_limit_setting : Setting = {
   name: "header-size-limit",
   about: "The most bytes a request head (request line and header fields) may take, from 1 to \{max_size}. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead.",
   default: Some("16384"),
+  read: (s, given) => {
+    ..s,
+    header_size_limit: given.int(min=1, max=max_size),
+  },
 }
+
+///|
+/// The settings of smock serve that decide how the definitions directory is
+/// loaded, which smock check and smock render take too.
+let loading_settings : Array[Setting] = [
+  body_file_dir_setting, template_env_setting, header_size_limit_setting,
+]
 
 ///|
 /// The environment variable of a setting: `SMOCK_` and its name in upper

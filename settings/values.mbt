@@ -40,6 +40,13 @@ fn Given::argument(matches : @argparse.Matches, name : String) -> Given {
 }
 
 ///|
+/// What the same command gives the setting, option or argument `name`, of
+/// the same kind.
+fn Given::other(self : Given, name : String) -> Given {
+  { ..self, name, }
+}
+
+///|
 /// The value as given, or `None` without one and without a default.
 fn Given::text(self : Given) -> String? {
   match self.matches.values.get(self.name) {
@@ -237,17 +244,6 @@ fn decimal(text : String) -> UInt64? {
 ///|
 /// The largest size limit: 1 GiB. A request is held in memory whole.
 let max_size : Int32 = 1024 * 1024 * 1024
-
-///|
-/// The value of `--header-size-limit`, from 1 to `max_size`.
-fn header_size_limit_value(
-  matches : @argparse.Matches,
-) -> Int32 raise InvalidSetting {
-  Given::setting(matches, header_size_limit_setting.name).int(
-    min=1,
-    max=max_size,
-  )
-}
 
 ///|
 /// Whether `name` is an environment variable name templates may read:
