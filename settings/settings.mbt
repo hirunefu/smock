@@ -59,48 +59,6 @@ fn read_settings(
 }
 
 ///|
-/// The body-file subdirectory: a setting of smock serve that smock check
-/// and smock render share, as they share `template_env_setting`.
-let body_file_dir_setting : Setting = {
-  name: "body-file-dir",
-  about: "The body-file subdirectory of the definitions directory.",
-  default: Some("files"),
-  read: (s, given) => { ..s, body_file_dir: given.inner_path(), },
-}
-
-///|
-/// The environment variables templates may read: a setting of smock serve
-/// that smock check and smock render share, so that all three load a
-/// directory the same way.
-let template_env_setting : Setting = {
-  name: "template-env",
-  about: "The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default.",
-  default: None,
-  read: (s, given) => { ..s, template_env: given.environment_names(), },
-}
-
-///|
-/// The most bytes a request head may take, and each block of a gRPC
-/// reply's metadata: a setting of smock serve that smock check and smock
-/// render share, since a static reply over it does not load.
-let header_size_limit_setting : Setting = {
-  name: "header-size-limit",
-  about: "The most bytes a request head (request line and header fields) may take, from 1 to \{max_size}. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead.",
-  default: Some("16384"),
-  read: (s, given) => {
-    ..s,
-    header_size_limit: given.int(min=1, max=max_size),
-  },
-}
-
-///|
-/// The settings of smock serve that decide how the definitions directory is
-/// loaded, which smock check and smock render take too.
-let loading_settings : Array[Setting] = [
-  body_file_dir_setting, template_env_setting, header_size_limit_setting,
-]
-
-///|
 /// The environment variable of a setting: `SMOCK_` and its name in upper
 /// case, with `_` for `-`.
 fn env_name(name : String) -> String {
