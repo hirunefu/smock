@@ -156,6 +156,57 @@ test "conditions on a FieldMask, the wrappers and Empty: a FloatValue is rounded
 }
 
 ///|
+test "conditions in the printed forms hold for the messages protoc encodes, as smock decodes them: at a type's default when it is set, and never when it is left out" {
+  // fixtures/protobuf/wellknown/known.binpb, known-defaults.binpb, which sets
+  // every field at its type's default, and an empty message.
+  let messages = [
+    "0a0b0898eddbc806108094ef3a121608fdffffffffffffffff0110809be588ffffffffff011a1e0a09757365725f6e616d650a11616464726573732e636974795f6e616d65220909000000000000f83f2a050d0ad71f41320a08ffffffffffffffff7f3a0b08ffffffffffffffffff01420b0880808080f8ffffffff014a0608ffffffff0f520208015a050a03546f6d62040a02fbff6a00720b088092b8c398feffffff01720d08ff82d1ffaf0710ff93ebdc037a150a0472656164120d0880bcaece970910ff93ebdc037a0c0a057772697465120310e8078201020801820100",
+    "0a0012001a0022002a0032003a0042004a0052005a0062006a00", "",
+  ].map(octets => printed_message(wellknown_set, "wellknown.Known", octets))
+  inspect(
+    grpc_verdicts(
+      "leases",
+      wellknown_set,
+      (
+        #|  - id: known
+        #|    mock: leases
+        #|    request:
+        #|      path: /wellknown.Leases/Know
+        #|      body:
+        #|        json:
+        #|          at: "2025-11-14T09:30:00.123456Z"
+        #|          ttl: "-3.250s"
+        #|          mask: userName,address.cityName
+        #|          aFloat: 9.99
+        #|          an_int64: 9223372036854775807
+        #|          aBytes: "+/8="
+        #|          nothing: {}
+        #|          history: { $includes: "9999-12-31T23:59:59.999999999Z" }
+        #|          limits: { write: "0.000001s" }
+        #|          ids: [1, 0]
+        #|    response: {}
+        #|  - id: defaults
+        #|    mock: leases
+        #|    request:
+        #|      path: /wellknown.Leases/Know
+        #|      body: { json: { at: "1970-01-01T00:00:00Z", ttl: "0s", mask: "", aFloat: 0, aString: "", nothing: {} } }
+        #|    response: {}
+        #|  - id: none
+        #|    mock: leases
+        #|    request: { path: /wellknown.Leases/Know, body: { json: { at: { $exists: false }, history: [] } } }
+        #|    response: {}
+      ),
+      messages,
+    ),
+    content=(
+      #|known: {"at":"2025-11-14T09:30:00.123456Z","ttl":"-3.250s","mask":"userName,address.cityName","aFloat":9.99,"anInt64":9223372036854775807,"aBytes":"+/8=","nothing":{},"history":{"$includes":"9999-12-31T23:59:59.999999999Z"},"limits":{"write":"0.000001s"},"ids":[1,0]} true false false
+      #|defaults: {"at":"1970-01-01T00:00:00Z","ttl":"0s","mask":"","aFloat":0,"aString":"","nothing":{}} false true false
+      #|none: {"at":{"$exists":false},"history":[]} false false true
+    ),
+  )
+}
+
+///|
 test "a well-known type as a method's whole input or output is served: its condition is checked in its form, and its static reply is encoded" {
   inspect(
     leases(

@@ -325,6 +325,10 @@ test "fields that make no sense on a gRPC Stub are refused at load, each at its 
         #|    mock: greeter
         #|    request: { path: /helloworld.Greeter/SayHello, body: { xml: {} } }
         #|    response: {}
+        #|  - id: llm
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    response: { llm: { api: openai-chat, text: hi } }
       ),
     ),
     content=(
@@ -339,6 +343,7 @@ test "fields that make no sense on a gRPC Stub are refused at load, each at its 
       #|a.yaml: /stubs/1/responses/2/llm: makes no sense on a gRPC Stub: an LLM reply is written in an LLM API's HTTP wire form
       #|a.yaml: /stubs/2/request/body/form: makes no sense on a gRPC Stub: a call's message is matched as JSON, with a json condition
       #|a.yaml: /stubs/3/request/body/xml: makes no sense on a gRPC Stub: a call's message is matched as JSON, with a json condition
+      #|a.yaml: /stubs/4/response/llm: makes no sense on a gRPC Stub: an LLM reply is written in an LLM API's HTTP wire form
     ),
   )
 }

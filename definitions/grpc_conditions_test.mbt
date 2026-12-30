@@ -547,6 +547,155 @@ fn grpc_verdicts(
 }
 
 ///|
+/// The message that protoc encoded as `octets`, in hex, a `message` of the set
+/// `set`, as smock prints it: the JSON text that a call's Stubs see.
+fn printed_message(
+  set : String,
+  message : String,
+  octets : String,
+) -> String raise {
+  let set = @protobuf.read_descriptor_set(set_bytes(set))
+  guard set.find_message(message) is Some(type_) else {
+    fail("no type \{message}")
+  }
+  let json = @protobuf.decode_json(
+    set,
+    type_,
+    @hex.decode(octets),
+    limit=1024 * 1024,
+  )
+  @utf8.decode(json)
+}
+
+///|
+test "conditions by proto names, enum numbers and aliases, on a map's integer keys and on floats hold for the messages protoc encodes, as smock decodes them" {
+  // fixtures/protobuf/users/query.binpb, ratio-9-99.binpb and
+  // ratio-16777217.binpb, which protoc encodes from the .txtpb files beside
+  // them.
+  let messages = [
+    "082a10011dcdcccc3d2202fbff2a0908071205736576656e320201023a150a03546f6d120e0a0a6d6174685f73636f7265105a42050a03416e6e",
+    "082a1d0ad71f41", "082a1d0000804b",
+  ].map(octets => printed_message(users_set, "users.Query", octets))
+  inspect(
+    messages.join("\n"),
+    content=(
+      #|{"userId":42,"status":"ACTIVE","ratio":0.1,"token":"+/8=","labels":{"7":"seven"},"history":["ACTIVE","SUSPENDED"],"profile":{"displayName":"Tom","scores":{"math_score":90}},"friends":[{"displayName":"Ann","scores":{}}]}
+      #|{"userId":42,"status":"STATUS_UNSPECIFIED","ratio":9.99,"token":"","labels":{},"history":[],"friends":[]}
+      #|{"userId":42,"status":"STATUS_UNSPECIFIED","ratio":16777216,"token":"","labels":{},"history":[],"friends":[]}
+    ),
+  )
+  inspect(
+    grpc_verdicts(
+      "users",
+      users_set,
+      (
+        #|  - id: proto-names
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { user_id: 42, profile: { display_name: Tom, scores: { math_score: 90 } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: enum-numbers
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { status: 1, history: [1, 2] } } }
+        #|    response: { json: { id: found } }
+        #|  - id: enum-alias
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { status: ENABLED, history: { $includes: ENABLED } } }
+        #|    response: { json: { id: found } }
+        #|  - id: data-keys
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { labels: { "7": seven }, friends: { $includes: { displayName: Ann } }, token: "+/8=" } }
+        #|    response: { json: { id: found } }
+        #|  - id: tenth
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { ratio: 0.1 } } }
+        #|    response: { json: { id: found } }
+        #|  - id: nine-ninety-nine
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { ratio: 9.99 } } }
+        #|    response: { json: { id: found } }
+        #|  - id: rounded
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { ratio: 16777217 } } }
+        #|    response: { json: { id: found } }
+      ),
+      messages,
+    ),
+    content=(
+      #|proto-names: {"userId":42,"profile":{"displayName":"Tom","scores":{"math_score":90}}} true false false
+      #|enum-numbers: {"status":"ACTIVE","history":["ACTIVE","SUSPENDED"]} true false false
+      #|enum-alias: {"status":"ACTIVE","history":{"$includes":"ACTIVE"}} true false false
+      #|data-keys: {"labels":{"7":"seven"},"friends":{"$includes":{"displayName":"Ann"}},"token":"+/8="} true false false
+      #|tenth: {"ratio":0.1} true false false
+      #|nine-ninety-nine: {"ratio":9.99} false true false
+      #|rounded: {"ratio":16777216} false false true
+    ),
+  )
+}
+
+///|
+test "a field without presence meets a condition on its default, and one with presence $exists only when the message sets it; an enum's number that its type lacks stays a number" {
+  // "A field without presence, such as a plain proto3 `string` or `int32`,
+  // prints even when the message leaves it out", "at its default", and "A
+  // proto3 `optional` field, a member of a oneof, a message field and every
+  // singular field of a proto2 message print only when the message holds
+  // them, even at their default" (docs/grpc/messages.md, "The request message
+  // as JSON"). The messages are an empty one,
+  // fixtures/protobuf/scalars/every-presence.binpb, which sets three fields
+  // with presence at their defaults, order-twice.binpb, which gives its id
+  // twice, and order-newer.binpb, whose status is 7 and which has fields that
+  // an Order lacks.
+  let messages = [
+    printed_message(scalars_set, "scalars.Every", ""),
+    printed_message(scalars_set, "scalars.Every", "aa0100b00100ba0100"),
+    printed_message(scalars_set, "scalars.Order", "0801082a"),
+    printed_message(
+      scalars_set, "scalars.Order", "080518072a070a054b796f746f3206535052494e473a08010000000200000042070a054f73616b61",
+    ),
+  ]
+  inspect(
+    "\{messages[2]}\n\{messages[3]}",
+    content=(
+      #|{"id":42,"price":0,"status":"STATUS_UNSPECIFIED","note":""}
+      #|{"id":5,"price":0,"status":7,"note":"","address":{"city":"Kyoto"}}
+    ),
+  )
+  inspect(
+    grpc_verdicts(
+      "orders",
+      scalars_set,
+      (
+        #|  - id: optional-set
+        #|    mock: orders
+        #|    request: { path: /scalars.Orders/Check, body: { json: { maybeCount: { $exists: true } } } }
+        #|    response: { json: {} }
+        #|  - id: at-defaults
+        #|    mock: orders
+        #|    request:
+        #|      path: /scalars.Orders/Check
+        #|      body: { json: { aDouble: 0, aString: "", aStatus: STATUS_UNSPECIFIED, anAddress: { $exists: false } } }
+        #|    response: { json: {} }
+        #|  - id: unknown-status
+        #|    mock: orders
+        #|    request: { path: /scalars.Orders/Place, body: { json: { status: 7 } } }
+        #|    response: { json: {} }
+      ),
+      messages,
+    ),
+    content=(
+      #|optional-set: {"maybeCount":{"$exists":true}} false true false false
+      #|at-defaults: {"aDouble":0,"aString":"","aStatus":"STATUS_UNSPECIFIED","anAddress":{"$exists":false}} true false false false
+      #|unknown-status: {"status":7} false false false true
+    ),
+  )
+}
+
+///|
 test "a key that names a field is a condition on that field, never a pattern or an operator: with filters.Filter, whose field text has the JSON name pattern, { text: abc } and { pattern: abc } hold for a message whose text is abc, and { text: \"(\" } loads" {
   // The decision of #483: a gRPC condition's object whose only member is a
   // field whose JSON name is `pattern`, or starts with `$`, is a condition on
