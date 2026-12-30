@@ -13,6 +13,12 @@ of each GitHub release include its section
 - `smock --` prints the usage and exits with status 0, as `smock` alone
   does. It printed nothing ([Commands](docs/commands.md#commands),
   [smock#451](https://github.com/hirunefu/smock/issues/451)).
+- When several settings of `smock serve` are wrong at once, the one that it
+  reports is the first in the order of `smock serve --help`. Before,
+  `--log-format` and `--body-file-dir` came ahead of `--replicas`,
+  `--session-header` and `--session-member`
+  ([Settings](docs/running.md#settings),
+  [smock#564](https://github.com/hirunefu/smock/issues/564)).
 
 ### Removed
 
@@ -23,6 +29,13 @@ of each GitHub release include its section
 
 ### Fixed
 
+- A field of a Descriptor set that is not repeated, and whose type has the
+  option `map_entry`, is checked in the type of a gRPC reply as it is in
+  that of a request. No protobuf compiler writes such a field. smock took it
+  for a map in replies, so a Stub loaded though its reply's type reached an
+  editions file or a MessageSet there. That is now a problem at the Stub's
+  `path` ([What is not served](docs/grpc/messages.md#what-is-not-served),
+  [smock#564](https://github.com/hirunefu/smock/issues/564)).
 - `smock serve` starts on a system whose host name is not UTF-8. When a
   `uname` command was on the `PATH`, it exited with status 1 and wrote
   only the name of a decoding error. `Smock-Replica` is now `unknown`
