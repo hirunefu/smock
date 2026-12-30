@@ -35,6 +35,10 @@ A change to smock:
 
 ## Layout
 
+[docs/architecture.md](docs/architecture.md) follows a request through the
+code, says what each package may import, and lists the files to touch for
+each common kind of change. This section says what each directory is.
+
 The repository is a MoonBit workspace (`moon.work`) of seven modules:
 
 | Directory | Module | What it is |
@@ -64,8 +68,7 @@ These packages of `smock/smock` do no I/O, and build for `wasm-gc` too:
   escaping by media type, and structured templates. It parses a template
   once and renders it for a request, the time and one 64-bit draw.
 - `llm`: writes an LLM response in one LLM API's wire form, and holds each
-  API's vocabulary and load checks, an API to a file. It imports neither
-  `definitions` nor `engine`.
+  API's vocabulary and load checks, an API to a file.
 - `importopenapi`: converts an OpenAPI document into a Definition file,
   for `smock import-openapi`. `importopenapi/import.mbt` lists its parts.
 - `serverparsers`: the parsers and checks of `server` that need no I/O,
@@ -114,11 +117,9 @@ These do I/O or bind C, and are native only:
   smock's image holds neither.
 
 A package that does I/O or uses FFI declares `supported_targets = "native"`.
-Every other package also builds for `wasm-gc`, and CI tests it there. The
-protocol modules, the packages that decide a response, those they import,
-the OpenAPI converter and `serverparsers` must stay so:
-`scripts/check-no-io.sh` fails if one of them leaves out `wasm-gc`, reads
-the environment, binds C or imports a package that does I/O.
+Every other package also builds for `wasm-gc`, and CI tests it there. Most
+of them must stay so
+([What each package may import](docs/architecture.md#what-each-package-may-import)).
 
 ### Other directories
 
@@ -259,8 +260,9 @@ comes off its list.
 - Each file of `scripts/grpcurl/calls/` is a grpcurl command and what it
   prints, and the gRPC guide shows only those calls.
 - `e2e/golden/` holds what `smock import-openapi` writes for two
-  documents. A change to the import, or to `openapi/admin.json`, writes
-  them again with the command that the failing test prints.
+  documents. A change to the import, to `openapi/admin.json` or to a part
+  of the Schema that it refers to may change them. The failing test prints
+  the command that writes them again.
 - The goldens in `engine/llm_golden_*_test.mbt` and
   `e2e/mockoon_golden_test.mbt` compare smock's output with the vendors'
   examples and with lines that Mockoon wrote. Each names the differences

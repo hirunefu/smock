@@ -51,8 +51,8 @@ priv struct Form {
 }
 
 ///|
-/// The form of the API: the one place that tells the APIs apart. Each form
-/// is at the top of its API's file.
+/// The form of the API, at the top of its API's file: the one match that
+/// tells the APIs apart. An API must also be in `apis`.
 fn Api::form(self : Api) -> Form {
   match self {
     OpenaiChat => chat_form

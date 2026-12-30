@@ -79,7 +79,9 @@ pub fn SseEvent::SseEvent(
 }
 
 ///|
-/// The members of a response that give its body, at most one of them.
+/// The members of a response that give its body, at most one of them. The
+/// check for a second body, and the check that a gRPC Stub gives no body but
+/// `json`, know only the members listed here.
 let response_bodies : Array[String] = [
   "body", "bodyFile", "json", "events", "llm",
 ]

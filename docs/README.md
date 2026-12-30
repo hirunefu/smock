@@ -175,6 +175,9 @@ such as Mock, Stub and Session.
   describes the modules and packages, the pinned MoonBit toolchain, how
   to build and test smock, what CI runs, what makes a good test, and when
   a test may be removed.
+- [architecture.md](architecture.md) is for a first change to the code: how
+  a request goes from the socket to the Journal, what each package may
+  import, and the files to touch for each kind of change.
 - [bench/README.md](../bench/README.md) describes the release benchmark:
   how to run it on a machine, on GKE Autopilot and in CI, what a run
   writes, and how to compare runs.
