@@ -201,6 +201,53 @@ let not_beside_crud : Array[String] = [
 ]
 
 ///|
+/// Reads a CRUD Stub.
+priv struct CrudReader {
+  mut crud : Crud
+  /// Its members other than `crud`, which it cannot have: they are read as
+  /// an HTTP Stub's, so that their own problems are reported too.
+  others : HttpReader
+}
+
+///|
+fn CrudReader::new(stub : WrittenStub) -> CrudReader {
+  // A `crud` with a problem serves nothing; the Stub is still declared, so
+  // that the problems of its ID and Mock are reported too.
+  let crud : Crud = {
+    bucket: "",
+    path: "/",
+    headers: ReadOnlyArray::from_array([]),
+  }
+  { crud, others: HttpReader::new(stub), }
+}
+
+///|
+impl KindReader for CrudReader with fn read(self, key, value, at) {
+  guard key == "crud" else {
+    return KindReader::read(self.others, key, value, at)
+  }
+  let { file, buckets, .. } = self.others.ordinary.stub
+  if file.read_crud(at, value, buckets~) is Some(crud) {
+    self.crud = crud
+  }
+  true
+}
+
+///|
+impl KindReader for CrudReader with fn serves(self) {
+  let { file, pointer, members, .. } = self.others.ordinary.stub
+  for name in not_beside_crud {
+    if members.contains(name) {
+      file.error(
+        child_pointer(pointer, name),
+        "is not allowed beside \"crud\": a CRUD Stub serves its bucket with no conditions, responses, Scenario clause or writes of its own",
+      )
+    }
+  }
+  Crud(self.crud)
+}
+
+///|
 /// Reads `crud`, the value `json` at `pointer`: an object with the
 /// `bucket` it serves, one of the keyed buckets `buckets` of the Stub's
 /// Mock, its `path`, and optional `headers`. It has none when it has a

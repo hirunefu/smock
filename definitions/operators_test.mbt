@@ -54,7 +54,7 @@ test "a value condition meets one value as a name with that value alone: $not wh
     Ok(snapshot) => snapshot
     Err(diagnostics) => fail(diagnostics.map(d => d.to_string()).join("\n"))
   }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []

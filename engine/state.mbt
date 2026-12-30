@@ -137,30 +137,3 @@ fn value_bytes(value : Json) -> Int64 {
 fn member_bytes(name : String, value : Json) -> Int64 {
   @template.compact_length(Json::string(name)) + 1L + value_bytes(value)
 }
-
-///|
-/// The response to a request whose writes the bound on per-Session state
-/// refused: 507, with what the bound counts, or for a gRPC call (`grpc`),
-/// RESOURCE_EXHAUSTED `state limit reached` in gRPC's form
-/// (`grpc_failure`), as gRPC names a lack of resources.
-fn state_limit_reached(
-  stub : String,
-  message : String,
-  grpc~ : Bool,
-) -> ResponsePlan {
-  if grpc {
-    return grpc_failure(ResourceExhausted, "state limit reached")
-  }
-  json_failure(507, state_limit_body(stub, message))
-}
-
-///|
-/// The body of a 507 for a request of the Stub `stub` whose writes the
-/// bound on per-Session state refused, for the reason `message`.
-fn state_limit_body(stub : String, message : String) -> Json {
-  {
-    "error": "state limit reached",
-    "stub": Json::string(stub),
-    "message": Json::string(message),
-  }
-}

@@ -1,3 +1,7 @@
+// A Stub: what every Stub has, and what it serves, by its kind. Each kind
+// has a file with its types and its reader: http.mbt, grpc.mbt and crud.mbt.
+// HTTP and gRPC Stubs are ordinary Stubs, and what those share is here.
+
 ///|
 /// A Stub from a Definition file: what every Stub has, its ID, its Mock,
 /// its priority and its Faults, and what it serves.
@@ -22,29 +26,35 @@ pub struct Stub {
 /// handles it.
 #derive(Debug, Eq)
 pub enum Serves {
-  /// An ordinary Stub's request conditions, Scenario clause, responses,
-  /// `variables` and `dataWrites`.
-  Ordinary(Ordinary)
+  /// What an HTTP Stub serves, other than a CRUD Stub.
+  Http(Ordinary[HttpResponse])
+  /// What a gRPC Stub serves: calls to `rpc`, the method of its Mock's
+  /// Descriptor set that its exact path names, as
+  /// `/helloworld.Greeter/SayHello` does. `path` is that path: a call
+  /// reaches the Stub by it alone, and no HTTP request does.
+  Grpc(
+    Ordinary[GrpcResponse],
+    path~ : String,
+    rpc~ : @protobuf.MethodDescriptor
+  )
   /// A CRUD Stub's keyed Data bucket, its path and its headers, `crud`.
   Crud(Crud)
 }
 
 ///|
-/// Whether the Stub is a gRPC Stub: an ordinary Stub whose exact path names
-/// a method of its Mock's Descriptor set. Every other Stub, CRUD Stubs
-/// included, is an HTTP Stub.
+/// Whether the Stub is a gRPC Stub. Every other Stub, CRUD Stubs included,
+/// is an HTTP Stub.
 pub fn Stub::is_grpc(self : Stub) -> Bool {
-  self.serves is Ordinary({ grpc_method: Some(_), .. })
+  self.serves is Grpc(_, ..)
 }
 
 ///|
 /// The path of the method that the Stub is on, when it is a gRPC Stub, such
-/// as `/helloworld.Greeter/SayHello`: a gRPC call reaches it by that
-/// `:path` alone. `None` for an HTTP Stub.
+/// as `/helloworld.Greeter/SayHello`. `None` for an HTTP Stub.
 pub fn Stub::grpc_path(self : Stub) -> String? {
   match self.serves {
-    Ordinary(ordinary) => ordinary.grpc_path()
-    Crud(_) => None
+    Grpc(_, path~, ..) => Some(path)
+    Http(_) | Crud(_) => None
   }
 }
 
@@ -53,25 +63,25 @@ pub fn Stub::grpc_path(self : Stub) -> String? {
 /// `scenario`, and none for a CRUD Stub, which has no Scenario clause.
 pub fn Stub::scenario(self : Stub) -> ScenarioClause? {
   match self.serves {
-    Ordinary(ordinary) => ordinary.scenario
+    Http({ scenario, .. }) | Grpc({ scenario, .. }, ..) => scenario
     Crud(_) => None
   }
 }
 
 ///|
-/// What an ordinary Stub serves: the requests that meet its request
-/// conditions, in the states its Scenario clause allows, get one of its
-/// responses, and it writes its Variables and Data buckets when it
-/// matches.
+/// What an ordinary Stub serves, HTTP or gRPC: the requests that meet its
+/// request conditions, in the states its Scenario clause allows, get one of
+/// its responses, and it writes its Variables and Data buckets when it
+/// matches. `R` is a response of its kind.
 #derive(Debug, Eq)
-pub struct Ordinary {
+pub struct Ordinary[R] {
   request : Conditions
   /// The Stub's Scenario clause, if it has `scenario`.
   scenario : ScenarioClause?
   /// The Stub's responses, in the order written, each with its weight. A
   /// matched request gets one of them. A Stub with `response` has that one,
   /// of weight 1.
-  responses : ReadOnlyArray[WeightedResponse]
+  responses : ReadOnlyArray[WeightedResponse[R]]
   /// The sum of the weights of `responses` when the Stub gives `responses`:
   /// a matched request then takes a pick among them. `None` for a Stub with
   /// `response`, which takes no pick.
@@ -82,22 +92,6 @@ pub struct Ordinary {
   /// The writes to Data buckets the Stub makes when it matches, in the
   /// order written, `dataWrites`: none when it has no `dataWrites`.
   data_writes : ReadOnlyArray[DataWrite]
-  /// The method of its Mock's Descriptor set that the Stub's exact path
-  /// names, when it is a gRPC Stub. HTTP requests never match a gRPC Stub.
-  /// `None` for an HTTP Stub.
-  grpc_method : @protobuf.MethodDescriptor?
-}
-
-///|
-/// The path of the method that the Stub is on, when what it serves is a
-/// gRPC Stub's: its exact path, which names `grpc_method`. `None` for an
-/// HTTP Stub's.
-pub fn Ordinary::grpc_path(self : Ordinary) -> String? {
-  guard self.grpc_method is Some(_) &&
-    self.request.path is Some(Has(Exact(path))) else {
-    return None
-  }
-  Some(path)
 }
 
 ///|
@@ -114,14 +108,14 @@ pub struct VariableWrites {
 ///|
 /// Whether the Stub writes any Variable. A Stub that writes none pays only
 /// this test for Variables when it matches.
-pub fn Ordinary::writes_variables(self : Ordinary) -> Bool {
+pub fn[R] Ordinary::writes_variables(self : Ordinary[R]) -> Bool {
   self.variables.names.length() > 0
 }
 
 ///|
 /// Whether the Stub writes to any Data bucket. A Stub that writes to none
 /// pays only this test for `dataWrites` when it matches.
-pub fn Ordinary::writes_data(self : Ordinary) -> Bool {
+pub fn[R] Ordinary::writes_data(self : Ordinary[R]) -> Bool {
   self.data_writes.length() > 0
 }
 
@@ -149,10 +143,10 @@ pub fn is_variable_name(name : String) -> Bool {
 /// request gets it is its weight over the sum of the weights of the Stub's
 /// responses.
 #derive(Debug, Eq)
-pub struct WeightedResponse {
+pub struct WeightedResponse[R] {
   /// An integer from 1 to `max_weight`.
   weight : Int32
-  response : Response
+  response : R
 }
 
 ///|
@@ -165,213 +159,181 @@ pub let max_responses : Int32 = 100
 pub let max_weight : Int32 = 1_000_000
 
 ///|
-/// `stubs`, given in declaration order, in the order they are tried: by
-/// priority, lower numbers first and Stubs without a priority last, then in
-/// declaration order.
-fn in_matching_order(stubs : Array[Stub]) -> Array[Stub] {
-  let indexed = stubs.mapi((i, stub) => (i, stub))
-  indexed.sort_by((a, b) => {
-    match a.1.compare_priority(b.1) {
-      0 => a.0.compare(b.0)
-      order => order
-    }
-  })
-  indexed.map(entry => entry.1)
+/// A Stub being read.
+priv struct WrittenStub {
+  file : File
+  /// The JSON Pointer of the Stub.
+  pointer : String
+  /// The Stub, as written.
+  members : Map[String, Json]
+  /// The Data buckets it may read and write: those of its Mock.
+  buckets : MockBuckets
 }
 
 ///|
-/// How the priorities of two Stubs order them: negative when `self` is
-/// tried before `other`, positive when after, and 0 when their priorities
-/// do not decide. A lower number is tried first, and a Stub without a
-/// priority after every Stub with one. Stubs from Definition files and
-/// Ephemeral Stubs are each ordered by this rule.
-pub fn Stub::compare_priority(self : Stub, other : Stub) -> Int32 {
-  match (self.priority, other.priority) {
-    (Some(p), Some(q)) => p.compare(q)
-    (Some(_), None) => -1
-    (None, Some(_)) => 1
-    (None, None) => 0
+/// The reader of the members that a Stub has for its kind. The members that
+/// every Stub has are read by `File::read_stub`, which gives it the others.
+priv trait KindReader {
+  /// Reads `value`, the member `key` of the Stub, at `at`. Returns whether
+  /// a Stub of the kind has a member of that name.
+  fn read(Self, key : String, value : Json, at : String) -> Bool
+  /// What the Stub serves, once all its members are read. Reports what is
+  /// known to be wrong only then.
+  fn serves(Self) -> Serves
+}
+
+///|
+/// The reader of the Stub's kind, which its members tell wherever they are
+/// written: a CRUD Stub has `crud`, a gRPC Stub names a method
+/// (`File::grpc_method_of`), and any other is an HTTP Stub.
+fn WrittenStub::kind(self : WrittenStub) -> &KindReader {
+  if self.members.contains("crud") {
+    CrudReader::new(self) as &KindReader
+  } else if self.file.grpc_method_of(self.members) is Some(named) {
+    GrpcReader::new(self, named) as &KindReader
+  } else {
+    HttpReader::new(self) as &KindReader
   }
 }
 
 ///|
 /// Reads a Stub. Its ID or its Mock name is `""` when it has no usable one.
 fn File::read_stub(self : File, pointer : String, json : Json) -> Stub? {
-  guard json is Object(stub) else {
+  guard json is Object(members) else {
     self.error(pointer, "must be an object")
     return None
   }
-  let mut id = ""
-  let mut mock = ""
-  let mut priority = None
-  let mut request = no_conditions()
-  let mut response = no_response
-  let mut weighted = None
-  let mut variables = no_variable_writes
-  let mut data_writes = no_data_writes
-  let mut fault = None
-  let mut scenario = None
-  let mut crud = None
-  // The Data buckets it may read and write: those of its Mock, wherever
-  // `mock` is among its members.
-  let mock_buckets = match stub.get("mock") {
+  let buckets = match members.get("mock") {
     Some(String(mock)) => self.buckets.get(mock).unwrap_or(no_mock_buckets)
     _ => no_mock_buckets
   }
-  let buckets = mock_buckets.templates
-  // Whether it is a gRPC Stub, wherever `mock` and `request` are among its
-  // members, which decides how its responses are read.
-  let grpc = self.grpc_method_of(stub)
-  for key, value in stub {
-    let field = child_pointer(pointer, key)
+  let kind = WrittenStub::{ file: self, pointer, members, buckets, }.kind()
+  let mut id = ""
+  let mut mock = ""
+  let mut priority = None
+  let mut fault = None
+  for key, value in members {
+    let at = child_pointer(pointer, key)
     match key {
-      "id" => id = self.name(field, value).unwrap_or("")
-      "mock" => mock = self.name(field, value).unwrap_or("")
-      "request" =>
-        request = self.read_conditions(field, value, grpc=grpc is Some(_))
-      "response" =>
-        response = self.read_response(
-          pointer,
-          field,
-          value,
-          buckets~,
-          descriptor_set=grpc.map(named => named.set),
-        )
-      "responses" =>
-        weighted = Some(
-          self.read_responses(
-            pointer,
-            field,
-            value,
-            buckets~,
-            descriptor_set=grpc.map(named => named.set),
-          ),
-        )
-      "variables" =>
-        variables = self.read_variables(pointer, field, value, buckets~)
-      "dataWrites" =>
-        data_writes = self.read_data_writes(
-          pointer,
-          field,
-          value,
-          buckets=mock_buckets,
-        )
-      "priority" => priority = self.read_priority(field, value)
-      "fault" => fault = self.read_fault(field, value)
-      "scenario" => scenario = self.read_scenario(field, value)
-      "crud" => crud = self.read_crud(field, value, buckets=mock_buckets)
-      _ => self.unknown_field(field)
+      "id" => id = self.name(at, value).unwrap_or("")
+      "mock" => mock = self.name(at, value).unwrap_or("")
+      "priority" => priority = self.read_priority(at, value)
+      "fault" => fault = self.read_fault(at, value)
+      _ => if !kind.read(key, value, at) { self.unknown_field(at) }
     }
   }
-  self.require(stub, pointer, "id")
-  self.require(stub, pointer, "mock")
-  let served = match grpc {
-    Some(named) => self.check_grpc_stub(pointer, stub, named)
-    None => { input: None, output: None, }
+  self.require(members, pointer, "id")
+  self.require(members, pointer, "mock")
+  Some({ id, mock, priority, serves: kind.serves(), fault, })
+}
+
+///|
+/// Reads the members that an ordinary Stub has for being one, HTTP or gRPC.
+/// `R` is what the reader of its kind makes of one of its responses.
+priv struct OrdinaryReader[R] {
+  stub : WrittenStub
+  /// Reads a response, the value at a JSON Pointer. It has none when it is
+  /// not an object, which is reported.
+  read_response : (String, Json) -> R?
+  mut request : Conditions
+  mut scenario : ScenarioClause?
+  /// What `response` gives.
+  mut response : R?
+  /// What `responses` gives, with the sum of the weights.
+  mut responses : (Array[WeightedResponse[R]], Int32)?
+  mut variables : VariableWrites
+  mut data_writes : ReadOnlyArray[DataWrite]
+}
+
+///|
+/// The reader of `stub`, none of whose members is read yet.
+fn[R] OrdinaryReader::new(
+  stub : WrittenStub,
+  read_response : (String, Json) -> R?,
+) -> OrdinaryReader[R] {
+  {
+    stub,
+    read_response,
+    request: no_conditions(),
+    scenario: None,
+    response: None,
+    responses: None,
+    variables: no_variable_writes,
+    data_writes: no_data_writes,
   }
-  if grpc is Some(_) {
-    // Its exact conditions on binary metadata are matched as a call's
-    // values reach the Stubs, without their padding.
-    request = unpadded_conditions(request)
-  }
-  if grpc is Some(named) {
-    // Its `json` condition is read once its input type is known: checked
-    // against it, and matched as smock prints a call's message, when it is
-    // served.
-    request = self.grpc_conditions(
-      child_pointer(pointer, "request"),
-      stub,
-      request,
-      named.set,
-      served.input,
-    )
-  }
-  if grpc is Some(named) && served.output is Some(output) {
-    // Its static replies, encoded with its output type, are kept. An
-    // error has no reply message.
-    if stub.get("response") is Some(json) && !response.is_grpc_error() {
-      response = {
-        ..response,
-        encoded: self.encode_reply(
-          child_pointer(pointer, "response"),
-          json,
-          named.set,
-          output,
-        ),
-      }
-    }
-    if weighted is Some((responses, _)) &&
-      stub.get("responses") is Some(Array(items)) {
-      let at = child_pointer(pointer, "responses")
-      for i, item in items {
-        if !responses[i].response.is_grpc_error() {
-          let weighted = responses[i]
-          responses[i] = {
-            ..weighted,
-            response: {
-              ..weighted.response,
-              encoded: self.encode_reply(
-                child_pointer(at, i.to_string()),
-                item,
-                named.set,
-                output,
-              ),
-            },
-          }
-        }
-      }
-    }
-  }
-  if stub.contains("crud") {
-    // A CRUD Stub has `crud` in place of conditions, responses, a Scenario
-    // clause and writes of its own.
-    for name in not_beside_crud {
-      if stub.contains(name) {
-        self.error(
-          child_pointer(pointer, name),
-          "is not allowed beside \"crud\": a CRUD Stub serves its bucket with no conditions, responses, Scenario clause or writes of its own",
-        )
-      }
-    }
-    // A `crud` with a problem serves nothing; the Stub is still declared,
-    // so that the problems of its ID and Mock are reported too.
-    let crud = crud.unwrap_or({
-      bucket: "",
-      path: "/",
-      headers: ReadOnlyArray::from_array([]),
-    })
-    return Some({ id, mock, priority, serves: Crud(crud), fault, })
-  }
-  match (stub.contains("response"), stub.contains("responses")) {
-    (true, true) =>
-      self.error(
-        pointer, "has \"response\" and \"responses\"; give exactly one of them",
+}
+
+///|
+/// Reads a member of the Stub, as `KindReader::read` says.
+fn[R] OrdinaryReader::read(
+  self : OrdinaryReader[R],
+  key : String,
+  value : Json,
+  at : String,
+) -> Bool {
+  let { file, pointer, buckets, .. } = self.stub
+  match key {
+    "request" =>
+      self.request = file.read_conditions(at, value, (at, json) => {
+        file.read_json_condition(at, json)
+      })
+    "response" => self.response = (self.read_response)(at, value)
+    "responses" =>
+      self.responses = Some(file.read_responses(at, value, self.read_response))
+    "variables" =>
+      self.variables = file.read_variables(
+        pointer,
+        at,
+        value,
+        buckets=buckets.templates,
       )
-    (false, false) =>
-      self.error(pointer, "needs \"response\", \"responses\" or \"crud\"")
-    _ => ()
+    "dataWrites" =>
+      self.data_writes = file.read_data_writes(pointer, at, value, buckets~)
+    "scenario" => self.scenario = file.read_scenario(at, value)
+    _ => return false
+  }
+  true
+}
+
+///|
+/// What the Stub serves, with each of its responses finished by `finish`.
+/// Reports a Stub that gives both or neither of `response` and `responses`.
+fn[R, S] OrdinaryReader::serves(
+  self : OrdinaryReader[R],
+  finish : (R) -> S,
+) -> Ordinary[S] {
+  let finish_weighted = (response : WeightedResponse[R]) => WeightedResponse::{
+    weight: response.weight,
+    response: finish(response.response),
   }
   // A Stub with `response` has that one response, of weight 1, and takes
   // no pick.
-  let (responses, total_weight) = match weighted {
-    Some((responses, total)) => (responses, Some(total))
-    None => ([{ weight: 1, response, }], None)
+  let single = match self.response {
+    Some(response) => [finish_weighted({ weight: 1, response, })]
+    None => []
   }
-  Some({
-    id,
-    mock,
-    priority,
-    serves: Ordinary({
-      request,
-      scenario,
-      responses: ReadOnlyArray::from_array(responses),
-      total_weight,
-      variables,
-      data_writes,
-      grpc_method: grpc.map(grpc => grpc.rpc),
-    }),
-    fault,
-  })
+  let (responses, total_weight) = match self.responses {
+    Some((responses, total)) => (responses.map(finish_weighted), Some(total))
+    None => (single, None)
+  }
+  let { file, pointer, members, .. } = self.stub
+  match (members.contains("response"), members.contains("responses")) {
+    (true, true) =>
+      file.error(
+        pointer, "has \"response\" and \"responses\"; give exactly one of them",
+      )
+    (false, false) =>
+      file.error(pointer, "needs \"response\", \"responses\" or \"crud\"")
+    _ => ()
+  }
+  {
+    request: self.request,
+    scenario: self.scenario,
+    responses: ReadOnlyArray::from_array(responses),
+    total_weight,
+    variables: self.variables,
+    data_writes: self.data_writes,
+  }
 }
 
 ///|
@@ -431,4 +393,34 @@ fn File::read_priority(self : File, pointer : String, json : Json) -> Int32? {
     max=@int.MAX_VALUE.to_int64(),
   )
   .map(n => n.to_int())
+}
+
+///|
+/// `stubs`, given in declaration order, in the order they are tried: by
+/// priority, lower numbers first and Stubs without a priority last, then in
+/// declaration order.
+fn in_matching_order(stubs : Array[Stub]) -> Array[Stub] {
+  let indexed = stubs.mapi((i, stub) => (i, stub))
+  indexed.sort_by((a, b) => {
+    match a.1.compare_priority(b.1) {
+      0 => a.0.compare(b.0)
+      order => order
+    }
+  })
+  indexed.map(entry => entry.1)
+}
+
+///|
+/// How the priorities of two Stubs order them: negative when `self` is
+/// tried before `other`, positive when after, and 0 when their priorities
+/// do not decide. A lower number is tried first, and a Stub without a
+/// priority after every Stub with one. Stubs from Definition files and
+/// Ephemeral Stubs are each ordered by this rule.
+pub fn Stub::compare_priority(self : Stub, other : Stub) -> Int32 {
+  match (self.priority, other.priority) {
+    (Some(p), Some(q)) => p.compare(q)
+    (Some(_), None) => -1
+    (None, Some(_)) => 1
+    (None, None) => 0
+  }
 }

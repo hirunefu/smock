@@ -92,9 +92,8 @@ fn Decision::template_error(self : Decision) -> TemplateError? {
 /// Decides what `stub`, a Stub of `mock`, answers to the request
 /// `incoming`, which matched it or which a rendering takes as if it had:
 /// received at `now` (milliseconds since the Unix epoch), with the one draw
-/// `draw`. `store` holds the state it reads and writes. `grpc` says that the
-/// request is a gRPC call. `wanted` is the index of the response a rendering
-/// asked for, in place of the pick.
+/// `draw`. `store` holds the state it reads and writes. `wanted` is the
+/// index of the response a rendering asked for, in place of the pick.
 fn decide(
   stub : @definitions.Stub,
   mock : @definitions.Mock,
@@ -102,20 +101,29 @@ fn decide(
   store : SessionStore,
   now~ : Int64,
   draw~ : UInt64,
-  grpc~ : Bool,
   wanted~ : Int32?,
 ) -> Decision {
   match stub.serves {
-    Ordinary(ordinary) =>
+    Http(ordinary) =>
       decide_ordinary(
-        stub,
+        stub.id,
         ordinary,
         mock,
         incoming,
         store,
         now~,
         draw~,
-        grpc~,
+        wanted~,
+      )
+    Grpc(ordinary, ..) =>
+      decide_ordinary(
+        stub.id,
+        ordinary,
+        mock,
+        incoming,
+        store,
+        now~,
+        draw~,
         wanted~,
       )
     Crud(crud) => decide_crud(stub.id, crud, mock, incoming, store, draw)
@@ -123,22 +131,61 @@ fn decide(
 }
 
 ///|
-/// Decides what `stub`, which serves `ordinary`, answers, as `decide` says.
-/// Writes that fail pick no response.
-fn decide_ordinary(
-  stub : @definitions.Stub,
-  ordinary : @definitions.Ordinary,
+/// A response of an ordinary Stub, with what its kind decides: how it is
+/// planned, and the form of smock's own answers in its place. Each kind has
+/// a file: http.mbt and grpc.mbt.
+priv trait Reply {
+  /// The plan of the response for the request `incoming` to `mock`, received
+  /// at `now`, whose one draw is `draw`, without Faults. What it sends is
+  /// kept as written, or rendered from its templates in one rendering for
+  /// the request: `context`, the one that the Stub's writes left, or,
+  /// without one, the request's first (`response_context`). A response as
+  /// written makes none.
+  ///
+  /// Raises `RenderError` when a template cannot be rendered, or what it
+  /// gives cannot be sent: the request then gets `content_failed`.
+  fn plan(
+    Self,
+    incoming : Incoming,
+    context : @template.Context?,
+    mock : @definitions.Mock,
+    store : SessionStore,
+    now~ : Int64,
+    draw~ : UInt64,
+  ) -> ResponsePlan raise @template.RenderError
+  /// smock's answer when `failure` kept the Stub `stub` from serving its
+  /// content.
+  fn content_failed(stub : String, failure : ContentFailure) -> ResponsePlan
+  /// smock's answer when the bound on per-Session state refused the writes
+  /// of the Stub `stub`, for the reason `message`.
+  fn state_limit_reached(stub : String, message : String) -> ResponsePlan
+}
+
+///|
+/// Decides what the ordinary Stub `stub`, which serves `ordinary`, answers,
+/// as `decide` says. Writes that fail pick no response.
+fn[R : Reply] decide_ordinary(
+  stub : String,
+  ordinary : @definitions.Ordinary[R],
   mock : @definitions.Mock,
   incoming : Incoming,
   store : SessionStore,
   now~ : Int64,
   draw~ : UInt64,
-  grpc~ : Bool,
   wanted~ : Int32?,
 ) -> Decision {
   let written = if ordinary.writes_variables() || ordinary.writes_data() {
-    Some(store.write(mock, ordinary, incoming, now~, draw~)) catch {
-      failure => return writes_failed(stub, ordinary, failure, grpc~)
+    Some(
+      store.write(
+        mock,
+        ordinary.variables,
+        ordinary.data_writes,
+        incoming,
+        now~,
+        draw~,
+      ),
+    ) catch {
+      failure => return writes_failed(stub, ordinary, failure)
     }
   } else {
     None
@@ -149,8 +196,7 @@ fn decide_ordinary(
     _ => pick_response(ordinary, draw)
   }
   let mut content_error = None
-  let plan = plan_response(
-    ordinary.responses[response_index.unwrap_or(0)].response,
+  let plan = ordinary.responses[response_index.unwrap_or(0)].response.plan(
     incoming,
     match written {
       Some(written) => Some(written.context)
@@ -160,12 +206,11 @@ fn decide_ordinary(
     store,
     now~,
     draw~,
-    grpc~,
   ) catch {
     RenderError(at~, message~) => {
       let failure : ContentFailure = Template({ at, message, })
-      content_error = Some(ContentError::new(stub, ordinary, failure))
-      content_failed(stub.id, failure, grpc~)
+      content_error = Some(ContentError::new(stub, ordinary.request, failure))
+      R::content_failed(stub, failure)
     }
   }
   match written {
@@ -187,68 +232,43 @@ fn decide_ordinary(
 /// The decision for a request whose writes, those of `stub`, which serves
 /// `ordinary`, were not taken, for the reason `failure`: nothing was
 /// written, and no response is picked.
-fn writes_failed(
-  stub : @definitions.Stub,
-  ordinary : @definitions.Ordinary,
+fn[R : Reply] writes_failed(
+  stub : String,
+  ordinary : @definitions.Ordinary[R],
   failure : WriteFailure,
-  grpc~ : Bool,
 ) -> Decision {
   let failure : ContentFailure = match failure {
     ValueFailed(error) => Template(error)
     ApplyFailed(error) => Data(error)
     StateLimitReached(message) =>
-      return Decision(state_limit_reached(stub.id, message, grpc~))
+      return Decision(R::state_limit_reached(stub, message))
   }
   Decision(
-    content_failed(stub.id, failure, grpc~),
-    content_error=ContentError::new(stub, ordinary, failure),
+    R::content_failed(stub, failure),
+    content_error=ContentError::new(stub, ordinary.request, failure),
   )
 }
 
 ///|
-/// The content error of `stub`, which serves `ordinary` and failed with
-/// `failure`.
+/// The content error of the Stub `stub`, whose request conditions are
+/// `request` and which failed with `failure`.
 fn ContentError::new(
-  stub : @definitions.Stub,
-  ordinary : @definitions.Ordinary,
+  stub : String,
+  request : @definitions.Conditions,
   failure : ContentFailure,
 ) -> ContentError {
-  { stub: stub.id, path: written_path(ordinary), failure, }
+  { stub, path: written_path(request), failure, }
 }
 
 ///|
-/// The path of a Stub that serves `ordinary`, as written: its exact path or
-/// the text of its path pattern. There is none for a Stub with no path
-/// condition.
-fn written_path(ordinary : @definitions.Ordinary) -> String? {
-  match ordinary.request.path {
+/// The path of a Stub whose request conditions are `request`, as written:
+/// its exact path or the text of its path pattern. There is none for a Stub
+/// with no path condition.
+fn written_path(request : @definitions.Conditions) -> String? {
+  match request.path {
     Some(Has(Exact(path))) => Some(path)
     Some(Has(Pattern(pattern))) => Some(pattern.source)
     // A path condition is an exact path or a pattern, never an operator.
     Some(Has(Any) | Not(_) | Exists(_)) | None => None
   }
-}
-
-///|
-/// The answer of the Stub `stub` when `failure` kept it from serving its
-/// content: 500, with what went wrong and where, or for a gRPC call
-/// (`grpc`), INTERNAL in gRPC's form (`grpc_failure`).
-fn content_failed(
-  stub : String,
-  failure : ContentFailure,
-  grpc~ : Bool,
-) -> ResponsePlan {
-  let (error, at) = match failure {
-    Template(error) => (template_failed_message, error.at)
-    Data(error) => ("data write failed", error.at)
-  }
-  if grpc {
-    return grpc_failure(Internal, error)
-  }
-  json_failure(500, {
-    "error": Json::string(error),
-    "stub": Json::string(stub),
-    "at": Json::string(at),
-    "message": Json::string(failure.message()),
-  })
 }

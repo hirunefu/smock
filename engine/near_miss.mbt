@@ -264,10 +264,10 @@ fn Incoming::nearer(
   source : StubSource,
 ) -> (@definitions.Stub, StubSource, Array[Failed])? {
   let failed = match stub.serves {
-    Ordinary(ordinary) => {
-      let failed = self.failed(ordinary.request)
+    Http({ request, scenario, .. }) | Grpc({ request, scenario, .. }, ..) => {
+      let failed = self.failed(request)
       // The state a Stub requires counts after its request conditions.
-      if ordinary.scenario is Some({ name, requires: Some(required), .. }) {
+      if scenario is Some({ name, requires: Some(required), .. }) {
         let current = self.scenario_state(stub.mock, name)
         if current != required {
           failed.push(Failed::Scenario(name~, required~, current~))

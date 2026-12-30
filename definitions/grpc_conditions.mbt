@@ -183,40 +183,29 @@ fn data_key(key : String) -> String {
 }
 
 ///|
-/// `request`, the conditions of the gRPC Stub `stub` at `pointer`, with its
-/// `json` body condition read. When `input`, the input type of its method,
-/// a type of `set`, is served, the condition is checked against it and
-/// normalised, as this file's header says, each problem reported at the
-/// JSON Pointer of the value at fault; when it is not, which is reported
-/// at the Stub's path, the condition is read as any `json` condition is.
-/// A condition with a problem is left out.
-fn File::grpc_conditions(
+/// Reads the `json` condition `json`, at `pointer`, of a gRPC Stub on a
+/// method of `set` whose input type is `input`: checked against it, and
+/// normalised to match a call's message as smock prints it. `None` as
+/// `input` is a type that is not served, which is reported apart: the
+/// condition is then read as any `json` condition. It has none when it is
+/// malformed, and each problem is reported.
+fn File::read_grpc_condition(
   self : File,
   pointer : String,
-  stub : Map[String, Json],
-  request : Conditions,
+  json : Json,
   set : @protobuf.DescriptorSet,
   input : @protobuf.MessageDescriptor?,
-) -> Conditions {
-  guard stub.get("request") is Some(Object(written)) &&
-    written.get("body") is Some(Object(body)) &&
-    body.get("json") is Some(json) else {
-    return request
+) -> JsonCondition? {
+  guard input is Some(input) else {
+    return self.read_json_condition(pointer, json)
   }
-  let at = child_pointer(child_pointer(pointer, "body"), "json")
-  let condition = match input {
-    Some(input) => {
-      let check : ConditionCheck = { file: self, set, reads: true, }
-      check
-      .grpc_condition(at, Whole(input), json)
-      .map(normalised => JsonCondition::{
-        value: deep_copy(normalised.json),
-        expected: normalised.expected,
-      })
-    }
-    None => self.read_json_condition(at, json)
-  }
-  { ..request, body: condition.map(condition => Json(condition)), }
+  let check : ConditionCheck = { file: self, set, reads: true, }
+  check
+  .grpc_condition(pointer, Whole(input), json)
+  .map(normalised => JsonCondition::{
+    value: deep_copy(normalised.json),
+    expected: normalised.expected,
+  })
 }
 
 ///|

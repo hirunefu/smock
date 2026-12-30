@@ -69,3 +69,55 @@ fn metadata_value(name : String, text : String) -> Result[String, String] {
     )
   }
 }
+
+///|
+/// `value`, the rendered value of the field `name`, in lower case, of a
+/// gRPC reply's metadata, as it is sent: as it is, when it holds only
+/// characters from 0x20 to 0x7E, or, for a `-bin` field, without its
+/// padding, when it is standard base64, padded or not.
+///
+/// Raises `RenderError` at `at`, the template's pointer, otherwise: gRPC
+/// metadata cannot carry it.
+fn sent_metadata(
+  name : String,
+  value : String,
+  at : String,
+) -> String raise @template.RenderError {
+  if @grpc.is_binary_name(name) {
+    guard @grpc.unpadded_base64(value) is Some(unpadded) else {
+      raise @template.RenderError(
+        at~,
+        message="the rendered value is not standard base64, which a field whose name ends with -bin holds",
+      )
+    }
+    return if unpadded.length() == value.length() {
+      value
+    } else {
+      unpadded.to_owned()
+    }
+  }
+  for c in value {
+    if c < ' ' || c > '~' {
+      let code = c.to_int().to_string(radix=16).to_upper().pad_start(4, '0')
+      raise @template.RenderError(
+        at~,
+        message="the rendered value holds U+\{code}, and gRPC metadata values hold only characters from 0x20 to 0x7E",
+      )
+    }
+  }
+  value
+}
+
+///|
+/// Renders `fields`, the initial or the trailing metadata of a gRPC reply,
+/// in `context`, and adds them to `out`, as they are sent.
+fn render_metadata(
+  fields : ReadOnlyArray[(String, @template.Text)],
+  context : @template.Context,
+  out : Array[(String, String)],
+) -> Unit raise @template.RenderError {
+  for i in 0..<fields.length() {
+    let (name, text) = fields[i]
+    out.push((name, sent_metadata(name, text.render(context), text.pointer)))
+  }
+}

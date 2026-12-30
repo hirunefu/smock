@@ -2,18 +2,15 @@
 // Descriptor set, as `/helloworld.Greeter/SayHello` names `SayHello` of the
 // service `helloworld.Greeter`. It is an ordinary Stub that carries its
 // method. HTTP requests never match it, and it is shadowed only by gRPC
-// Stubs. It is checked against its method's types when the files load,
-// the fields that make no sense on it, and those the branch cannot serve
-// yet, are refused, and its static replies are encoded with its output
-// type.
+// Stubs. It is checked against its method's types when the files load, and
+// the fields that make no sense on it are refused. Its replies are in
+// grpc_reply.mbt, and its `json` condition in grpc_conditions.mbt.
 
 ///|
-/// The method a Stub's exact path names in a Descriptor set, with its name
-/// as the path gives it.
+/// The method a Stub's exact path names in a Descriptor set.
 priv struct NamedMethod {
-  /// The path without its leading `/`, such as
-  /// `helloworld.Greeter/SayHello`.
-  name : String
+  /// The path, such as `/helloworld.Greeter/SayHello`.
+  path : String
   /// The method, as the set declares it.
   rpc : @protobuf.MethodDescriptor
   /// The set.
@@ -24,18 +21,68 @@ priv struct NamedMethod {
 /// The method that `stub`, a Stub as written, names in its Mock's set, if
 /// it is a gRPC Stub: its `mock` names a Mock with a set, and its exact
 /// `request.path` names a method of it: `/`, a service's full name, `/`
-/// and the name of one of its methods. A CRUD Stub is never one: it has no
-/// request path.
+/// and the name of one of its methods.
 fn File::grpc_method_of(self : File, stub : Map[String, Json]) -> NamedMethod? {
-  guard !stub.contains("crud") &&
-    stub.get("mock") is Some(String(mock)) &&
+  guard stub.get("mock") is Some(String(mock)) &&
     self.sets.by_mock.get(mock) is Some(set) &&
     stub.get("request") is Some(Object(request)) &&
     request.get("path") is Some(String(path)) &&
     set.find_method(path) is Some(rpc) else {
     return None
   }
-  Some({ name: path[1:].to_owned(), rpc, set, })
+  Some({ path, rpc, set, })
+}
+
+///|
+/// Reads a gRPC Stub.
+priv struct GrpcReader {
+  named : NamedMethod
+  /// Its responses are finished once the output type of its method is known
+  /// to be served.
+  ordinary : OrdinaryReader[(@protobuf.MessageDescriptor?) -> GrpcResponse]
+  /// Its `json` condition and the JSON Pointer of it, read once the input
+  /// type of its method is known to be served.
+  mut json_condition : (String, Json)?
+}
+
+///|
+fn GrpcReader::new(stub : WrittenStub, named : NamedMethod) -> GrpcReader {
+  {
+    named,
+    ordinary: OrdinaryReader::new(stub, (at, json) => {
+      stub.read_grpc_response(at, json, named.set)
+    }),
+    json_condition: None,
+  }
+}
+
+///|
+impl KindReader for GrpcReader with fn read(self, key, value, at) {
+  guard key == "request" else { return self.ordinary.read(key, value, at) }
+  let file = self.ordinary.stub.file
+  self.ordinary.request = file.read_conditions(at, value, (at, json) => {
+    self.json_condition = Some((at, json))
+    None
+  })
+  true
+}
+
+///|
+impl KindReader for GrpcReader with fn serves(self) {
+  let { named: { path, rpc, set, } as named, ordinary, json_condition, } = self
+  let { file, pointer, members, .. } = ordinary.stub
+  let served = file.check_grpc_stub(pointer, members, named)
+  // Its exact conditions on binary metadata are matched as a call's values
+  // reach the Stubs, without their padding.
+  let request = unpadded_conditions(ordinary.request)
+  ordinary.request = match json_condition {
+    Some((at, json)) => {
+      let condition = file.read_grpc_condition(at, json, set, served.input)
+      { ..request, body: condition.map(condition => Json(condition)), }
+    }
+    None => request
+  }
+  Grpc(ordinary.serves(finish => finish(served.output)), path~, rpc~)
 }
 
 ///|
@@ -63,7 +110,7 @@ fn File::check_grpc_stub(
   if streaming is Some(streaming) {
     self.error(
       path,
-      "the method \{named.name} is \{streaming}, and smock serves only unary methods: streaming methods are planned for R3",
+      "the method \{named.path[1:]} is \{streaming}, and smock serves only unary methods: streaming methods are planned for R3",
     )
     return { input: None, output: None, }
   }
@@ -81,37 +128,6 @@ fn File::check_grpc_stub(
       None
     },
   }
-}
-
-///|
-/// The reply message of `json`, a gRPC Stub's response at `pointer`,
-/// encoded with `output`, a type of `set`: its `json`, read as ProtoJSON,
-/// or an empty message without one. `None` for a templated response, whose
-/// message is encoded once rendered, and for a reply that is not a message
-/// of the type, which is reported at the JSON Pointer of the value at
-/// fault.
-fn File::encode_reply(
-  self : File,
-  pointer : String,
-  json : Json,
-  set : @protobuf.DescriptorSet,
-  output : @protobuf.MessageDescriptor,
-) -> EncodedMessage? {
-  guard json is Object(response) else { return None }
-  if response.get("template") is Some(True) {
-    return None
-  }
-  let message = match response.get("json") {
-    Some(json) =>
-      set.encode_json(output, json) catch {
-        EncodeError(pointer=at, message~) => {
-          self.error(child_pointer(pointer, "json") + at, message)
-          return None
-        }
-      }
-    None => b""
-  }
-  Some({ output, message, })
 }
 
 ///|

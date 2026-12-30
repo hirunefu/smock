@@ -229,20 +229,36 @@ fn File::read_llm(
       let at = child_pointer(child_pointer(pointer, "error"), "message")
       reader.plain_text(error.1, at)
     })
-    Llm(
-      {
-        declaration,
-        timing,
-        pointer: template_pointer(reader.stub_pointer, pointer),
-      },
-      {
-        id,
-        model,
-        text,
-        tool_calls: ReadOnlyArray::from_array(tool_calls),
-        error_message,
-      },
-    )
+    let templates = LlmTemplates::{
+      id,
+      model,
+      text,
+      tool_calls: ReadOnlyArray::from_array(tool_calls),
+      error_message,
+    }
+    if !templated {
+      self.check_llm_size(pointer, declaration, templates)
+    }
+    let pointer = template_pointer(reader.stub_pointer, pointer)
+    Llm({ declaration, timing, pointer, }, templates)
+  }
+}
+
+///|
+/// Reports at `pointer`, the `llm` of a response as written, a reply whose
+/// JSON reply or stream takes more than `@llm.max_reply_bytes` once
+/// encoded, as `@llm.check_reply_size` finds.
+fn File::check_llm_size(
+  self : File,
+  pointer : String,
+  declaration : @llm.Declaration,
+  templates : LlmTemplates,
+) -> Unit {
+  let strings = templates.render(@template.Context::as_written()) catch {
+    error => failed_as_written(error)
+  }
+  if @llm.check_reply_size(declaration, strings) is Err(message) {
+    self.error(pointer, message)
   }
 }
 

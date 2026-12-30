@@ -54,18 +54,19 @@ priv struct Written {
 let no_buckets_written : ReadOnlyArray[String] = ReadOnlyArray::from_array([])
 
 ///|
-/// The writes, a step of the match decision, for `ordinary`, a Stub of
-/// `mock` that writes Variables or Data buckets, and the request `incoming`,
-/// received at `now`, which took the draw `draw`:
+/// The writes, a step of the match decision, for a Stub of `mock` with the
+/// `variables` `variables` and the `dataWrites` `writes`, one of them at
+/// least, and the request `incoming`, received at `now`, which took the
+/// draw `draw`:
 ///
-/// - Each of its `dataWrites` is checked against the bucket it names, as
+/// - Each of `writes` is checked against the bucket it names, as
 ///   `check_write_buckets` does, before anything renders.
-/// - The value of each of its `variables` is rendered, in the order
-///   written, then the key and the value of each of its `dataWrites`, all
+/// - The value of each of `variables` is rendered, in the order
+///   written, then the key and the value of each of `writes`, all
 ///   against the state from before the request. Each key and value has a
 ///   rendering of its own, with its own bounds, and they draw from the
 ///   request's helper generator in turn.
-/// - The writes of `dataWrites` are applied in order, as if to working
+/// - The data writes are applied in order, as if to working
 ///   copies of the buckets. New `uuid` keys draw from the helper generator
 ///   then, in write order.
 /// - The Variables and the copies are stored at once, if they fit within
@@ -77,13 +78,13 @@ let no_buckets_written : ReadOnlyArray[String] = ReadOnlyArray::from_array([])
 fn SessionStore::write(
   self : SessionStore,
   mock : @definitions.Mock,
-  ordinary : @definitions.Ordinary,
+  variables : @definitions.VariableWrites,
+  writes : ReadOnlyArray[@definitions.DataWrite],
   incoming : Incoming,
   now~ : Int64,
   draw~ : UInt64,
 ) -> Written raise WriteFailure {
   let session = incoming.session
-  let writes = ordinary.data_writes
   check_write_buckets(writes, mock.buckets)
   let before = self.variables_of(mock.name, session)
   let first = first_context(
@@ -94,11 +95,11 @@ fn SessionStore::write(
     vars=before,
     copies=self.copy_values(mock.name, session),
   )
-  let values = Array(capacity=ordinary.variables.values.length())
+  let values = Array(capacity=variables.values.length())
   let write_keys = Array(capacity=writes.length())
   let write_values = Array(capacity=writes.length())
   let last = render_writes(
-    ordinary, first, before, values, write_keys, write_values,
+    variables, writes, first, before, values, write_keys, write_values,
   ) catch {
     RenderError(at~, message~) => raise ValueFailed({ at, message, })
   }
@@ -116,14 +117,7 @@ fn SessionStore::write(
     )
     Some(working)
   }
-  if self.take(
-      mock.name,
-      session,
-      ordinary.variables.names,
-      values,
-      working,
-      before~,
-    )
+  if self.take(mock.name, session, variables.names, values, working, before~)
     is Some(message) {
     raise StateLimitReached(message)
   }
@@ -188,10 +182,10 @@ fn check_write_buckets(
 }
 
 ///|
-/// Renders what `ordinary`, a Stub that writes Variables or Data buckets,
-/// writes: the value of each of its `variables`, in the order written, into
-/// `values`, then the key and the value of each of its `dataWrites`, into
-/// `keys` and `write_values`, all against the state from before the request.
+/// Renders what a Stub writes: the value of each of its `variables`, in the
+/// order written, into `values`, then the key and the value of each of
+/// `writes`, its `dataWrites`, into `keys` and `write_values`, all against
+/// the state from before the request.
 /// `first` is the first rendering for the request, which reads that state,
 /// and `before` the Variables of that state. Each key and value has a
 /// rendering of its own, with its own bounds, and they draw from the
@@ -201,15 +195,15 @@ fn check_write_buckets(
 /// Returns the last rendering, which the response continues from. Raises
 /// `RenderError` when a value or a key fails to render.
 fn render_writes(
-  ordinary : @definitions.Ordinary,
+  variables : @definitions.VariableWrites,
+  writes : ReadOnlyArray[@definitions.DataWrite],
   first : @template.Context,
   before : Map[String, Json]?,
   values : Array[Json],
   keys : Array[String?],
   write_values : Array[Json],
 ) -> @template.Context raise @template.RenderError {
-  let writes = ordinary.data_writes
-  let mut context = render_values(ordinary.variables, first, before, values)
+  let mut context = render_values(variables, first, before, values)
   // Whether `context` has rendered nothing yet: only `first` may not have,
   // when the Stub writes no Variable.
   let mut fresh = values.length() == 0

@@ -104,9 +104,9 @@ fn Incoming::scenario_state(
 /// (`@definitions.Crud::operation`).
 fn Incoming::matches(self : Incoming, stub : @definitions.Stub) -> Bool {
   match stub.serves {
-    Ordinary(ordinary) =>
-      self.meets(ordinary.request) &&
-      (match ordinary.scenario {
+    Http({ request, scenario, .. }) | Grpc({ request, scenario, .. }, ..) =>
+      self.meets(request) &&
+      (match scenario {
         Some({ requires: Some(required), name, .. }) =>
           self.scenario_state(stub.mock, name) == required
         _ => true

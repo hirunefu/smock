@@ -41,7 +41,7 @@ fn shop_conditions(stubs : String) -> String raise {
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           let condition = match stub.serves {
-            Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) =>
+            Grpc({ request: { body: Some(Json(condition)), .. }, .. }, ..) =>
               condition.to_json().stringify()
             _ => "no json condition"
           }

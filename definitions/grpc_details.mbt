@@ -40,7 +40,7 @@ fn File::read_details(
 fn File::encode_details(
   self : File,
   pointer : String,
-  reply : GrpcReply,
+  reply : GrpcEnding,
   set : @protobuf.DescriptorSet,
 ) -> EncodedStatus? {
   let mut served = true

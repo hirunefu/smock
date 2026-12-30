@@ -194,15 +194,15 @@ fn no_conditions() -> Conditions {
 }
 
 ///|
-/// Reads the request conditions of a Stub, the object at `pointer`. With
-/// `grpc`, they are a gRPC Stub's, whose `json` body condition
-/// `File::grpc_conditions` reads once the input type of the Stub's method
-/// is known, and which is not read here.
+/// Reads the request conditions of a Stub, the object at `pointer`.
+/// `read_json` reads the `json` condition of the body, the value at a JSON
+/// Pointer: `File::read_json_condition` does, but a gRPC Stub's is read
+/// against the input type of its method (`File::read_grpc_condition`).
 fn File::read_conditions(
   self : File,
   pointer : String,
   json : Json,
-  grpc~ : Bool = false,
+  read_json : (String, Json) -> JsonCondition?,
 ) -> Conditions {
   guard json is Object(request) else {
     self.error(pointer, "must be an object")
@@ -239,7 +239,7 @@ fn File::read_conditions(
           .read_value_conditions(field, value, header_names=true)
           .map(header => (header.0.to_lower(), header.1))
       "cookies" => cookies = self.read_value_conditions(field, value)
-      "body" => body = self.read_body_condition(field, value, grpc~)
+      "body" => body = self.read_body_condition(field, value, read_json)
       _ => self.unknown_field(field)
     }
   }
@@ -255,15 +255,13 @@ fn File::read_conditions(
 
 ///|
 /// Reads a condition on the request body: an exact text, or an object
-/// holding one of the kinds `body_kinds` lists: a `json` condition, a
-/// pattern, a `form` condition or an `xml` condition. With `grpc`, it is a
-/// gRPC Stub's, whose `json` condition is read later, as
-/// `File::read_conditions` says.
+/// holding one of the kinds `body_kinds` lists: a `json` condition, which
+/// `read_json` reads, a pattern, a `form` condition or an `xml` condition.
 fn File::read_body_condition(
   self : File,
   pointer : String,
   json : Json,
-  grpc~ : Bool,
+  read_json : (String, Json) -> JsonCondition?,
 ) -> BodyCondition? {
   let condition = match json {
     String(text) => return Some(Exact(@utf8.encode(text)))
@@ -278,11 +276,9 @@ fn File::read_body_condition(
     let field = child_pointer(pointer, key)
     match key {
       "json" =>
-        if !grpc {
-          out = self
-            .read_json_condition(field, value)
-            .map(condition => BodyCondition::Json(condition))
-        }
+        out = read_json(field, value).map(condition => {
+          BodyCondition::Json(condition)
+        })
       "pattern" =>
         if self.string(field, value) is Some(source) &&
           self.compile(field, source) is Some(pattern) {
@@ -607,7 +603,9 @@ pub fn request_conditions(json : Json) -> Result[Conditions, Array[Diagnostic]] 
     sets: no_declared_sets,
     header_size_limit: default_header_size_limit,
   }
-  let conditions = file.read_conditions("", json)
+  let conditions = file.read_conditions("", json, (at, json) => {
+    file.read_json_condition(at, json)
+  })
   if diagnostics.is_empty() {
     Ok(conditions)
   } else {

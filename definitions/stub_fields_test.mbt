@@ -295,7 +295,7 @@ test "the snapshot holds each pattern compiled when the set is loaded, ready to 
     body_files: [],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary({ request, .. }) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http({ request, .. }) else {
     fail("not an ordinary Stub")
   }
   debug_inspect(
@@ -456,7 +456,7 @@ test "the snapshot holds each Stub's Scenario clause, and each Mock's Scenarios 
       )
     }
     for stub in mock.stubs {
-      guard stub.serves is Ordinary(ordinary) else {
+      guard stub.serves is Http(ordinary) else {
         fail("\{stub.id} is not an ordinary Stub")
       }
       let clause = match ordinary.scenario {
@@ -710,7 +710,7 @@ test "the snapshot holds a Stub's response as its only response, of weight 1, wh
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     for i, weighted in ordinary.responses {
@@ -748,7 +748,7 @@ test "the snapshot holds a Stub's responses in the order written, each with its 
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     for i, weighted in ordinary.responses {
@@ -802,7 +802,7 @@ test "the snapshot holds what a response sends as one kind, and its header value
     body_files: [("t.txt", b"${method}")],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []
@@ -855,7 +855,7 @@ test "a response serves byte ranges when its status is 200, its body comes from 
   // ranges when its status is 200, its body is a body file and `template`
   // is off, and its headers give neither `Content-Range` nor
   // `Accept-Ranges`; a Stub that gives status 206, or either field itself,
-  // is left alone. The doc comment of Response's `serves_ranges` says the
+  // is left alone. The doc comment of HttpResponse's `serves_ranges` says the
   // same. Each response below differs from the first in one of these, and
   // a field name counts in any case (RFC 9110, section 5.1).
   let file =
@@ -880,7 +880,7 @@ test "a response serves byte ranges when its status is 200, its body comes from 
     body_files: [("v.bin", b"0123456789")],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []

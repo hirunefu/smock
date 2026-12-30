@@ -547,7 +547,7 @@ pub fn Engine::render(
   // A gRPC Stub renders as a call, whatever the sample's method and
   // Content-Type, which are only conditions.
   let grpc = match (stub.serves, mock.descriptor_set) {
-    (Ordinary({ grpc_method: Some(rpc), .. }), Some(set)) => Some((set, rpc))
+    (Grpc(_, rpc~, ..), Some(set)) => Some((set, rpc))
     _ => None
   }
   let incoming = Incoming::new(
@@ -566,7 +566,6 @@ pub fn Engine::render(
     SessionStore::of_sample(mock.name, sample),
     now~,
     draw=@prng.Generator(seed).uint64(),
-    grpc=grpc is Some(_),
     wanted=response_index,
   )
   let response_index = decision.response_index
@@ -600,8 +599,8 @@ pub fn Engine::render(
     grpc: plan.grpc,
     template_error,
     failed: match stub.serves {
-      Ordinary(ordinary) =>
-        incoming.explain_all(incoming.failed(ordinary.request))
+      Http({ request, .. }) | Grpc({ request, .. }, ..) =>
+        incoming.explain_all(incoming.failed(request))
       // The sample fits an operation, and a CRUD Stub has no other
       // conditions.
       Crud(_) => []
@@ -617,7 +616,8 @@ fn check_response_index(
   index : Int32?,
 ) -> Unit raise RenderFailure {
   let count = match stub.serves {
-    Ordinary(ordinary) => ordinary.responses.length()
+    Http({ responses, .. }) => responses.length()
+    Grpc({ responses, .. }, ..) => responses.length()
     Crud(_) => 0
   }
   if index is Some(index) && (index < 0 || index >= count) {

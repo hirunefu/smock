@@ -127,6 +127,22 @@ pub(all) enum ContentFailure {
 }
 
 ///|
+/// The fixed `grpc-message` of smock's own INTERNAL to a gRPC call whose
+/// Stub's template could not be rendered, or whose rendered reply or error
+/// details do not fit their types, which the server finds when it encodes
+/// them.
+pub let template_failed_message : String = "template failed"
+
+///|
+/// What failed, as smock's own answer in place of the response says it.
+fn ContentFailure::error(self : ContentFailure) -> String {
+  match self {
+    Template(_) => template_failed_message
+    Data(_) => "data write failed"
+  }
+}
+
+///|
 /// The message of `failure`, as the 500's body gives it.
 pub fn ContentFailure::message(self : ContentFailure) -> String {
   match self {
@@ -238,20 +254,6 @@ pub(all) struct GrpcPart {
   /// nothing the Stub wrote, so it is sent as it is, never replaced by the
   /// INTERNAL of a reply too large to send.
   own : Bool
-}
-
-///|
-/// The gRPC part that a gRPC Stub's reply starts from: the status `OK`,
-/// with no message, no trailing metadata, no encoded message and no
-/// details. Each reply gets its own (`plan_response`).
-let grpc_ok : GrpcPart = {
-  status: Ok,
-  message: None,
-  trailers: [],
-  encoded: None,
-  details: [],
-  encoded_status: None,
-  own: false,
 }
 
 ///|
@@ -673,7 +675,6 @@ pub fn Engine::handle(
             incoming,
             self.source_of(stub, own, rand),
             now~,
-            grpc=grpc is Some(_),
           )
       }
   }
@@ -837,7 +838,6 @@ fn Engine::decide_request(
   incoming : Incoming,
   source : @prng.Generator,
   now~ : Int64,
-  grpc~ : Bool,
 ) -> Decision {
   let draw = source.uint64()
   let decision = decide(
@@ -847,7 +847,6 @@ fn Engine::decide_request(
     self.store,
     now~,
     draw~,
-    grpc~,
     wanted=None,
   )
   decision.plan = with_faults(decision.plan, stub, draw)

@@ -32,7 +32,8 @@ fn conditions(stubs : String) -> String raise {
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           let condition = match stub.serves {
-            Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) =>
+            Http({ request: { body: Some(Json(condition)), .. }, .. })
+            | Grpc({ request: { body: Some(Json(condition)), .. }, .. }, ..) =>
               condition.to_json().stringify()
             _ => "no json condition"
           }
@@ -526,7 +527,7 @@ fn grpc_verdicts(
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           guard stub.serves
-            is Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) else {
+            is Grpc({ request: { body: Some(Json(condition)), .. }, .. }, ..) else {
             lines.push("\{stub.id}: no json condition")
             continue
           }

@@ -36,7 +36,10 @@ let pick_mask : UInt64 = 0xE7037ED1A0B428DB
 /// running total holds that number, in the order written. A Stub with
 /// `response` takes no pick and draws nothing: `None`, for its one
 /// response.
-fn pick_response(ordinary : @definitions.Ordinary, draw : UInt64) -> Int32? {
+fn[R] pick_response(
+  ordinary : @definitions.Ordinary[R],
+  draw : UInt64,
+) -> Int32? {
   guard ordinary.total_weight is Some(total) else { return None }
   let mut n = @prng.Generator(draw ^ pick_mask)
     .below(total.to_uint64())
@@ -51,108 +54,6 @@ fn pick_response(ordinary : @definitions.Ordinary, draw : UInt64) -> Int32? {
   }
   // `total` is the sum of the weights, so the loop has returned.
   abort("the pick ran past the last response")
-}
-
-///|
-/// Rendering and planning, a step of the match decision: the plan of
-/// `response`, one of a Stub's responses, for the request `incoming`,
-/// without Faults. What the response sends is kept as written, or rendered
-/// from its templates (`Templates::render`), and is planned by the kind of
-/// its body:
-///
-/// - bytes are sent as they are, or, when the response serves byte ranges,
-///   as the request's Range field asks;
-/// - Server-Sent Events are streamed;
-/// - an LLM reply is written in its API's wire form (`llm_body`).
-///
-/// The reply to a gRPC call, when `grpc` is true, gets the plan's gRPC
-/// part: the status, message, trailing metadata and error details of the
-/// response's `grpc`, `OK` with none of them without one, and what was
-/// encoded when the files were loaded, if it was.
-///
-/// The templates render in one rendering for the request: `context`, the
-/// one that the Stub's writes left, or, without one, the request's first
-/// rendering, which `response_context` makes from the other arguments. A
-/// response as written makes none.
-///
-/// Raises `RenderError` when a template cannot be rendered, a rule across
-/// rendered values is broken, or an LLM reply is over the size bound: the
-/// request then gets `content_failed`.
-fn plan_response(
-  response : @definitions.Response,
-  incoming : Incoming,
-  context : @template.Context?,
-  mock : @definitions.Mock,
-  store : SessionStore,
-  now~ : Int64,
-  draw~ : UInt64,
-  grpc~ : Bool,
-) -> ResponsePlan raise @template.RenderError {
-  // Room for the fields that byte ranges add after the response's, or for
-  // the Content-Type and the request-id field of an LLM reply, and for the
-  // Smock-Mock field the Default Mock adds.
-  let room = match response.content {
-    Written({ body: Llm(_, _), .. }) | Templated({ body: Llm(_, _), .. }) => 3
-    _ => if response.serves_ranges { 3 } else { 2 }
-  }
-  let (headers, content, reply) = match response.content {
-    Written({ headers: fields, body, grpc, }) => {
-      let headers = Array(capacity=fields.length() + room)
-      for i in 0..<fields.length() {
-        headers.push(fields[i])
-      }
-      (headers, body, grpc)
-    }
-    Templated(templates) => {
-      let context = match context {
-        Some(context) => context
-        None => response_context(response, incoming, mock, store, now~, draw~)
-      }
-      let headers = Array(capacity=templates.headers.length() + room)
-      let (body, reply) = templates.render(context, headers, grpc~)
-      (headers, body, reply)
-    }
-  }
-  let body : Body = match content {
-    Bytes(bytes) => {
-      if response.serves_ranges {
-        return range_response(response.status, headers, bytes, incoming.request)
-      }
-      Bytes(bytes)
-    }
-    Events(events) => {
-      set_content_type(headers, "text/event-stream")
-      Events(events)
-    }
-    Llm(reply, strings) =>
-      llm_body(reply, strings, headers, incoming, now~, draw~)
-  }
-  {
-    status: response.status,
-    headers,
-    body,
-    delay_ms: 0,
-    fault: None,
-    grpc: if grpc {
-      Some(
-        match reply {
-          None => { ..grpc_ok, encoded: response.encoded, }
-          Some({ status, message, trailers, details, encoded_status, }) =>
-            {
-              status,
-              message,
-              trailers,
-              encoded: response.encoded,
-              details,
-              encoded_status,
-              own: false,
-            }
-        },
-      )
-    } else {
-      None
-    },
-  }
 }
 
 ///|
@@ -304,29 +205,50 @@ fn add_unless_given(
 }
 
 ///|
-/// The first rendering for the request `incoming` to `mock`, when it is that
-/// of `response`, since the Stub wrote nothing: `first_context` over what
-/// `store` holds for the request's Session. Each part of the state is looked
-/// up only when a template of the response reads it.
+/// The rendering that a templated response renders in, for the request
+/// `incoming` to `mock`: `context`, the one that the Stub's writes left, or,
+/// without one, the request's first, `first_context` over what `store` holds
+/// for its Session. Variables and copies of Data buckets are looked up only
+/// when a template of the response reads them, as `reads_variables` and
+/// `reads_data` say.
 fn response_context(
-  response : @definitions.Response,
+  context : @template.Context?,
   incoming : Incoming,
   mock : @definitions.Mock,
   store : SessionStore,
   now~ : Int64,
   draw~ : UInt64,
+  reads_variables~ : Bool,
+  reads_data~ : Bool,
 ) -> @template.Context {
-  let vars = if response.reads_variables {
+  if context is Some(context) {
+    return context
+  }
+  let vars = if reads_variables {
     store.variables_of(mock.name, incoming.session)
   } else {
     None
   }
-  let copies = if response.reads_data {
+  let copies = if reads_data {
     store.copy_values(mock.name, incoming.session)
   } else {
     None
   }
   first_context(incoming, mock, now~, draw~, vars~, copies~)
+}
+
+///|
+/// The header fields `fields`, as written, in a list with room for `room`
+/// more, which the caller may change.
+fn written_headers(
+  fields : ReadOnlyArray[(String, String)],
+  room~ : Int32,
+) -> Array[(String, String)] {
+  let headers = Array(capacity=fields.length() + room)
+  for i in 0..<fields.length() {
+    headers.push(fields[i])
+  }
+  headers
 }
 
 ///|
@@ -363,47 +285,5 @@ fn template_input(incoming : Incoming) -> @template.Input {
     query: incoming.query_parameters(),
     headers: incoming.request.headers,
     body: incoming.request.body,
-  }
-}
-
-///|
-/// The fixed `grpc-message` of smock's own INTERNAL to a gRPC call whose
-/// Stub's template could not be rendered, or whose rendered reply or error
-/// details do not fit their types, which the server finds when it encodes
-/// them.
-pub let template_failed_message : String = "template failed"
-
-///|
-/// A response of smock's own that says what went wrong: `status`, with
-/// `body` in compact JSON, as `application/json`, and no delay or Fault.
-fn json_failure(status : Int32, body : Json) -> ResponsePlan {
-  {
-    status,
-    headers: [("Content-Type", "application/json")],
-    body: Bytes(@template.compact_json_bytes(body)),
-    delay_ms: 0,
-    fault: None,
-    grpc: None,
-  }
-}
-
-///|
-/// smock's own answer to a gRPC call whose Stub could not serve its
-/// content: the gRPC status `status`, with the fixed ASCII `message`, such
-/// as `template failed`, which the server sends as Trailers-Only, and no
-/// delay or Fault. smock's own HTTP answers never reach a gRPC call: the
-/// HTTP status is 200, as gRPC sends every answer, and there is no body and
-/// no header field, so that the answer has no initial metadata. The
-/// Journal entry records `status` as the call's gRPC status, and the
-/// content error, if any, says why.
-fn grpc_failure(status : @grpc.Status, message : String) -> ResponsePlan {
-  {
-    status: 200,
-    // Room for the Smock-Mock field the Default Mock adds.
-    headers: Array(capacity=1),
-    body: Bytes(b""),
-    delay_ms: 0,
-    fault: None,
-    grpc: Some({ ..grpc_ok, status, message: Some(message), own: true, }),
   }
 }

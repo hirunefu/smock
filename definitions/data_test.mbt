@@ -483,7 +483,7 @@ test "a response reads Data buckets when one of its templates reads data: a head
   }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     for i, weighted in ordinary.responses {
