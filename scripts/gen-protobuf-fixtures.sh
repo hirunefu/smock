@@ -253,11 +253,6 @@ for reply in maxima minima specials lists maps choice inner; do
   hex_test "replies/$reply.binpb" "everything_$reply" "The Everything of fixtures/protobuf/replies/$reply.txtpb, as protoc encodes it, in hex." protobuf
 done
 
-# Output types that reach well-known types that gRPC Stubs do not serve
-# yet, at the top or through nested messages, and a type of a proto2 file;
-# and an input type with well-known types that they do not serve yet.
-descriptor_set unserved unserved.binpb unserved.proto
-
 # A request of version 2 of helloworld.proto, which carries the field
 # version that version 1 lacks.
 message helloworld-v2 helloworld.proto helloworld.HelloRequest hello-request
