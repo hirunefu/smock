@@ -4,12 +4,12 @@
 //
 // - `reset`: once the request has arrived in full, RST_STREAM
 //   INTERNAL_ERROR on its stream alone (`H2Connection::reset_after`,
-//   http2.mbt). The connection's other streams go on.
+//   http2_answers.mbt). The connection's other streams go on.
 // - `partial`: the HEADERS, with the whole `content-length`, and half the
-//   body (`H2Connection::queue`, http2.mbt), or half the events, rounded
-//   down (`H2Connection::send_events`, http2_events.mbt), then RST_STREAM
-//   INTERNAL_ERROR. A response with no body sends its HEADERS without
-//   ending the stream, then the reset.
+//   body (`H2Connection::queue`, http2_answers.mbt), or half the events,
+//   rounded down (`H2Connection::send_events`, http2_events.mbt), then
+//   RST_STREAM INTERNAL_ERROR. A response with no body sends its HEADERS
+//   without ending the stream, then the reset.
 // - `close`: GOAWAY NO_ERROR, then the connection closes
 //   (`H2Connection::close_by_fault`).
 //
