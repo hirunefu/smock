@@ -62,7 +62,7 @@ fn masked_now(text : String) -> String raise {
 }
 
 ///|
-async test "the spec's example over real sockets: a Session creates an order, lists it first among the pending ones, pays it, and another Session still lists the three orders of orders.json, with each operation in the Journal" {
+async test "the spec's example over real sockets: a Session creates an order, lists it first among the pending ones, pays it, and another Session still lists the three orders of orders.json, with each operation in the Journal, and a PATCH of the list path in the unmatched requests" {
   with_definitions(shop_example, dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let json = ("Content-Type", "application/json")
@@ -170,6 +170,24 @@ async test "the spec's example over real sockets: a Session creates an order, li
           #|{"session":"test-a","method":"GET","target":"/api/v1/orders?status=pending&$sort=-id&$limit=10","stub":"orders","status":200,"crud":{"op":"list","key":null},"dataWritten":[],"dataError":null}
           #|{"session":"test-a","method":"POST","target":"/api/v1/orders/1004/pay","stub":"pay-order","status":200,"crud":null,"dataWritten":["orders"],"dataError":null}
           #|{"session":"test-b","method":"GET","target":"/api/v1/orders","stub":"orders","status":200,"crud":{"op":"list","key":null},"dataWritten":[],"dataError":null}
+        ),
+      )
+      // A CRUD Stub serves no PATCH at its list path. The Near miss gives the
+      // methods it serves there.
+      let session = baggage("test-c")
+      let refused = smock.send("PATCH", "/api/v1/orders", headers=[session])
+      let unmatched = smock.admin("GET", "/v1/journal/unmatched", headers=[
+        session,
+      ])
+      guard unmatched.json()
+        is { "entries": [{ "nearMiss": near_miss, .. }], .. } else {
+        fail("not one entry with a Near miss: \{unmatched.body}")
+      }
+      inspect(
+        "\{refused.split("\n").head().unwrap_or("")}\n\{near_miss.stringify()}",
+        content=(
+          #|HTTP/1.1 404 Not Found
+          #|{"stub":"orders","stubSource":"file","failed":[{"condition":"method","expected":{"crud":["GET","POST"]},"actual":["PATCH"]}]}
         ),
       )
     })

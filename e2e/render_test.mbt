@@ -181,9 +181,85 @@ async test "smock render reads the directory as smock serve does: body files fro
 }
 
 ///|
-async test "smock render and the Admin render operation give the same rendered response and failed conditions for the same files and sample" {
-  with_definitions(render_definitions, dir => {
+/// The Mock `market`: a Stub that sets a Variable and makes a write of each
+/// kind, one that streams events, and one whose template needs the query
+/// parameter `name`; with a sample request for each.
+let market_definitions : Array[(String, String)] = [
+  (
+    "30-market.yaml",
+    (
+      #|mocks:
+      #|  - name: market
+      #|data:
+      #|  - { mock: market, name: last, json: null }
+      #|  - { mock: market, name: orders, key: id, json: [{ id: 1, status: new }, { id: 2, status: new }] }
+      #|stubs:
+      #|  - id: pay-order
+      #|    mock: market
+      #|    request: { method: POST, path: { pattern: "/orders/[0-9]+/pay" } }
+      #|    variables: { paid: "${path[1]}" }
+      #|    dataWrites:
+      #|      - { op: set, bucket: last, value: "${path[1]}" }
+      #|      - { op: merge, bucket: orders, key: "${path[1]}", value: { status: paid } }
+      #|      - { op: append, bucket: orders, value: { status: new } }
+      #|      - { op: remove, bucket: orders, key: "2" }
+      #|    response: { status: 204 }
+      #|  - id: prices
+      #|    mock: market
+      #|    request: { method: GET, path: /prices }
+      #|    response:
+      #|      status: 200
+      #|      events:
+      #|        - { event: price, id: "1", json: { price: 101 } }
+      #|        - { delay: 50, data: closed }
+      #|  - id: greeting
+      #|    mock: market
+      #|    request: { method: GET, path: /greeting }
+      #|    response: { status: 200, template: true, body: "Hello, ${query.name}" }
+    ),
+  ),
+  ("samples/pay.json", "{ \"method\": \"POST\", \"path\": \"/orders/1/pay\" }"),
+  ("samples/prices.json", "{ \"path\": \"/prices\" }"),
+  ("samples/nobody.json", "{ \"path\": \"/greeting\" }"),
+]
+
+///|
+/// A rendering as one line of JSON, without the warnings, which only the
+/// Admin API gives.
+fn without_warnings(json : Json) -> String {
+  guard json is Object(members) else { return "not an object" }
+  members.remove("warnings")
+  Json::object(members).stringify()
+}
+
+///|
+/// What the Stub of a rendering writes and streams, and why its template
+/// failed, as one line of JSON.
+fn writes_and_events(json : Json) -> String {
+  guard json
+    is {
+      "variables": variables,
+      "dataWrites": writes,
+      "response": { "events": events, .. },
+      "templateError": error,
+      ..
+    } else {
+    return "not a rendering: \{json.stringify()}"
+  }
+  let shown : Json = {
+    "variables": variables,
+    "dataWrites": writes,
+    "events": events,
+    "templateError": error,
+  }
+  shown.stringify()
+}
+
+///|
+async test "smock render and the Admin render operation give the same rendering for the same files, sample, time and seed: the response or its events, the failed conditions, the variables, the data writes and a template error" {
+  with_definitions([..render_definitions, ..market_definitions], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let time = "2026-10-12T14:30:05Z"
       let out = []
       for
         case in [
@@ -191,26 +267,44 @@ async test "smock render and the Admin render operation give the same rendered r
           ("create-user", "fail"),
           ("get-user", "user"),
           ("get-user", "match"),
+          ("pay-order", "pay"),
+          ("prices", "prices"),
+          ("greeting", "nobody"),
         ] {
         let (id, sample) = case
         let file = "\{dir}/samples/\{sample}.json"
         let (status, stdout, _) = render_output([
-          "--dir", dir, id, "--request", file,
+          "--dir", dir, id, "--request", file, "--time", time, "--seed", "7",
         ])
-        let response = smock.render(id, sample=file)
-        let from_cli = rendered(@json.parse(stdout))
-        let from_admin = rendered(response.json())
+        let response = smock.render(
+          id,
+          sample=file,
+          query="?time=\{time}&seed=7",
+        )
+        let from_cli = without_warnings(@json.parse(stdout))
+        let from_admin = without_warnings(response.json())
         out.push(
           "\{id} for \{sample}: render \{status}, admin \{response.status}, same: \{from_cli == from_admin}",
         )
+        out.push("  \{writes_and_events(response.json())}")
       }
       inspect(
         out.join("\n"),
         content=(
           #|create-user for match: render 0, admin 200, same: true
+          #|  {"variables":{},"dataWrites":[],"events":null,"templateError":null}
           #|create-user for fail: render 0, admin 200, same: true
+          #|  {"variables":{},"dataWrites":[],"events":null,"templateError":null}
           #|get-user for user: render 0, admin 200, same: true
+          #|  {"variables":{},"dataWrites":[],"events":null,"templateError":null}
           #|get-user for match: render 0, admin 200, same: true
+          #|  {"variables":{},"dataWrites":[],"events":null,"templateError":null}
+          #|pay-order for pay: render 0, admin 200, same: true
+          #|  {"variables":{"paid":"1"},"dataWrites":[{"op":"set","bucket":"last","key":null,"value":"1"},{"op":"merge","bucket":"orders","key":"1","value":{"status":"paid"}},{"op":"append","bucket":"orders","key":null,"value":{"status":"new","id":3}},{"op":"remove","bucket":"orders","key":"2","value":null}],"events":null,"templateError":null}
+          #|prices for prices: render 0, admin 200, same: true
+          #|  {"variables":{},"dataWrites":[],"events":[{"delay":0,"event":"price","id":"1","data":"{\"price\":101}"},{"delay":50,"data":"closed"}],"templateError":null}
+          #|greeting for nobody: render 0, admin 200, same: true
+          #|  {"variables":{},"dataWrites":[],"events":null,"templateError":{"at":"/response/body","message":"query.name is missing"}}
         ),
       )
     })
