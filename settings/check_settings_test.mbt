@@ -123,3 +123,40 @@ test "check: it takes --body-file-dir and --header-size-limit, by their flags or
     ),
   )
 }
+
+///|
+/// The text that `smock <name> --help` prints, for the subcommand `command`
+/// named `name`.
+fn subcommand_help(name : String, command : @argparse.Command) -> String {
+  let cli = @argparse.Command("smock", subcommands=[command])
+  match cli.parse_outcome(argv=[name, "--help"]) {
+    Help(text) => text
+    Parsed(_) => "parsed"
+    Version(text) => "version: \{text}"
+    Failed(err) => "failed: \{err}"
+  }
+}
+
+///|
+test "check: --help names its argument and its settings" {
+  // smock check takes --header-size-limit as smock serve does
+  // (docs/commands.md), so its help gives the range docs/running.md's
+  // Settings table gives: from 1 to 1073741824.
+  inspect(
+    subcommand_help("check", @settings.check_command()),
+    content=(
+      #|Usage: smock check [options] <dir>
+      #|
+      #|Check a definitions directory as smock serve would load it. Prints every problem, one per line, and exits with status 1 if there is any. Also warns about Stubs that can never match, and about states that a Stub requires but no Stub moves its Scenario to; warnings do not change the exit status.
+      #|
+      #|Arguments:
+      #|  dir  The definitions directory.
+      #|
+      #|Options:
+      #|  -h, --help                               Show help information.
+      #|  --body-file-dir <body-file-dir>          The body-file subdirectory of the definitions directory. [env: SMOCK_BODY_FILE_DIR] [default: files]
+      #|  --template-env <template-env>            The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default. [env: SMOCK_TEMPLATE_ENV]
+      #|  --header-size-limit <header-size-limit>  The most bytes a request head (request line and header fields) may take, from 1 to 1073741824. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead. [env: SMOCK_HEADER_SIZE_LIMIT] [default: 16384]
+    ),
+  )
+}
