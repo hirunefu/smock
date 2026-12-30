@@ -21,14 +21,15 @@ priv struct Incoming {
   mut form : FormBody
   /// The body parsed as XML, once an `xml` condition needs it.
   mut xml : ParsedXml
+  /// The Mock that answers the request, whose Scenarios the clauses name.
+  /// `None` when none does, or when no Scenario clause is asked.
+  mock : @definitions.Mock?
   /// The states of every Scenario, where those that clauses compare are
   /// looked up.
   scenarios : ScenarioStates
-  /// The states of the Session's Scenarios in the Mock that answers which
-  /// are not in `Started`, once a Scenario clause needs them.
+  /// The states of the Session's Scenarios in `mock` that are not in
+  /// `Started`, once a Scenario clause needs them.
   mut states : Map[String, String]?
-  /// Whether `states` has been looked up.
-  mut states_known : Bool
 }
 
 ///|
@@ -59,11 +60,13 @@ priv enum ParsedXml {
 }
 
 ///|
-/// `request`, of `session`, for which nothing is decoded yet. `scenarios` are
-/// the states that Scenario clauses compare: by default, none, for a request
-/// that is only compared with request conditions, or rendered.
+/// `request`, of `session`, which `mock` answers, for which nothing is
+/// decoded yet. `scenarios` are the states that Scenario clauses compare. By
+/// default there is no Mock and there are no states, for a request that is
+/// only compared with request conditions, or rendered.
 fn Incoming::new(
   request : Request,
+  mock? : @definitions.Mock,
   session? : String,
   scenarios~ : ScenarioStates = no_scenario_states,
 ) -> Incoming {
@@ -75,23 +78,22 @@ fn Incoming::new(
     json: NotParsed,
     form: NotRead,
     xml: XmlNotParsed,
+    mock,
     scenarios,
     states: None,
-    states_known: false,
   }
 }
 
 ///|
-/// The state that the Scenario `name` of `mock`, the Mock that answers the
-/// request, is in for the request's Session, before the request moves it.
-fn Incoming::scenario_state(
-  self : Incoming,
-  mock : String,
-  name : String,
-) -> String {
-  if !self.states_known {
-    self.states = self.scenarios.of(mock, self.session)
-    self.states_known = true
+/// The state that the Scenario `name` of the Mock that answers the request
+/// is in for the request's Session, before the request moves it.
+fn Incoming::scenario_state(self : Incoming, name : String) -> String {
+  if self.states is None {
+    let held = match self.mock {
+      Some(mock) => self.scenarios.of(mock.name, self.session)
+      None => None
+    }
+    self.states = Some(held.unwrap_or(all_started))
   }
   current_state(self.states, name)
 }
@@ -108,7 +110,7 @@ fn Incoming::matches(self : Incoming, stub : @definitions.Stub) -> Bool {
       self.meets(request) &&
       (match scenario {
         Some({ requires: Some(required), name, .. }) =>
-          self.scenario_state(stub.mock, name) == required
+          self.scenario_state(name) == required
         _ => true
       })
     Crud(crud) => crud.operation(self.request.meth, self.path) is Some(_)

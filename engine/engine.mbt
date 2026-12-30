@@ -640,7 +640,12 @@ pub fn Engine::handle(
   let host = host_of(request, authority)
   let listing = self.mock_listing(host)
   let mock = self.mock_answering(listing)
-  let incoming = Incoming::new(request, session?, scenarios=self.scenarios)
+  let incoming = Incoming::new(
+    request,
+    mock?,
+    session?,
+    scenarios=self.scenarios,
+  )
   // The Ephemeral Stubs of the Mock and the Session come first, in their
   // own order, then the Stubs from Definition files.
   let ephemeral = match mock {

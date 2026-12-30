@@ -55,6 +55,11 @@ fn ScenarioStates::new() -> ScenarioStates {
 let no_scenario_states : ScenarioStates = ScenarioStates::new()
 
 ///|
+/// The states of the Scenarios of a Mock and Session that has none stored:
+/// all are in `Started`. It is shared, so it must never be changed.
+let all_started : Map[String, String] = Map([])
+
+///|
 /// The states of the Scenarios of `mock` for `session` that are not in
 /// `Started`, by Scenario name. There are none when the map is absent.
 fn ScenarioStates::of(
@@ -131,7 +136,7 @@ fn ScenarioStates::move_by(
   incoming : Incoming,
 ) -> ScenarioMove? {
   guard stub.scenario() is Some(clause) else { return None }
-  let from = incoming.scenario_state(stub.mock, clause.name)
+  let from = incoming.scenario_state(clause.name)
   let to = match clause.move_to {
     Some(to) => to
     None => from

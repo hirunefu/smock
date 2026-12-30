@@ -268,7 +268,7 @@ fn Incoming::nearer(
       let failed = self.failed(request)
       // The state a Stub requires counts after its request conditions.
       if scenario is Some({ name, requires: Some(required), .. }) {
-        let current = self.scenario_state(stub.mock, name)
+        let current = self.scenario_state(name)
         if current != required {
           failed.push(Failed::Scenario(name~, required~, current~))
         }
