@@ -188,46 +188,17 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
       return
     }
   }
-  let status = Json::string(
-    if self.ports.lifecycle.is_draining() {
+  // Once the drain has started, every answer says NOT_SERVING, an unknown
+  // name's included.
+  let draining = self.ports.lifecycle.is_draining()
+  let status : Json = {
+    "status": if draining {
       "NOT_SERVING"
     } else {
       "SERVING"
     },
-  )
-  if called is List {
-    // The status of `""` and of each service of the set, which the
-    // encoding sorts by name, as protoc's deterministic output does.
-    let statuses : Map[String, Json] = { "": { "status": status } }
-    if mock.descriptor_set is Some(set) {
-      for file in set.files {
-        for service in file.services {
-          statuses[service.full_name] = { "status": status }
-        }
-      }
-    }
-    self.reply_built_in(
-      stream,
-      mock,
-      types.set,
-      types.list_response,
-      { "statuses": Json::object(statuses) },
-      smock_mock,
-      date~,
-      out,
-    )
-    return
   }
-  let parsed = @json.parse(@utf8.decode(json)) catch { _ => Json::null() }
-  let service = match parsed {
-    Object({ "service": String(service), .. }) => service
-    _ => ""
-  }
-  // Once the drain has started, every answer says NOT_SERVING, an unknown
-  // name's included.
-  if !self.ports.lifecycle.is_draining() &&
-    service != "" &&
-    !has_service(mock, service) {
+  if called is Check && !draining && names_unknown_service(json, mock) {
     self.answer_built_in_status(
       stream,
       mock,
@@ -238,16 +209,50 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_health(
     )
     return
   }
+  let (output, reply) = if called is List {
+    (types.list_response, list_reply(mock, status))
+  } else {
+    (types.check_response, status)
+  }
   self.reply_built_in(
     stream,
     mock,
     types.set,
-    types.check_response,
-    { "status": status },
+    output,
+    reply,
     smock_mock,
     date~,
     out,
   )
+}
+
+///|
+/// The reply of `List` for `mock`: `status`, a HealthCheckResponse, for `""`
+/// and for each service of the Mock's set, which the encoding sorts by
+/// name, as protoc's deterministic output does.
+fn list_reply(mock : @definitions.Mock, status : Json) -> Json {
+  let statuses : Map[String, Json] = { "": status }
+  if mock.descriptor_set is Some(set) {
+    for file in set.files {
+      for service in file.services {
+        statuses[service.full_name] = status
+      }
+    }
+  }
+  { "statuses": Json::object(statuses) }
+}
+
+///|
+/// Whether `request`, a `Check`'s HealthCheckRequest as JSON, names a service
+/// that is not one of the set of `mock`. `""`, the server as a whole, is
+/// always known.
+fn names_unknown_service(request : Bytes, mock : @definitions.Mock) -> Bool {
+  let parsed = @json.parse(@utf8.decode(request)) catch { _ => Json::null() }
+  match parsed {
+    Object({ "service": String(service), .. }) =>
+      service != "" && !has_service(mock, service)
+    _ => false
+  }
 }
 
 ///|
