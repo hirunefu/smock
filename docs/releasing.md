@@ -22,8 +22,7 @@ from `scripts/release-notes.sh`. It never runs on pull requests. Started
 by hand from the Actions tab, it builds and smoke-tests everything and
 keeps the binaries, images, chart and notes as workflow artifacts, but
 publishes nothing. `scripts/check-release-workflow.sh`, run in CI, checks
-those rules, and that the release's check of the weekly mutation run
-knows each job of that run by the name `mutation-runs.yml` gives it.
+those rules.
 
 The tag names the version. Keep the `version` in `moon.mod` the same. A
 pre-release tag adds a suffix to that version: `v0.4.0-rc.1` was tagged
@@ -36,28 +35,9 @@ CI passed on the tagged commit (`scripts/check-ci-passed.sh`). CI does not
 run on tags, so the run it looks for is CI's run on a push of that commit
 to a branch, such as `main`.
 
-For a pushed tag, plan also checks the latest weekly mutation run over
-the pinned set (`scripts/check-weekly-run.py`; decision 7,
-[ADR 0006](adr/0006-tests-are-judged-by-four-ledgers.md#what-l4-and-a-release-read)).
-For each package that `mutation/l4-packages.txt` names on the tagged
-commit, every job of that run that decides a verdict must have passed,
-the run must show no unexplained survivor, stale-covered ones included,
-and it must cover the commit. It covers it when it ran on the
-tagged commit, or on an ancestor of it on `main` and each later change
-to `main` meets one of two conditions. Either it touches no non-test
-source of a package at L4, as a release commit does, or it merged a
-branch whose changed-lines report covered its whole diff with no
-unexplained survivor in a package at L4
-([The changed-lines job](../CONTRIBUTING.md#the-changed-lines-job)). A
-source change of a package at L4 pushed straight to `main` has no such
-report. The monthly run over the full set is never read. While the list
-names no package, the check reads no run and passes.
-[The weekly mutation run](#the-weekly-mutation-run) says what the check
-needs and how long a run takes.
-
-When any of these checks fails, the workflow stops there and publishes
-nothing. [When plan stops a release](#when-plan-stops-a-release) says
-what to do then.
+When either check fails, the workflow stops there and publishes nothing.
+[When plan stops a release](#when-plan-stops-a-release) says what to do
+then.
 
 ## Smoke-testing the image locally
 
@@ -129,12 +109,14 @@ Work through these steps in order:
 
 ## Every release after
 
+Before the release commit, run the benchmark on `main`
+([The benchmark before a release](#the-benchmark-before-a-release)).
+
 The release commit, on `main`, gives the new version in `moon.mod` and
 the CHANGELOG section below. The tag names that commit, and the release
 workflow stops before it builds anything unless `moon.mod` gives the
-tag's version, CI's run on a push of that commit has passed, and the
-latest weekly mutation run is clean in the packages at L4 and covers the
-commit ([What a tag does](#what-a-tag-does)).
+tag's version and CI's run on a push of that commit has passed
+([What a tag does](#what-a-tag-does)).
 
 In [CHANGELOG.md](../CHANGELOG.md), move the entries under
 `## [Unreleased]` to a new section `## [<version>] - <date>` below it,
@@ -175,32 +157,6 @@ the toolchain, so check it by hand after a toolchain update. mimalloc's
 objdump -d --disassemble=mi_version ~/.moon/lib/libmoonbitrun.o
 ```
 
-Before the release, start the monthly mutation run by hand on `main`,
-and read its report, the artifact `mutation-report` of the run. It runs
-the full set of mutants over the pure packages and reports only: its
-survivors stop no release
-([Bulk runs on Actions](../CONTRIBUTING.md#bulk-runs-on-actions)).
-
-```sh
-gh workflow run mutation-runs.yml -R hirunefu/smock --ref main -f mode=monthly
-```
-
-When it has ended, start the BODY audit through e2e by hand on `main` too,
-and read its report the same way. It replaces the body of each function of
-`server` and `cmd/smock` that has a BODY mutant with a default value of
-its return type, one function at a time, and runs every e2e test against
-each. A function has no BODY mutant when its return type has no default
-value, or when it implements a trait other than core's and writes no
-return type ([Operator set v1](../CONTRIBUTING.md#operator-set-v1)). The
-audit's report lists the functions whose mutant no e2e test noticed. It
-reports only, as the monthly run does. The run at operator level through
-e2e replaces this step later
-([#346](https://github.com/hirunefu/smock/issues/346)).
-
-```sh
-gh workflow run mutation-runs.yml -R hirunefu/smock --ref main -f mode=body-e2e
-```
-
 Push the release commit to `main`, and wait until CI's run on that push
 has passed:
 
@@ -211,20 +167,16 @@ gh run list -R hirunefu/smock --workflow CI --event push --commit "$(git rev-par
 A pushed `v*` tag can be neither deleted nor moved (step 5 of
 [The first release](#the-first-release)), so run what the job plan of the
 release workflow checks on the release commit before you push one: that
-the tag names the version in `moon.mod`, that CI passed on the commit,
-that the latest weekly mutation run covers it, and that the release notes
-can be written. The version of a tag is a SemVer 2.0 version with no
-build metadata, so a number has no leading zero and a pre-release has no
-empty part: `0.5.0-rc.1`, not `0.5.0-rc.01`.
-`scripts/check-ci-passed.sh` needs jq, and gh logged in;
-`scripts/check-weekly-run.py` needs gh logged in, and a clone with
-`main`'s history:
+the tag names the version in `moon.mod`, that CI passed on the commit, and
+that the release notes can be written. The version of a tag is a SemVer 2.0
+version with no build metadata, so a number has no leading zero and a
+pre-release has no empty part: `0.5.0-rc.1`, not `0.5.0-rc.01`.
+`scripts/check-ci-passed.sh` needs jq, and gh logged in:
 
 ```sh
 tag=v0.5.0   # or a pre-release, such as v0.5.0-rc.1
 scripts/check-tag-version.sh "${tag#v}"
 GITHUB_REPOSITORY=hirunefu/smock scripts/check-ci-passed.sh "$(git rev-parse HEAD)"
-GITHUB_REPOSITORY=hirunefu/smock python3 scripts/check-weekly-run.py "$(git rev-parse HEAD)"
 scripts/release-notes.sh "${tag#v}" "$(git rev-parse --short=12 HEAD)" "moonc v$(cat .moonbit-version)" ghcr.io/hirunefu/smock >/dev/null
 ```
 
@@ -232,112 +184,109 @@ Then push the tag on that commit. A pre-release tag, such as
 `v<version>-rc.1`, tries the publishing path first. The packages stay
 public, so nothing else needs doing in their settings.
 
-### The weekly mutation run
+### The benchmark before a release
 
-The weekly run over the pinned set runs on `main` every Friday at 20:23
-UTC ([Bulk runs on Actions](../CONTRIBUTING.md#bulk-runs-on-actions)),
-or when GitHub starts it, which may be hours later. GitHub started the
-second weekly run, the first that its schedule started, at 01:36 UTC on
-Saturday 2026-11-21, 5 h 13 min after its time, and it ended at 05:05
-UTC; it started the third at 02:49 UTC on Saturday 2026-11-28, 6 h 26 min
-after its time, and that one ended at 05:26 UTC. A release that waits for
-Friday's run should not expect it before Saturday morning UTC.
+Run it on `main` once `main` holds everything that the release will have
+but the release commit, which changes only the version and the CHANGELOG.
+Each run is compared with the same run of the previous release. The
+results go to `bench/results/`, which git ignores: keep them outside the
+worktree, since the next release compares with them.
 
-The release's check of the weekly run (`scripts/check-weekly-run.py`)
-reads only weekly runs on the tagged commit or on an ancestor of it on
-`main`, wherever they were started; of those, the latest that has ended
-decides.
-It reads the jobs of that run's latest attempt, and not the run's
-conclusion. Each job that decides a verdict must be there and have
-passed:
+1. **Run the local plan** and compare it, as
+   [The local benchmark](merging-into-main.md#the-local-benchmark) says. A
+   missed target is a finding to resolve or to record before the release.
+   The targets are a set for each CPU architecture, and hold for the two
+   HTTP/2 cases too
+   ([Targets for several cases](../bench/README.md#targets-for-several-cases)).
+2. **Run it in the `mockoon` log format**, right after, with the same
+   binary, and compare the two
+   ([Before a release](../bench/README.md#before-a-release)):
 
-- the plan, which also checks the site counts and lists the stale
-  entries of the exclusion list;
-- every shard, from `shard 1-of-<n>` to `shard <n>-of-<n>`;
-- the canary's job;
-- the properties with random seeds;
-- the finish, which merges the shards into the report the check reads.
+   ```sh
+   python3 bench/bench.py run --plan bench/plan-autopilot.json --log-format mockoon --out bench/results/local-<date>-mockoon
+   python3 bench/compare.py bench/results/local-<date> bench/results/local-<date>-mockoon
+   ```
 
-The coverage from the e2e tests only reports, and the job of the stale
-entries opens or updates an issue: when either fails, the run's
-conclusion is a failure, but the release goes ahead, and the check says
-which job did not succeed. When it refuses, it names each job that
-failed or that the run lacks. A job that the weekly run gains goes into
-the check's list of jobs (`JOBS` in `scripts/check-weekly-run.py`), as
-one that decides a verdict or one that does not: until it is there,
-`scripts/check-release-workflow.sh` fails in CI.
+   A regression at a step that counts is a stall: decide what to do before
+   the release. Its missed targets are for reference only. The run itself
+   exits with 1 when a step's `Transaction recorded` lines differ from the
+   requests smock answered: a bug to fix before the release.
+3. **Run it on GKE Autopilot** with `scripts/gke-bench.sh`
+   ([On GKE Autopilot](../bench/README.md#on-gke-autopilot) says what it
+   needs and does). It runs on x86 (amd64) nodes in zone us-central1-a
+   for every release, so that each run compares with the previous one. Take
+   the release binary that CI built for linux/amd64 on the push of the
+   commit checked out: the run's `headSha` must be `git rev-parse HEAD`. CI
+   keeps it for 7 days, from a run whose every job passed. First a dry
+   run, which only reads:
 
-It needs:
+   ```sh
+   gh run list -R hirunefu/smock --workflow CI --branch main --event push --limit 1 --json databaseId,headSha
+   dir=$(mktemp -d)
+   gh run download <run-id> -R hirunefu/smock -n smock-linux-amd64 --dir "$dir" && chmod +x "$dir/smock"
+   export GKE_BENCH_PROJECT=<project ID> GKE_BENCH_REGION=us-central1 GKE_BENCH_ZONE=us-central1-a
+   scripts/gke-bench.sh --dry-run --arch amd64 --smock "$dir/smock"
+   ```
 
-- that run's jobs, and its report, the artifact `mutation-report`, which
-  GitHub keeps for 90 days;
-- for each change to `main` after the run that changes non-test source of
-  a package at L4, a run of the branch checks on the branch it merged,
-  whose artifact `changed-lines` is kept for 90 days too: the report that
-  [the merge check](merging-into-main.md) read before the merge;
-- the history of `main` from the run's commit to the tagged one: the job
-  plan checks out the whole history;
-- gh, with the workflow's token, which may read the Actions API, or, run
-  by hand, logged in.
+   It checks the APIs, the quotas and that nothing is left from an earlier
+   run, and prints every command and the cost estimate: about $0.40, and
+   at most about $0.78 if it ran until its time limit of 100 minutes,
+   before tax. Only the maintainer starts the run itself, since it costs
+   money. It takes about 75 minutes. Keep the machine awake, on power and
+   online meanwhile, since the watchdog that deletes the cluster at the
+   time limit runs on it:
 
-A release on `main`'s head after Friday's run waits for nothing more when
-each change since went through the branch checks or touches no source of
-a package at L4. The release commit touches none. Otherwise, start a
-weekly run on the release commit, and push the tag once it has passed,
-two and a half to three and a half hours later. The second weekly run
-([run 44851160701](https://github.com/hirunefu/smock/actions/runs/44851160701),
-on `main` at 65831e4e) had 18,403 mutants in 20 shards at once, planned
-at 16 s a mutant. Its report gives 3 h 28 min 41 s from its first job's
-start to its last job's end, 2 h 59 min 21 s for its longest shard's
-run, and 31 h 46 min of runner time over its 25 jobs. Its longest shard
-ran on a runner slower than the others, and another, nearly as long,
-started 36 minutes late: the canary's job, for 39 minutes, and two short
-ones take three of the account's 20 jobs as the run starts, so three
-shards wait for free jobs
-([Bulk runs on Actions](../CONTRIBUTING.md#bulk-runs-on-actions)).
-The third
-([run 46099911582](https://github.com/hirunefu/smock/actions/runs/46099911582),
-on `main` at 65831e4e, with the same mutants) and the fourth
-([run 46113518423](https://github.com/hirunefu/smock/actions/runs/46113518423),
-started by hand on `main` at 893484b5, with 18,363 mutants) give 2 h
-37 min 17 s and 2 h 35 min 47 s from their first job's start to their
-last job's end, 2 h 36 min 15 s and 2 h 34 min 46 s for their longest
-shard's run, and 32 h 17 min and 34 h 42 min of runner time over their
-25 jobs. The fifth
-([run 46412002202](https://github.com/hirunefu/smock/actions/runs/46412002202),
-started by hand on `main` at 18cbb40f, with 18,344 mutants) gives 3 h
-30 min 18 s from its first job's start to its last job's end, 3 h 29 min
-17 s for its longest shard's run, on one of two runners slower than the
-others, and 36 h 5 min 38 s of runner time over its 25 jobs. The sixth
-([run 46647633119](https://github.com/hirunefu/smock/actions/runs/46647633119),
-started by hand on `main` at 4beb02f5, with the same mutants) gives 3 h
-18 min 12 s from its first job's start to its last job's end, 3 h 13 min
-24 s for its longest shard's run, again on a runner slower than the
-others, and 35 h 7 min 15 s of runner time over its 25 jobs. The seventh
-([run 47468100758](https://github.com/hirunefu/smock/actions/runs/47468100758),
-on `main` at 817d859c, with the same mutants) gives 3 h 22 min 59 s from
-its first job's start to its last job's end, 3 h 22 min 4 s for its
-longest shard's run, and 33 h 53 min 6 s of runner time over its 25 jobs.
-The eighth
-([run 47505681641](https://github.com/hirunefu/smock/actions/runs/47505681641),
-started by hand on `main` at 34f38c8c, with 18,328 mutants) gives 2 h
-59 min 55 s from its first job's start to its last job's end, 2 h 37 min
-34 s for its longest shard's run, and 32 h 21 min 56 s of runner time over
-its 25 jobs.
-The first weekly run, started by hand on `main` on 2026-11-19
-([run 44423781036](https://github.com/hirunefu/smock/actions/runs/44423781036)),
-had the second's mutants in 40 shards, two waves of 20, and its report
-gives 2 h 9 min from its first job's start to its last job's end, and
-32 h 44 min of runner time over its 44 jobs. A weekly run holds all of
-the account's 20 jobs for its first 40 minutes or so (an hour in the
-seventh), and fewer as its shards end: the second held half of them
-after an hour and a half, and two from 2 h 16 min on. A push meanwhile
-waits for free jobs.
+   ```sh
+   systemd-inhibit --what=sleep:idle:handle-lid-switch scripts/gke-bench.sh --yes --arch amd64 --smock "$dir/smock"
+   ```
+
+   - It must end with `nothing is left`. If it says what is left instead,
+     delete that with the commands it prints. If it was killed, or the
+     machine slept or lost its network, run it again with `--dry-run`,
+     which names any cluster or repository left, and delete them.
+     `watchdog.log` in the results directory says what the watchdog did.
+   - When it says `profile <name> ended early`, it says why, such as that
+     smock's ports did not answer. `smock.log`, `service.json` and
+     `generator.log` under `raw/<profile>/` in the results directory show
+     more. Run it again once that is understood.
+4. **Compare the GKE run with the previous release's**:
+
+   ```sh
+   python3 bench/compare.py <previous GKE results> bench/results/gke-<date>-<time>
+   ```
+
+   GKE runs compare with GKE runs only, and on the same architecture. When
+   smock's node had another CPU under a profile, the comparison names it:
+   a latency that changed with it may be the node's. When the targets have
+   changed since a run, `python3 bench/bench.py check-targets <results>`
+   checks it against them as they are now.
+5. **Settle a regression under the small CPU limits on one node.** Under
+   `autopilot-burst-min` and `autopilot-min`, smock's CPU a request has
+   differed by close to 2x between two nodes with the same CPU. So a
+   regression there, or a step that now saturates, may be the node's. Run
+   the previous release's binary and the new one on one node, the new one
+   twice, as an A/A pair
+   ([Comparing smock binaries on one node](../bench/README.md#comparing-smock-binaries-on-one-node)).
+   It costs about $0.33, and at most $0.77:
+
+   ```sh
+   old=$(mktemp -d)
+   gh release download v<previous version> -R hirunefu/smock -p 'smock-*-linux-amd64' -O "$old/smock"
+   scripts/gke-bench.sh --yes --arch amd64 --plan bench/plan-same-node.json \
+     --profiles autopilot-burst-min,autopilot-min --time-limit 100m \
+     --variant old="$old/smock" --variant new="$dir/smock" --variant newb="$dir/smock"
+   ```
+
+   Its `summary.md` says, step by step and over each profile, whether `new`
+   costs more than `old`, read against how far `new` and `newb` differ. A
+   difference inside that spread is not a regression.
+
+The summaries and comparisons name the machine, the region, the zone and
+the node types, never the account or the project. Before you post one,
+check it, and never post the raw data (`raw/`, `conditions.json`):
 
 ```sh
-gh workflow run mutation-runs.yml -R hirunefu/smock --ref main -f mode=weekly     # while main is at the release commit
-gh workflow run mutation-runs.yml -R hirunefu/smock --ref "$tag" -f mode=weekly   # once the tag is pushed
-gh run list -R hirunefu/smock --workflow mutation-runs.yml   # its name is "Mutation runs: weekly"
+grep -rl "$GKE_BENCH_PROJECT" bench/results/local-<date> bench/results/gke-<date>-<time> || echo clean
 ```
 
 ### When plan stops a release
@@ -361,36 +310,9 @@ of the release workflow needs plan, so none of them runs.
   gh run rerun <release run-id> -R hirunefu/smock
   ```
 
-- **No weekly run covers the tagged commit yet.** The job plan fails with
-  `check-weekly-run: <commit> may not be released:` and the reason: no
-  weekly run on the commit or an ancestor of it on `main` has ended, or a
-  job of the latest one that decides a verdict failed or is missing (the
-  reason names it), or a change to `main` after it changed non-test
-  source of a package at L4 and no branch's changed-lines report covers
-  that change, as for a change pushed straight to `main`. A weekly run on
-  the tag covers the commit with no later change. Start one, or wait for
-  the one still running, and once it has passed, two and a half to three
-  and a half hours after it started
-  ([The weekly mutation run](#the-weekly-mutation-run)), re-run the tag's
-  release run, which reads the weekly runs again.
-
-  ```sh
-  gh workflow run mutation-runs.yml -R hirunefu/smock --ref "$tag" -f mode=weekly
-  gh run list -R hirunefu/smock --workflow mutation-runs.yml --branch "$tag"   # wait until it has passed
-  gh run rerun <release run-id> -R hirunefu/smock
-  ```
-
-- **The weekly run shows unexplained survivors in a package at L4.** The
-  job plan fails with the packages and their counts, and the command that
-  downloads the run's report, which lists the survivors. When the run is
-  on an ancestor and later changes have since killed or excluded them, a
-  weekly run on the tag shows none: start one, as above. Otherwise they
-  are in the tagged code, and a re-run fails the same way, as below.
-
 - **The tag names another version than `moon.mod`, CHANGELOG.md has no
-  section for a tag that is not a pre-release, CI fails on the tagged
-  commit for real, or the weekly run shows unexplained survivors in the
-  tagged code.** A re-run checks the same commit, and fails the same
+  section for a tag that is not a pre-release, or CI fails on the tagged
+  commit for real.** A re-run checks the same commit, and fails the same
   way. The tag stays, without a release, since it can be neither deleted
   nor moved. Put the fix in a new commit, and release that under the next
   version: `v<version>-rc.2` after `v<version>-rc.1`, or, after
@@ -424,13 +346,12 @@ green, without the runs of [Before merging into main](merging-into-main.md).
 CI runs for the pull request, not for the push of its `dependabot/**`
 branch, so `main`'s run after the merge runs every job: only a branch's
 push run lets `main` skip the tests of the same tree
-([Build and test](../CONTRIBUTING.md#build-and-test)).
+([What CI runs](../CONTRIBUTING.md#what-ci-runs)).
 A new base brings a new glibc and OpenSSL, which smock uses for TLS, into
 the next release's image. It changes neither the binary nor the local
 benchmark, which uses the host's libraries. Such updates are mostly
-security fixes, so they do not wait for a pre-merge run. The next
-pre-merge run on GKE builds smock's image on the new base, and so
-measures it.
+security fixes, so they do not wait for a benchmark. The run on GKE before
+the next release builds smock's image on the new base, and so measures it.
 
 CI does not run every action. `sigstore/cosign-installer` runs only in
 the release workflow's publishing jobs, for a pushed tag, and so does
@@ -458,9 +379,6 @@ the same Schemas again.
   them by hand, and checks NOTICE as
   [Every release after](#every-release-after) says. moonhttp moves only
   through its own gate: [Upgrading moonhttp](#upgrading-moonhttp).
-  `scripts/mutation/fixture/moon.mod`, the module that the mutation
-  runner's tests run on, imports `moonbitlang/async` too: move it with
-  smock's.
 - **The cosign and syft versions**, which the workflows pass to the
   actions that install them: cosign's once, as `COSIGN_RELEASE` in
   `release.yml`'s `env`, which the image's and the chart's jobs both
@@ -471,8 +389,8 @@ the same Schemas again.
   cosign or syft has a newer release too.
 - **The load generator's image** of the GKE benchmark,
   `bench/gke/generator.Dockerfile` (`python:3.13-slim`), on purpose. It
-  is not shipped, and a new base between two pre-merge runs on GKE would
-  be one more difference between runs that should compare. The
+  is not shipped, and a new base between two runs on GKE would be one more
+  difference between runs that should compare. The
   maintainer moves it by hand, knowing that the next comparison then
   differs by it too.
 - **The tools that scripts install at pinned versions**: oha
@@ -513,7 +431,7 @@ whatever the new version needs in smock. Before that branch merges into
 - **h2spec** against both traffic ports, with every case passing but
   those its lists give a reason for, and none of them waiting for an
   issue. CI runs it against both
-  ([Build and test](../CONTRIBUTING.md#build-and-test)).
+  ([Lists of known cases](../CONTRIBUTING.md#lists-of-known-cases)).
 - **The e2e tests**, which CI runs. They check the limits and rules that
   moonhttp enforces as well as smock's own, so an upgrade that drops one
   fails them.
@@ -540,10 +458,10 @@ whatever the new version needs in smock. Before that branch merges into
   [Trailers-Only](grpc/metadata-and-status.md#trailers-only) answers and its
   deadlines with two gRPC stacks that share no code with moonhttp or
   grpcurl. The results, with each client's version, go in the merge record.
-- **The pre-merge local and GKE benchmark runs**, compared with the
-  previous runs, as [Before merging into main](merging-into-main.md#checklist)
-  says for every merge in which non-test source differs from `main`, as
-  `moon.mod` does here.
+- **The local and GKE benchmark runs**, compared with the previous runs,
+  as [The benchmark before a release](#the-benchmark-before-a-release) says.
+  Other changes run the GKE one only before the release; ADR 0005 asks for
+  it before this merge.
 
 On that branch, as on every other, CI also checks that moonhttp and the
 modules it imports bring no C. `scripts/check-no-c.sh` scans every module

@@ -40,10 +40,12 @@ status it names. CI checks that `bench/definitions/`,
 
 The benchmark runs on a developer's machine. The full run of
 `bench/plan-autopilot.json`, a run on GKE Autopilot, and their comparison
-with the previous ones are part of the checklist before an integration
-branch in which non-test source differs from `main` is merged into `main`,
-[docs/merging-into-main.md](../docs/merging-into-main.md#checklist). Nothing
-runs it on a schedule.
+with the previous ones are part of every release
+([The benchmark before a release](../docs/releasing.md#the-benchmark-before-a-release)).
+A change to the request path runs the local one before it is merged into
+`main`
+([The local benchmark](../docs/merging-into-main.md#the-local-benchmark)).
+Nothing runs it on a schedule.
 
 ## Contents
 
@@ -412,36 +414,35 @@ its stdout discarded.
   format they are for reference only, and `summary.md` says so: the
   format is measured against a run in `json`, below.
 
-### In the merge checklist
+### Before a release
 
-Before an integration branch in which non-test source differs from
-`main` is merged into `main`, the
-[checklist](../docs/merging-into-main.md#checklist) runs the full
-`bench/plan-autopilot.json` in both formats, on the same machine:
+[Before a release](../docs/releasing.md#the-benchmark-before-a-release),
+the full `bench/plan-autopilot.json` runs in both formats, on the same
+machine:
 
-1. **The mode off against main.** The pre-merge run in `json` is compared
-   with main's last pre-merge run, by the usual rule
-   ([Comparing runs](#comparing-runs)), as for any merge. It must pass:
-   with the mode off, smock costs what main costs.
+1. **The mode off against the previous release.** The run in `json` is
+   compared with the previous release's, by the usual rule
+   ([Comparing runs](#comparing-runs)). It must pass: with the mode off,
+   smock costs what it did.
 2. **The mode on against the mode off.** Right after it, the same plan
    with `--log-format mockoon`, with the same binary, is compared with the
    mode-off run by the same rule:
 
    ```sh
-   python3 bench/bench.py run --plan bench/plan-autopilot.json --log-format mockoon --out bench/results/premerge-local-<date>-mockoon
-   python3 bench/compare.py bench/results/premerge-local-<date> bench/results/premerge-local-<date>-mockoon
+   python3 bench/bench.py run --plan bench/plan-autopilot.json --log-format mockoon --out bench/results/local-<date>-mockoon
+   python3 bench/compare.py bench/results/local-<date> bench/results/local-<date>-mockoon
    ```
 
    Its first lines should name the log format as the only condition that
    differs. The mode on **stalls** when this comparison fails by the rule
    at a step that counts: a regression, failed requests, a smock that was
    not ready, or a step the mode-on run did not measure, at or below the
-   target rate. Then the numbers go to the maintainer before the merge,
-   who decides what to do: request lines are written by an async write
-   that their own request awaits, so a stall shows there. The targets the
-   mode-on run missed fail the comparison's exit status too, but they are
-   for reference only and do not count as a stall. A step whose `Transaction recorded` lines differ from the
-   requests answered is a bug to fix before the merge.
+   target rate. Then the maintainer decides what to do before the release:
+   request lines are written by an async write that their own request
+   awaits, so a stall shows there. The targets the mode-on run missed fail
+   the comparison's exit status too, but they are for reference only and do
+   not count as a stall. A step whose `Transaction recorded` lines differ
+   from the requests answered is a bug to fix before the release.
 
 ## Targets
 
@@ -514,9 +515,9 @@ is one target for the profile. A target's id says which it is:
 This holds h2 over TLS to targets set for plain HTTP/1.1, which HTTPS over
 HTTP/1.1 (`https-keep-alive`) is not held to. h2 may miss them. A miss on an
 HTTP/2 case is reported like any other, not hidden: `summary.md` shows it,
-`check-targets` and `bench/compare.py` exit with 1, and the
-[merge checklist](../docs/merging-into-main.md) asks for it to be resolved or
-recorded.
+`check-targets` and `bench/compare.py` exit with 1, and
+[the release](../docs/releasing.md#the-benchmark-before-a-release) asks for
+it to be resolved or recorded.
 
 A limit may be given once for each case under a profile. Two entries under
 one profile may each limit p99 for cases of their own, but a second p99 for
@@ -854,9 +855,9 @@ plan but `h2c-multiplexed`, which runs on your machine only
 ([The multiplexed case](#the-multiplexed-case)), and `grpc-keep-alive`:
 a run of one smock serves `bench/definitions/`, and only variants with
 the `grpc` option serve the gRPC variant
-([gRPC calls in the benchmark](#grpc-calls-in-the-benchmark)). It is part of the
-[checklist before merging into main](../docs/merging-into-main.md), and costs
-money: about $0.40 to $0.48 a run on x86 nodes (us-central1 or
+([gRPC calls in the benchmark](#grpc-calls-in-the-benchmark)). It is part
+of [every release](../docs/releasing.md#the-benchmark-before-a-release), and
+costs money: about $0.40 to $0.48 a run on x86 nodes (us-central1 or
 asia-northeast1), and about $0.31 on Arm nodes in us-central1, at the
 on-demand prices of 2026-10-16, which it estimates before it makes
 anything. Both architectures' Pods run on Autopilot's container-optimized
@@ -886,7 +887,7 @@ us-west1, europe-west1, europe-west2, europe-west4 and asia-southeast1
 the script warns when its region is not one. x86 capacity is plentiful,
 and an Arm run once failed for want of Arm nodes in its zone. To run on
 x86 nodes from an arm64 machine, which cannot build smock for amd64, as
-the pre-merge run does in us-central1-a, take the release binary that CI
+the run before a release does in us-central1-a, take the release binary that CI
 built for linux/amd64 from the commit checked out, from CI's run on the
 push of that commit (CI keeps it for 7 days, from a run whose every job
 passed):
@@ -904,12 +905,11 @@ The run's `headSha` must be the commit checked out. A run on a pull request
 builds its merge commit instead, so take the run on the push; the script
 refuses a binary built from another commit. The artifact is there only if
 every job of that run passed: the job `keep` of `.github/workflows/ci.yml`
-keeps it after all the others, those of `build-test.yml` and the job
-`scripts`. A run on `main` that merged a branch may have skipped the tests
+keeps it after all the others but `coverage`. A run on `main` that merged a branch may have skipped the tests
 of a tree that a push run of the merged head, on a branch other than
 `main`, had passed in the last 24 hours, and still builds and checks the
 binaries from `main`'s commit, and keeps them once every job has passed
-([Build and test](../CONTRIBUTING.md#build-and-test)).
+([What CI runs](../CONTRIBUTING.md#what-ci-runs)).
 
 - **Checks, before anything is made.** It checks that smock and oha, when
   given, are ELF executables of the run's architecture (from their
@@ -1251,9 +1251,9 @@ To see what Scenarios cost on one node, run one binary without the
 `scenarios` option and with it twice, an A/A pair to read the cost
 against. A `scenarios` variant's samples record the definitions they
 served, and the comparison does not count their other definition set as
-a condition besides smock. It takes as long and costs as much as the
-pre-merge run of three variants
-([docs/merging-into-main.md](../docs/merging-into-main.md)):
+a condition besides smock. It takes as long and costs as much as the run
+of three variants before a release
+([The benchmark before a release](../docs/releasing.md#the-benchmark-before-a-release)):
 
 ```sh
 scripts/gke-bench.sh --yes --arch amd64 --plan bench/plan-same-node.json \
@@ -1332,7 +1332,7 @@ single run is a rough measure.
 CI runs some of the harness's tests without a benchmark. On each push to a
 branch and each pull request, `.github/workflows/ci.yml` runs
 `bench/test_compare.py`, the tests of the comparison that the merge
-checklist reads, and checks the definitions against
+checklist and the release read, and checks the definitions against
 `bench/gen_definitions.py`. `.github/workflows/bench-tests.yml` runs
 `bench/test_gke_script.py`, the tests of `scripts/gke-bench.sh` against
 fake gcloud, kubectl and docker commands, which take about four minutes.

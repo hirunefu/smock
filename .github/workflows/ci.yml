@@ -208,9 +208,10 @@ jobs:
 
       # --- The benchmark's comparison ---------------------------------------
 
-      # The comparison that the merge checklist reads
-      # (docs/merging-into-main.md). The tests of scripts/gke-bench.sh run
-      # when it or bench/ changes (bench-tests.yml).
+      # The comparison that the merge checklist and the release read
+      # (docs/merging-into-main.md, docs/releasing.md). The tests of
+      # scripts/gke-bench.sh run when it or bench/ changes
+      # (bench-tests.yml).
       - name: Test the benchmark comparison
         if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s bench -p test_compare.py -v

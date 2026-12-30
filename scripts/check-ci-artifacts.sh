@@ -2,7 +2,7 @@
 # Checks the conditions under which CI's jobs run and CI keeps the release
 # binary of each architecture as a workflow artifact, which the GKE run of
 # the benchmark takes for an architecture its machine cannot build for
-# (scripts/gke-bench.sh --arch, docs/merging-into-main.md). A kept binary
+# (scripts/gke-bench.sh --arch, docs/releasing.md). A kept binary
 # must come from a run whose every check passed, and a run must not skip a
 # check and still pass, but for the tests that the job plan skips on main:
 # scripts/ci-plan.sh skips them there because the merged branch's run, which
