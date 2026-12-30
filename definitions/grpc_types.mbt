@@ -57,13 +57,8 @@ fn File::check_reaching(
         served = false
         continue
       }
-      // A map field reaches the type of its values.
-      let value = match set.message_of(field) {
-        Some(entry) if entry.map_entry =>
-          entry.find_field_by_number(2).unwrap_or(field)
-        _ => field
-      }
-      if set.message_of(value) is Some(type_) && !seen.contains(type_.full_name) {
+      if set.message_of(value_of(set, field)) is Some(type_) &&
+        !seen.contains(type_.full_name) {
         seen.add(type_.full_name)
         reached_types.push(type_)
       }
@@ -152,13 +147,8 @@ fn File::check_field(
   set : @protobuf.DescriptorSet,
   seen : Set[String],
 ) -> Bool {
-  // A map field reaches the type of its values.
-  let value = match set.message_of(field) {
-    Some(entry) if entry.map_entry =>
-      entry.find_field_by_number(2).unwrap_or(field)
-    _ => field
-  }
-  guard set.enum_of(value) is Some(type_) && type_.syntax is Editions else {
+  guard set.enum_of(value_of(set, field)) is Some(type_) &&
+    type_.syntax is Editions else {
     return true
   }
   if !seen.contains(type_.full_name) {
@@ -201,13 +191,8 @@ fn File::check_input(
         served = false
         continue
       }
-      // A map's values are checked as the field's own values are.
-      let value = match set.message_of(field) {
-        Some(entry) if field.label is Repeated && entry.map_entry =>
-          entry.find_field_by_number(2).unwrap_or(field)
-        _ => field
-      }
-      if set.message_of(value) is Some(type_) && !seen.contains(type_.full_name) {
+      if set.message_of(value_of(set, field)) is Some(type_) &&
+        !seen.contains(type_.full_name) {
         seen.add(type_.full_name)
         reached_types.push(type_)
       }
@@ -219,6 +204,19 @@ fn File::check_input(
     }
   }
   served
+}
+
+///|
+/// The field whose type `field`, a field of a type of `set`, reaches: the
+/// value field of a map, or else `field` itself.
+fn value_of(
+  set : @protobuf.DescriptorSet,
+  field : @protobuf.FieldDescriptor,
+) -> @protobuf.FieldDescriptor {
+  match map_fields(set, field) {
+    Some((_, value)) => value
+    None => field
+  }
 }
 
 ///|

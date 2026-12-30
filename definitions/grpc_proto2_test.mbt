@@ -342,3 +342,117 @@ test "the problems at one Stub's path come in the order in which its type's fiel
     ),
   )
 }
+
+///|
+/// A FileDescriptorSet built by hand, since no compiler writes a field that
+/// is not repeated and whose type has the option `map_entry`: entry.proto,
+/// an editions file, with the message `Entry`, which has that option and two
+/// strings, `key` and `value`; and holder.proto, with the message `Holder`,
+/// whose one field `held`, not repeated, is an `Entry`, and the service
+/// `Holders`, whose method `Hold` takes and returns a `Holder`.
+fn lone_entry_set() -> Bytes {
+  let message = (write : (@protobuf.Writer) -> Unit) => {
+    let writer = @protobuf.Writer()
+    write(writer)
+    writer.to_bytes()
+  }
+  let embedded = (writer : @protobuf.Writer, number : Int32, value : Bytes) => {
+    writer.tag(number, Len)
+    writer.length_delimited(value)
+  }
+  let varint = (writer : @protobuf.Writer, number : Int32, value : UInt64) => {
+    writer.tag(number, Varint)
+    writer.varint(value)
+  }
+  // A FieldDescriptorProto: its name (1), its number (3), its label (4), 1
+  // for optional, its type (5), 9 for string and 11 for a message, and the
+  // name of its message type (6).
+  let field = (name : Bytes, number : UInt64, type_name : Bytes) => {
+    message(w => {
+      embedded(w, 1, name)
+      varint(w, 3, number)
+      varint(w, 4, 1)
+      varint(w, 5, if type_name.is_empty() { 9 } else { 11 })
+      if !type_name.is_empty() {
+        embedded(w, 6, type_name)
+      }
+    })
+  }
+  // FileDescriptorProtos: name (1), dependency (3), message types (4), each
+  // with its name (1), its fields (2) and its options (7), services (6),
+  // each with its name (1) and its methods (2), syntax (12) and edition
+  // (14), 1000 for 2023.
+  let entry = message(w => {
+    embedded(w, 1, b"entry.proto")
+    embedded(
+      w,
+      4,
+      message(m => {
+        embedded(m, 1, b"Entry")
+        embedded(m, 2, field(b"key", 1, b""))
+        embedded(m, 2, field(b"value", 2, b""))
+        // MessageOptions: map_entry (7).
+        embedded(m, 7, message(options => varint(options, 7, 1)))
+      }),
+    )
+    embedded(w, 12, b"editions")
+    varint(w, 14, 1000)
+  })
+  let holder = message(w => {
+    embedded(w, 1, b"holder.proto")
+    embedded(w, 3, b"entry.proto")
+    embedded(
+      w,
+      4,
+      message(m => {
+        embedded(m, 1, b"Holder")
+        embedded(m, 2, field(b"held", 1, b".Entry"))
+      }),
+    )
+    embedded(
+      w,
+      6,
+      message(s => {
+        embedded(s, 1, b"Holders")
+        embedded(
+          s,
+          2,
+          message(rpc => {
+            embedded(rpc, 1, b"Hold")
+            embedded(rpc, 2, b".Holder")
+            embedded(rpc, 3, b".Holder")
+          }),
+        )
+      }),
+    )
+  })
+  message(w => {
+    embedded(w, 1, entry)
+    embedded(w, 1, holder)
+  })
+}
+
+///|
+test "a field that is not repeated reaches its type, also when that type has the option map_entry: only a repeated one is a map" {
+  // Its value is read, printed and encoded as a message of that type, so an
+  // entry type of an editions file is not served on either side.
+  let yaml =
+    #|mocks: [{ name: holders, grpc: { descriptorSet: holders.binpb } }]
+    #|stubs:
+    #|  - { id: hold, mock: holders, request: { path: /Holders/Hold }, response: { json: {} } }
+  let problems = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("holders.binpb", lone_entry_set())],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+  }
+  inspect(
+    problems,
+    content=(
+      #|a.yaml: /stubs/0/request/path: the input type Holder is not served yet: entry.proto, which defines Entry, a type it reaches, is an editions file, and editions come in a later spec
+      #|a.yaml: /stubs/0/request/path: the output type Holder is not served yet: entry.proto, which defines Entry, a type it reaches, is an editions file, and editions come in a later spec
+    ),
+  )
+}
