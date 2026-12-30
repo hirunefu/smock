@@ -76,7 +76,7 @@ fn H2Connection::request_received(
   self.streams.opened(stream)
   // Counted as received, before the fields are mapped.
   if is_list_over(fields, self.header_size_limit) {
-    self.will_refuse(stream, Status(431))
+    self.leave(stream, Refuse(Status(431)))
     return
   }
   let request = H2Request::new(
@@ -85,26 +85,13 @@ fn H2Connection::request_received(
     deadline=self.header_at + self.read_timeout,
   )
   if self.head_refusal(request) is Some(refusal) {
-    self.will_refuse(stream, refusal)
+    self.leave(stream, Refuse(refusal))
     return
-  }
-  if request.continues {
-    self.continuing = stream
   }
   // The watchdog has had its deadline since its HEADERS came.
   self.idle_deadline = forever
   self.requests[stream] = request
-  // A CONNECT goes to the engine when its HEADERS arrive, as soon as
-  // it is known that they brought no reset (RFC 9113, section 8.5). A
-  // gRPC call is refused before that.
-  if request.meth == "CONNECT" {
-    self.connect = stream
-  }
-  // A gRPC call is looked up as soon as its HEADERS are known to bring
-  // no reset, and answered then when it cannot reach a gRPC Stub.
-  if request.grpc {
-    self.call_begun = stream
-  }
+  self.leave(stream, Begun)
 }
 
 ///|
@@ -154,16 +141,14 @@ fn H2Connection::data_received(
   guard self.requests.get(stream) is Some(request) else { return }
   if self.data_refusal(request, data) is Some(refusal) {
     self.requests.remove(stream)
-    self.will_refuse(stream, refusal)
+    self.leave(stream, Refuse(refusal))
     return
   }
   request.receive(data)
-  // A reflection call is answered once its first message is whole, once
-  // the frame's events are all taken.
   if request.reflection &&
     request.deframer is Some(deframer) &&
     deframer.whole_messages() > 0 {
-    self.first_message = stream
+    self.leave(stream, FirstMessage)
   }
 }
 
@@ -195,16 +180,8 @@ fn[S : @io.Writer + ReadOutput] H2Connection::end_received(
   out : WatchedStream[S],
 ) -> Unit {
   self.streams.ended_by_client(stream)
-  if stream == self.continuing {
-    self.continuing = 0
-  }
-  // Its `End` answers it, as the end of any call does.
-  if stream == self.first_message {
-    self.first_message = 0
-  }
-  if stream == self.refused {
-    self.refused = 0
-    self.refuse(stream, self.refusal, ended=true)
+  if self.take_left(stream) is Refuse(refusal) {
+    self.refuse(stream, refusal, ended=true)
   } else if self.requests.get(stream) is Some(request) {
     self.request_arrived(stream, request, out)
   }
@@ -243,15 +220,10 @@ fn H2Connection::reset_received(
   } else {
     self.streams.remember(stream)
   }
-  // moonhttp reset a refused request for one of RFC 9113's own
-  // rules, such as a `content-length` that HEADERS ending the stream
-  // do not match: the stream ends with that bare RST_STREAM.
-  if stream == self.refused {
-    self.refused = 0
-  }
-  if stream == self.continuing {
-    self.continuing = 0
-  }
+  // moonhttp may have reset a refused request for one of RFC 9113's own
+  // rules, such as a `content-length` that HEADERS ending the stream do not
+  // match: the stream ends with that bare RST_STREAM.
+  let _ = self.take_left(stream)
   // Whether the reset ends a gRPC call as DEADLINE_EXCEEDED.
   let mut at_deadline = false
   if self.requests.contains(stream) {
@@ -272,68 +244,97 @@ fn H2Connection::reset_received(
 }
 
 ///|
-/// The events of `frame`, or of the preface, are all taken: does what waited
-/// for that, since only now is it known that the frame neither ended nor
-/// reset the stream.
-/// Returns whether the connection goes on: not when a stream that moonhttp
-/// refused at open passes the bound on Rapid Reset.
+/// The events of `frame`, or of the preface, are all taken: does what
+/// waited for that, since only now is it known that the frame neither ended
+/// nor reset the stream. Returns whether the connection goes on: not when a
+/// stream that moonhttp refused at open passes the bound on Rapid Reset.
 fn[S : @io.Writer + ReadOutput] H2Connection::frame_taken(
   self : H2Connection,
   frame : BytesView,
   out : WatchedStream[S],
 ) -> Bool {
-  // A frame that ends the stream brings its `End` after its `Request`
-  // or `Data`, so a refused request still here has not ended.
-  if self.refused != 0 {
-    let stream = self.refused
-    self.refused = 0
-    self.refuse(stream, self.refusal, ended=false)
-  }
-  // The gRPC call this frame began is looked up now that its events
-  // brought no reset. HEADERS that also ended its stream had it
-  // answered on its `End`, and a reset dropped it: either way it is no
-  // longer among the requests.
-  if self.call_begun != 0 {
-    let stream = self.call_begun
-    self.call_begun = 0
-    if self.requests.get(stream) is Some(request) &&
-      self.answer_from_headers(stream, request) {
-      // Answered, so it gets no `100 Continue`.
-      if self.continuing == stream {
-        self.continuing = 0
+  let stream = self.after_stream
+  match self.take_left(stream) {
+    Nothing => ()
+    Refuse(refusal) => self.refuse(stream, refusal, ended=false)
+    Begun =>
+      if self.requests.get(stream) is Some(request) {
+        self.request_begun(stream, request, out)
       }
-    }
-  }
-  // A reflection call whose first message this frame made whole, on
-  // a stream it did not end.
-  if self.first_message != 0 {
-    let stream = self.first_message
-    self.first_message = 0
-    if self.requests.get(stream) is Some(request) {
-      self.answer_first_message(stream, request, out)
-    }
-  }
-  if self.continuing != 0 {
-    let stream = self.continuing
-    self.continuing = 0
-    self.send_continue(stream)
-  }
-  // The CONNECT this frame began is answered now that its events
-  // brought no reset. HEADERS that also ended its stream answered it
-  // on its `End`, and a reset dropped it: either way it is no longer
-  // among the requests.
-  if self.connect != 0 {
-    let stream = self.connect
-    self.connect = 0
-    if self.requests.get(stream) is Some(request) {
-      self.request_arrived(stream, request, out)
-    }
+    FirstMessage =>
+      if self.requests.get(stream) is Some(request) {
+        self.answer_first_message(stream, request, out)
+      }
   }
   // A new stream whose field block brought no `Request` event was
   // refused by moonhttp, which reports nothing for it, or ignored
   // after the final GOAWAY of a drain.
   let refused = self.streams.settle()
   !(refused != 0 && self.refused_at_open(refused, frame))
+}
+
+///|
+/// `request` has begun on `stream` with a frame that neither ended nor reset
+/// the stream. A gRPC call that cannot reach a gRPC Stub is answered at
+/// once, without waiting for its message (`answer_from_headers`), and so
+/// gets no `100 Continue`. Any other request that asks for one gets it,
+/// since its body is still to come. A CONNECT goes to the engine now: it
+/// does not wait for its stream to end (RFC 9113, section 8.5).
+fn[S : @io.Writer + ReadOutput] H2Connection::request_begun(
+  self : H2Connection,
+  stream : Int32,
+  request : H2Request,
+  out : WatchedStream[S],
+) -> Unit {
+  if request.grpc && self.answer_from_headers(stream, request) {
+    return
+  }
+  if request.continues {
+    self.send_continue(stream)
+  }
+  if request.meth == "CONNECT" {
+    self.request_arrived(stream, request, out)
+  }
+}
+
+///|
+/// What a frame leaves to do on its stream until its events are all taken
+/// (`H2Connection::frame_taken`): only then is it known that the frame does
+/// not also end or reset the stream. An `End` event does it at once, and a
+/// `Reset` drops it.
+priv enum AfterFrame {
+  Nothing
+  /// The stream's request, which the frame began, is among the requests in
+  /// progress (`H2Connection::request_begun`).
+  Begun
+  /// The stream's call to a built-in reflection service, whose first message
+  /// the frame made whole, is answered while the client still sends
+  /// (`H2Connection::answer_first_message`). On an `End`, it is answered as
+  /// any call is, with no RST_STREAM after it.
+  FirstMessage
+  /// The stream's request is refused.
+  Refuse(Refusal)
+}
+
+///|
+/// The frame being handled leaves `after` to do on `stream`.
+fn H2Connection::leave(
+  self : H2Connection,
+  stream : Int32,
+  after : AfterFrame,
+) -> Unit {
+  self.after_frame = after
+  self.after_stream = stream
+}
+
+///|
+/// Takes what the frame being handled has left to do on `stream`, which is
+/// then no longer left.
+fn H2Connection::take_left(self : H2Connection, stream : Int32) -> AfterFrame {
+  guard stream == self.after_stream else { return Nothing }
+  let after = self.after_frame
+  self.after_frame = Nothing
+  after
 }
 
 ///|
@@ -349,26 +350,14 @@ fn H2Connection::send_continue(self : H2Connection, stream : Int32) -> Unit {
 }
 
 ///|
-/// What smock answers a request it refuses, with no Journal entry
+/// What smock answers a request it refuses, with no Journal entry, once it
+/// is known whether the frame being handled ended the stream
 /// (`H2Connection::refuse`).
 priv enum Refusal {
   /// The status, with no body, as HTTP/1.1 answers such a request.
   Status(Int32)
   /// The answer to a gRPC call smock refuses, as `refuse_call` sends it.
   Call(CallRefusal)
-}
-
-///|
-/// The request on `stream` is refused with `refusal` once it is known
-/// whether the frame being handled ended the stream (`refused`): on its
-/// `End` event, or else once the frame's events are all taken.
-fn H2Connection::will_refuse(
-  self : H2Connection,
-  stream : Int32,
-  refusal : Refusal,
-) -> Unit {
-  self.refused = stream
-  self.refusal = refusal
 }
 
 ///|

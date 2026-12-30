@@ -155,12 +155,8 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
       streams: StreamRecord::new(),
       no_work_frames: NoWorkFrames::new(),
       settings_acked: false,
-      refused: 0,
-      refusal: Status(0),
-      continuing: 0,
-      connect: 0,
-      call_begun: 0,
-      first_message: 0,
+      after_frame: Nothing,
+      after_stream: 0,
       waiting: Map([]),
       past_deadline: Map([]),
       deadline_ended: [],
@@ -252,39 +248,10 @@ priv struct H2Connection {
   /// Whether the client has acknowledged smock's SETTINGS, and so knows
   /// the concurrent-streams limit.
   mut settings_acked : Bool
-  /// The stream whose request smock refuses with `refusal` for the frame
-  /// being handled, or 0: 400 for a request HTTP/1.1's rules refuse, 413
-  /// for a body over `--body-limit`, 431 for a header list over
-  /// `--header-size-limit` or with more fields than `--header-count-limit`,
-  /// and a gRPC status for a gRPC call smock refuses. It gets that answer
-  /// once it is known whether that frame ended the stream: on its `End`
-  /// event, or else once the frame's events are all taken. One frame brings
-  /// at most one such stream. Both are set together (`will_refuse`).
-  mut refused : Int32
-  /// The answer `refused` gets.
-  mut refusal : Refusal
-  /// The stream whose request, begun by the frame being handled, asks for
-  /// `100 Continue`, or 0. It gets it once the frame's events are all taken,
-  /// unless that frame ended the stream, since then no body is to come.
-  mut continuing : Int32
-  /// The stream whose CONNECT, begun by the frame being handled, goes to
-  /// the engine once that frame's events are all taken, or 0: a CONNECT
-  /// does not wait for its stream to end. When the frame also ends the
-  /// stream, its `End` answers it, and when it resets the stream, it never
-  /// reaches the engine.
-  mut connect : Int32
-  /// The stream whose gRPC call, begun by the frame being handled, is looked
-  /// up once that frame's events are all taken, or 0: a call that cannot
-  /// reach a gRPC Stub is answered then, without waiting for its message
-  /// (`answer_from_headers`). When the frame also ends the stream, its `End`
-  /// answers the call, and when it resets the stream, the call is dropped.
-  mut call_begun : Int32
-  /// The stream whose call to a built-in reflection service, its first
-  /// message made whole by the frame being handled, is answered once that
-  /// frame's events are all taken, or 0: then the client still sends
-  /// (`answer_first_message`). When the frame also ends the stream, its
-  /// `End` answers the call instead, with no RST_STREAM after it.
-  mut first_message : Int32
+  /// What the frame being handled leaves to do on `after_stream` once its
+  /// events are all taken. One frame leaves work on one stream at most.
+  mut after_frame : AfterFrame
+  mut after_stream : Int32
   /// The tasks of the streams whose response waits, by stream: from the end
   /// of the request until the response is queued in full, its body or its
   /// last event included, or the stream is reset. A task then lives on only
