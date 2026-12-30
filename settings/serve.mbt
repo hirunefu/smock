@@ -276,76 +276,57 @@ pub fn serve_command() -> @argparse.Command {
 pub fn ServeSettings::from_matches(
   matches : @argparse.Matches,
 ) -> ServeSettings raise InvalidSetting {
-  let dir = match value(matches, "dir") {
-    Some(dir) => {
-      if dir == "" {
-        raise invalid("dir", dir, "must not be empty")
-      }
-      Some(dir)
-    }
-    None => None
-  }
-  let port = int_value(matches, "port", min=0, max=65535)
-  let tls_port = int_value(matches, "tls-port", min=0, max=65535)
+  let given = (name : String) => Given::setting(matches, name)
+  let dir = given("dir").optional()
+  let port = given("port").int(min=0, max=65535)
+  let tls_port = given("tls-port").int(min=0, max=65535)
   if tls_port != 0 && tls_port == port {
-    raise invalid(
-      "tls-port",
-      tls_port.to_string(),
+    raise given("tls-port").refused(
       "must differ from --port (SMOCK_PORT)",
+      value=tls_port.to_string(),
     )
   }
   let tls = match
-    (file_value(matches, "tls-cert-file"), file_value(matches, "tls-key-file")) {
+    (given("tls-cert-file").optional(), given("tls-key-file").optional()) {
     (Some(cert_file), Some(key_file)) => Some({ cert_file, key_file, })
     (None, None) => None
-    (Some(cert_file), None) =>
-      raise invalid(
-        "tls-cert-file",
-        cert_file,
+    (Some(_), None) =>
+      raise given("tls-cert-file").refused(
         "needs --tls-key-file (\{env_name("tls-key-file")}) as well",
       )
-    (None, Some(key_file)) =>
-      raise invalid(
-        "tls-key-file",
-        key_file,
+    (None, Some(_)) =>
+      raise given("tls-key-file").refused(
         "needs --tls-cert-file (\{env_name("tls-cert-file")}) as well",
       )
   }
-  let tls_mock_certs = mock_certs_value(matches, "tls-mock-certs")
-  let tls_http2 = on_off_value(matches, "tls-http2")
-  let admin_port = int_value(matches, "admin-port", min=0, max=65535)
+  let tls_mock_certs = given("tls-mock-certs").mock_certs()
+  let tls_http2 = given("tls-http2").on_off()
+  let admin_port = given("admin-port").int(min=0, max=65535)
   if admin_port != 0 && admin_port == port {
-    raise invalid(
-      "admin-port",
-      admin_port.to_string(),
+    raise given("admin-port").refused(
       "must differ from --port (SMOCK_PORT)",
+      value=admin_port.to_string(),
     )
   }
   if admin_port != 0 && admin_port == tls_port {
-    raise invalid(
-      "admin-port",
-      admin_port.to_string(),
+    raise given("admin-port").refused(
       "must differ from --tls-port (SMOCK_TLS_PORT)",
+      value=admin_port.to_string(),
     )
   }
-  let admin_auth = on_off_value(matches, "admin-auth")
-  let admin_token_file = file_value(matches, "admin-token-file")
-  let log_format = match value(matches, "log-format") {
+  let admin_auth = given("admin-auth").on_off()
+  let admin_token_file = given("admin-token-file").optional()
+  let log_format = match given("log-format").text() {
     Some("json") => Json
     Some("mockoon") => Mockoon
-    other =>
-      raise invalid(
-        "log-format",
-        other.unwrap_or(""),
-        "must be json or mockoon",
-      )
+    _ => raise given("log-format").refused("must be json or mockoon")
   }
-  let body_file_dir = body_file_dir(matches)
-  let session_header = token_value(
-    matches, "session-header", "must be a header name, such as baggage",
+  let body_file_dir = given("body-file-dir").inner_path()
+  let session_header = given("session-header").token(
+    "must be a header name, such as baggage",
   )
-  let session_member = token_value(
-    matches, "session-member", "must be a W3C Baggage key, such as smock-session",
+  let session_member = given("session-member").token(
+    "must be a W3C Baggage key, such as smock-session",
   )
   {
     dir,
@@ -357,79 +338,39 @@ pub fn ServeSettings::from_matches(
     admin_port,
     admin_auth,
     admin_token_file,
-    replicas: int_value(matches, "replicas", min=1, max=max_replicas),
+    replicas: given("replicas").int(min=1, max=max_replicas),
     session_header,
     session_member,
     log_format,
     body_file_dir,
-    template_env: template_env_value(matches),
+    template_env: given("template-env").environment_names(),
     header_size_limit: header_size_limit_value(matches),
-    header_count_limit: int_value(
-      matches,
-      "header-count-limit",
-      min=1,
-      max=max_size,
-    ),
-    body_limit: int_value(matches, "body-limit", min=0, max=max_size),
-    http2_max_concurrent_streams: int_value(
-      matches,
-      "http2-max-concurrent-streams",
+    header_count_limit: given("header-count-limit").int(min=1, max=max_size),
+    body_limit: given("body-limit").int(min=0, max=max_size),
+    http2_max_concurrent_streams: given("http2-max-concurrent-streams").int(
       min=1,
       max=max_http2_streams,
     ),
-    read_timeout_ms: int_value(
-      matches,
-      "read-timeout-ms",
-      min=1,
-      max=max_duration_ms,
-    ),
-    idle_timeout_ms: int_value(
-      matches,
-      "idle-timeout-ms",
-      min=1,
-      max=max_duration_ms,
-    ),
-    write_timeout_ms: int_value(
-      matches,
-      "write-timeout-ms",
-      min=1,
-      max=max_duration_ms,
-    ),
-    drain_timeout_ms: int_value(
-      matches,
-      "drain-timeout-ms",
-      min=0,
-      max=max_duration_ms,
-    ),
-    seed: seed_value(matches, "seed"),
-    journal: on_off_value(matches, "journal"),
-    journal_max_entries: int_value(
-      matches,
-      "journal-max-entries",
-      min=1,
-      max=max_size,
-    ),
-    journal_max_bytes: byte_bound_value(matches, "journal-max-bytes"),
-    journal_body_limit: int_value(
-      matches,
-      "journal-body-limit",
-      min=0,
-      max=max_size,
-    ),
-    state_max_bytes: byte_bound_value(matches, "state-max-bytes"),
+    read_timeout_ms: given("read-timeout-ms").int(min=1, max=max_duration_ms),
+    idle_timeout_ms: given("idle-timeout-ms").int(min=1, max=max_duration_ms),
+    write_timeout_ms: given("write-timeout-ms").int(min=1, max=max_duration_ms),
+    drain_timeout_ms: given("drain-timeout-ms").int(min=0, max=max_duration_ms),
+    seed: given("seed").parsed(parse_seed, seed_reason()),
+    journal: given("journal").on_off(),
+    journal_max_entries: given("journal-max-entries").int(min=1, max=max_size),
+    journal_max_bytes: given("journal-max-bytes").byte_bound(),
+    journal_body_limit: given("journal-body-limit").int(min=0, max=max_size),
+    state_max_bytes: given("state-max-bytes").byte_bound(),
   }
 }
 
 ///|
 /// A byte bound, the Journal's or the per-Session state's, when its flag
 /// or its variable sets it, with which of them did.
-fn byte_bound_value(
-  matches : @argparse.Matches,
-  name : String,
-) -> ByteBound? raise InvalidSetting {
-  guard value(matches, name) is Some(_) else { return None }
-  let max_bytes = int_value(matches, name, min=1, max=max_size)
-  let source : ByteBoundSource = match matches.sources.get(name) {
+fn Given::byte_bound(self : Given) -> ByteBound? raise InvalidSetting {
+  guard self.text() is Some(_) else { return None }
+  let max_bytes = self.int(min=1, max=max_size)
+  let source : ByteBoundSource = match self.matches.sources.get(self.name) {
     Some(Env) => Variable
     _ => Flag
   }
@@ -440,21 +381,18 @@ fn byte_bound_value(
 /// The value of the per-Mock certificates setting: a JSON object that maps
 /// each Mock name to `{"certFile": <path>, "keyFile": <path>}`. Without it,
 /// no Mock has a certificate of its own.
-fn mock_certs_value(
-  matches : @argparse.Matches,
-  name : String,
+fn Given::mock_certs(
+  self : Given,
 ) -> Map[String, TlsFiles] raise InvalidSetting {
-  guard value(matches, name) is Some(text) else { return Map([]) }
+  guard self.text() is Some(text) else { return Map([]) }
   let entry_format = "{\"certFile\": <path>, \"keyFile\": <path>}"
   let not_a_map = "must be a JSON object that maps each Mock name to \{entry_format}"
-  let json = @json.parse(text) catch {
-    _ => raise invalid(name, text, not_a_map)
-  }
-  guard json is Object(entries) else { raise invalid(name, text, not_a_map) }
+  let json = @json.parse(text) catch { _ => raise self.refused(not_a_map) }
+  guard json is Object(entries) else { raise self.refused(not_a_map) }
   let out : Map[String, TlsFiles] = Map([])
   for mock, entry in entries {
     if mock == "" {
-      raise invalid(name, text, "a Mock name must not be empty")
+      raise self.refused("a Mock name must not be empty")
     }
     guard entry is Object(fields) &&
       fields.length() == 2 &&
@@ -462,9 +400,7 @@ fn mock_certs_value(
       fields.get("keyFile") is Some(String(key_file)) &&
       cert_file != "" &&
       key_file != "" else {
-      raise invalid(
-        name,
-        text,
+      raise self.refused(
         "the entry of the Mock \{mock.escape()} must be \{entry_format}, with paths that are not empty",
       )
     }

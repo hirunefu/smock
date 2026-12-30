@@ -1,20 +1,191 @@
 ///|
-/// The largest seed, as in Definition files.
-let max_seed : UInt64 = @definitions.max_seed
+/// What a user gave one setting, option or argument of a command, with what
+/// it takes to read its value and to say what is wrong with it.
+priv struct Given {
+  /// What the command line, the environment and the defaults gave the
+  /// command.
+  matches : @argparse.Matches
+  /// The name of the setting, option or argument, without `--`.
+  name : String
+  kind : GivenKind
+}
 
 ///|
-/// The value of a seed setting, when given: a decimal integer from 0 to
-/// `max_seed`.
-fn seed_value(
-  matches : @argparse.Matches,
-  name : String,
-) -> UInt64? raise InvalidSetting {
-  guard value(matches, name) is Some(text) else { return None }
-  match parse_seed(text) {
-    Some(seed) => Some(seed)
-    None => raise invalid(name, text, seed_reason())
+/// How a problem names what was given.
+priv enum GivenKind {
+  /// By its flag and its variable.
+  Setting
+  /// By its flag: it has no variable.
+  Option
+  /// By its name: it is no flag.
+  Argument
+}
+
+///|
+/// What `matches` gives the setting `name`, a flag with a variable.
+fn Given::setting(matches : @argparse.Matches, name : String) -> Given {
+  { matches, name, kind: Setting, }
+}
+
+///|
+/// What `matches` gives the option `name`, a flag without a variable.
+fn Given::option(matches : @argparse.Matches, name : String) -> Given {
+  { matches, name, kind: Option, }
+}
+
+///|
+/// What `matches` gives the argument `name`.
+fn Given::argument(matches : @argparse.Matches, name : String) -> Given {
+  { matches, name, kind: Argument, }
+}
+
+///|
+/// The value as given, or `None` without one and without a default.
+fn Given::text(self : Given) -> String? {
+  match self.matches.values.get(self.name) {
+    Some(values) => values.last()
+    None => None
   }
 }
+
+///|
+/// The problem with the value, and why: `reason`. The value is shown as
+/// given, empty without one, unless `value` says how.
+fn Given::refused(
+  self : Given,
+  reason : String,
+  value~ : String = self.text().unwrap_or(""),
+) -> InvalidSetting {
+  let name = self.name
+  match self.kind {
+    Setting => InvalidSetting(flag=name, env=env_name(name), value~, reason~)
+    Option => InvalidOption(flag=name, value~, reason~)
+    Argument => InvalidArgument(name~, value~, reason~)
+  }
+}
+
+///|
+/// A value that must be given and not be empty.
+fn Given::required(self : Given) -> String raise InvalidSetting {
+  match self.text() {
+    None | Some("") => raise self.refused("must not be empty")
+    Some(text) => text
+  }
+}
+
+///|
+/// A value that may be left out, and must not be empty when given, such as a
+/// path.
+fn Given::optional(self : Given) -> String? raise InvalidSetting {
+  match self.text() {
+    None => None
+    Some(_) => Some(self.required())
+  }
+}
+
+///|
+/// What `parse` makes of a value that may be left out. A value it gives
+/// `None` for is refused with `reason`.
+fn[T] Given::parsed(
+  self : Given,
+  parse : (String) -> T?,
+  reason : String,
+) -> T? raise InvalidSetting {
+  guard self.text() is Some(text) else { return None }
+  match parse(text) {
+    None => raise self.refused(reason)
+    parsed => parsed
+  }
+}
+
+///|
+/// A decimal integer from `min` to `max`.
+fn Given::int(
+  self : Given,
+  min~ : Int32,
+  max~ : Int32,
+) -> Int32 raise InvalidSetting {
+  // A number of 2^63 or more is negative as an Int64, and below every Int.
+  match decimal(self.text().unwrap_or("")).map(n => n.reinterpret_as_int64()) {
+    Some(n) if n >= min.to_int64() && n <= max.to_int64() => n.to_int()
+    _ => raise self.refused("must be an integer from \{min} to \{max}")
+  }
+}
+
+///|
+/// The name of a JSON or YAML file, in lower case, as Definition files are
+/// named.
+fn Given::json_or_yaml_name(self : Given) -> String raise InvalidSetting {
+  let name = self.text().unwrap_or("")
+  if !@definitions.is_json_or_yaml_name(name) {
+    raise self.refused("must name a .json, .yaml or .yml file")
+  }
+  name
+}
+
+///|
+/// `on` or `off`, as true or false.
+fn Given::on_off(self : Given) -> Bool raise InvalidSetting {
+  match self.text() {
+    Some("on") => true
+    Some("off") => false
+    _ => raise self.refused("must be on or off")
+  }
+}
+
+///|
+/// An HTTP token, as header names and W3C Baggage keys are, or else `reason`.
+fn Given::token(self : Given, reason : String) -> String raise InvalidSetting {
+  let text = self.text().unwrap_or("")
+  if !@http1.is_token(text) {
+    raise self.refused(reason)
+  }
+  text
+}
+
+///|
+/// A relative path that stays inside the definitions directory.
+fn Given::inner_path(self : Given) -> String raise InvalidSetting {
+  let path = self.text().unwrap_or("")
+  if !is_inner_relative_path(path) {
+    raise self.refused(
+      "must be a relative path inside the definitions directory",
+    )
+  }
+  path
+}
+
+///|
+/// The names of environment variables, separated by commas: each once, in
+/// the order given, and none when it is not given or empty. A name is
+/// letters, digits and `_`, starting with a letter or `_`, and does not
+/// start with `SMOCK_`, so that smock's own variables, such as the Admin
+/// API token, never reach a template.
+fn Given::environment_names(self : Given) -> Array[String] raise InvalidSetting {
+  let names = []
+  guard self.text() is Some(text) && text != "" else { return names }
+  for part in text.split(",") {
+    let name = part.to_owned()
+    if !is_environment_variable_name(name) {
+      raise self.refused(
+        "\{name.escape()} is not an environment variable name: letters, digits and _, starting with a letter or _",
+      )
+    }
+    if name.has_prefix("SMOCK_") {
+      raise self.refused(
+        "\{name.escape()} starts with SMOCK_: smock's own variables cannot be listed",
+      )
+    }
+    if !names.contains(name) {
+      names.push(name)
+    }
+  }
+  names
+}
+
+///|
+/// The largest seed, as in Definition files.
+let max_seed : UInt64 = @definitions.max_seed
 
 ///|
 /// Why a value is not a seed.
@@ -68,51 +239,14 @@ fn decimal(text : String) -> UInt64? {
 let max_size : Int32 = 1024 * 1024 * 1024
 
 ///|
-fn body_file_dir(matches : @argparse.Matches) -> String raise InvalidSetting {
-  let dir = value(matches, "body-file-dir").unwrap_or("")
-  if !is_inner_relative_path(dir) {
-    raise invalid(
-      "body-file-dir", dir, "must be a relative path inside the definitions directory",
-    )
-  }
-  dir
-}
-
-///|
-/// The names `--template-env` lists, separated by commas: each once, in
-/// the order given, and none when it is not given or empty. A name is
-/// letters, digits and `_`, starting with a letter or `_`, and does not
-/// start with `SMOCK_`, so that smock's own variables, such as the Admin
-/// API token, never reach a template.
-fn template_env_value(
+/// The value of `--header-size-limit`, from 1 to `max_size`.
+fn header_size_limit_value(
   matches : @argparse.Matches,
-) -> Array[String] raise InvalidSetting {
-  let setting = template_env_setting.name
-  let names = []
-  guard value(matches, setting) is Some(text) && text != "" else {
-    return names
-  }
-  for part in text.split(",") {
-    let name = part.to_owned()
-    if !is_environment_variable_name(name) {
-      raise invalid(
-        setting,
-        text,
-        "\{name.escape()} is not an environment variable name: letters, digits and _, starting with a letter or _",
-      )
-    }
-    if name.has_prefix("SMOCK_") {
-      raise invalid(
-        setting,
-        text,
-        "\{name.escape()} starts with SMOCK_: smock's own variables cannot be listed",
-      )
-    }
-    if !names.contains(name) {
-      names.push(name)
-    }
-  }
-  names
+) -> Int32 raise InvalidSetting {
+  Given::setting(matches, header_size_limit_setting.name).int(
+    min=1,
+    max=max_size,
+  )
 }
 
 ///|
@@ -124,101 +258,6 @@ fn is_environment_variable_name(name : String) -> Bool {
   name
   .iter()
   .all(c => c.is_ascii_alphabetic() || c.is_ascii_digit() || c == '_')
-}
-
-///|
-fn value(matches : @argparse.Matches, name : String) -> String? {
-  match matches.values.get(name) {
-    Some(values) => values.last()
-    None => None
-  }
-}
-
-///|
-/// The value of a setting that must be an HTTP token, as header names and
-/// W3C Baggage keys are, or `reason` when it is not.
-fn token_value(
-  matches : @argparse.Matches,
-  name : String,
-  reason : String,
-) -> String raise InvalidSetting {
-  let text = value(matches, name).unwrap_or("")
-  if !@http1.is_token(text) {
-    raise invalid(name, text, reason)
-  }
-  text
-}
-
-///|
-/// The value of a file setting, which must not be empty when given. The
-/// problem is made with `invalid_value`, by default that of a setting with
-/// an environment variable.
-fn file_value(
-  matches : @argparse.Matches,
-  name : String,
-  invalid_value~ : (String, String, String) -> InvalidSetting = invalid,
-) -> String? raise InvalidSetting {
-  match value(matches, name) {
-    Some("") => raise invalid_value(name, "", "must not be empty")
-    other => other
-  }
-}
-
-///|
-/// The value of `--header-size-limit`, from 1 to `max_size`.
-fn header_size_limit_value(
-  matches : @argparse.Matches,
-) -> Int32 raise InvalidSetting {
-  int_value(matches, header_size_limit_setting.name, min=1, max=max_size)
-}
-
-///|
-fn int_value(
-  matches : @argparse.Matches,
-  name : String,
-  min~ : Int32,
-  max~ : Int32,
-) -> Int32 raise InvalidSetting {
-  let text = value(matches, name).unwrap_or("")
-  // A number of 2^63 or more is negative as an Int64, and below every Int.
-  match decimal(text).map(n => n.reinterpret_as_int64()) {
-    Some(n) if n >= min.to_int64() && n <= max.to_int64() => n.to_int()
-    _ => raise invalid(name, text, "must be an integer from \{min} to \{max}")
-  }
-}
-
-///|
-/// The value of a setting that is `on` or `off`, as true or false. The
-/// problem is made with `invalid_value`, by default that of a setting with
-/// an environment variable.
-fn on_off_value(
-  matches : @argparse.Matches,
-  name : String,
-  invalid_value~ : (String, String, String) -> InvalidSetting = invalid,
-) -> Bool raise InvalidSetting {
-  match value(matches, name) {
-    Some("on") => true
-    Some("off") => false
-    other => raise invalid_value(name, other.unwrap_or(""), "must be on or off")
-  }
-}
-
-///|
-/// The problem with the value `value` of the setting `name`, which has an
-/// environment variable, and why: `reason`.
-fn invalid(name : String, value : String, reason : String) -> InvalidSetting {
-  InvalidSetting(flag=name, env=env_name(name), value~, reason~)
-}
-
-///|
-/// The problem with the value `value` of the flag `name`, which has no
-/// environment variable, and why: `reason`.
-fn invalid_option(
-  name : String,
-  value : String,
-  reason : String,
-) -> InvalidSetting {
-  InvalidOption(flag=name, value~, reason~)
 }
 
 ///|

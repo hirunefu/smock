@@ -48,14 +48,10 @@ pub fn check_command() -> @argparse.Command {
 pub fn CheckSettings::from_matches(
   matches : @argparse.Matches,
 ) -> CheckSettings raise InvalidSetting {
-  let dir = value(matches, "dir").unwrap_or("")
-  if dir == "" {
-    raise InvalidArgument(name="dir", value=dir, reason="must not be empty")
-  }
   {
-    dir,
-    body_file_dir: body_file_dir(matches),
-    template_env: template_env_value(matches),
+    dir: Given::argument(matches, "dir").required(),
+    body_file_dir: Given::setting(matches, body_file_dir_setting.name).inner_path(),
+    template_env: Given::setting(matches, template_env_setting.name).environment_names(),
     header_size_limit: header_size_limit_value(matches),
   }
 }

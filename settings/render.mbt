@@ -126,59 +126,22 @@ pub fn parse_render_time(text : String) -> Int64? {
 pub fn RenderSettings::from_matches(
   matches : @argparse.Matches,
 ) -> RenderSettings raise InvalidSetting {
-  let dir = value(matches, "dir").unwrap_or("")
-  if dir == "" {
-    raise invalid("dir", dir, "must not be empty")
-  }
-  let request_file = value(matches, "request").unwrap_or("")
-  if request_file == "" {
-    raise InvalidOption(
-      flag="request",
-      value=request_file,
-      reason="must not be empty",
-    )
-  }
-  let time = match value(matches, "time") {
-    None => None
-    Some(text) =>
-      match parse_render_time(text) {
-        Some(time) => Some(time)
-        None =>
-          raise InvalidOption(
-            flag="time",
-            value=text,
-            reason="must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z",
-          )
-      }
-  }
-  let seed = match value(matches, "seed") {
-    None => None
-    Some(text) =>
-      match parse_seed(text) {
-        Some(seed) => Some(seed)
-        None =>
-          raise InvalidOption(flag="seed", value=text, reason=seed_reason())
-      }
-  }
-  let response_index = match value(matches, "response") {
-    None => None
-    Some(text) =>
-      match parse_response_index(text) {
-        Some(index) => Some(index)
-        None =>
-          raise InvalidOption(
-            flag="response",
-            value=text,
-            reason=response_index_reason(),
-          )
-      }
-  }
+  let dir = Given::setting(matches, "dir").required()
+  let request_file = Given::option(matches, "request").required()
+  let time = Given::option(matches, "time").parsed(
+    parse_render_time, "must be an RFC 3339 date-time, such as 2026-10-12T14:30:05Z",
+  )
+  let seed = Given::option(matches, "seed").parsed(parse_seed, seed_reason())
+  let response_index = Given::option(matches, "response").parsed(
+    parse_response_index,
+    response_index_reason(),
+  )
   {
     dir,
-    body_file_dir: body_file_dir(matches),
-    template_env: template_env_value(matches),
+    body_file_dir: Given::setting(matches, body_file_dir_setting.name).inner_path(),
+    template_env: Given::setting(matches, template_env_setting.name).environment_names(),
     header_size_limit: header_size_limit_value(matches),
-    stub: value(matches, "stub-id").unwrap_or(""),
+    stub: Given::argument(matches, "stub-id").text().unwrap_or(""),
     request_file,
     time,
     seed,

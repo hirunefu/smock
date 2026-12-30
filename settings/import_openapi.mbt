@@ -106,46 +106,20 @@ pub fn import_openapi_command() -> @argparse.Command {
 pub fn ImportOpenapiSettings::from_matches(
   matches : @argparse.Matches,
 ) -> ImportOpenapiSettings raise InvalidSetting {
-  let document = value(matches, "document").unwrap_or("")
-  if !@definitions.is_json_or_yaml_name(document) {
-    raise InvalidArgument(
-      name="document",
-      value=document,
-      reason="must name a .json, .yaml or .yml file",
-    )
-  }
-  let mock = value(matches, "mock").unwrap_or("")
-  if mock == "" {
-    raise InvalidOption(flag="mock", value=mock, reason="must not be empty")
-  }
-  let ref_dir = file_value(matches, "ref-dir", invalid_value=invalid_option)
-  let output = value(matches, "output").unwrap_or("")
-  if !@definitions.is_json_or_yaml_name(output) {
-    raise InvalidOption(
-      flag="output",
-      value=output,
-      reason="must name a .json, .yaml or .yml file",
-    )
-  }
+  let document = Given::argument(matches, "document").json_or_yaml_name()
+  let mock = Given::option(matches, "mock").required()
+  let ref_dir = Given::option(matches, "ref-dir").optional()
+  let given = Given::option(matches, "output")
+  let output = given.json_or_yaml_name()
   if base_name(output).has_prefix(".") {
-    raise InvalidOption(
-      flag="output",
-      value=output,
-      reason="must not name a file that starts with ., which smock skips",
+    raise given.refused(
+      "must not name a file that starts with ., which smock skips",
     )
   }
-  let declare_mock = on_off_value(
-    matches,
-    "declare-mock",
-    invalid_value=invalid_option,
-  )
-  let hosts = hosts_value(matches, declare_mock~)
-  let base_path = base_path_value(matches)
-  let overwrite = on_off_value(
-    matches,
-    "overwrite",
-    invalid_value=invalid_option,
-  )
+  let declare_mock = Given::option(matches, "declare-mock").on_off()
+  let hosts = Given::option(matches, "hosts").hosts(declare_mock~)
+  let base_path = Given::option(matches, "base-path").base_path()
+  let overwrite = Given::option(matches, "overwrite").on_off()
   {
     document,
     ref_dir,
@@ -166,17 +140,15 @@ pub fn ImportOpenapiSettings::from_matches(
 /// is refused when the file does not declare the Mock (`declare_mock`
 /// false), even empty: `--hosts ""` means no Hosts only for a declared
 /// Mock.
-fn hosts_value(
-  matches : @argparse.Matches,
+fn Given::hosts(
+  self : Given,
   declare_mock~ : Bool,
 ) -> Array[String] raise InvalidSetting {
   let hosts = []
-  guard value(matches, "hosts") is Some(text) else { return hosts }
+  guard self.text() is Some(text) else { return hosts }
   if !declare_mock {
-    raise InvalidOption(
-      flag="hosts",
-      value=text,
-      reason="must not be given with --declare-mock off: give the Hosts where the Mock is declared",
+    raise self.refused(
+      "must not be given with --declare-mock off: give the Hosts where the Mock is declared",
     )
   }
   if text == "" {
@@ -186,18 +158,12 @@ fn hosts_value(
   for part in text.split(",") {
     let host = part.to_owned()
     if @definitions.host_problem(host) is Some(problem) {
-      raise InvalidOption(
-        flag="hosts",
-        value=text,
-        reason="\{host.escape()} \{problem}",
-      )
+      raise self.refused("\{host.escape()} \{problem}")
     }
     let name = @definitions.normalize_host(host)
     if normalised.get(name) is Some(earlier) {
-      raise InvalidOption(
-        flag="hosts",
-        value=text,
-        reason="\{host.escape()} is the same Host as \{earlier.escape()}: Hosts are compared in lower case, without the port and a trailing dot",
+      raise self.refused(
+        "\{host.escape()} is the same Host as \{earlier.escape()}: Hosts are compared in lower case, without the port and a trailing dot",
       )
     }
     normalised[name] = host
@@ -210,20 +176,14 @@ fn hosts_value(
 /// The path `--base-path` gives, as given, or `None` when it is not given.
 /// It starts with `/`, as a request's path does, and holds no `?` or `#`,
 /// which would start a query or a fragment.
-fn base_path_value(matches : @argparse.Matches) -> String? raise InvalidSetting {
-  guard value(matches, "base-path") is Some(path) else { return None }
+fn Given::base_path(self : Given) -> String? raise InvalidSetting {
+  guard self.text() is Some(path) else { return None }
   if !path.has_prefix("/") {
-    raise InvalidOption(
-      flag="base-path",
-      value=path,
-      reason="must start with /",
-    )
+    raise self.refused("must start with /")
   }
   if path.contains_char('?') || path.contains_char('#') {
-    raise InvalidOption(
-      flag="base-path",
-      value=path,
-      reason="must not hold ? or #: a query or a fragment is not part of a path",
+    raise self.refused(
+      "must not hold ? or #: a query or a fragment is not part of a path",
     )
   }
   Some(path)
