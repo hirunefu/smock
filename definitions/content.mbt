@@ -200,8 +200,8 @@ pub struct GrpcTemplates {
 }
 
 ///|
-/// What a response sends beside its status, once its templates are
-/// rendered.
+/// What a response with `template` off sends beside its status, rendered
+/// once and kept.
 #derive(Debug, Eq)
 pub struct Rendered {
   /// The header fields, or a gRPC reply's initial metadata.
@@ -332,8 +332,10 @@ fn Response::is_grpc_error(self : Response) -> Bool {
 ///|
 /// Renders the response in `context`, in the order the helpers draw: its
 /// header values, its body, then the message, trailing metadata and details
-/// of a gRPC reply. `grpc` says that the response is a gRPC Stub's, whose
-/// header fields are metadata.
+/// of a gRPC reply. The header fields go at the end of `headers`, a list of
+/// the caller's; the body and how a gRPC reply ends are returned. `grpc`
+/// says that the response is a gRPC Stub's, whose header fields are
+/// metadata.
 ///
 /// Raises `RenderError` when a template cannot be rendered, when gRPC
 /// metadata cannot carry a rendered value, or when a tool call's rendered
@@ -341,9 +343,10 @@ fn Response::is_grpc_error(self : Response) -> Bool {
 pub fn Templates::render(
   self : Templates,
   context : @template.Context,
+  headers : Array[(String, String)],
   grpc~ : Bool,
-) -> Rendered raise @template.RenderError {
-  let headers = render_fields(self.headers, context, metadata=grpc)
+) -> (RenderedBody, GrpcReply?) raise @template.RenderError {
+  render_fields(self.headers, context, headers, metadata=grpc)
   let body : RenderedBody = match self.body {
     Bytes(bytes) => Bytes(bytes)
     Value(Text(text)) => Bytes(@utf8.encode(text.render(context)))
@@ -355,29 +358,32 @@ pub fn Templates::render(
     Some(templates) => Some(templates.render(context))
     None => None
   }
-  { headers, body, grpc, }
+  (body, grpc)
 }
 
 ///|
 /// Renders `fields`, header fields, or with `metadata` those of a gRPC
-/// reply's metadata, in `context`.
+/// reply's metadata, in `context`, and adds them to `out`.
 fn render_fields(
   fields : ReadOnlyArray[(String, @template.Text)],
   context : @template.Context,
+  out : Array[(String, String)],
   metadata~ : Bool,
-) -> ReadOnlyArray[(String, String)] raise @template.RenderError {
-  fields.map(field => {
-    let (name, text) = field
+) -> Unit raise @template.RenderError {
+  for i in 0..<fields.length() {
+    let (name, text) = fields[i]
     let value = text.render(context)
-    (
-      name,
-      if metadata {
-        sent_metadata(name, value, text.pointer)
-      } else {
-        value
-      },
+    out.push(
+      (
+        name,
+        if metadata {
+          sent_metadata(name, value, text.pointer)
+        } else {
+          value
+        },
+      ),
     )
-  })
+  }
 }
 
 ///|
@@ -527,12 +533,21 @@ fn GrpcTemplates::render(
   context : @template.Context,
 ) -> GrpcReply raise @template.RenderError {
   let message = render_given(self.message, context)
-  let trailers = render_fields(self.trailers, context, metadata=true)
+  let trailers : Array[(String, String)] = Array(
+    capacity=self.trailers.length(),
+  )
+  render_fields(self.trailers, context, trailers, metadata=true)
   let details = self.details.map(detail => {
     match detail.written() {
       Some(json) => json
       None => detail.render_value(context)
     }
   })
-  { status: self.status, message, trailers, details, encoded_status: None, }
+  {
+    status: self.status,
+    message,
+    trailers: ReadOnlyArray::from_array(trailers),
+    details,
+    encoded_status: None,
+  }
 }

@@ -89,30 +89,32 @@ fn plan_response(
   copies~ : Map[String, Json]?,
   grpc~ : Bool,
 ) -> ResponsePlan raise @template.RenderError {
-  let content = match response.content {
-    Written(content) => content
+  // Room for the fields that byte ranges add after the response's, or for
+  // the Content-Type and the request-id field of an LLM reply, and for the
+  // Smock-Mock field the Default Mock adds.
+  let room = match response.content {
+    Written({ body: Llm(_, _), .. }) | Templated({ body: Llm(_, _), .. }) => 3
+    _ => if response.serves_ranges { 3 } else { 2 }
+  }
+  let (headers, content, reply) = match response.content {
+    Written({ headers: fields, body, grpc, }) => {
+      let headers = Array(capacity=fields.length() + room)
+      for i in 0..<fields.length() {
+        headers.push(fields[i])
+      }
+      (headers, body, grpc)
+    }
     Templated(templates) => {
       let context = match context {
         Some(context) => context
         None => first_context(incoming, now~, draw~, vars~, data~, copies~)
       }
-      templates.render(context, grpc~)
+      let headers = Array(capacity=templates.headers.length() + room)
+      let (body, reply) = templates.render(context, headers, grpc~)
+      (headers, body, reply)
     }
   }
-  // Room for the fields that byte ranges add after the response's, or for
-  // the Content-Type and the request-id field of an LLM reply, and for the
-  // Smock-Mock field the Default Mock adds.
-  let room = if response.serves_ranges || content.body is Llm(_, _) {
-    3
-  } else {
-    2
-  }
-  let fields = content.headers
-  let headers = Array(capacity=fields.length() + room)
-  for i in 0..<fields.length() {
-    headers.push(fields[i])
-  }
-  let body : Body = match content.body {
+  let body : Body = match content {
     Bytes(bytes) => {
       if response.serves_ranges {
         return range_response(response.status, headers, bytes, incoming.request)
@@ -134,7 +136,7 @@ fn plan_response(
     fault: None,
     grpc: if grpc {
       Some(
-        match content.grpc {
+        match reply {
           None => { ..grpc_ok, encoded: response.encoded, }
           Some({ status, message, trailers, details, encoded_status, }) =>
             {

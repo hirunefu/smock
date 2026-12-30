@@ -220,8 +220,10 @@ fn File::render_written(
   templates : Templates,
   set : @protobuf.DescriptorSet?,
 ) -> Rendered {
-  let rendered = templates.render(
+  let headers = []
+  let (body, reply) = templates.render(
     @template.Context::as_written(),
+    headers,
     grpc=set is Some(_),
   ) catch {
     // It inserts nothing, no bound holds it, and its metadata and its tool
@@ -229,21 +231,18 @@ fn File::render_written(
     RenderError(at~, message~) =>
       abort("a value as written at \{at}: \{message}")
   }
-  if rendered.body is Llm(reply, strings) &&
+  if body is Llm(reply, strings) &&
     @llm.check_reply_size(reply.declaration, strings) is Err(message) {
     self.error(stub_pointer + reply.pointer, message)
   }
-  guard set is Some(set) &&
-    rendered.grpc is Some(reply) &&
-    !reply.details.is_empty() else {
-    return rendered
+  let grpc = match (reply, set) {
+    (Some(reply), Some(set)) if !reply.details.is_empty() => {
+      let at = grpc_details_pointer(pointer)
+      Some({ ..reply, encoded_status: self.encode_details(at, reply, set), })
+    }
+    _ => reply
   }
-  let encoded_status = self.encode_details(
-    grpc_details_pointer(pointer),
-    reply,
-    set,
-  )
-  { ..rendered, grpc: Some({ ..reply, encoded_status, }), }
+  { headers: ReadOnlyArray::from_array(headers), body, grpc, }
 }
 
 ///|
