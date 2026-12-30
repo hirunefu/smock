@@ -24,8 +24,8 @@ How to read a row:
   rows have the order of the file.
 
 "Lines that could go" counts the covered and the moved tests, with the
-helpers of their file that nothing else uses; it counts no cut. The three
-tests that "could go" for another e2e test would add 72 lines, and
+helpers of their file that nothing else uses; it counts no cut. The six
+tests that "could go" for another e2e test would add 168 lines, and
 `writes_response_and_error` in e2e/harness_test.mbt 12.
 
 | File | Tests | Stays | Covered | Moved | Lines | Lines that could go |
@@ -57,7 +57,38 @@ tests that "could go" for another e2e test would add 72 lines, and
 | render | 17 | 11 | 4 | 2 | 1144 | 347 |
 | check | 12 | 10 | 1 | 1 | 420 | 83 |
 | framing | 3 | 3 | 0 | 0 | 270 | 0 |
-| All | 127 | 74 | 48 | 5 | 7137 | 2416 |
+| admin | 14 | 12 | 2 | 0 | 639 | 25 |
+| journal | 11 | 9 | 2 | 0 | 625 | 131 |
+| journal_bound | 4 | 4 | 0 | 0 | 224 | 0 |
+| verify | 8 | 7 | 1 | 0 | 447 | 36 |
+| contract | 3 | 3 | 0 | 0 | 1283 | 0 |
+| variable_admin | 4 | 4 | 0 | 0 | 300 | 0 |
+| scenario_admin | 4 | 4 | 0 | 0 | 235 | 0 |
+| data_admin | 4 | 4 | 0 | 0 | 293 | 0 |
+| data_reset | 2 | 2 | 0 | 0 | 157 | 0 |
+| scenario_reset | 1 | 1 | 0 | 0 | 85 | 0 |
+| mockoon_log | 15 | 15 | 0 | 0 | 678 | 0 |
+| mockoon_envelope | 4 | 4 | 0 | 0 | 324 | 0 |
+| mockoon_error_lines | 4 | 3 | 1 | 0 | 173 | 32 |
+| mockoon_golden | 2 | 2 | 0 | 0 | 438 | 0 |
+| mockoon_started_stopped | 5 | 5 | 0 | 0 | 256 | 0 |
+| metrics | 4 | 4 | 0 | 0 | 163 | 0 |
+| prometheus | 1 | 1 | 0 | 0 | 81 | 0 |
+| traffic | 8 | 8 | 0 | 0 | 365 | 0 |
+| probes | 4 | 4 | 0 | 0 | 235 | 0 |
+| process_metrics | 4 | 4 | 0 | 0 | 494 | 0 |
+| import_openapi | 41 | 27 | 4 | 10 | 3007 | 1114 |
+| import_openapi_golden | 4 | 4 | 0 | 0 | 165 | 0 |
+| reload | 18 | 18 | 0 | 0 | 969 | 0 |
+| settings | 5 | 4 | 0 | 1 | 282 | 13 |
+| bench | 8 | 8 | 0 | 0 | 873 | 0 |
+| http2_llm | 4 | 3 | 1 | 0 | 240 | 33 |
+| http2_mockoon_log | 12 | 12 | 0 | 0 | 734 | 0 |
+| http2_mapping | 8 | 6 | 1 | 1 | 640 | 118 |
+| http2_responses | 7 | 6 | 1 | 0 | 443 | 72 |
+| http2_events | 7 | 7 | 0 | 0 | 553 | 0 |
+| http2_bodies | 4 | 4 | 0 | 0 | 455 | 0 |
+| All | 351 | 273 | 61 | 17 | 22993 | 3990 |
 
 ## The e2e test that shows each documented feature
 
@@ -65,34 +96,85 @@ tests that "could go" for another e2e test would add 72 lines, and
 | --- | --- | --- |
 | docs/definition-files.md | Hosts, the Default Mock | host 1, responses 1 |
 | | YAML | directory 2, e2e/serve_test.mbt `smock serve answers a request that matches a Stub declared ...` |
-| | reloading | e2e/reload_test.mbt `adding, editing, renaming or removing ...`, e2e/reload_test.mbt `an invalid set keeps the current one ...` |
+| | reloading | reload 1 and 2 |
 | | checking, warnings | check 1, 2 and 4 |
 | docs/definition-files/matching.md | method, path, query, headers, body; the Near miss | responses 1 |
 | | patterns | patterns 1 |
 | | `$not`; `$exists`, in a `json` condition | cookies 1; e2e/grpc_collections_test.mbt `a oneof member is journaled only when ...` |
 | | cookies, forms, XML | cookies 1, form 1, xml 1 |
 | | `noMatch.headers` | date 3 |
-| | unmatched requests | e2e/verify_test.mbt `the unmatched requests list the calling ...` |
+| | unmatched requests | verify 6 |
 | docs/definition-files/responses.md | static responses, body files, array headers | responses 1, 2 and 3 |
 | | ranges | range 1 |
 | | Server-Sent Events | sse 1 to 6 |
-| | several responses | render 14, e2e/http2_responses_test.mbt `h2c: templates, a body file and weighted ...` |
+| | several responses | render 14, http2_responses 6 |
 | docs/definition-files/faults.md | delays, connection Faults, seeds | faults 1 to 10 without 5 |
 | docs/definition-files/scenarios.md | Scenarios | scenarios 1 |
 | docs/definition-files/templates.md | templates, render errors | templates 3 |
 | | environment variables | template_env 1 |
-| docs/definition-files/variables.md | Variables, their reset | variables 1 and 2, e2e/variable_admin_test.mbt `over the authenticated Admin API, a test ...` |
+| docs/definition-files/variables.md | Variables, their reset | variables 1 and 2, variable_admin 1 |
 | | the state bound | state_bound 1 and 2 |
 | docs/definition-files/crud-stubs.md | CRUD Stubs, `crud.headers` | crud 4 |
-| docs/definition-files/data-buckets.md | `dataWrites`, Session copies | crud 4, e2e/data_admin_test.mbt `over the authenticated Admin API, a test ...` |
+| docs/definition-files/data-buckets.md | `dataWrites`, Session copies | crud 4, data_admin 1 |
 | docs/definition-files/llm-*.md | LLM replies, tool calls, timing | llm_conversation 1, llm_timing 1 to 3 |
 | docs/definition-files/grpc.md | Descriptor sets | descriptor_set 5, e2e/grpc_sets_test.mbt `two Mocks whose sets define one package ...` |
-| docs/commands.md | `check`, `render` | check 1, render 1 |
+| docs/commands.md | `check`, `render`, `import-openapi` | check 1, render 1, import_openapi 1 |
+| docs/importing-openapi.md | the guide's example, served | import_openapi_golden 3 and 4 |
+| | an override, a Session's Ephemeral Stub | import_openapi 23 and 24 |
 | docs/admin-api.md | Ephemeral Stubs, reset | sessions 1 and 4 |
 | | rendering a Stub | render 4 and 6 |
-| docs/running.md | settings, body-file subdirectory, Session header | e2e/settings_test.mbt `every serve setting is a flag with a ...`, responses 3, sessions 7 |
+| | authentication, status, errors, replicas | admin 3, 1, 9 and 13 |
+| | probes, metrics | probes 1, traffic 1, process_metrics 1, journal 11 |
+| | Journal queries, verification, unmatched requests | journal 2, verify 1 and 6 |
+| | Scenarios, Variables, Data buckets | scenario_admin 1, variable_admin 1, data_admin 1 |
+| docs/running.md | settings, body-file subdirectory, Session header | settings 1, 2 and 3, responses 3, sessions 7 |
 | | limits, framing | framing 1 to 3 |
 | | the `Date` header | date 1 to 3 |
+| | logs, the drain, HTTPS | serve, drain, tls, certificates and self_signed, whole |
+| docs/migrating-from-mockoon.md | the mockoon log format | mockoon_log 1, mockoon_error_lines 1, mockoon_golden 1 |
+| docs/http2.md | requests, responses | http2_mapping 2, http2_responses 6 |
+| | events, LLM streams | http2_events 1, http2_llm 1 |
+| | h2c, h2, limits, Faults, the drain | the http2_* files that stay whole |
+| bench/README.md | the benchmark's mixes | bench 1, 3, 5 and 7 |
+
+## The files that stay whole
+
+The tests of these files need a socket, HTTP/2 frames, TLS, a signal, the
+clock or an exit status, but for the few that the table names, so they have
+no rows. The files grpc_*, which this table leaves out, are for a later
+round.
+
+| File | Tests | Lines | Why |
+| --- | ---: | ---: | --- |
+| serve | 9 | 288 | process: the ports, exit status, the log's order, `--version`, the usage text. Its first and third tests ask only for the engine's answers to one Stub (engine/engine_test.mbt); whether they could go is not examined here |
+| connection | 12 | 739 | socket, clock: keep-alive, pipelining, HEAD, 100 Continue, limits, the read and idle timeouts |
+| http1 | 2 | 87 | socket: one connection for several requests, 400 and the close |
+| write_timeout | 4 | 208 | socket, clock: a client that stops reading |
+| drain | 5 | 355 | signals, clock, exit status |
+| tls | 10 | 684 | TLS, ALPN, SNI, renegotiation, exit status |
+| tls_http2 | 3 | 196 | TLS, ALPN, `--tls-http2` |
+| certificates | 13 | 874 | TLS, file system, clock: rotation, SNI, exit status |
+| self_signed | 9 | 499 | TLS, exit status: the certificate smock generates |
+| http2 | 12 | 616 | HTTP/2 frames: the preface, flow control, resets, GOAWAY; `/metrics` |
+| http2_checks | 5 | 400 | HTTP/2 frames: 400 and stream resets for malformed requests |
+| http2_concurrency | 3 | 166 | HTTP/2 frames: the concurrent-streams limit and its setting |
+| http2_connect | 5 | 356 | HTTP/2 frames: CONNECT |
+| http2_continuation | 3 | 314 | HTTP/2 frames, clock, log stream: CONTINUATION floods |
+| http2_defences | 11 | 889 | HTTP/2 frames, TLS, clock, log stream: the other floods |
+| http2_drain | 11 | 890 | HTTP/2 frames, signals, clock, exit status |
+| http2_faults | 6 | 496 | HTTP/2 frames, clock: connection Faults |
+| http2_flow | 12 | 851 | HTTP/2 frames: windows and the order of the streams that wait for them |
+| http2_header_limits | 6 | 370 | HTTP/2 frames: 431 and the bound on header blocks |
+| http2_hpack | 5 | 596 | HTTP/2 frames: HPACK's table, bombs and decoding errors |
+| http2_memory | 5 | 311 | process: the RSS of connections and of the Journal; the last test checks how the file prints a bound |
+| http2_output | 3 | 324 | HTTP/2 frames, clock, process: the RSS when a client does not read |
+| http2_rapid_reset | 8 | 790 | HTTP/2 frames, clock, log stream: resets |
+| http2_stream_ids | 5 | 254 | HTTP/2 frames: stream IDs that are used again |
+| http2_streams | 6 | 327 | HTTP/2 frames, clock: delays of streams on one connection |
+| http2_timeouts | 8 | 534 | HTTP/2 frames, clock: the read and idle timeouts |
+| http2_tls | 12 | 1012 | TLS, HTTP/2 frames, clock: ALPN, renegotiation, key updates |
+| http2_write_timeout | 5 | 426 | HTTP/2 frames, clock: the write timeout |
+| All | 198 | 13852 | |
 
 ## responses
 
@@ -161,7 +243,7 @@ tests that "could go" for another e2e test would add 72 lines, and
 | 1 | `requests reach the Mock whose Hosts include ...` | Hosts by case, port, trailing dot and address, on both ports | stays | the test that keeps Hosts wired; TLS: the name sent by SNI does not choose the Mock. engine/host_test.mbt `Hosts are compared case-insensitively, ...` has each form, so it could be cut to one request for each Mock, one of them absolute-form |
 | 2 | `the authority of an absolute-form target ...` | absolute-form targets win over the Host header, and an unknown one reaches the Default Mock | covered | engine/host_test.mbt `the authority of an absolute-form target ...`, to which the Default Mock was added; engine/host_test.mbt `an absolute-form target is matched on ...`. Wire: e2e/mockoon_log_test.mbt sends absolute-form targets; see host 1 |
 | 3 | `the Default Mock answers an unknown Host ...` | the Default Mock for an unknown Host and for none, and `Smock-Mock` | covered | engine/host_test.mbt `the Mock marked default answers a request ...`, engine/host_test.mbt `Smock-Mock follows the Stub's own headers`, engine/host_test.mbt `a request without a Host resolves like ...`. Wire: host 1, responses 1 |
-| 4 | `without a Default Mock, an unknown Host or ...` | no Default Mock: 404 with the accepted Hosts | covered | engine/host_test.mbt `without a Default Mock, a request whose ...`, engine/host_test.mbt `a request without a Host resolves like ...`. Wire: e2e/journal_test.mbt `a query returns the calling Session's ...`, e2e/verify_test.mbt `the unmatched requests list the calling ...` |
+| 4 | `without a Default Mock, an unknown Host or ...` | no Default Mock: 404 with the accepted Hosts | covered | engine/host_test.mbt `without a Default Mock, a request whose ...`, engine/host_test.mbt `a request without a Host resolves like ...`. Wire: journal 2, verify 6 |
 | 5 | `two Mocks claiming one Host, or two Default ...` | one Host in two Mocks, two Default Mocks | covered | definitions/definitions_test.mbt `two Mocks that claim the same Host after ...`, definitions/definitions_test.mbt `more than one Mock marked default is ...`. Wire: as responses 4 |
 
 ## templates
@@ -180,7 +262,7 @@ tests that "could go" for another e2e test would add 72 lines, and
 | 1 | `smock serve reads the variables --template-env ...` | `serve` reads the variables once; no value in the log or in the Admin status | stays | environment, log stream; the test that keeps `--template-env` wired |
 | 2 | `without --template-env, a template that reads ...` | without the setting, a template that reads `env` does not load | stays | environment, exit status. The text is definitions/template_env_test.mbt `without listed variables, a template ...`, so it could be cut to `check` with and without the flag |
 | 3 | `smock render reads the variables it lists ...` | `render` reads its own environment | stays | environment |
-| 4 | `a name --template-env may not list is a usage ...` | names the setting refuses, on the three commands | covered | settings/template_env_test.mbt `a name that is not letters, digits and ...`. Exit status 2 and each command's prefix: e2e/settings_test.mbt `an invalid value stops startup with a ...`, check 6, render 11 |
+| 4 | `a name --template-env may not list is a usage ...` | names the setting refuses, on the three commands | covered | settings/template_env_test.mbt `a name that is not letters, digits and ...`. Exit status 2 and each command's prefix: settings 5, check 6, render 11 |
 
 ## scenarios
 
@@ -196,7 +278,7 @@ tests that "could go" for another e2e test would add 72 lines, and
 | ---: | --- | --- | --- | --- |
 | 1 | `a browser's cross-origin list and read of ...` | list, read and 404 with `crud.headers` and the counts | covered | engine/crud_test.mbt `a CRUD Stub lists its bucket at its path ...`, engine/crud_test.mbt `crud.headers goes on every answer of ...`. Wire: crud 4 |
 | 2 | `smock render and the Admin render operation ...` | render of a list and of a create from the sample's data; a sample that fits no operation | covered | engine/crud_render_test.mbt `rendering the orders CRUD Stub for a ...`, engine/crud_render_test.mbt `rendering a create, replace, update or ...`, to which the create from the sample's data was added; engine/crud_render_test.mbt `a sample whose method and path fit no ...`. That the command and the Admin API agree: render 4. The Admin API's 400 is the one of an unknown response index: render 14 |
-| 3 | `smock check warns about an override placed ...` | the warning about a later override; the Near miss of a method the Stub does not serve | covered | definitions/crud_warnings_test.mbt `an earlier CRUD Stub shadows a later ordinary ...`, engine/crud_near_miss_test.mbt `the ticket's example: with only the CRUD ...`, engine/crud_near_miss_test.mbt `a CRUD Stub fails method when it does ...`, engine/crud_near_miss_test.mbt `the Journal's unmatched listing shows ...`. Wire: check 2, e2e/verify_test.mbt `the unmatched requests list the calling ...` |
+| 3 | `smock check warns about an override placed ...` | the warning about a later override; the Near miss of a method the Stub does not serve | covered | definitions/crud_warnings_test.mbt `an earlier CRUD Stub shadows a later ordinary ...`, engine/crud_near_miss_test.mbt `the ticket's example: with only the CRUD ...`, engine/crud_near_miss_test.mbt `a CRUD Stub fails method when it does ...`, engine/crud_near_miss_test.mbt `the Journal's unmatched listing shows ...`. Wire: check 2, verify 6 |
 | 4 | `the spec's example over real sockets: a Session ...` | create, list, pay and the Journal's `crud`, for two Sessions | stays | the test that keeps CRUD Stubs, `crud.headers` and `dataWrites` wired |
 
 ## variables
@@ -307,7 +389,7 @@ tests that "could go" for another e2e test would add 72 lines, and
 | 6 | `smock check passes two Mocks whose sets define ...` | two Mocks with two versions of one package | moved | definitions/descriptor_set_test.mbt `two Mocks whose sets define one package ...`. Wire: e2e/grpc_sets_test.mbt `two Mocks whose sets define one package ...` |
 | 7 | `a descriptorSet that a symlink leads outside ...` | a symlink out of the subdirectory: the symlink's problem, and no body file at `descriptorSet` | covered | defdir/read_test.mbt `a directory that a symlink in the body-file ...`, definitions/descriptor_set_test.mbt `a descriptorSet that names no body file, ...`. Wire: check 7 |
 | 8 | `smock serve does not start with a set that ...` | `smock serve` does not start with a set that does not decode | covered | definitions/descriptor_set_test.mbt `a descriptorSet whose file does not decode ...`. Wire: e2e/serve_test.mbt `with an invalid definition set, smock ...` |
-| 9 | `a reload swaps a set rebuilt with one more ...` | a reload swaps a changed set; one that does not decode or lacks an import keeps the digest | moved | engine/reload_test.mbt `a reload swaps in a Mock's Descriptor ...`. Wire: e2e/reload_test.mbt `an invalid set keeps the current one ...`, e2e/grpc_sets_test.mbt `a set swapped by reloads while calls ...` |
+| 9 | `a reload swaps a set rebuilt with one more ...` | a reload swaps a changed set; one that does not decode or lacks an import keeps the digest | moved | engine/reload_test.mbt `a reload swaps in a Mock's Descriptor ...`. Wire: reload 2, e2e/grpc_sets_test.mbt `a set swapped by reloads while calls ...` |
 
 ## render
 
@@ -317,15 +399,15 @@ tests that "could go" for another e2e test would add 72 lines, and
 | 2 | `smock render still renders the Stub when ...` | a sample that fails conditions: rendered, with each one listed | covered | engine/render_test.mbt `a sample request that fails several conditions ...`. Wire: render 4 |
 | 3 | `smock render reads the directory as smock ...` | `render` reads the directory as `serve` does, by flag and by variable | stays | file system, environment |
 | 4 | `smock render and the Admin render operation give ...` | the command and the Admin API give one rendering | stays | process and Admin API: other rows lean on it |
-| 5 | `the Admin render operation renders against ...` | the Admin API renders from the set served after a reload | moved | engine/render_test.mbt `after a reload, a Stub renders from the ...`. Wire: render 6, e2e/reload_test.mbt `adding, editing, renaming or removing ...` |
+| 5 | `the Admin render operation renders against ...` | the Admin API renders from the set served after a reload | moved | engine/render_test.mbt `after a reload, a Stub renders from the ...`. Wire: render 6, reload 1 |
 | 6 | `the Admin render operation answers with the ...` | the JSON of the Admin render operation | stays | Admin API contract; the test that keeps it wired |
 | 7 | `an unknown Stub ID gets a clear error: smock ...` | an unknown Stub ID: exit status 1, and 404 `unknown_stub` | stays | exit status, Admin API code. The text is engine/render_test.mbt `rendering a Stub ID that no Stub from ...` |
-| 8 | `the Admin render operation needs the bearer ...` | the operation needs the token | stays | Admin API authentication. Could go: e2e/admin_test.mbt `a missing or wrong bearer token gets ...`, sessions 1 |
+| 8 | `the Admin render operation needs the bearer ...` | the operation needs the token | stays | Admin API authentication. Could go: admin 3, sessions 1 |
 | 9 | `an invalid definitions directory gives the ...` | an invalid directory: the messages on stderr, exit status 1 | stays | exit status, stderr |
 | 10 | `a malformed sample request gets a clear error: ...` | malformed samples: exit status 1, and 400 | stays | exit status, stderr, Admin API codes. The shapes are engine/render_test.mbt `a sample request that does not have the ...`, so it could be cut to a text that is not JSON, one wrong shape, a missing file and an empty body |
 | 11 | `the time and the seed can be given to smock ...` | `--time` and `--seed`, and `time` and `seed` of the Admin API; values they refuse | stays | Admin API query. settings/render_settings_test.mbt `render: --time takes an RFC 3339 date-time, ...` and settings/render_settings_test.mbt `render: --seed takes 0 and 2^53 - 1, ...` have the command's part, so it could be cut to the Admin API's |
 | 12 | `smock render needs the definitions directory, ...` | a missing directory, sample or Stub ID is a usage error | covered | settings/render_settings_test.mbt `render: without --dir or SMOCK_DIR, without ...`, to which the Stub ID was added. Exit status 2: check 10 |
-| 13 | `smock render --help names its argument, its ...` | the text of `smock render --help` | moved | settings/render_settings_test.mbt `render: --help names its argument, its ...`. Exit status 0 and stdout: e2e/serve_test.mbt `smock, smock help and smock --help print ...`, e2e/settings_test.mbt `every serve setting is a flag with a ...` |
+| 13 | `smock render --help names its argument, its ...` | the text of `smock render --help` | moved | settings/render_settings_test.mbt `render: --help names its argument, its ...`. Exit status 0 and stdout: e2e/serve_test.mbt `smock, smock help and smock --help print ...`, settings 1 |
 | 14 | `smock render --response and the Admin render ...` | `--response` and `response`, up to index 99, and an index the Stub lacks | stays | Admin API query and codes. engine/weighted_test.mbt `rendering shows the index of the response ...` and settings/render_settings_test.mbt `render: --response takes 0 and 99, and ...` have the choice and the range, so it could be cut to one index and the Admin API's refusals |
 | 15 | `smock render and the Admin render operation read the sample's vars, ...` | the sample's `vars`, and that live Variables are neither read nor written | covered | engine/variables_test.mbt `rendering shows the values a Stub would ...`, engine/variables_test.mbt `rendering reads the sample's vars, never ...`, engine/variables_test.mbt `a value that fails to render shows the ...`, engine/variables_test.mbt `a sample's vars must be an object that ...`. That the command and the Admin API agree: render 4 |
 | 16 | `smock render and the Admin render operation read the sample's data, ...` | the sample's `data`, and that a Session's copies are neither read nor written | covered | engine/data_render_test.mbt `the sample's data is what templates read ...`, engine/data_render_test.mbt `rendering the pay-order Stub for an order ...`, engine/data_render_test.mbt `a write that fails to render or to apply ...`, engine/data_render_test.mbt `a rendering neither reads nor writes ...`. That the command and the Admin API agree: render 4 |
@@ -355,3 +437,382 @@ tests that "could go" for another e2e test would add 72 lines, and
 | 1 | `after malformed or ambiguous framing, smock ...` | twenty refused requests: the answer before them, the error status, the close | stays | socket, both ports, log stream. http1/http1_test.mbt has each refusal, so it could be cut to one 400, one 501, one 505 and the TLS handshake |
 | 2 | `pipelining: requests sent in one write are ...` | pipelined requests are answered in order | stays | socket, both ports |
 | 3 | `split reads: requests sent in pieces, with ...` | requests in pieces of 7 octets and of 1 | stays | socket, both ports. http1/split_test.mbt `valid requests split in two at any byte ...` and http1/split_test.mbt `valid requests fed one byte at a time ...` have every cut, so it could be cut to the pieces of 7 |
+
+## admin
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `status shows the build smock --version prints, ...` | the build and the Mocks in the status | stays | process, Admin API contract; the test that keeps the status wired |
+| 2 | `without Definition files, status shows the ...` | the empty Default Mock without Definition files | covered | engine/status_test.mbt `without Definition files, status lists ...`. Wire: admin 1 |
+| 3 | `a missing or wrong bearer token gets 401 ...` | 401 for a missing and a wrong token, 200 for the right one | stays | Admin API authentication, for every operation at one gate; the test that keeps it wired |
+| 4 | `with --admin-auth off, no operation needs ...` | `--admin-auth off`, and the startup entry that says so | stays | Admin API authentication, log stream |
+| 5 | `authentication is on by default, and the ...` | authentication is on by default | stays | Admin API authentication, log stream |
+| 6 | `with authentication on, smock refuses to ...` | no token, or two, stops the start | stays | exit status, environment, file system, log stream |
+| 7 | `the token can come from a file, without the ...` | `--admin-token-file` | stays | file system, Admin API authentication |
+| 8 | `every Admin API response, errors included, ...` | `Smock-Replica` on every response | stays | wire octets, the host name of the process |
+| 9 | `errors take the form {error, message, warnings}: ...` | the shape of an error, and its codes | stays | Admin API codes and contract |
+| 10 | `the Admin API answers HEAD where it answers ...` | HEAD where GET is answered | stays | wire octets |
+| 11 | `the Admin API's 405 to a HEAD, on each path ...` | 405 to HEAD, with the fields GET gets | stays | wire octets, Admin API routing |
+| 12 | `the Admin API's refusal of a HEAD that is ...` | a refused HEAD, on each limit and syntax error | stays | wire octets |
+| 13 | `with more than one replica, every JSON response, ...` | the warning of `--replicas` 2 on every JSON response | stays | the server adds it at one place; the test that keeps it wired. The text is engine/replica_test.mbt `with more than one replica, every Admin ...` |
+| 14 | `with one replica, the default, warnings are ...` | no warning with one replica | covered | engine/replica_test.mbt `with one replica, Admin API responses ...`. Wire: admin 1, admin 9 (`"warnings":[]` on errors) |
+
+## journal
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `a request is in the Journal as soon as its ...` | an entry is there once its response has been read | stays | socket: the order of the write and the commit |
+| 2 | `a query returns the calling Session's entries, ...` | a query's entries: Stub, Near miss, unknown Host | stays | Admin API contract; the test that keeps the Journal query wired |
+| 3 | `a stream of Server-Sent Events is in the ...` | an event stream's entry comes after its last event | stays | socket, clock |
+| 4 | `a request ended by a close or partial connection ...` | the entry of a close and of a partial Fault | stays | socket |
+| 5 | `a request ended by a reset Fault is in the ...` | the entry of a reset Fault | stays | socket |
+| 6 | `a query is refused with journal_off when ...` | `journal_off`, for one Mock and globally | stays | Admin API status and code |
+| 7 | `a query that does not have the shape of the ...` | a query of the wrong shape: 400, every problem named | stays | Admin API code and message. The shapes are engine/journal_test.mbt `a query or a filter that does not have ...`, so it could be cut to no body and one wrong shape |
+| 8 | `the Journal bound and body truncation are ...` | `--journal-max-entries` and `--journal-body-limit` | stays | settings of the process, by flag and by variable. The rules are engine/journal_test.mbt `when the entry bound is reached, the ...`, engine/journal_test.mbt `a body over the body limit is truncated, ...` |
+| 9 | `reset clears the calling Session's Journal ...` | a Session's reset clears its entries and counts them | covered | engine/journal_test.mbt `reset clears the calling Session's entries ...`. Wire: scenario_reset 1, data_reset 1 |
+| 10 | `a query and the unmatched requests carry ...` | the `scenario` member of an entry, and the Near miss that failed a state | covered | engine/journal_test.mbt `an entry records the Scenario move of ...`, engine/unmatched_test.mbt `a second payment matches nothing, and ...`, engine/near_miss_test.mbt `a Stub that fails only the state it requires ...`. Wire: bench 3, verify 6 |
+| 11 | `/metrics shows the Journal's entries, bytes ...` | the Journal's metrics | stays | `/metrics` |
+
+## journal_bound
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `journal byte bound: a quarter of the memory ...` | the byte bound from the cgroup, the flag and the variable | stays | process, cgroup, log stream |
+| 2 | `byte bounds: both are 64 MiB, and the log says why, when smock cannot ...` | 64 MiB where no memory limit can be read | stays | process, namespaces, log stream, `/metrics` |
+| 3 | `byte bounds: both are 64 MiB, and the log says why, when smock's ...` | 64 MiB where the cgroup has no `memory.max` | stays | process, cgroup, log stream |
+| 4 | `journal byte bound: the Journal holds no ...` | the Journal keeps to the bound it logs | stays | process, `/metrics` |
+
+## verify
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `verify counts the calling Session's requests ...` | exactly, at least and at most N | stays | Admin API contract; the test that keeps verification wired. The counts are engine/verify_test.mbt `exactly, at least and at most N check ...`, so it could be cut to one check that holds and one that fails |
+| 2 | `after the bound evicts a Session's requests, ...` | after an eviction, at most 0 fails and at least counts on | covered | engine/verify_test.mbt `after the bound evicts a Session's entries, ...`, to which at least 0 and 1 were added. Wire: verify 1, journal 8 |
+| 3 | `verify and the unmatched requests need the ...` | verification and the unmatched requests need the token | stays | Admin API authentication. Could go: admin 3, by the same gate |
+| 4 | `a verification that does not have the shape ...` | a verification of the wrong shape: 400, every problem named | stays | Admin API code and message. The shapes are engine/verify_test.mbt `a verification that does not have the ...`, so it could be cut to no body and one wrong shape |
+| 5 | `verification whose filter names a Mock whose ...` | `journal_off`, for one Mock and globally | stays | Admin API status and code. The rule is engine/verify_test.mbt `verification whose filter names a Mock ...`, engine/unmatched_test.mbt `while the Journal is off globally, the ...` |
+| 6 | `the unmatched requests list the calling Session's ...` | the unmatched requests, each with its Near miss | stays | Admin API contract; the test that keeps the unmatched requests wired |
+| 7 | `the unmatched requests come at most limit ...` | `limit`, and the values it refuses | stays | Admin API query parameter. The pages are engine/unmatched_test.mbt `the unmatched requests come at most limit ...` |
+| 8 | `a query and the unmatched requests page after ...` | `after`, and the values it refuses | stays | Admin API query parameter. The pages are engine/journal_test.mbt `each entry has a sequence number, and ...` |
+
+## contract
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `every reference in the Admin API document ...` | every `$ref` of the Admin API's document resolves | stays | tests the suite's own checker of that document and starts no smock; CONTRIBUTING.md keeps it |
+| 2 | `the contract checker rejects responses that ...` | the checker rejects responses that break the document | stays | as contract 1 |
+| 3 | `the contract checker applies then where if ...` | the checker applies `then` and `else` | stays | as contract 1 |
+
+## variable_admin
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `over the authenticated Admin API, a test ...` | set, list and delete a Session's Variable | stays | Admin API contract; the test that keeps these operations wired |
+| 2 | `Admin API errors on Variables: an unknown ...` | the errors of the three operations | stays | Admin API routing and codes, `Allow`. The rules are engine/variable_admin_test.mbt `set refuses an unknown Mock and a name ...`, engine/variable_admin_test.mbt `set refuses a value above 1 MiB of compact ...`, engine/variable_admin_test.mbt `delete unsets one of the calling Session's ...`, so it could be cut to one request for each code |
+| 3 | `--state-max-bytes: a set that would pass ...` | 507 at the state bound, its metrics, and the bytes a delete gives back | stays | Admin API status, `/metrics`. The counts are engine/variable_admin_test.mbt `set counts against the bound on per-Session ...`, engine/variable_admin_test.mbt `delete gives the Variable's bytes back ...` |
+| 4 | `with more than one replica, every reply of ...` | the warning of more than one replica | stays | Admin API. Could go: admin 13, since the server adds it at one place |
+
+## scenario_admin
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `over the authenticated Admin API, a test ...` | list a Session's Scenarios and set one | stays | Admin API contract; the test that keeps these operations wired |
+| 2 | `Admin API errors on Scenarios: an unknown ...` | the errors of the two operations | stays | Admin API routing and codes. The rules are engine/scenario_admin_test.mbt `list and set refuse an unknown Mock; ...`, so it could be cut to one request for each code |
+| 3 | `a Mock or Scenario name that is not a plain ...` | names percent-encoded in the path | stays | Admin API routing |
+| 4 | `setting a Scenario's state writes a JSON ...` | the log entry of a set | stays | log stream |
+
+## data_admin
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `over the authenticated Admin API, a test ...` | set, list, read and drop a Session's copy | stays | Admin API contract; the test that keeps these operations wired |
+| 2 | `Admin API errors on Data buckets: an unknown ...` | the errors of the four operations | stays | Admin API routing and codes, `Allow`. The rules are engine/data_admin_test.mbt `errors: an unknown Mock, a bucket the ...`, so it could be cut to one request for each code |
+| 3 | `--state-max-bytes: a set of a copy that would ...` | 507 at the state bound, its metrics, and the bytes a drop gives back | stays | Admin API status, `/metrics` |
+| 4 | `with more than one replica, every reply of ...` | the warning of more than one replica | stays | Admin API. Could go: admin 13, since the server adds it at one place |
+
+## data_reset
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `over the Admin API, each reset scope drops ...` | each reset scope drops copies and counts them | stays | Admin API reply, log stream, `/metrics`. What each scope drops is engine/data_reset_test.mbt `each reset scope drops the copies in ...`, so it could be cut to one scope |
+| 2 | `a reload by editing the files keeps the copy ...` | a reload keeps and drops copies, and logs how many | stays | file system, log stream. The rule is engine/data_reset_test.mbt `a reload that swaps keeps the copies ...`, engine/data_reset_test.mbt `a reload that swaps drops the copies ...` |
+
+## scenario_reset
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `over the Admin API, each reset scope also ...` | each reset scope clears states and counts them | stays | Admin API reply and code, log stream. What each scope clears is engine/scenario_reset_test.mbt `the prototype's reset scopes: a Session ...`, engine/scenario_reset_test.mbt `a reset of the no-Session space clears ...`, so it could be cut to one scope |
+
+## mockoon_log
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `with SMOCK_LOG_FORMAT=mockoon, each request ...` | one line for each request, on both ports | stays | log stream, TLS; the test that keeps the mockoon log format wired. It sends absolute-form targets |
+| 2 | `--log-format mockoon wins over SMOCK_LOG_FORMAT, ...` | `--log-format` over its variable; the Default Mock's name | stays | environment, log stream |
+| 3 | `a Mock that a reload adds is named on the ...` | a Mock that a reload adds | stays | file system, log stream |
+| 4 | `a request that waits for its delay while ...` | a delayed request whose Mock a reload removes | stays | file system, clock, log stream |
+| 5 | `with the reading end of stdout closed, smock ...` | the reader of stdout has gone | stays | process, exit status |
+| 6 | `with a reader of stdout that stops reading, ...` | the reader of stdout stops | stays | process, log stream |
+| 7 | `a request the codec rejects, an Admin API ...` | refused requests, Admin API calls, probes and scrapes give no line | stays | socket, log stream |
+| 8 | `with the json log format, the default, smock ...` | the json format writes nothing to stdout | stays | process |
+| 9 | `a reset or a close Fault logs fault and no ...` | the line of each connection Fault | stays | socket, TLS, log stream |
+| 10 | `a delayed response logs after its delay, ...` | the line of a delayed response and of an event stream | stays | clock, log stream |
+| 11 | `a request whose client goes away during its ...` | a client that goes away during the delay | stays | socket, clock, log stream |
+| 12 | `a request whose write times out against a ...` | a write that times out | stays | socket, TLS, clock, log stream |
+| 13 | `a stream and a delayed response that the ...` | responses that the drain cuts | stays | signal, clock, log stream |
+| 14 | `three pipelined requests log three lines, ...` | three pipelined requests | stays | socket, log stream |
+| 15 | `with no codec rejection, the Transaction ...` | as many lines as `smock_requests_total` counts | stays | log stream, `/metrics` |
+
+## mockoon_envelope
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `with SMOCK_LOG_FORMAT=mockoon, smock's own ...` | smock's own lines go to stdout in the envelope | stays | process, log stream. The form is log/envelope_test.mbt |
+| 2 | `every line of a run with a reload, a failed ...` | every line of a run with reloads and a drain | stays | process, log stream |
+| 3 | `in the mockoon format, invalid definitions, ...` | the lines before exit status 1 | stays | exit status, log stream |
+| 4 | `in the mockoon format, a usage error is still ...` | a usage error stays plain text on stderr | stays | exit status 2, stderr |
+
+## mockoon_error_lines
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `a template failure, a data write failure ...` | the error line of each kind of failure, before the request's line | stays | log stream; the test that keeps the error line wired |
+| 2 | `after a delay, a template failure writes ...` | the error line after a delay | stays | clock, log stream |
+| 3 | `when a reset Fault replaces the 500 of a ...` | the error line when a reset Fault replaces the 500 | stays | socket, log stream |
+| 4 | `a 507 from the state bound, a CRUD Stub's ...` | 507, a CRUD Stub's 404 and 400 and a no-match write no error line | covered | engine/outcome_errors_test.mbt `an outcome carries its template error ...`: these four outcomes carry no error, and the server writes the line only for one that does. The requests' own lines: log/mockoon_test.mbt `a Transaction recorded line names the ...`. Wire: mockoon_error_lines 1, mockoon_golden 1 (a request without an error) |
+
+## mockoon_golden
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `smock's Mockoon-equivalent lines for the ...` | smock's lines equal Mockoon's | stays | golden, kept on purpose; log stream |
+| 2 | `the assertions of Mockoon's own logging test ...` | the assertions of Mockoon's own logging test | stays | golden, kept on purpose; log stream |
+
+## mockoon_started_stopped
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `two Mocks get a Server started line each, ...` | a started line for each Mock | stays | log stream, the port picked |
+| 2 | `with no definitions directory, the lines ...` | the lines of the empty Default Mock | stays | signal, log stream |
+| 3 | `a reload that adds a Mock, one that changes ...` | reloads write none; SIGTERM writes a stopped line for each Mock | stays | file system, signal, log stream |
+| 4 | `SIGINT and SIGHUP, which end smock at once, ...` | SIGINT and SIGHUP write none | stays | signal, log stream |
+| 5 | `invalid definitions, a plain or a TLS port ...` | a start that fails writes none | stays | exit status, log stream |
+
+## metrics
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `the build-info metric carries the version, ...` | the build-info metric | stays | `/metrics`, process |
+| 2 | `/metrics needs no token, also with authentication ...` | `/metrics` without a token | stays | Admin API authentication |
+| 3 | `Smock-Replica is the host name also where ...` | `Smock-Replica` without `/proc` or without a host name | stays | process, namespaces |
+| 4 | `smock starts under a host name that is not ...` | a host name that is not UTF-8 | stays | process, namespaces, wire octets |
+
+## prometheus
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `the reader takes what Prometheus takes and ...` | the reader of the Prometheus text format takes and rejects what Prometheus does | stays | tests the suite's own reader and starts no smock |
+
+## traffic
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `after a matched request, two Ephemeral Stub ...` | requests counted by Mock and Stub, on both ports | stays | `/metrics`, TLS; the test that keeps the traffic metrics wired |
+| 2 | `requests the codec rejects are counted on ...` | refused requests are counted, and not in the Journal | stays | socket, TLS, `/metrics` |
+| 3 | `a request the Default Mock answers because ...` | an unknown Host counts for the Default Mock | stays | `/metrics` |
+| 4 | `Admin API, probe and /metrics requests on ...` | the admin port's requests are not traffic | stays | Admin API, `/metrics` |
+| 5 | `the latency histogram runs from the request ...` | the latency of delays and streams | stays | clock, `/metrics` |
+| 6 | `the latency of a request pipelined behind ...` | the latency of a pipelined request | stays | socket, clock, `/metrics` |
+| 7 | `the latency buckets resolve sub-millisecond ...` | the bounds of the buckets | stays | `/metrics`: only the server has them |
+| 8 | `smock writes no log line per request: traffic ...` | no log line for a request | stays | log stream |
+
+## probes
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `the probes need no token while authentication ...` | the probes pass without a token | stays | Admin API authentication; the test that keeps the probes wired |
+| 2 | `until the first definition set has loaded, ...` | before the first set has loaded | stays | process, clock |
+| 3 | `after the first definition set has loaded ...` | before the ports open | stays | process, clock |
+| 4 | `after a failed reload, /readyz still passes ...` | after a failed reload | stays | file system |
+
+## process_metrics
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `process metrics: smock's CPU time and RSS ...` | CPU time, RSS and the start time | stays | process, `/proc` |
+| 2 | `scheduling metrics: smock's scheduling delay ...` | scheduling delay, context switches, steal time | stays | process, `/proc` |
+| 3 | `cgroup metrics: under a CPU quota and a memory ...` | the cgroup's metrics under limits | stays | process, cgroup |
+| 4 | `cgroup metrics: in whatever cgroup smock ...` | the cgroup's metrics in any cgroup | stays | process, cgroup |
+
+## import_openapi
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `smock import-openapi writes the Definition ...` | the file, the summary line, exit status 0 | stays | exit status, file system; the test that keeps `smock import-openapi` wired |
+| 2 | `smock import-openapi names --output in its ...` | a newline in the summary's file name | stays | file system, stdout: the command writes the summary |
+| 3 | `smock import-openapi prints each warning ...` | a warning with the document as given, before the summary | covered | importopenapi/import_test.mbt `callbacks and webhooks get one warning ...` (this text), importopenapi/files_test.mbt `a problem in another document is reported ...` (the document as given). Wire: import_openapi 32 prints and counts one |
+| 4 | `smock import-openapi writes nothing and exits 1 when the ...` | an error or an unreadable document: nothing written | stays | exit status 1, file system |
+| 5 | `smock import-openapi without --overwrite on refuses ...` | an `--output` that exists, without `--overwrite on` | stays | exit status 1, file system |
+| 6 | `smock import-openapi without --overwrite on keeps ...` | an `--output` that appears meanwhile | stays | exit status 1, file system |
+| 7 | `smock import-openapi makes no directory when ...` | a directory that is removed meanwhile | stays | exit status 1, file system |
+| 8 | `smock import-openapi --overwrite on replaces ...` | `--overwrite on` | stays | file system |
+| 9 | `smock import-openapi tries the temporary ...` | the names of the temporary files | stays | file system |
+| 10 | `smock import-openapi writes an --output whose name ...` | a file name of 255 bytes | stays | file system |
+| 11 | `smock import-openapi writes nothing and exits 1 when --output's ...` | a file name over 255 bytes | stays | exit status 1, file system |
+| 12 | `smock import-openapi writes nothing and exits 1 when it has ...` | no permission in the directory | stays | exit status 1, file system |
+| 13 | `smock import-openapi writes nothing and exits 1 when it may ...` | a permission that is lost meanwhile | stays | exit status 1, file system |
+| 14 | `smock import-openapi writes an --output whose directory ...` | a directory named by another user's symlink | stays | file system |
+| 15 | `smock import-openapi rejects bad arguments ...` | 27 usage errors | covered | settings/import_openapi_settings_test.mbt `import-openapi: the document is its argument, ...`, settings/import_openapi_settings_test.mbt `import-openapi: --mock names the Mock, ...`, settings/import_openapi_settings_test.mbt `import-openapi: --output names a .json, ...`, settings/import_openapi_settings_test.mbt `import-openapi: without --mock, without ...` (the missing document was added), settings/import_openapi_settings_test.mbt `import-openapi: --declare-mock, on by ...`, settings/import_openapi_settings_test.mbt `import-openapi: --hosts lists Hosts a ...` (two values were added), settings/import_openapi_settings_test.mbt `import-openapi: --base-path starts with ...`. Exit status 2 and the command's prefix: import_openapi 36; the parser's own message: check 10 |
+| 16 | `smock import-openapi --help names its argument ...` | the text of `smock import-openapi --help` | moved | settings/import_openapi_settings_test.mbt `import-openapi: --help names its argument ...`. Exit status 0 and stdout: e2e/serve_test.mbt `smock, smock help and smock --help print ...`, settings 1 |
+| 17 | `smock serves an imported file like any other: ...` | an imported file answers, and the Journal names its Stub | moved | engine/imported_test.mbt `an imported file answers with the main ...`. Wire: import_openapi_golden 4 |
+| 18 | `smock import-openapi refuses a symlink, a ...` | what `--output` may not be, even with `--overwrite on` | stays | exit status 1, file system |
+| 19 | `smock import-openapi writes a .yaml --output ...` | a YAML `--output`, with its comments | covered | importopenapi/yaml_output_test.mbt `an --output whose name ends in .yaml ...`. Wire: import_openapi_golden 3 and 4 |
+| 20 | `smock import-openapi reads a .yaml document ...` | a YAML document, and one with a problem | covered | importopenapi/yaml_input_test.mbt `a YAML document is read as YAML 1.2: ...`, importopenapi/yaml_input_test.mbt `each YAML problem is an error at its ...`, importopenapi/yaml_input_test.mbt `a YAML document imports into a YAML Definition ...`, importopenapi/yaml_input_test.mbt `the extension of the root document's ...`. Wire: import_openapi_golden 2 and 3; nothing written: import_openapi 4 |
+| 21 | `smock import-openapi writes the same bytes ...` | the same bytes from two working directories | stays | process, file system |
+| 22 | `smock serves an imported file with Smock-Status: ...` | `Smock-Status` selects a response, and the Journal names its Stub | moved | engine/imported_test.mbt `an imported file answers with the main ...`; the file is importopenapi/responses_test.mbt `each other response gets a Stub of its ...`. Wire: import_openapi_golden 4 |
+| 23 | `a test whose requests cannot set Smock-Status ...` | the guide's Ephemeral Stub for one Session | stays | a documented example, end to end over the Admin API |
+| 24 | `the guide's override in another file survives ...` | the guide's override survives a new import | stays | a documented example, with the warnings of `smock check` |
+| 25 | `smock serves an imported response's sampled ...` | a sampled body with its Content-Type | moved | engine/imported_test.mbt `an imported response is sent with its ...`; the file is importopenapi/bodies_test.mbt `a response's body is one fixed sample ...`. Wire: import_openapi_golden 4 |
+| 26 | `smock serves an imported file with a pattern: ...` | a concrete path before a pattern, and an encoded `/` | moved | engine/imported_test.mbt `an imported file answers under its server's ...`; the file is importopenapi/paths_test.mbt `a path with parameters becomes a pattern ...`. Wire: import_openapi_golden 4 |
+| 27 | `smock serves an imported file with Smock-Example: ...` | `Smock-Example`, alone and with `Smock-Status` | moved | engine/imported_test.mbt `an imported file answers with the main ...`; the file is importopenapi/examples_test.mbt `every further named example gets a Stub ...`. Wire: import_openapi_golden 4 |
+| 28 | `a Mock imported with --hosts answers requests ...` | `--hosts` beside a Default Mock | moved | engine/imported_test.mbt `an imported file serves the Hosts of ...`; the file is importopenapi/mock_test.mbt `the Mock is declared with the Hosts given, ...`. Wire: host 1, import_openapi_golden 4 |
+| 29 | `a file imported with --declare-mock off holds ...` | `--declare-mock off` beside a Mock declared by hand | moved | engine/imported_test.mbt `an imported file serves the Hosts of ...`; the file is importopenapi/mock_test.mbt `with declare_mock off, the file holds ...`. Wire: import_openapi_golden 4 |
+| 30 | `smock serves an imported file under its server's ...` | the server's path, and `--base-path` | moved | engine/imported_test.mbt `an imported file answers under its server's ...`; the file is importopenapi/servers_test.mbt `the path of the document's server is ...`, importopenapi/servers_test.mbt `a base path replaces every prefix, and ...`. Wire: import_openapi_golden 4 |
+| 31 | `smock serves an imported response's documented ...` | documented headers, without those smock sets | moved | engine/imported_test.mbt `an imported response is sent with its ...`; the file is importopenapi/headers_test.mbt `each header a response documents is written ...`, importopenapi/headers_test.mbt `Content-Type, Content-Length, Transfer-Encoding ...`. Wire: responses 1 |
+| 32 | `smock import-openapi follows references to ...` | references to other files under `--ref-dir` | stays | file system |
+| 33 | `smock import-openapi reports a referenced file that is ...` | a referenced file that is missing or outside | stays | file system, exit status 1 |
+| 34 | `smock import-openapi reports a referenced file that it ...` | a referenced file without permission | stays | file system, exit status 1 |
+| 35 | `smock import-openapi reports a referenced file whose ...` | a referenced file whose real path is too long | stays | file system, exit status 1 |
+| 36 | `smock import-openapi refuses a document outside --ref-dir, ...` | a document outside `--ref-dir` | stays | file system, exit status 2 |
+| 37 | `smock import-openapi refuses a document whose ...` | a document whose real path is too long | stays | file system, exit status 2 |
+| 38 | `smock import-openapi refuses a document outside --ref-dir also ...` | the same, above a directory that may not be searched | stays | file system, exit status 2 |
+| 39 | `smock import-openapi refuses a referenced ...` | a referenced document as `--output` | stays | file system, exit status 1 |
+| 40 | `smock import-openapi --overwrite on refuses ...` | an `--output` that cannot be told from the documents | stays | file system, exit status 1 |
+| 41 | `smock import-openapi --overwrite on does ...` | the document as `--output`, below a directory that may not be searched | stays | file system, exit status 1 |
+
+## import_openapi_golden
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `smock import-openapi imports the Admin API's ...` | the Admin API's own document | stays | golden, kept on purpose; exit status, `smock check` |
+| 2 | `smock import-openapi imports the OAI's Petstore ...` | the OAI's Petstore | stays | golden, kept on purpose; exit status, `smock check` |
+| 3 | `smock import-openapi imports the guide's ...` | the guide's example | stays | golden, kept on purpose; exit status, `smock check` |
+| 4 | `smock serves the guide's example as its quick ...` | the guide's example, served | stays | a documented example; the test that keeps the import wired to serving |
+
+## reload
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `adding, editing, renaming or removing a Definition ...` | each kind of change to the files reloads | stays | file system; the test that keeps reloading wired |
+| 2 | `an invalid set keeps the current one serving ...` | an invalid set, in the status, the log and the metric | stays | file system, log stream, `/metrics`; the test that keeps a failed reload wired |
+| 3 | `two Definition files rewritten in place one ...` | two files 100 ms apart give one reload | stays | file system, clock |
+| 4 | `a reload by editing a file keeps a state ...` | states kept and sent back, and the log entry | stays | file system, log stream. The rule is engine/scenario_reload_test.mbt `the prototype's reload walkthrough: a ...`, engine/scenario_reload_test.mbt `a state stays when a file Stub of its ...`, so it could be cut to one renamed state |
+| 5 | `a large body written to a slow reader during ...` | a slow reader during a reload | stays | socket, file system |
+| 6 | `without a definitions directory, nothing ...` | no definitions directory | stays | file system, clock, log stream |
+| 7 | `a definitions directory that does not exist ...` | a directory that appears later | stays | file system, clock, log stream |
+| 8 | `a ConfigMap update, which swaps the ..data ...` | a ConfigMap update | stays | file system: symlinks, kept on purpose |
+| 9 | `a git-sync update, which points the symlink ...` | a git-sync update | stays | file system: symlinks, kept on purpose |
+| 10 | `a body file edited through a symlink that ...` | a body file edited behind a symlink | stays | file system: symlinks, kept on purpose; clock |
+| 11 | `a body file added under a symlink that leads ...` | a body file added behind a symlink | stays | as reload 10 |
+| 12 | `a body file removed under a symlink that ...` | a body file removed behind a symlink | stays | as reload 10 |
+| 13 | `a ConfigMap-style ..data swap behind a symlink ...` | a `..data` swap behind a symlink | stays | as reload 10 |
+| 14 | `a git-sync update that keeps the old worktree ...` | a git-sync update that keeps the old worktree | stays | as reload 10 |
+| 15 | `a Definition file whose modification time ...` | a modification time ahead of the clock | stays | file system, clock, log stream |
+| 16 | `a symlink outside the definitions directory ...` | a symlink to a file with the same times | stays | as reload 10 |
+| 17 | `while a reload hashes a large body file, ...` | requests while a large body file is hashed | stays | socket, file system, clock |
+| 18 | `files created, written and removed in the ...` | files that change for seconds | stays | file system, clock |
+
+## settings
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `every serve setting is a flag with a matching ...` | the text of `smock serve --help` | stays | exit status 0, stdout; the test that keeps the settings wired |
+| 2 | `settings can come from SMOCK_ environment ...` | settings from variables | stays | environment, process |
+| 3 | `limits and timeouts can come from SMOCK_ ...` | limits and timeouts from variables | stays | environment, socket, clock |
+| 4 | `a flag wins over its environment variable` | a flag wins over its variable, valid or not | moved | settings/serve_values_test.mbt `values: a flag wins over its variable, ...`. Wire: mockoon_log 2 |
+| 5 | `an invalid value stops startup with a message ...` | each value that stops the start | stays | exit status 2, stderr. The refusals are settings/serve_ranges_test.mbt and settings/serve_values_test.mbt, to which `8_080` and the empty port were added, so it could be cut to one flag and one variable |
+
+## bench
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `bench/each request of the mix gets its status ...` | the mix gets its answers, over both ports and HTTP versions | stays | guards the benchmark's own files; socket, TLS |
+| 2 | `bench/the mix reaches several Mocks by Host ...` | the mix reaches the Mocks and Stubs it names | stays | guards the benchmark's own files |
+| 3 | `bench/in the Scenario variant, each request ...` | the Scenario variant | stays | guards the benchmark's own files; socket, TLS |
+| 4 | `bench/smock check finds nothing to warn about in the Scenario ...` | `smock check` on the Scenario variant | stays | guards the benchmark's own files; exit status |
+| 5 | `bench/in the CRUD variant, each request of ...` | the CRUD variant | stays | guards the benchmark's own files; socket, TLS |
+| 6 | `bench/smock check finds nothing to warn about in the CRUD ...` | `smock check` on the CRUD variant | stays | guards the benchmark's own files; exit status |
+| 7 | `bench/in the gRPC variant, each call of its ...` | the gRPC variant | stays | guards the benchmark's own files; HTTP/2 frames |
+| 8 | `bench/smock check finds nothing to warn about in the gRPC ...` | `smock check` on the gRPC variant | stays | guards the benchmark's own files; exit status |
+
+## http2_llm
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `h2c: a streamed request to an openai-chat ...` | a streamed chat completion | stays | HTTP/2 frames; the test that keeps LLM streams wired over HTTP/2 |
+| 2 | `h2c: the same request without stream gets ...` | the same request without `stream` | covered | engine/llm_test.mbt `an llm Stub answers with one chat.completion ...`, llm/chat_test.mbt `the content is the text, in UTF-8 as ...`. Wire: http2_llm 1, http2_responses 6 |
+| 3 | `h2c: an llm stream with fixed waits sends ...` | the waits of a paced stream | stays | HTTP/2 frames, clock |
+| 4 | `h2c: an llm stream that the client resets ...` | a stream the client resets | stays | HTTP/2 frames, clock |
+
+## http2_mockoon_log
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `h2c and h2: with SMOCK_LOG_FORMAT=mockoon, ...` | one line for each request, over h2c and h2 | stays | HTTP/2 frames, TLS, log stream |
+| 2 | `h2c: a delayed response logs after its delay, ...` | a delayed response, a fast one and an event stream | stays | HTTP/2 frames, clock, log stream |
+| 3 | `h2c: a reset Fault (RST_STREAM) or a close ...` | the line of each connection Fault | stays | HTTP/2 frames, clock, log stream |
+| 4 | `h2c: a stream the client resets while its ...` | a stream reset while its response waits | stays | HTTP/2 frames, clock, log stream |
+| 5 | `h2c: a close Fault ends the connection's ...` | the streams beside a close Fault | stays | HTTP/2 frames, clock, log stream |
+| 6 | `h2c: a response the write timeout cuts logs ...` | a response the write timeout cuts | stays | HTTP/2 frames, clock, log stream |
+| 7 | `h2c: a stream whose client closes the connection ...` | a connection that closes during a delay | stays | socket, clock, log stream |
+| 8 | `h2c: a stream whose response waits when a ...` | streams that a defence ends | stays | HTTP/2 frames, clock, log stream |
+| 9 | `h2c: a stream and a delayed response that ...` | responses that the drain cuts | stays | HTTP/2 frames, signal, clock, log stream |
+| 10 | `h2c: a template failure and a data write ...` | error lines | stays | HTTP/2 frames, clock, log stream |
+| 11 | `h2c: a stream smock refuses before it reaches ...` | refused streams give no line | stays | HTTP/2 frames, log stream |
+| 12 | `h2c and h2: with no request refused, the ...` | as many lines as `smock_requests_total` counts | stays | HTTP/2 frames, TLS, log stream, `/metrics` |
+
+## http2_mapping
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `h2c: cookie fields are joined into one with ...` | cookie fields are joined | stays | HTTP/2 frames: the server maps the fields |
+| 2 | `h2c: :method and :path reach the Stubs as ...` | `:method`, `:path`, `:authority` and `host` | stays | HTTP/2 frames; the test that keeps requests over HTTP/2 wired |
+| 3 | `h2c: OPTIONS * is the asterisk form and reaches ...` | `OPTIONS *` | stays | HTTP/2 frames |
+| 4 | `h2c: streams of one connection, all sent ...` | streams for several Mocks | stays | HTTP/2 frames |
+| 5 | `h2c: request trailers are accepted and ignored, ...` | request trailers | stays | HTTP/2 frames, chunked trailers |
+| 6 | `h2c: header conditions and header.NAME, written ...` | header names in any case: conditions, templates, the Near miss | covered | engine/index_test.mbt `with the index, header names are still ...`, engine/conditions_test.mbt `each listed header must be present with ...`, engine/template_rules_test.mbt `templates read the method, the decoded ...`, engine/ephemeral_test.mbt `Ephemeral Stubs are Near miss candidates ...` (`failed=header:x-api-key` for `X-Api-Key`). Wire: http2_responses 4 and 6 |
+| 7 | `h2c: each stream's Session comes from its ...` | the Sessions of streams on one connection | stays | HTTP/2 frames |
+| 8 | `h2c: Journal queries, verification and the ...` | the Journal query, verification and unmatched requests count both versions | moved | engine/journal_test.mbt `a query, a verification and the unmatched ...`; engine/journal_test.mbt `an entry of an HTTP/2 request shows its ...`. Wire: http2_mapping 2 and 7, verify 1 |
+
+## http2_responses
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `h2c: a Stub's header names go out in lower ...` | the names and values of the fields | stays | wire octets, over both HTTP versions |
+| 2 | `h2c: HEAD gets the headers with the length ...` | HEAD, 204 and 304 | stays | HTTP/2 frames |
+| 3 | `h2c: a byte range gets 206 and an unsatisfiable ...` | byte ranges | covered | engine/range_test.mbt `a GET with one satisfiable byte range ...`, engine/range_test.mbt `a range that starts at or past the end ...`, engine/range_test.mbt `first-last, first- and -suffix are taken, ...`, engine/range_test.mbt `Accept-Ranges is on a 200 to GET and ...`. Wire: range 1, http2_responses 6 |
+| 4 | `h2c: an unmatched request gets the Near miss ...` | `smock-near-miss` and `smock-mock` | stays | wire octets |
+| 5 | `h2c: a non-ASCII templated header value goes ...` | a templated value that is not ASCII | stays | wire octets |
+| 6 | `h2c: templates, a body file and weighted ...` | templates, a body file, weighted responses | stays | HTTP/2 frames; the test that keeps responses over HTTP/2 wired |
+| 7 | `h2c: a Stub that gives its own Date sends ...` | a Stub's own `Date` | stays | wire octets |
+
+## http2_events
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `h2c: an events Stub sends HEADERS with text/event-stream ...` | an event stream | stays | HTTP/2 frames, clock |
+| 2 | `h2c: several event streams on one connection ...` | several streams and a fast response | stays | HTTP/2 frames, clock |
+| 3 | `h2c: an event stream that the client resets, ...` | streams that the client resets | stays | HTTP/2 frames, clock |
+| 4 | `h2c: an event stream that the client opens ...` | a stream reset before its first event | stays | HTTP/2 frames, socket |
+| 5 | `h2c: an event larger than the client's frame ...` | events larger than a frame and than the window | stays | HTTP/2 frames |
+| 6 | `h2c: an events response with no body, to ...` | HEAD, 204 and no events | stays | HTTP/2 frames, clock |
+| 7 | `h2c: a 2xx events response to a CONNECT is ...` | a CONNECT | stays | HTTP/2 frames, clock |
+
+## http2_bodies
+
+| Row | Test | Checks | Verdict | Why, or where |
+| ---: | --- | --- | --- | --- |
+| 1 | `h2c: a content-length over --body-limit gets ...` | a `content-length` over the body limit | stays | HTTP/2 frames, `/metrics` |
+| 2 | `h2c: a body that passes --body-limit gets ...` | a body that passes the body limit | stays | HTTP/2 frames |
+| 3 | `h2c: on one connection, several uploads past ...` | refused uploads give their window back | stays | HTTP/2 frames |
+| 4 | `h2c: a request whose HEADERS ask for 100-continue ...` | `expect: 100-continue` | stays | HTTP/2 frames |
