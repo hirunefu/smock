@@ -110,3 +110,24 @@ fn state_limit_body(stub : String, message : String) -> Json {
     "message": Json::string(message),
   }
 }
+
+///|
+/// Gives `headers` the Content-Type `media_type`, which a kind of body sets
+/// whatever the Stub gives: it comes first, in place of every Content-Type
+/// field, and the other fields follow in order. It needs room for one field
+/// more only when `headers` has no Content-Type.
+fn set_content_type(
+  headers : Array[(String, String)],
+  media_type : String,
+) -> Unit {
+  let mut kept = 0
+  for i in 0..<headers.length() {
+    let field = headers[i]
+    if !is_name(field.0, "content-type") {
+      headers[kept] = field
+      kept += 1
+    }
+  }
+  headers.truncate(kept)
+  headers.insert(0, ("Content-Type", media_type))
+}
