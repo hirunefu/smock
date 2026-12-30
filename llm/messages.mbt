@@ -110,21 +110,17 @@ fn messages_stop_sequence(stop_reason : String, request : Json?) -> Json {
 }
 
 ///|
-/// Adds the Messages stream that says `content` to `out`: events each
-/// named with an `event:` line equal to its `type`, and one `data:` line of
-/// compact JSON. `message_start` gives the message with no content, no stop
-/// reason and the input tokens; the text block follows at index 0, with one
-/// `text_delta` per piece, unless the text is empty; each tool call's
-/// `tool_use` block follows at the next index, starting with an empty
-/// `input` and an empty `partial_json`, with one `input_json_delta` per
-/// piece of its arguments; then `message_delta` gives the stop members and
-/// the output tokens, and `message_stop` ends the stream. There is no
+/// Adds the Messages stream that says `content` to `out`: events each named
+/// with an `event:` line equal to its `type`, and one `data:` line of
+/// compact JSON. `message_start` is followed by the text block at index 0,
+/// unless the text is empty, then by each tool call's `tool_use` block at
+/// the next index, then by the events that end the message. There is no
 /// `ping` event. A declared mid-stream error cuts the text after its
 /// `after` code points, with no text block when none is sent, and follows
 /// it as an `error` event with the message `strings.error_message`, in
 /// place of the block's stop, the tool calls and every event after them.
 fn messages_stream(content : Content, out : Stream) -> Unit raise PastBound {
-  let { declaration, strings, ids, .. } = content
+  let { declaration, strings, .. } = content
   // Empty text has no block, as in the JSON reply, even when `chunks`
   // gives empty pieces, so that both give the same message. Nor has text
   // that a mid-stream error cuts at 0.
@@ -138,41 +134,9 @@ fn messages_stream(content : Content, out : Stream) -> Unit raise PastBound {
   out.make_room(
     room(text_pieces.length(), more=tool_calls.length(), each=4, fixed=5),
   )
-  let message : Json = {
-    "id": Json::string(ids.reply),
-    "type": "message",
-    "role": "assistant",
-    "content": [],
-    "model": Json::string(content.model),
-    "stop_reason": Json::null(),
-    "stop_sequence": Json::null(),
-    "usage": {
-      "input_tokens": count(declaration.usage.input),
-      "output_tokens": 0,
-    },
-  }
-  out.push(
-    NoWait,
-    Some("message_start"),
-    "{\"type\":\"message_start\",\"message\":\{@template.compact_json(message)}}",
-  )
-  // The text block comes first, at index 0.
+  add_message_start(content, out)
   if has_text {
-    out.push(
-      NoWait,
-      Some("content_block_start"),
-      content_block_start(0, "{\"type\":\"text\",\"text\":\"\"}"),
-    )
-    for piece in text_pieces {
-      // A stream over the bound is not sent, so it stops here.
-      out.check_bound()
-      let delta = "{\"type\":\"text_delta\",\"text\":\{quoted(piece)}}"
-      out.push(
-        out.piece_wait(),
-        Some("content_block_delta"),
-        content_block_delta(0, delta),
-      )
-    }
+    add_text_block(text_pieces, out)
   }
   if declaration.error is Some(error) {
     // The error takes the wait a next piece would, and ends the stream.
@@ -186,38 +150,105 @@ fn messages_stream(content : Content, out : Stream) -> Unit raise PastBound {
   if has_text {
     out.push(NoWait, Some("content_block_stop"), content_block_stop(0))
   }
-  // Each tool call's block follows, at the next index.
   let first_call = if has_text { 1 } else { 0 }
   for k in 0..<tool_calls.length() {
-    out.check_bound()
-    let call = tool_calls[k]
-    let index = first_call + k
-    out.push(
-      NoWait,
-      Some("content_block_start"),
-      content_block_start(
-        index,
-        "{\"type\":\"tool_use\",\"id\":\{quoted(ids.calls[k])},\"name\":\{quoted(call.name)},\"input\":{}}",
-      ),
-    )
-    // The empty first piece, as the vendor sends it, carries nothing, so it
-    // takes no wait.
-    out.push(
-      NoWait,
-      Some("content_block_delta"),
-      content_block_delta(index, empty_json_delta),
-    )
-    for piece in pieces(call.arguments, declaration.chunk_size) {
-      out.check_bound()
-      let delta = "{\"type\":\"input_json_delta\",\"partial_json\":\{quoted(piece)}}"
-      out.push(
-        out.piece_wait(),
-        Some("content_block_delta"),
-        content_block_delta(index, delta),
-      )
-    }
-    out.push(NoWait, Some("content_block_stop"), content_block_stop(index))
+    add_tool_use_block(content, k, first_call + k, out)
   }
+  add_message_stop(content, out)
+}
+
+///|
+/// Adds `message_start`, which gives the message with no content, no stop
+/// reason and the input tokens.
+fn add_message_start(content : Content, out : Stream) -> Unit {
+  let message : Json = {
+    "id": Json::string(content.ids.reply),
+    "type": "message",
+    "role": "assistant",
+    "content": [],
+    "model": Json::string(content.model),
+    "stop_reason": Json::null(),
+    "stop_sequence": Json::null(),
+    "usage": {
+      "input_tokens": count(content.declaration.usage.input),
+      "output_tokens": 0,
+    },
+  }
+  out.push(
+    NoWait,
+    Some("message_start"),
+    "{\"type\":\"message_start\",\"message\":\{@template.compact_json(message)}}",
+  )
+}
+
+///|
+/// Adds the start of the text block, at index 0, and one `text_delta` for
+/// each of `pieces`.
+fn add_text_block(
+  pieces : ArrayView[String],
+  out : Stream,
+) -> Unit raise PastBound {
+  out.push(
+    NoWait,
+    Some("content_block_start"),
+    content_block_start(0, "{\"type\":\"text\",\"text\":\"\"}"),
+  )
+  for piece in pieces {
+    out.check_bound()
+    let delta = "{\"type\":\"text_delta\",\"text\":\{quoted(piece)}}"
+    out.push(
+      out.piece_wait(),
+      Some("content_block_delta"),
+      content_block_delta(0, delta),
+    )
+  }
+}
+
+///|
+/// Adds the `tool_use` block of the tool call `k`, at `index`: it starts
+/// with an empty `input` and an empty `partial_json`, and one
+/// `input_json_delta` follows per piece of its arguments.
+fn add_tool_use_block(
+  content : Content,
+  k : Int32,
+  index : Int32,
+  out : Stream,
+) -> Unit raise PastBound {
+  let { declaration, strings, ids, .. } = content
+  let call = strings.tool_calls[k]
+  out.check_bound()
+  out.push(
+    NoWait,
+    Some("content_block_start"),
+    content_block_start(
+      index,
+      "{\"type\":\"tool_use\",\"id\":\{quoted(ids.calls[k])},\"name\":\{quoted(call.name)},\"input\":{}}",
+    ),
+  )
+  // The empty first piece, as the vendor sends it, carries nothing, so it
+  // takes no wait.
+  out.push(
+    NoWait,
+    Some("content_block_delta"),
+    content_block_delta(index, empty_json_delta),
+  )
+  for piece in pieces(call.arguments, declaration.chunk_size) {
+    out.check_bound()
+    let delta = "{\"type\":\"input_json_delta\",\"partial_json\":\{quoted(piece)}}"
+    out.push(
+      out.piece_wait(),
+      Some("content_block_delta"),
+      content_block_delta(index, delta),
+    )
+  }
+  out.push(NoWait, Some("content_block_stop"), content_block_stop(index))
+}
+
+///|
+/// Adds `message_delta`, which gives the stop members and the output
+/// tokens, and `message_stop`, which ends the stream.
+fn add_message_stop(content : Content, out : Stream) -> Unit {
+  let { declaration, strings, .. } = content
   let stop_reason = messages_stop_reason(declaration, strings)
   let delta : Map[String, Json] = {
     "stop_reason": Json::string(stop_reason),
