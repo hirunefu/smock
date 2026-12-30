@@ -44,6 +44,13 @@ let render_definitions : Array[(String, String)] = [
       #|  "headers": { "X-Api-Key": "secret" }, "body": "{\"name\": \"Zoë\"}" }
     ),
   ),
+  (
+    "samples/fail.json",
+    (
+      #|{ "method": "PUT", "path": "/users",
+      #|  "headers": { "x-api-key": ["wrong", "also wrong"] }, "body": "{}" }
+    ),
+  ),
   ("samples/user.json", "{ \"path\": \"/users/1\" }"),
 ]
 
