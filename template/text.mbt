@@ -82,7 +82,7 @@ priv enum Part {
 }
 
 ///|
-/// A text template, parsed.
+/// A text template: parsed, or a text as written (`Text::as_written`).
 pub struct Text {
   /// The template as written.
   source : String
@@ -145,6 +145,21 @@ pub fn Text::literal(self : Text) -> String? {
     }
   }
   Some(out.to_string())
+}
+
+///|
+/// `source` as a text template that parses nothing and inserts nothing, for
+/// the field at `pointer`, within the Stub: a value as written, in which
+/// `${` is text. Rendered in `Context::as_written`, it gives `source`.
+pub fn Text::as_written(source : String, pointer~ : String) -> Text {
+  {
+    source,
+    pointer,
+    kind: Body(Plain),
+    parts: [Verbatim(source)],
+    vars_read: false,
+    data_read: false,
+  }
 }
 
 ///|

@@ -27,12 +27,14 @@ fn grpc_replies(stubs : String) -> String raise {
         let replies = []
         for weighted in ordinary.responses {
           replies.push(
-            match weighted.response.grpc {
-              None => "-"
-              Some({ status, message: None, .. }) => "\{status}"
-              Some({ status, message: Some(Written(text)), .. }) =>
+            match weighted.response.content {
+              Written({ grpc: None, .. }) | Templated({ grpc: None, .. }) => "-"
+              Written({ grpc: Some({ status, message: None, .. }), .. })
+              | Templated({ grpc: Some({ status, message: None, .. }), .. }) =>
+                "\{status}"
+              Written({ grpc: Some({ status, message: Some(text), .. }), .. }) =>
                 "\{status} \{text.escape()}"
-              Some({ status, message: Some(Templated(text)), .. }) =>
+              Templated({ grpc: Some({ status, message: Some(text), .. }), .. }) =>
                 "\{status} template \{text.source.escape()}"
             },
           )

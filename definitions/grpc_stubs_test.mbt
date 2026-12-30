@@ -183,9 +183,10 @@ fn reply_headers(stubs : String) -> String raise {
         let names = ordinary.responses
           .iter()
           .map(weighted => {
-            let names = match weighted.response.headers {
-              Written(headers) => headers.iter().map(header => header.0)
-              Templated(headers) => headers.iter().map(header => header.0)
+            let names = match weighted.response.content {
+              Written({ headers, .. }) => headers.iter().map(header => header.0)
+              Templated({ headers, .. }) =>
+                headers.iter().map(header => header.0)
             }
             "[\{names.collect().join(", ")}]"
           })

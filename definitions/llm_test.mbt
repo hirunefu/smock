@@ -143,7 +143,9 @@ test "the declaration holds the usage, 0 for a count left out, and the stop reas
   }
   let out = []
   for weighted in ordinary.responses {
-    guard weighted.response.body is Llm(reply) else { fail("not an LLM reply") }
+    guard weighted.response.content is Written({ body: Llm(reply, _), .. }) else {
+      fail("not an LLM reply")
+    }
     let declaration = reply.declaration
     let stop_reason = match declaration.stop_reason {
       Some(reason) => reason.word
@@ -265,8 +267,8 @@ test "the snapshot holds chunkSize, 4 when left out, and the chunks as written, 
   }
   let out = []
   for weighted in ordinary.responses {
-    guard weighted.response.body
-      is Llm({ strings: Written(strings), .. } as reply) else {
+    guard weighted.response.content
+      is Written({ body: Llm(reply, strings), .. }) else {
       fail("not an LLM reply as written")
     }
     let chunks = match strings.chunks {
@@ -317,7 +319,9 @@ fn llm_timings(file : String) -> String {
       }
       let out = []
       for i, weighted in ordinary.responses {
-        guard weighted.response.body is Llm(reply) else {
+        guard weighted.response.content
+          is (Written({ body: Llm(reply, _), .. })
+          | Templated({ body: Llm(reply, _), .. })) else {
           out.push("\{i}: not an LLM reply")
           continue
         }
@@ -468,11 +472,9 @@ test "a Stub without stopReason moves from openai-chat to openai-responses by ch
     guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
       fail("not an ordinary Stub")
     }
-    guard ordinary.responses[0].response.body is Llm(reply) else {
-      fail("not an LLM reply")
-    }
-    guard reply is { declaration, strings: Written(strings), .. } else {
-      fail("not as written")
+    guard ordinary.responses[0].response.content
+      is Written({ body: Llm({ declaration, .. }, strings), .. }) else {
+      fail("not an LLM reply as written")
     }
     let stop_reason = match declaration.stop_reason {
       Some(reason) => reason.word
@@ -632,8 +634,8 @@ test "the snapshot holds each tool call in the order written, its arguments' obj
     guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
       abort("not an ordinary Stub")
     }
-    guard ordinary.responses[0].response.body
-      is Llm({ strings: Written(strings), .. }) else {
+    guard ordinary.responses[0].response.content
+      is Written({ body: Llm(_, strings), .. }) else {
       abort("not an LLM reply as written")
     }
     strings.tool_calls
@@ -819,8 +821,8 @@ test "the snapshot holds the error's after, 0 when left out, its type or code as
   }
   let out = []
   for weighted in ordinary.responses {
-    guard weighted.response.body
-      is Llm({ strings: Written(strings), .. } as reply) else {
+    guard weighted.response.content
+      is Written({ body: Llm(reply, strings), .. }) else {
       fail("not an LLM reply as written")
     }
     let error = match reply.declaration.error {

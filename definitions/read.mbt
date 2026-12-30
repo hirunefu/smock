@@ -674,16 +674,7 @@ fn File::read_stub(self : File, pointer : String, json : Json) -> Stub? {
   let mut mock = ""
   let mut priority = None
   let mut request = no_conditions()
-  let mut response = Response::{
-    status: 0,
-    headers: Written(ReadOnlyArray::from_array([])),
-    body: Bytes(b""),
-    serves_ranges: false,
-    reads_variables: false,
-    reads_data: false,
-    encoded: None,
-    grpc: None,
-  }
+  let mut response = no_response
   let mut weighted = None
   let mut variables = no_variable_writes
   let mut data_writes = no_data_writes
@@ -877,6 +868,7 @@ fn File::read_variables(
     self.error(pointer, "must be an object")
     return no_variable_writes
   }
+  let reader = self.template_reader(stub_pointer, buckets, templated=true)
   let names = []
   let values = []
   for name, value in members {
@@ -888,23 +880,8 @@ fn File::read_variables(
       )
       continue
     }
-    match
-      @template.Structured::parse(
-        value,
-        pointer=template_pointer(stub_pointer, field),
-        env=self.env,
-        buckets~,
-        role="a Variable's value",
-      ) {
-      Ok(template) => {
-        names.push(name)
-        values.push(template)
-      }
-      Err(problems) =>
-        for problem in problems {
-          self.report_template_problem(stub_pointer, problem)
-        }
-    }
+    names.push(name)
+    values.push(reader.json(value, field, role="a Variable's value"))
   }
   {
     names: ReadOnlyArray::from_array(names),
@@ -1778,7 +1755,7 @@ let no_match_names_set_by_smock : Array[String] = [
 /// (`File::check_metadata_name`, `File::metadata_value`): the names are
 /// returned in lower case, as HTTP/2 sends them, and a `-bin` value as
 /// written without its base64 padding. With `templated`, the values are
-/// templates, whose rendered values the engine checks.
+/// templates, whose rendered values `Templates::render` checks.
 fn File::read_headers(
   self : File,
   pointer : String,

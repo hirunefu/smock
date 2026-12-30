@@ -165,6 +165,11 @@ fn File::read_data_write(
   }
   // Whether the write has a problem: whether any is reported from here on.
   let reported = self.diagnostics.length()
+  let reader = self.template_reader(
+    stub_pointer,
+    buckets.templates,
+    templated=true,
+  )
   // The op, when it is one of the four.
   let mut op : DataOp? = None
   let mut bucket = None
@@ -187,33 +192,12 @@ fn File::read_data_write(
       "bucket" => bucket = self.name(field, field_value)
       "key" =>
         if self.string(field, field_value) is Some(source) {
-          match
-            @template.Text::parse(
-              source,
-              pointer=template_pointer(stub_pointer, field),
-              kind=Body(Plain),
-              env=self.env,
-              buckets=buckets.templates,
-            ) {
-            Ok(template) => key = Some(template)
-            Err(problem) => self.report_template_problem(stub_pointer, problem)
-          }
+          key = Some(reader.plain_text(source, field))
         }
       "value" =>
-        match
-          @template.Structured::parse(
-            field_value,
-            pointer=template_pointer(stub_pointer, field),
-            env=self.env,
-            buckets=buckets.templates,
-            role="a data write's value",
-          ) {
-          Ok(template) => value = Some(template)
-          Err(problems) =>
-            for problem in problems {
-              self.report_template_problem(stub_pointer, problem)
-            }
-        }
+        value = Some(
+          reader.json(field_value, field, role="a data write's value"),
+        )
       _ => self.unknown_field(field)
     }
   }
