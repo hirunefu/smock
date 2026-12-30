@@ -29,12 +29,11 @@ of each GitHub release include its section
 
 ### Fixed
 
-- A field of a Descriptor set that is not repeated, and whose type has the
-  option `map_entry`, is checked in the type of a gRPC reply as it is in
-  that of a request. No protobuf compiler writes such a field. smock took it
-  for a map in replies, so a Stub loaded though its reply's type reached an
-  editions file or a MessageSet there. That is now a problem at the Stub's
-  `path` ([What is not served](docs/grpc/messages.md#what-is-not-served),
+- A gRPC Stub no longer loads when its reply's type reaches an editions file
+  or a MessageSet through a field that is not repeated and whose type has the
+  option `map_entry`, as it never did for its request's type. No protobuf
+  compiler writes such a field
+  ([What is not served](docs/grpc/messages.md#what-is-not-served),
   [smock#564](https://github.com/hirunefu/smock/issues/564)).
 - `smock serve` starts on a system whose host name is not UTF-8. When a
   `uname` command was on the `PATH`, it exited with status 1 and wrote
