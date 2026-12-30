@@ -126,7 +126,8 @@ fn missing_meets(expected : Expected) -> Bool {
   match expected {
     Not(inner) => !missing_meets(inner)
     Exists(present) => !present
-    _ => false
+    Object(_, _) | Array(_) | Pattern(_) | Scalar(_) | Includes(_) | Last(_) =>
+      false
   }
 }
 
@@ -284,29 +285,37 @@ fn File::read_json_operator(
   pointer : String,
   members : Map[String, Json],
 ) -> Expected? {
-  guard self.read_operator(pointer, members, InJson) is Some((key, operand)) else {
+  guard self.read_operator(pointer, members, InJson)
+    is Some((operator, key, operand)) else {
     return None
   }
   let at = child_pointer(pointer, key)
-  match key {
-    "$not" =>
-      self
-      .read_json_condition_value(at, operand)
-      .map(expected => Expected::Not(expected))
-    "$includes" =>
-      self
-      .read_json_condition_value(at, operand)
-      .map(expected => Expected::Includes(expected))
-    "$last" =>
-      self
-      .read_json_condition_value(at, operand)
-      .map(expected => Expected::Last(expected))
-    _ => self.read_exists(at, operand).map(present => Exists(present))
+  let expected : (Expected) -> Expected = match operator {
+    Exists =>
+      return self.read_exists(at, operand).map(present => Exists(present))
+    Not => inner => Not(inner)
+    Includes => inner => Includes(inner)
+    Last => inner => Last(inner)
   }
+  self.read_json_condition_value(at, operand).map(expected)
 }
 
 ///|
-/// The operators of a value in a `json` condition, in the order messages
-/// list them. One of them where it is not allowed is reported as allowed
-/// only in a `json` condition, not as unknown.
-let json_operators : Array[String] = ["$not", "$exists", "$includes", "$last"]
+/// An operator of a condition.
+priv enum Operator {
+  Not
+  Exists
+  Includes
+  Last
+}
+
+///|
+/// The operators of a value in a `json` condition, by key, in the order
+/// messages list them. One of them where it is not allowed is reported as
+/// allowed only in a `json` condition, not as unknown.
+let json_operators : Map[String, Operator] = {
+  "$not": Not,
+  "$exists": Exists,
+  "$includes": Includes,
+  "$last": Last,
+}
