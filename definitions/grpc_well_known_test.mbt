@@ -207,7 +207,7 @@ test "conditions in the printed forms hold for the messages protoc encodes, as s
 }
 
 ///|
-test "a well-known type as a method's whole input or output is served: its condition is checked in its form, and its static reply is encoded" {
+test "a well-known type as a method's whole input or output is served: its condition is checked in its form, and holds for a message printed so, and its static reply is encoded" {
   inspect(
     leases(
       (
@@ -229,6 +229,36 @@ test "a well-known type as a method's whole input or output is served: its condi
       #|now: {} [08011080cab5ee01]
       #|wait: "-0.500s" []
       #|scale: 16777216 [0dcdcccc3d]
+    ),
+  )
+  let held = (rpc, type_, condition, messages : Array[String]) => {
+    grpc_verdicts(
+      "leases",
+      wellknown_set,
+      (
+        $|  - id: \{rpc}
+        $|    mock: leases
+        $|    request: { path: /wellknown.Leases/\{rpc}, body: { json: \{condition} } }
+        $|    response: {}
+      ),
+      messages.map(octets => {
+        printed_message(wellknown_set, "google.protobuf.\{type_}", octets)
+      }),
+    )
+  }
+  // An empty message, wait.binpb and scale.binpb of
+  // fixtures/protobuf/wellknown/ meet them; a Duration of 0 s and the 32-bit
+  // float next above 0.1 do not.
+  inspect(
+    [
+      held("Now", "Empty", "{}", [""]),
+      held("Wait", "Duration", "\"-0.500s\"", ["1080b6ca91feffffffff01", ""]),
+      held("Scale", "FloatValue", "0.1", ["0dcdcccc3d", "0dcecccc3d"]),
+    ].join("\n"),
+    content=(
+      #|Now: {} true
+      #|Wait: "-0.500s" true false
+      #|Scale: 0.1 true false
     ),
   )
   inspect(

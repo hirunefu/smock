@@ -454,6 +454,12 @@ test "null leaves a field of a well-known type unset, and the ticket's example h
 ///|
 test "a well-known type as a method's whole reply is read in its form too" {
   let reply = (name, text) => known_reply("google.protobuf.\{name}", text)
+  let tenth = @hex.encode(
+    nested(w => {
+      w.tag(1, I32)
+      w.fixed32(Float::from_double(0.1).reinterpret_as_uint())
+    }),
+  )
   let lines = [
     reply("Timestamp", "\"1970-01-01T00:00:01.5Z\"") ==
     @hex.encode(seconds_and_nanos(1, 500_000_000)),
@@ -467,13 +473,10 @@ test "a well-known type as a method's whole reply is read in its form too" {
         string_field(w, 1, "b_c.d_e")
       }),
     ),
-    reply("FloatValue", "0.1") ==
-    @hex.encode(
-      nested(w => {
-        w.tag(1, I32)
-        w.fixed32(Float::from_double(0.1).reinterpret_as_uint())
-      }),
-    ),
+    reply("FloatValue", "0.1") == tenth,
+    // "The value it wraps, as its type reads it" (docs/grpc/messages.md, The
+    // reply), and a float is read from a string too.
+    reply("FloatValue", "\"0.1\"") == tenth,
     reply("StringValue", "\"Tom\"") ==
     @hex.encode(nested(w => string_field(w, 1, "Tom"))),
     reply("BoolValue", "false") == "",
@@ -481,7 +484,7 @@ test "a well-known type as a method's whole reply is read in its form too" {
   ]
   inspect(
     lines.map(same => same.to_string()).join(" "),
-    content="true true true true true true true true",
+    content="true true true true true true true true true",
   )
   // A path that holds characters at the ends of their kinds, as a path in
   // lowerCamelCase holds them: the letter z, A and Z, and the digits 0 and
