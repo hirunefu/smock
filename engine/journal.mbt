@@ -270,9 +270,10 @@ fn Journal::entry(
     status,
     // A call that a reset or close Fault ends gets no status, gRPC's no more
     // than HTTP's.
-    grpc_status: match plan.grpc {
-      Some(part) if status is Some(_) => Some(part.status)
-      _ => None
+    grpc_status: if status is Some(_) {
+      plan.planned_grpc_status()
+    } else {
+      None
     },
     fault: plan.fault,
     template_error: decision.template_error(),

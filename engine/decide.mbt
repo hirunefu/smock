@@ -140,7 +140,8 @@ priv trait Reply {
   /// kept as written, or rendered from its templates in one rendering for
   /// the request: `context`, the one that the Stub's writes left, or,
   /// without one, the request's first (`response_context`). A response as
-  /// written makes none.
+  /// written makes none. `index` is the response's index among the Stub's
+  /// `responses`, or `None` for its `response`.
   ///
   /// Raises `RenderError` when a template cannot be rendered, or what it
   /// gives cannot be sent: the request then gets `content_failed`.
@@ -150,6 +151,7 @@ priv trait Reply {
     context : @template.Context?,
     mock : @definitions.Mock,
     store : SessionStore,
+    index : Int32?,
     now~ : Int64,
     draw~ : UInt64,
   ) -> ResponsePlan raise @template.RenderError
@@ -204,6 +206,7 @@ fn[R : Reply] decide_ordinary(
     },
     mock,
     store,
+    response_index,
     now~,
     draw~,
   ) catch {

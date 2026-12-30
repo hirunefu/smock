@@ -43,8 +43,9 @@ priv enum Kind {
   /// An HTTP request, for the HTTP Stubs.
   HttpRequest
   /// A gRPC call to the method that its target names, for the gRPC Stubs on
-  /// that method.
-  GrpcCall
+  /// that method. `None` for a call that no Stub can match, since the set of
+  /// its Mock has no unary method there, or no Mock answers it.
+  GrpcCall(CalledMethod?)
 }
 
 ///|
@@ -163,7 +164,7 @@ fn Incoming::first_ephemeral(
     let own = list[i]
     let tried = match self.kind {
       HttpRequest => own.answers is HttpRequests
-      GrpcCall => own.answers_call(self.request.target)
+      GrpcCall(_) => own.answers_call(self.request.target)
     }
     if tried && self.matches(own.stub) {
       return Some(own)

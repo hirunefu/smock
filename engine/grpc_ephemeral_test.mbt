@@ -53,7 +53,7 @@ fn greeter_with_set(set : String) -> Array[(String, String)] {
 
 ///|
 /// What answered `outcome`: the Stub, from a file or Ephemeral, or none,
-/// then the plan's gRPC part on the same line, or its HTTP status for a
+/// then how its gRPC answer ends on the same line, or its HTTP status for a
 /// plan without one.
 fn answered_call(outcome : @engine.Outcome) -> String {
   let stub = match outcome.matched {
@@ -61,9 +61,9 @@ fn answered_call(outcome : @engine.Outcome) -> String {
     Some(Ephemeral(id)) => "ephemeral \{id}"
     None => "none"
   }
-  let part = match outcome.plan.grpc {
-    Some(_) => grpc_part(outcome).replace_all(old="\n", new="; ")
-    None => "HTTP \{outcome.plan.status}"
+  let part = match outcome.plan.body {
+    Grpc(_) => grpc_part(outcome).replace_all(old="\n", new="; ")
+    Bytes(_) | Events(_) => "HTTP \{outcome.plan.status}"
   }
   "\{stub}: \{part}"
 }
@@ -420,10 +420,8 @@ test "an Ephemeral gRPC Stub answers only a call whose :path is its exact path, 
       now=h.now,
       rand=h.rand,
     )
-    let part = match outcome.plan.grpc {
-      Some(part) => part.message.unwrap_or(part.status.name())
-      None => "none"
-    }
+    let answer = call_answer(outcome)
+    let part = answer.message.unwrap_or(answer.status.name())
     lines.push("\{path}: \{matched_id(outcome).unwrap_or("none")}, \{part}")
   }
   inspect(

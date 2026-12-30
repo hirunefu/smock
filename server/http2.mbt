@@ -1379,6 +1379,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::respond(
         return
       }
     }
+    Grpc(_) => abort("an HTTP request gets no gRPC answer")
   }
   self.ended_in_place(request, outcome)
 }
@@ -1479,6 +1480,7 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait(
                 reset = partial
               }
             }
+            Grpc(_) => abort("an HTTP request gets no gRPC answer")
           }
       }
     }

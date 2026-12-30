@@ -194,7 +194,7 @@ fn all_but_waits(outcome : @engine.Outcome) -> String {
     .map_or("-", header => header.1)
   let first = match plan.body {
     Events(events) => @json.parse(events[0].data) catch { _ => Json::null() }
-    Bytes(_) => Json::null()
+    Bytes(_) | Grpc(_) => Json::null()
   }
   let id = match first {
     { "id": String(id), .. } => id

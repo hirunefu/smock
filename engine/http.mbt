@@ -16,6 +16,7 @@ impl Reply for @definitions.HttpResponse with fn plan(
   context,
   mock,
   store,
+  _index,
   now~,
   draw~,
 ) {
@@ -58,7 +59,7 @@ impl Reply for @definitions.HttpResponse with fn plan(
     Llm(reply, strings) =>
       llm_body(reply, strings, headers, incoming, now~, draw~)
   }
-  { status: self.status, headers, body, delay_ms: 0, fault: None, grpc: None, }
+  { status: self.status, headers, body, delay_ms: 0, fault: None, }
 }
 
 ///|
@@ -96,7 +97,6 @@ fn json_failure(status : Int32, body : Json) -> ResponsePlan {
     body: Bytes(@template.compact_json_bytes(body)),
     delay_ms: 0,
     fault: None,
-    grpc: None,
   }
 }
 

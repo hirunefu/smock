@@ -1,25 +1,117 @@
-// The answers of gRPC Stubs at the match decision: their replies, and
-// smock's own answers in place of them, in gRPC's form.
+// gRPC calls: the method a call is made to, and what the call gets, a gRPC
+// Stub's reply or an answer of smock's own. An answer leaves the engine
+// ready to frame: its message and its error details are encoded here, for
+// the server and for a rendering alike.
 
 ///|
-/// The plan of a gRPC Stub's reply. Its gRPC part holds the status, message,
-/// trailing metadata and error details of the response's `grpc`, `OK` with
-/// none of them without one, and what was encoded when the files were
-/// loaded, if it was.
+/// The answer to a gRPC call, ready to frame: a gRPC Stub's reply, or an
+/// answer of smock's own. Its initial metadata is its plan's `headers`.
+#derive(Debug)
+pub struct CallAnswer {
+  /// The gRPC status it ends with.
+  status : @grpc.Status
+  /// The text of its `grpc-message`, if it has one, which the server
+  /// percent-encodes.
+  message : String?
+  /// Its trailing metadata, after the status and the message, such as the
+  /// `smock-near-miss` field of a call that no Stub matched.
+  trailers : ReadOnlyArray[(String, String)]
+  /// The reply message, in protobuf's binary encoding. An answer has one
+  /// when its status is `OK`, and none otherwise.
+  reply : Bytes?
+  /// The value of its `grpc-status-details-bin`, for an error with details:
+  /// google.rpc.Status, in protobuf's binary encoding, in standard base64
+  /// without padding, as the octets of its ASCII.
+  details : Bytes?
+  /// Whether the answer is smock's own rather than a Stub's reply: the
+  /// UNIMPLEMENTED of a call that no Stub matched, or smock's own failure
+  /// when the Stub that matched could not serve its content. It carries
+  /// nothing the Stub wrote, so it is sent as it is, never replaced by the
+  /// INTERNAL of a reply too large to send.
+  own : Bool
+  /// The Stub's reply that the answer, smock's own INTERNAL, replaces, when
+  /// its message or a detail does not fit its type.
+  unfit : UnfitReply?
+  /// The reply message as JSON, as written or rendered, which a rendering
+  /// shows: empty without one.
+  priv reply_json : Bytes
+  /// The error details, each an Any in ProtoJSON, as written or rendered,
+  /// which a rendering shows.
+  priv details_json : ReadOnlyArray[Json]
+}
+
+///|
+/// A gRPC Stub's reply whose message, or one of whose error details, does
+/// not fit its type.
+#derive(Debug)
+pub struct UnfitReply {
+  /// The status that the reply was to end with. The call's Journal entry has
+  /// it until the answer in the reply's place is sent, since a call that
+  /// ends before, as when its client cancels it, is recorded as its Stub's
+  /// reply planned it.
+  planned : @grpc.Status
+  /// The value at fault, and what is wrong with it, which the entry records
+  /// once the answer is sent.
+  error : TemplateError
+}
+
+///|
+/// The gRPC status that the Journal entry of a call has from its plan: its
+/// answer's, or that of the reply that the answer replaces (`UnfitReply`).
+/// `None` for an HTTP request.
+fn ResponsePlan::planned_grpc_status(self : ResponsePlan) -> @grpc.Status? {
+  match self.body {
+    Grpc({ unfit: Some({ planned, .. }), .. }) => Some(planned)
+    Grpc({ status, .. }) => Some(status)
+    Bytes(_) | Events(_) => None
+  }
+}
+
+///|
+/// A unary method that gRPC calls are made to, with the Descriptor set that
+/// has it: the set served, also for an Ephemeral Stub that was added under
+/// another.
+priv struct CalledMethod {
+  set : @protobuf.DescriptorSet
+  rpc : @protobuf.MethodDescriptor
+}
+
+///|
+/// The method that a gRPC call to `path`, which `mock` answers, is made to:
+/// `None` when no Mock answers it, or the Mock's set, if it has one, has no
+/// unary method at `path`.
+fn CalledMethod::find(
+  mock : @definitions.Mock?,
+  path : String,
+) -> CalledMethod? {
+  guard mock is Some({ descriptor_set: Some(set), .. }) &&
+    set.unary_method(path) is Some(rpc) else {
+    return None
+  }
+  Some({ set, rpc, })
+}
+
+///|
+/// The plan of a gRPC Stub's reply: its initial metadata as the headers, and
+/// its message and error details encoded.
 impl Reply for @definitions.GrpcResponse with fn plan(
   self,
   incoming,
   context,
   mock,
   store,
+  index,
   now~,
   draw~,
 ) {
+  guard incoming.kind is GrpcCall(Some(called)) else {
+    abort("a gRPC Stub answers a call to a method of its Mock's set")
+  }
   // Room for the Smock-Mock field the Default Mock adds.
   let room = 1
   match self.content {
     Written({ headers, json, encoded, grpc, }) =>
-      reply_plan(written_headers(headers, room~), json, encoded, grpc)
+      called.reply(written_headers(headers, room~), json, encoded, grpc, index)
     Templated(templates) => {
       let context = response_context(
         context,
@@ -33,49 +125,187 @@ impl Reply for @definitions.GrpcResponse with fn plan(
       )
       let headers = Array(capacity=templates.headers.length() + room)
       let (json, grpc) = templates.render(context, headers)
-      reply_plan(headers, json, None, grpc)
+      called.reply(headers, json, None, grpc, index)
     }
   }
 }
 
 ///|
-/// The plan of a reply with the initial metadata `headers` and the message
-/// `json`, as JSON, encoded as `encoded` if it is, that ends as `ending`
-/// says. gRPC sends every answer with the HTTP status 200.
-fn reply_plan(
+/// The plan of a gRPC Stub's reply to a call to the method: the initial
+/// metadata `headers`, the message `json`, as JSON, encoded as `encoded` if
+/// it is, and the end that `ending` gives, without which it ends with `OK`.
+/// `index` is the index of the response among the Stub's `responses`, or
+/// `None` for its `response`.
+///
+/// A message or a detail that does not fit its type gets INTERNAL `template
+/// failed` in the reply's place, with a template error at the JSON Pointer of
+/// the value at fault, in the reply's `json` or its `grpc/details`.
+fn CalledMethod::reply(
+  self : CalledMethod,
   headers : Array[(String, String)],
   json : Bytes,
   encoded : @definitions.EncodedMessage?,
   ending : @definitions.GrpcEnding?,
+  index : Int32?,
 ) -> ResponsePlan {
-  {
-    status: 200,
-    headers,
-    body: Bytes(json),
-    delay_ms: 0,
-    fault: None,
-    grpc: Some(
-      match ending {
-        None => { ..grpc_ok, encoded, }
-        Some({ status, message, trailers, details, encoded_status, }) =>
-          {
-            status,
-            message,
-            trailers,
-            encoded,
-            details,
-            encoded_status,
-            own: false,
-          }
-      },
-    ),
+  let ending = ending.unwrap_or(@definitions.ends_ok)
+  let status = ending.status
+  // A call gets a message or an error, never both.
+  let reply = if status is Ok {
+    Some(self.encode_message(json, encoded)) catch {
+      EncodeError(pointer~, message~) =>
+        return unfit_answer(status, index, "/json" + pointer, message)
+    }
+  } else {
+    None
+  }
+  let details = self.encode_details(ending) catch {
+    EncodeError(pointer~, message~) =>
+      return unfit_answer(status, index, "/grpc/details" + pointer, message)
+  }
+  call_plan(headers, {
+    status,
+    message: ending.message,
+    trailers: ending.trailers,
+    reply,
+    details,
+    own: false,
+    unfit: None,
+    reply_json: json,
+    details_json: ending.details,
+  })
+}
+
+///|
+/// The reply message `json`, as JSON, encoded with the method's output type:
+/// an empty `json` is an empty message. A reply as written was encoded as
+/// `encoded` when the files were loaded, with the type that the method had
+/// then, which is this one unless the Stub outlived a reload; any other is
+/// encoded here.
+///
+/// Raises `EncodeError`, at the JSON Pointer of the value at fault, when the
+/// message does not fit the type, and at the whole message when it nests
+/// deeper than 1024 levels, the most the JSON parser reads: smock wrote the
+/// JSON, so nothing else keeps it from being read.
+fn CalledMethod::encode_message(
+  self : CalledMethod,
+  json : Bytes,
+  encoded : @definitions.EncodedMessage?,
+) -> Bytes raise @protobuf.EncodeError {
+  let output = self.set.output_of(self.rpc)
+  if encoded is Some(encoded) && physical_equal(encoded.output, output) {
+    return encoded.message
+  }
+  if json.length() == 0 {
+    return b""
+  }
+  let value = @json.parse(@utf8.decode(json)) catch {
+    _ =>
+      raise EncodeError(
+        pointer="",
+        message="the rendered reply nests deeper than 1024 levels, the most smock reads",
+      )
+  }
+  self.set.encode_json(output, value)
+}
+
+///|
+/// The value of `grpc-status-details-bin` for a reply that ends as `ending`
+/// says: google.rpc.Status, with its status, its message and its details.
+/// `None` without details. Details as written were encoded when the files
+/// were loaded, with the set served then, which is this one unless the Stub
+/// outlived a reload; any others are encoded here.
+///
+/// Raises `EncodeError`, at the JSON Pointer of the value at fault from the
+/// details, when a detail is not an Any of a type of the set.
+fn CalledMethod::encode_details(
+  self : CalledMethod,
+  ending : @definitions.GrpcEnding,
+) -> Bytes? raise @protobuf.EncodeError {
+  if ending.details.is_empty() {
+    return None
+  }
+  if ending.encoded_status is Some(encoded) &&
+    physical_equal(encoded.set, self.set) {
+    return Some(encoded.value)
+  }
+  let status = self.set.encode_status(
+    ending.status.code(),
+    ending.message.unwrap_or(""),
+    ending.details.exact_view(),
+  )
+  Some(@utf8.encode(@base64.encode(status, padding=false)))
+}
+
+///|
+/// The plan of a call's answer, with the initial metadata `headers`: gRPC
+/// sends every answer with the HTTP status 200. It has no delay and no
+/// Fault, as `Reply::plan` says.
+fn call_plan(
+  headers : Array[(String, String)],
+  answer : CallAnswer,
+) -> ResponsePlan {
+  { status: 200, headers, body: Grpc(answer), delay_ms: 0, fault: None, }
+}
+
+///|
+/// The plan of smock's own answer to a gRPC call, in place of a Stub's
+/// reply: the gRPC status `status`, other than `OK`, with the fixed ASCII
+/// `message`, such as `template failed`, and the trailers `trailers`. It has
+/// no initial metadata, so the server sends it as Trailers-Only.
+fn own_answer(
+  status : @grpc.Status,
+  message : String,
+  trailers~ : ReadOnlyArray[(String, String)] = [],
+  unfit? : UnfitReply,
+) -> ResponsePlan {
+  // Room for the Smock-Mock field the Default Mock adds.
+  call_plan(Array(capacity=1), {
+    status,
+    message: Some(message),
+    trailers,
+    reply: None,
+    details: None,
+    own: true,
+    unfit,
+    reply_json: b"",
+    details_json: [],
+  })
+}
+
+///|
+/// The plan of smock's own INTERNAL `template failed` in place of a reply
+/// that was to end with `planned`, and that does not fit its types: `message`
+/// says why, at `pointer` within the response at `index` of the Stub's
+/// `responses`, or within its `response`.
+fn unfit_answer(
+  planned : @grpc.Status,
+  index : Int32?,
+  pointer : String,
+  message : String,
+) -> ResponsePlan {
+  own_answer(Internal, template_failed_message, unfit={
+    planned,
+    error: { at: response_pointer(index) + pointer, message, },
+  })
+}
+
+///|
+/// The JSON Pointer, within its Stub, of the response that the Stub's pick
+/// chose: that element of its `responses`, or its `response` when `index` is
+/// `None`.
+pub fn response_pointer(index : Int32?) -> String {
+  match index {
+    Some(index) => "/responses/\{index}"
+    None => "/response"
   }
 }
 
 ///|
-/// INTERNAL, with what went wrong.
+/// INTERNAL, with what went wrong. The Journal entry's `templateError` or
+/// `dataError` says why.
 impl Reply for @definitions.GrpcResponse with fn content_failed(_stub, failure) {
-  grpc_failure(Internal, failure.error())
+  own_answer(Internal, failure.error())
 }
 
 ///|
@@ -84,56 +314,21 @@ impl Reply for @definitions.GrpcResponse with fn state_limit_reached(
   _stub,
   _message,
 ) {
-  grpc_failure(ResourceExhausted, "state limit reached")
+  own_answer(ResourceExhausted, "state limit reached")
 }
 
 ///|
-/// The gRPC part that a gRPC Stub's reply starts from: the status `OK`,
-/// with no message, no trailing metadata, no encoded message and no
-/// details. Each reply gets its own (`reply_plan`).
-let grpc_ok : GrpcPart = {
-  status: Ok,
-  message: None,
-  trailers: [],
-  encoded: None,
-  details: [],
-  encoded_status: None,
-  own: false,
-}
-
-///|
-/// smock's own answer to a gRPC call whose Stub could not serve its
-/// content: the gRPC status `status`, with the fixed ASCII `message`, such
-/// as `template failed`, which the server sends as Trailers-Only, and no
-/// delay or Fault. smock's own HTTP answers never reach a gRPC call: the
-/// HTTP status is 200, as gRPC sends every answer, and there is no body and
-/// no header field, so that the answer has no initial metadata. The
-/// Journal entry records `status` as the call's gRPC status, and the
-/// content error, if any, says why.
-fn grpc_failure(status : @grpc.Status, message : String) -> ResponsePlan {
-  {
-    status: 200,
-    // Room for the Smock-Mock field the Default Mock adds.
-    headers: Array(capacity=1),
-    body: Bytes(b""),
-    delay_ms: 0,
-    fault: None,
-    grpc: Some({ ..grpc_ok, status, message: Some(message), own: true, }),
-  }
-}
-
-///|
-/// The call the sample stands for when it renders a gRPC Stub on `rpc`, a
-/// unary method of `set`, `stub` by its ID: the sample's method, path,
-/// query and header fields, each value of binary metadata, whose name ends
-/// with `-bin`, without its padding, as a call's (`@grpc.unpadded_elements`),
-/// and as the body the request message that the sample's body gives as
-/// JSON. The message is checked against the method's input type and
-/// normalised as a gRPC Stub's `json` condition is when the files load
-/// (`@definitions.sample_message`), then encoded and decoded as a call's
-/// message is, so the body is the JSON text that a call carrying it hands
-/// the Stubs: every field without presence that it leaves out is there at
-/// its default. An empty body is the empty message.
+/// The call the sample stands for when it renders a gRPC Stub on `called`,
+/// `stub` by its ID: the sample's method, path, query and header fields,
+/// each value of binary metadata, whose name ends with `-bin`, without its
+/// padding, as a call's (`@grpc.unpadded_elements`), and as the body the
+/// request message that the sample's body gives as JSON. The message is
+/// checked against the method's input type and normalised as a gRPC Stub's
+/// `json` condition is when the files load (`@definitions.sample_message`),
+/// then encoded and decoded as a call's message is, so the body is the JSON
+/// text that a call carrying it hands the Stubs: every field without
+/// presence that it leaves out is there at its default. An empty body is the
+/// empty message.
 ///
 /// Raises `InvalidSampleMessage` when the body is not JSON, is not a
 /// message of the input type, or is one whose JSON passes `body_limit`
@@ -142,10 +337,10 @@ fn grpc_failure(status : @grpc.Status, message : String) -> ResponsePlan {
 fn SampleRequest::call_request(
   self : SampleRequest,
   stub : String,
-  set : @protobuf.DescriptorSet,
-  rpc : @protobuf.MethodDescriptor,
+  called : CalledMethod,
   body_limit : Int32,
 ) -> Request raise RenderFailure {
+  let { set, rpc, } = called
   let input = set.input_of(rpc)
   let refused = (pointer : String, message : String) => {
     InvalidSampleMessage(stub~, input=input.full_name, problems=[
@@ -189,86 +384,4 @@ fn SampleRequest::call_request(
     }
   }
   { ..request, headers, body, }
-}
-
-///|
-/// The answer a call to `rpc`, a unary method of `set`, gets from `plan`,
-/// the plan of a gRPC Stub on it rendered for a sample, as the server makes
-/// it, with the template error that says why it is not the Stub's reply,
-/// if it is not: `error`, the rendering's, or one of its own. `index` is
-/// the index of the response rendered among the Stub's `responses`, or
-/// `None` for its `response`.
-///
-/// - smock's own answer to a Stub that could not serve its content, such as
-///   INTERNAL `template failed`, is shown as it is, with `error`.
-/// - A reply with the status OK whose message was not encoded when the
-///   files loaded, which a templated one never is, is encoded with the
-///   method's output type; one that does not fit gets INTERNAL `template
-///   failed`, with a template error at the JSON Pointer of the value at
-///   fault, in the reply's `json`. One that nests deeper than 1024 levels,
-///   the most the JSON parser reads, gets it at the whole `json`. smock
-///   wrote the reply's JSON, so nothing else keeps it from being read.
-/// - An error's details are encoded in google.rpc.Status, unless they were
-///   when the files loaded; a detail that does not fit its type gets
-///   INTERNAL `template failed` too, with a template error in the reply's
-///   `grpc/details`.
-///
-/// smock's own answers (`grpc_failure`) carry none of the Stub's metadata,
-/// and no message. A reply's body is never a stream of events: the load
-/// refuses `events` and `llm` on a gRPC Stub.
-fn call_answer(
-  set : @protobuf.DescriptorSet,
-  rpc : @protobuf.MethodDescriptor,
-  plan : ResponsePlan,
-  error : TemplateError?,
-  index : Int32?,
-) -> (ResponsePlan, TemplateError?) {
-  let reply = match index {
-    Some(index) => "/responses/\{index}"
-    None => "/response"
-  }
-  guard plan.grpc is Some(part) else {
-    abort("every plan of a gRPC Stub has a gRPC part")
-  }
-  if part.status is Ok {
-    if part.encoded is None {
-      let body = match plan.body {
-        Bytes(json) => json
-        Events(_) => abort("a gRPC Stub's reply is never a stream of events")
-      }
-      // An empty body is an empty message.
-      if body.length() > 0 {
-        let json = @json.parse(@utf8.decode_lossy(body)) catch {
-          _ =>
-            return (
-              grpc_failure(Internal, template_failed_message),
-              Some({
-                at: reply + "/json",
-                message: "the rendered reply nests deeper than 1024 levels, the most smock reads",
-              }),
-            )
-        }
-        let _ : Bytes = set.encode_json(set.output_of(rpc), json) catch {
-          EncodeError(pointer~, message~) =>
-            return (
-              grpc_failure(Internal, template_failed_message),
-              Some({ at: reply + "/json" + pointer, message, }),
-            )
-        }
-      }
-    }
-  } else if !part.details.is_empty() && part.encoded_status is None {
-    let _ : Bytes = set.encode_status(
-      part.status.code(),
-      part.message.unwrap_or(""),
-      part.details.exact_view(),
-    ) catch {
-      EncodeError(pointer~, message~) =>
-        return (
-          grpc_failure(Internal, template_failed_message),
-          Some({ at: reply + "/grpc/details" + pointer, message, }),
-        )
-    }
-  }
-  (plan, error)
 }

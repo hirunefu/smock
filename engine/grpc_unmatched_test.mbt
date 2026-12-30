@@ -46,7 +46,7 @@ test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matche
     // No body, and only smock's own field of the Default Mock: neither the
     // status nor the headers of `noMatch`.
     inspect(
-      response(outcome),
+      head(outcome) + h.reply("/helloworld.Greeter/SayHello", outcome),
       content=(
         #|200
         #|Smock-Mock: greeter; via=default
@@ -64,8 +64,10 @@ test "an unmatched call is planned UNIMPLEMENTED with the message no Stub matche
     // INTERNAL of a reply whose metadata is too large: "smock's own
     // answers, such as UNIMPLEMENTED with its Near miss trailer, are sent
     // as they are" (grpc/metadata-and-status.md, "Metadata size").
-    guard outcome.plan.grpc is Some(part) else { fail("no gRPC part") }
-    inspect("smock's own: \{part.own}", content="smock's own: true")
+    inspect(
+      "smock's own: \{call_answer(outcome).own}",
+      content="smock's own: true",
+    )
   }
 }
 

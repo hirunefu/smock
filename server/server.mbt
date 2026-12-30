@@ -1104,6 +1104,7 @@ async fn[S : @io.Writer] write_response(
       write_some(stream, response.end())
       response.keeps_open()
     }
+    Grpc(_) => abort("an HTTP request gets no gRPC answer")
   }
 }
 

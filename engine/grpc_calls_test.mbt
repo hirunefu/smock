@@ -42,16 +42,65 @@ fn Harness::call(
 }
 
 ///|
-/// The gRPC part of the plan of `outcome`, one item per line: its status,
-/// its `grpc-message` if any, then its trailers. `none` when the plan has
-/// no gRPC part.
+/// The answer in the plan of `outcome`, a gRPC call's.
+fn call_answer(outcome : @engine.Outcome) -> @engine.CallAnswer {
+  guard outcome.plan.body is Grpc(answer) else {
+    abort("a gRPC call gets a gRPC answer")
+  }
+  answer
+}
+
+///|
+/// The reply message of `outcome`, a call to `path` that `self` answered,
+/// decoded with the method's output type into JSON, as a client that holds
+/// the set decodes it. Empty for an answer without one.
+fn Harness::reply(
+  self : Harness,
+  path : String,
+  outcome : @engine.Outcome,
+) -> String raise {
+  guard call_answer(outcome).reply is Some(reply) else { return "" }
+  guard self.descriptor_set(path) is Some(set) &&
+    set.unary_method(path) is Some(rpc) else {
+    fail("no set with the method")
+  }
+  let json = @protobuf.decode_json(
+    set,
+    set.output_of(rpc),
+    reply,
+    limit=@engine.default_body_limit,
+  )
+  @utf8.decode(json)
+}
+
+///|
+/// The Descriptor set that has the method at `path`, of the Mock that answers
+/// a call to it without a Host.
+fn Harness::descriptor_set(
+  self : Harness,
+  path : String,
+) -> @protobuf.DescriptorSet? {
+  let mock = self.engine.mock_for_call({
+    meth: "POST",
+    target: path,
+    version: "HTTP/2",
+    headers: [],
+    body: b"",
+  })
+  mock.bind(mock => mock.descriptor_set)
+}
+
+///|
+/// How the answer to the call of `outcome` ends, one item per line: its
+/// status, its `grpc-message` if any, then its trailers. `none` when the plan
+/// is not one of a gRPC call.
 fn grpc_part(outcome : @engine.Outcome) -> String {
-  guard outcome.plan.grpc is Some(part) else { return "none" }
-  let lines = [part.status.name()]
-  if part.message is Some(message) {
+  guard outcome.plan.body is Grpc(answer) else { return "none" }
+  let lines = [answer.status.name()]
+  if answer.message is Some(message) {
     lines.push("grpc-message: \{message}")
   }
-  for trailer in part.trailers {
+  for trailer in answer.trailers {
     lines.push("\{trailer.0}: \{trailer.1}")
   }
   lines.join("\n")
@@ -235,7 +284,7 @@ test "a gRPC call matches only the gRPC Stubs on its method, in matching order, 
       content="hello-ann hello",
     )
     inspect(
-      response(tom),
+      head(tom) + h.reply("/helloworld.Greeter/SayHello", tom),
       content=(
         #|200
         #|Smock-Mock: greeter; via=default

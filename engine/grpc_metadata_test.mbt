@@ -50,7 +50,7 @@ let metadata_greeter : String =
   #|        trailers: { x-name: "${body.name}", name-bin: "${header.x-name-bin}" }
 
 ///|
-test "a gRPC reply's headers are the plan's headers, the initial metadata, and its trailers the gRPC part's, after its status and message" {
+test "a gRPC reply's headers are the plan's headers, the initial metadata, and its trailers the answer's, after its status and message" {
   let h = harness(
     [("greeter.yaml", metadata_greeter)],
     body_files=greeter_body_files(),
@@ -201,9 +201,9 @@ test "with template on, metadata values render as header values do, control char
       octets=5,
       headers=[("content-type", "application/grpc"), ("x-case", case_)],
     )
-    guard outcome.plan.grpc is Some(part) else { return "no gRPC part" }
-    let message = part.message.unwrap_or("")
-    match part.trailers.iter().find_first(field => field.0 == "x-trace") {
+    let answer = call_answer(outcome)
+    let message = answer.message.unwrap_or("")
+    match answer.trailers.iter().find_first(field => field.0 == "x-trace") {
       Some(field) => "\{message} \{field.1}"
       None => message
     }

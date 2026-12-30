@@ -241,13 +241,9 @@ pub(all) struct Rendering {
   /// the connection, such as Content-Length. For a gRPC Stub, its initial
   /// metadata.
   headers : Array[(String, String)]
-  /// The body. For a gRPC Stub, the reply message as JSON, as written or
-  /// rendered, which a call gets encoded with the method's output type.
+  /// The body. For a gRPC Stub, the answer a call gets, whose reply message
+  /// and error details the JSON form shows as JSON.
   body : Body
-  /// For a gRPC Stub, the gRPC part of the reply a call gets: its status,
-  /// its message, its trailing metadata and its error details. `None` for
-  /// an HTTP Stub and a CRUD Stub.
-  grpc : GrpcPart?
   /// Why the Stub's template, or a value or key of its writes, could not be
   /// rendered, when it could not: the response is then the 500 a request
   /// would get, or, for a gRPC Stub, the INTERNAL a call would get. For a
@@ -446,13 +442,11 @@ fn spelled_out(words : ReadOnlyArray[String]) -> String {
 /// sample's body is the request message as JSON, and its binary metadata
 /// loses its padding (`SampleRequest::call_request`); a body that is not a
 /// message of the method's input type raises `InvalidSampleMessage`. The
-/// rendering shows the answer a call gets (`call_answer`): the reply JSON
-/// as the body, the initial metadata as the headers, and the gRPC part,
-/// with the status, the message, the trailing metadata and the details,
-/// or smock's own INTERNAL, with the template error that says why, when
-/// the Stub cannot serve its content or its rendered reply or details do
-/// not fit their types. An HTTP Stub renders as a request, whatever the
-/// sample's Content-Type.
+/// rendering shows the answer a call gets: the Stub's reply, or smock's own
+/// INTERNAL, with the template error that says why, when the Stub cannot
+/// serve its content or its rendered reply or details do not fit their
+/// types. An HTTP Stub renders as a request, whatever the sample's
+/// Content-Type.
 ///
 /// The steps are those of a request (`decide`), over a store made from the
 /// sample. Rendering moves no Scenario and decides no Fault, and changes
@@ -477,15 +471,15 @@ pub fn Engine::render(
   }
   // A gRPC Stub renders as a call, whatever the sample's method and
   // Content-Type, which are only conditions.
-  let grpc = method_called(stub, mock)
-  let incoming = Incoming::new(
-    match grpc {
-      Some((set, rpc)) =>
-        sample.call_request(stub.id, set, rpc, self.body_limit)
-      None => sample.to_request()
-    },
-    session?=sample.session,
-  )
+  let (request, kind) : (Request, Kind) = match method_called(stub, mock) {
+    Some(called) =>
+      (
+        sample.call_request(stub.id, called, self.body_limit),
+        GrpcCall(Some(called)),
+      )
+    None => (sample.to_request(), HttpRequest)
+  }
+  let incoming = Incoming::new(request, kind~, session?=sample.session)
   check_operation(stub, incoming)
   let decision = decide(
     stub,
@@ -496,19 +490,7 @@ pub fn Engine::render(
     draw=@prng.Generator(seed).uint64(),
     wanted=response_index,
   )
-  let response_index = decision.response_index
-  // A gRPC Stub shows the answer a call gets from the plan.
-  let (plan, template_error) = match grpc {
-    Some((set, rpc)) =>
-      call_answer(
-        set,
-        rpc,
-        decision.plan,
-        decision.template_error(),
-        response_index,
-      )
-    None => (decision.plan, decision.template_error())
-  }
+  let plan = decision.plan
   let variables = Map([])
   for i, name in decision.variables_written {
     variables[name] = decision.values[i]
@@ -518,14 +500,16 @@ pub fn Engine::render(
     mock: stub.mock,
     time: now,
     seed,
-    response_index,
+    response_index: decision.response_index,
     variables,
     data_writes: decision.data_writes,
     status: plan.status,
     headers: plan.headers,
     body: plan.body,
-    grpc: plan.grpc,
-    template_error,
+    template_error: match plan.body {
+      Grpc({ unfit: Some(unfit), .. }) => Some(unfit.error)
+      _ => decision.template_error()
+    },
     failed: match stub.serves {
       Http({ request, .. }) | Grpc({ request, .. }, ..) =>
         incoming.explain_all(incoming.failed(request))
@@ -543,13 +527,13 @@ pub fn Engine::render(
 fn method_called(
   stub : @definitions.Stub,
   mock : @definitions.Mock,
-) -> (@protobuf.DescriptorSet, @protobuf.MethodDescriptor)? {
+) -> CalledMethod? {
   match stub.serves {
     Grpc(_, rpc~) => {
       guard mock.descriptor_set is Some(set) else {
         abort("the Mock of a gRPC Stub has a Descriptor set")
       }
-      Some((set, rpc))
+      Some({ set, rpc, })
     }
     Http(_) | Crud(_) => None
   }
@@ -633,6 +617,7 @@ pub impl ToJson for Rendering with fn to_json(self) {
     Bytes(bytes) => (body_json(bytes), Json::null())
     Events(events) =>
       (Json::null(), Json::array(events.iter().map(event_json).collect()))
+    Grpc(answer) => (body_json(answer.reply_json), Json::null())
   }
   let response : Map[String, Json] = {
     "status": Json::number(self.status.to_double()),
@@ -640,15 +625,15 @@ pub impl ToJson for Rendering with fn to_json(self) {
     "body": body,
     "events": events,
   }
-  // An HTTP Stub's rendering has no gRPC part, not even null.
-  if self.grpc is Some(part) {
+  // An HTTP Stub's rendering has no `grpc`, not even null.
+  if self.body is Grpc(answer) {
     response["grpc"] = {
-      "status": Json::string(part.status.name()),
-      "message": part.message.map_or(Json::null(), message => {
+      "status": Json::string(answer.status.name()),
+      "message": answer.message.map_or(Json::null(), message => {
         Json::string(message)
       }),
-      "trailers": headers_json(part.trailers.iter()),
-      "details": Json::array(part.details.iter().to_array()),
+      "trailers": headers_json(answer.trailers.iter()),
+      "details": Json::array(answer.details_json.iter().to_array()),
     }
   }
   {

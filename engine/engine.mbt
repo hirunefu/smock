@@ -127,11 +127,9 @@ pub(all) enum ContentFailure {
 }
 
 ///|
-/// The fixed `grpc-message` of smock's own INTERNAL to a gRPC call whose
-/// Stub's template could not be rendered, or whose rendered reply or error
-/// details do not fit their types, which the server finds when it encodes
-/// them.
-pub let template_failed_message : String = "template failed"
+/// What failed when a template could not be rendered, or when a rendered
+/// gRPC reply or error detail does not fit its type.
+let template_failed_message : String = "template failed"
 
 ///|
 /// What failed, as smock's own answer in place of the response says it.
@@ -204,66 +202,38 @@ pub(all) enum Resolution {
 }
 
 ///|
-/// The response to send, and how to send it.
+/// The response to send, and how to send it. The answer to a gRPC call goes
+/// out as an HTTP/2 response, so it is one too: its status, its header
+/// fields, its delay and its Fault are those of any response, and the steps
+/// that read them, up to the Journal and the log, are written once. Only its
+/// body is of its own kind.
 #derive(Debug)
 pub(all) struct ResponsePlan {
+  /// The HTTP status: 200 for every answer to a gRPC call, as gRPC sends
+  /// them.
   status : Int32
+  /// The header fields: for a gRPC call, the answer's initial metadata.
   headers : Array[(String, String)]
   body : Body
   /// How long to wait, in milliseconds, before writing the status line.
   delay_ms : Int32
   /// A connection Fault to inject instead of a normal response.
   fault : @definitions.ConnectionKind?
-  /// The gRPC part of the plan of a gRPC call: how its answer ends, a gRPC
-  /// Stub's reply, the UNIMPLEMENTED of a call that no Stub matched, or
-  /// smock's own failure when the Stub that matched could not serve its
-  /// content (`grpc_failure`). The server sends the reply's message only
-  /// when its status is `OK`. `None` for an HTTP request: every plan of a
-  /// gRPC call has one.
-  grpc : GrpcPart?
 }
 
 ///|
-/// The gRPC part of a plan: what a gRPC call's reply carries beside its
-/// message, which is the plan's body as JSON, and the message encoded when
-/// it could be.
-#derive(Debug)
-pub(all) struct GrpcPart {
-  /// The gRPC status the reply ends with.
-  status : @grpc.Status
-  /// The text of its `grpc-message`, if it has one.
-  message : String?
-  /// Its trailing metadata, after the status and the message, such as the
-  /// `smock-near-miss` field of a call that no Stub matched.
-  trailers : ReadOnlyArray[(String, String)]
-  /// The reply message, encoded when the files were loaded, for a reply
-  /// without templates; `None` for one that the server encodes from the
-  /// plan's body, once rendered, and for an answer without a message.
-  encoded : @definitions.EncodedMessage?
-  /// The error details of an error's reply, each an Any in ProtoJSON, as
-  /// written or rendered, which the server sends in google.rpc.Status, in
-  /// `grpc-status-details-bin`. Empty without details.
-  details : ReadOnlyArray[Json]
-  /// google.rpc.Status of details as written, encoded when the files were
-  /// loaded; `None` for rendered ones, which the server encodes, and
-  /// without details.
-  encoded_status : @definitions.EncodedStatus?
-  /// Whether the answer is smock's own rather than a Stub's reply: the
-  /// UNIMPLEMENTED of a call that no Stub matched, or smock's own failure
-  /// when the Stub that matched could not serve its content. It carries
-  /// nothing the Stub wrote, so it is sent as it is, never replaced by the
-  /// INTERNAL of a reply too large to send.
-  own : Bool
-}
-
-///|
-/// A response body: bytes sent at once, or a stream of Server-Sent Events,
-/// each written after waiting its `delay_ms` milliseconds. The bytes may be
-/// a view of a body file's bytes, such as the byte range a 206 sends.
+/// A response body, by kind.
 #derive(Debug)
 pub(all) enum Body {
+  /// Bytes sent at once. They may be a view of a body file's bytes, such as
+  /// the byte range a 206 sends.
   Bytes(BytesView)
+  /// A stream of Server-Sent Events, each written after waiting its
+  /// `delay_ms` milliseconds.
   Events(ReadOnlyArray[@definitions.SseEvent])
+  /// The answer to a gRPC call. Every call gets one, and no HTTP request
+  /// does.
+  Grpc(CallAnswer)
 }
 
 ///|
@@ -643,7 +613,7 @@ pub fn Engine::handle(
   let incoming = Incoming::new(
     request,
     kind=match grpc {
-      Some(_) => GrpcCall
+      Some(call) => GrpcCall(CalledMethod::find(mock, call.path))
       None => HttpRequest
     },
     mock?,
@@ -782,7 +752,7 @@ fn Engine::first_file_stub(
       } else {
         incoming.first_match(mock.http_stubs)
       }
-    GrpcCall =>
+    GrpcCall(_) =>
       incoming.first_match(mock.grpc_candidates(incoming.request.target))
   }
 }

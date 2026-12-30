@@ -48,6 +48,7 @@ fn form(outcome : @engine.Outcome) -> String {
   let body = match plan.body {
     Events(events) => "\{events.length()} events"
     Bytes(_) => "a body with object \{body_member(outcome, "object")}"
+    Grpc(_) => "gRPC"
   }
   "\{plan.status} \{content_type}, \{body}"
 }
@@ -224,6 +225,7 @@ fn on_the_wire(outcome : @engine.Outcome, meth : String) -> String {
       out.write_bytes(stream.end())
       out.to_bytes()
     }
+    Grpc(_) => abort("an HTTP request gets no gRPC answer")
   }
   @utf8.decode_lossy(bytes).replace_all(old="\r\n", new="\n")
 }

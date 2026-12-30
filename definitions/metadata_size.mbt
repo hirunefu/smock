@@ -60,19 +60,16 @@ priv struct MetadataBlock {
 /// not counted.
 fn metadata_blocks(reply : GrpcRendered) -> Array[MetadataBlock] {
   let { headers, grpc, .. } = reply
-  let (status, message, details, trailers) = match grpc {
-    None => (@grpc.Status::Ok, 0, 0, no_metadata)
-    Some({ status, message, trailers, encoded_status, .. }) => {
-      let message = match message {
-        Some(text) => field_cost(12, @grpc.percent_encode(text).length())
-        None => 0
-      }
-      let details = match encoded_status {
-        Some(encoded) => field_cost(23, encoded.value.length())
-        None => 0
-      }
-      (status, message, details, trailers)
-    }
+  let { status, message, trailers, encoded_status, .. } = grpc.unwrap_or(
+    ends_ok,
+  )
+  let message = match message {
+    Some(text) => field_cost(12, @grpc.percent_encode(text).length())
+    None => 0
+  }
+  let details = match encoded_status {
+    Some(encoded) => field_cost(23, encoded.value.length())
+    None => 0
   }
   let code = status.code()
   let ending = field_cost(11, if code < 10 { 1 } else { 2 }) +
@@ -98,10 +95,6 @@ fn metadata_blocks(reply : GrpcRendered) -> Array[MetadataBlock] {
     ]
   }
 }
-
-///|
-/// No metadata: the trailing metadata of a reply without `grpc`.
-let no_metadata : ReadOnlyArray[(String, String)] = ReadOnlyArray::from_array([])
 
 ///|
 /// The octets `fields`, metadata as written, cost in a header list, each

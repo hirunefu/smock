@@ -1,4 +1,4 @@
-// Seam 1 tests of the gRPC part of a plan: the status and the message a
+// Seam 1 tests of how a gRPC answer ends: the status and the message a
 // gRPC Stub's reply ends with, from its `response.grpc`, as written or
 // rendered, with weighted `responses` that mix OK and an error, and the
 // Journal's `grpcStatus`, which is the plan's status. The set is gRPC's
@@ -82,22 +82,10 @@ test "an error's plan carries no reply message, and the OK reply of a Stub witho
     octets=10,
     headers=[("content-type", "application/grpc"), ("x-missing", "yes")],
   )
-  debug_inspect(
-    missing.plan.grpc,
-    content=(
-      #|Some(
-      #|  {
-      #|    status: NotFound,
-      #|    message: None,
-      #|    trailers: <ReadOnlyArray: []>,
-      #|    encoded: None,
-      #|    details: <ReadOnlyArray: []>,
-      #|    encoded_status: None,
-      #|    own: false,
-      #|  },
-      #|)
-    ),
-  )
+  debug_inspect(call_answer(missing).reply, content="None")
+  inspect(grpc_part(missing), content="NOT_FOUND")
+  debug_inspect(call_answer(missing).details, content="None")
+  inspect(call_answer(missing).own, content="false")
   inspect(missing.plan.status, content="200")
   let hello = h.call(
     "/helloworld.Greeter/SayHello",
@@ -105,7 +93,11 @@ test "an error's plan carries no reply message, and the OK reply of a Stub witho
     octets=10,
   )
   inspect(grpc_part(hello), content="OK")
-  inspect(hello.plan.grpc.unwrap().encoded is Some(_), content="true")
+  // HelloReply { message: "Hi" }: field 1, length-delimited, 2 octets.
+  debug_inspect(
+    call_answer(hello).reply,
+    content="Some(<Bytes: [0x0a, 0x02, 0x48, 0x69]>)",
+  )
 }
 
 ///|
@@ -193,14 +185,15 @@ test "with template on, the message renders after the reply message, keeping the
       octets=5,
       headers=[("content-type", "application/grpc"), ("x-case", case_)],
     )
-    guard outcome.plan.body is Bytes(body) else { return "no reply message" }
-    let json = @json.parse(@utf8.decode_lossy(body)) catch { _ => Json::null() }
+    let json = @json.parse(
+      seeded.reply("/helloworld.Greeter/SayHello", outcome),
+    )
     guard json is { "message": String(reply), .. } else {
       return "no reply message"
     }
-    match outcome.plan.grpc {
-      Some({ message: Some(message), .. }) => "\{reply} \{message}"
-      _ => reply
+    match call_answer(outcome).message {
+      Some(message) => "\{reply} \{message}"
+      None => reply
     }
   }
   let apart = draw("apart")

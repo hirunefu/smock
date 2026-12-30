@@ -212,7 +212,7 @@ fn Incoming::near_miss(
 ) -> NearMiss? {
   let answers : Answers = match self.kind {
     HttpRequest => HttpRequests
-    GrpcCall => GrpcCalls
+    GrpcCall(_) => GrpcCalls
   }
   let mut best : (@definitions.Stub, StubSource, Array[Failed])? = None
   if ephemeral is Some(list) {

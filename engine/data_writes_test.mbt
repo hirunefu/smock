@@ -1128,6 +1128,7 @@ test "rendering a Stub with dataWrites writes nothing: its response sees its wri
     match rendering.body {
       Bytes(body) => "\{rendering.status} \{@utf8.decode_lossy(body)}"
       Events(_) => "events"
+      Grpc(_) => "gRPC"
     }
   }
   let out = [render(), render()]
