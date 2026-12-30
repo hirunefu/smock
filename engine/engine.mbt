@@ -673,14 +673,7 @@ pub fn Engine::handle(
     Some(mock) =>
       match stub {
         None => Decision(no_stub(mock, near_miss, grpc~))
-        Some(stub) =>
-          self.decide_request(
-            stub,
-            mock,
-            incoming,
-            self.source_of(stub, own, rand),
-            now~,
-          )
+        Some(stub) => self.decide_request(stub, own, mock, incoming, rand, now~)
       }
   }
   let resolution = resolution_of(listing, mock)
@@ -830,21 +823,24 @@ fn Engine::source_of(
 ///|
 /// Decides what `stub`, a Stub of `mock`, answers to the request
 /// `incoming`, which matched it, over the Sessions' own state (`decide`),
-/// and which Faults the answer gets.
+/// and which Faults the answer gets. `own` is the Ephemeral Stub it is, if
+/// it is one, and `rand` the process generator.
 ///
-/// The request takes exactly one output from `source`, its one draw,
-/// whatever it then draws: the Fault decisions draw from a generator seeded
-/// with it, the pick from one of its own, and the helpers from the request's
-/// helper generator, made from it once something is rendered.
+/// The request takes exactly one output from the Stub's source
+/// (`source_of`), its one draw, whatever it then draws: the Fault decisions
+/// draw from a generator seeded with it, the pick from one of its own, and
+/// the helpers from the request's helper generator, made from it once
+/// something is rendered.
 fn Engine::decide_request(
   self : Engine,
   stub : @definitions.Stub,
+  own : EphemeralStub?,
   mock : @definitions.Mock,
   incoming : Incoming,
-  source : @prng.Generator,
+  rand : @prng.Generator,
   now~ : Int64,
 ) -> Decision {
-  let draw = source.uint64()
+  let draw = self.source_of(stub, own, rand).uint64()
   let decision = decide(
     stub,
     mock,
