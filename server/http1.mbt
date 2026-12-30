@@ -18,8 +18,8 @@
 /// HTTP/1.1.
 ///
 /// Each request takes the steps every request to the Mocks takes
-/// (`MockPorts::decide`, `commit` and `done`), and this loop writes its
-/// response over HTTP/1.1, between them.
+/// (`MockPorts::decide`, `commit` and `done`), and `H1Connection::respond`
+/// writes its response over HTTP/1.1, between them.
 ///
 /// The engine's plan for a request may hold back the response by a delay:
 /// the status line is written once the delay is over, and meanwhile other
@@ -64,159 +64,202 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve(
   connection : Connection,
   h2c~ : Bool,
 ) -> Bool {
-  let was_reset = Ref(false)
-  let headers = DecodedHeaders::new()
-  // In the mockoon log format, the outcome of the request whose Transaction
-  // recorded line is still to be written.
-  let pending_line = match self.mockoon {
-    Some(lines) => Some(PendingLine::new(lines))
-    None => None
+  let h1 : H1Connection = {
+    ports: self,
+    tcp,
+    headers: DecodedHeaders::new(),
+    pending_line: match self.mockoon {
+      Some(lines) => Some(PendingLine::new(lines))
+      None => None
+    },
+    was_reset: false,
   }
-  let respond = async fn(
-    stream : WatchedStream[S],
-    request : @http1.Request,
-    stopwatch : Stopwatch,
-    now : Int64,
-  ) -> Bool {
-    let outcome = self.decide(
-      to_engine_request(request, headers.of(request)),
-      now~,
-    )
-    defer {
-      self.done(outcome, stopwatch)
-      if pending_line is Some(pending_line) {
-        pending_line.outcome = Some(outcome)
-      }
-    }
-    let plan = outcome.plan
-    // Most responses are a body sent at once, without a delay or a Fault:
-    // written here as `write_response` writes them, without the layers of
-    // async calls it and `@io.Writer::write` add.
-    if plan.delay_ms == 0 && plan.fault is None && plan.body is Bytes(body) {
-      let close = self.lifecycle.is_draining()
-      let response = @http1.encode_response(
-        plan.status,
-        plan.headers,
-        body,
-        request~,
-        close~,
-        date=self.dates.at(now),
-      )
-      self.commit(outcome.journal)
-      // Each write that returns has made progress, and gives the next
-      // the whole write timeout from then.
-      let watchdog = stream.watchdog
-      let mut since = now
-      let mut written = 0
-      for ;; {
-        watchdog.writing(since)
-        written += @io.Writer::write_once(
-          stream.stream,
-          response,
-          offset=written,
-          len=response.length() - written,
-        )
-        watchdog.stop_writing()
-        if written == response.length() {
-          break
-        }
-        since = @async.now()
-      }
-      return @http1.keeps_open(request~, close~) &&
-        !self.lifecycle.is_draining()
-    }
-    // The entry is committed once, by whichever comes first: the
-    // response's last bytes, or the end of the request.
-    let pending = Ref(outcome.journal)
-    let commit = () => {
-      self.commit(pending.val)
-      pending.val = None
-    }
-    // Deferred after the end of the steps, so it runs before it.
-    defer commit()
-    if plan.delay_ms > 0 {
-      @async.sleep(plan.delay_ms)
-    }
-    // The Date is the time the head is written, after the delay.
-    let keep_open = match plan.fault {
-      None =>
-        write_response(
-          stream,
-          plan,
-          request,
-          date=self.dates.at(@async.now()),
-          close=self.lifecycle.is_draining(),
-          before_last=commit,
-        )
-      // Closing the connection sends an RST, once the Journal entry is
-      // committed, so that a client that sees the reset finds it there.
-      Some(Reset) => {
-        was_reset.val = reset_on_close(tcp, self.logger)
-        false
-      }
-      // Closing the connection sends a FIN.
-      Some(Close) => false
-      Some(Partial) =>
-        write_response(
-          stream,
-          plan,
-          request,
-          date=self.dates.at(@async.now()),
-          partial=true,
-        )
-    }
-    // A response that began before the drain, such as a stream, and ends
-    // during it closes its connection too.
-    keep_open && !self.lifecycle.is_draining()
-  }
-  // The refusals of a Mock's port have no body, whatever the method.
-  let reject = async fn(
-    stream : WatchedStream[S],
-    status : Int32,
-    _is_head : Bool,
-    stopwatch : Stopwatch,
-  ) -> Unit {
-    defer self.rejected(stopwatch)
-    @io.Writer::write(
-      stream,
-      @http1.encode_response(
-        status,
-        [],
-        b"",
-        close=true,
-        date=self.dates.at(@async.now()),
-      ),
-    )
-  }
-  let served = match pending_line {
-    // Each request's line comes once `respond` is done with it, however it
-    // ended, so that the json format's request path stays as it was.
+  // Each request's line comes once `H1Connection::respond` is done with it,
+  // however it ended, so that the json format's request path has only a
+  // tail call more.
+  let respond : async (WatchedStream[S], @http1.Request, Stopwatch, Int64) -> Bool = match
+    h1.pending_line {
     Some(pending_line) =>
-      serve_connection(
-        stream,
-        self.settings,
-        connection~,
-        h2c~,
-        respond=(stream, request, stopwatch, now) => {
-          defer pending_line.write(request)
-          respond(stream, request, stopwatch, now)
-        },
-        reject~,
-      )
+      (stream, request, stopwatch, now) => {
+        defer pending_line.write(request)
+        h1.respond(stream, request, stopwatch, now)
+      }
     None =>
-      serve_connection(
-        stream,
-        self.settings,
-        connection~,
-        h2c~,
-        respond~,
-        reject~,
-      )
+      (stream, request, stopwatch, now) => {
+        h1.respond(stream, request, stopwatch, now)
+      }
   }
+  let served = serve_connection(
+    stream,
+    self.settings,
+    connection~,
+    h2c~,
+    respond~,
+    // The refusals of a Mock's port have no body, whatever the method.
+    reject=(stream, status, _, stopwatch) => {
+      self.reject(stream, status, stopwatch)
+    },
+  )
   match served {
-    Http1(writable~) => writable && !was_reset.val
+    Http1(writable~) => writable && !h1.was_reset
     Http2(read) => self.serve_http2(stream, connection, read)
   }
+}
+
+///|
+/// One connection of the plain or the TLS port, as long as it is served over
+/// HTTP/1.1.
+priv struct H1Connection {
+  ports : MockPorts
+  /// The connection's socket, which a reset Fault sets up.
+  tcp : @socket.Tcp
+  /// The header fields of its requests, decoded.
+  headers : DecodedHeaders
+  /// In the mockoon log format, the outcome of the request whose Transaction
+  /// recorded line is still to be written.
+  pending_line : PendingLine?
+  /// Whether closing `tcp` resets the connection, after a reset Fault.
+  mut was_reset : Bool
+}
+
+///|
+/// Answers `request`, which had arrived in full when `stopwatch` started, on
+/// `stream`, at `now`, and returns whether the connection stays open after
+/// it.
+async fn[S : @io.Writer] H1Connection::respond(
+  self : H1Connection,
+  stream : WatchedStream[S],
+  request : @http1.Request,
+  stopwatch : Stopwatch,
+  now : Int64,
+) -> Bool {
+  let ports = self.ports
+  let outcome = ports.decide(
+    to_engine_request(request, self.headers.of(request)),
+    now~,
+  )
+  defer {
+    ports.done(outcome, stopwatch)
+    if self.pending_line is Some(pending_line) {
+      pending_line.outcome = Some(outcome)
+    }
+  }
+  let plan = outcome.plan
+  // Most responses are a body sent at once, without a delay or a Fault:
+  // written here as `write_response` writes them, without the layers of
+  // async calls it and `@io.Writer::write` add.
+  if plan.delay_ms == 0 && plan.fault is None && plan.body is Bytes(body) {
+    let close = ports.lifecycle.is_draining()
+    let response = @http1.encode_response(
+      plan.status,
+      plan.headers,
+      body,
+      request~,
+      close~,
+      date=ports.dates.at(now),
+    )
+    ports.commit(outcome.journal)
+    // Each write that returns has made progress, and gives the next
+    // the whole write timeout from then.
+    let watchdog = stream.watchdog
+    let mut since = now
+    let mut written = 0
+    for ;; {
+      watchdog.writing(since)
+      written += @io.Writer::write_once(
+        stream.stream,
+        response,
+        offset=written,
+        len=response.length() - written,
+      )
+      watchdog.stop_writing()
+      if written == response.length() {
+        break
+      }
+      since = @async.now()
+    }
+    return @http1.keeps_open(request~, close~) && !ports.lifecycle.is_draining()
+  }
+  self.carry_out(stream, request, outcome)
+}
+
+///|
+/// Answers `request` on `stream` as the engine planned in `outcome`, step by
+/// step: its delay, then its response or its connection Fault. Returns
+/// whether the connection stays open after it.
+async fn[S : @io.Writer] H1Connection::carry_out(
+  self : H1Connection,
+  stream : WatchedStream[S],
+  request : @http1.Request,
+  outcome : @engine.Outcome,
+) -> Bool {
+  let ports = self.ports
+  let plan = outcome.plan
+  // The entry is committed once, by whichever comes first: the
+  // response's last bytes, or the end of the request.
+  let pending = Ref(outcome.journal)
+  let commit = () => {
+    ports.commit(pending.val)
+    pending.val = None
+  }
+  defer commit()
+  if plan.delay_ms > 0 {
+    @async.sleep(plan.delay_ms)
+  }
+  // The Date is the time the head is written, after the delay.
+  let keep_open = match plan.fault {
+    None =>
+      write_response(
+        stream,
+        plan,
+        request,
+        date=ports.dates.at(@async.now()),
+        close=ports.lifecycle.is_draining(),
+        before_last=commit,
+      )
+    // Closing the connection sends an RST, once the Journal entry is
+    // committed, so that a client that sees the reset finds it there.
+    Some(Reset) => {
+      self.was_reset = reset_on_close(self.tcp, ports.logger)
+      false
+    }
+    // Closing the connection sends a FIN.
+    Some(Close) => false
+    Some(Partial) =>
+      write_response(
+        stream,
+        plan,
+        request,
+        date=ports.dates.at(@async.now()),
+        partial=true,
+      )
+  }
+  // A response that began before the drain, such as a stream, and ends
+  // during it closes its connection too.
+  keep_open && !ports.lifecycle.is_draining()
+}
+
+///|
+/// Writes to `stream` the response, with no body and `Connection: close`, to
+/// bytes that are not a valid request or are over a limit, with the status
+/// `status`, and counts them as rejected, with the time `stopwatch` gives.
+async fn[S : @io.Writer] MockPorts::reject(
+  self : MockPorts,
+  stream : WatchedStream[S],
+  status : Int32,
+  stopwatch : Stopwatch,
+) -> Unit {
+  defer self.rejected(stopwatch)
+  @io.Writer::write(
+    stream,
+    @http1.encode_response(
+      status,
+      [],
+      b"",
+      close=true,
+      date=self.dates.at(@async.now()),
+    ),
+  )
 }
 
 ///|
