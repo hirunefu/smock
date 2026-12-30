@@ -89,6 +89,26 @@ fn Condition::parts(self : Condition) -> (String, String?) {
 }
 
 ///|
+/// What of the request's body a failed condition's actual values are: the
+/// Journal's body limit bounds them.
+priv enum FromBody {
+  /// The whole body, as text.
+  Whole
+  /// Values taken from it.
+  Values
+  Nothing
+}
+
+///|
+fn Condition::from_body(self : Condition) -> FromBody {
+  match self {
+    Body => Whole
+    Form(_) | Xml(_) => Values
+    Method | Path | Query(_) | Header(_) | Cookie(_) | Scenario(_) => Nothing
+  }
+}
+
+///|
 /// The value a condition expects, as the Stub gives it, operators included.
 #derive(Debug)
 pub(all) enum Expected {

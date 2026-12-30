@@ -333,7 +333,7 @@ fn NearMiss::counted(self : NearMiss) -> Int32 {
     for value in failed.actual {
       text += value.length()
     }
-    if failed.condition is (Form(_) | Xml(_)) {
+    if failed.condition.from_body() is Values {
       values += failed.actual.length()
     }
     // A Scenario condition also shows the Scenario and the state the Stub
@@ -379,9 +379,9 @@ fn NearMiss::needs_cut(
   let mut kept = 0
   for i in 0..<self.failed.length() {
     let failed = self.failed[i]
-    match failed.condition {
-      Body => if truncated { return true }
-      Form(_) | Xml(_) =>
+    match failed.condition.from_body() {
+      Whole => if truncated { return true }
+      Values =>
         for j in 0..<failed.actual.length() {
           let length = utf8_length(failed.actual[j])
           if value_room(length, kept~, limit~) != length {
@@ -389,7 +389,7 @@ fn NearMiss::needs_cut(
           }
           kept += length + value_overhead
         }
-      _ => ()
+      Nothing => ()
     }
   }
   false
@@ -411,10 +411,10 @@ fn NearMiss::cut(
   let mut kept = 0
   for i in 0..<self.failed.length() {
     let failed_condition = self.failed[i]
-    match failed_condition.condition {
-      Body if truncated =>
+    match failed_condition.condition.from_body() {
+      Whole if truncated =>
         failed.push({ ..failed_condition, actual: [@utf8.decode_lossy(body)], })
-      Form(_) | Xml(_) => {
+      Values => {
         let actual = []
         for j in 0..<failed_condition.actual.length() {
           let value = failed_condition.actual[j]
@@ -428,7 +428,7 @@ fn NearMiss::cut(
         }
         failed.push({ ..failed_condition, actual, })
       }
-      _ => failed.push(failed_condition)
+      Whole | Nothing => failed.push(failed_condition)
     }
   }
   { ..self, failed, }
