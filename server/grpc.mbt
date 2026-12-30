@@ -506,8 +506,8 @@ fn H2Connection::end_with_trailers(
 /// with Trailers-Only, the refusal's `:status`, gRPC status and fixed
 /// `grpc-message`, and counts it as rejected traffic, with `mock=""` and
 /// `stub=""`. It never reached the engine, so it has no Journal entry. A
-/// call whose request has not `ended` then gets RST_STREAM NO_ERROR
-/// (`end_early`).
+/// call whose request has not `ended` then gets RST_STREAM NO_ERROR, as
+/// after any early answer (`end_early`).
 fn H2Connection::refuse_call(
   self : H2Connection,
   stream : Int32,
@@ -522,17 +522,7 @@ fn H2Connection::refuse_call(
     trailers=refusal.fields(),
     http_status=refusal.http_status(),
   )
-  self.conn.headers(stream, fields, end=true) catch {
-    _ => {
-      self.reset(stream, @http2.error_internal_error)
-      return
-    }
-  }
-  self.streams.ended_by_smock(stream)
-  if !ended {
-    self.end_early(stream)
-  }
-  self.ports.rejected(self.last_read)
+  let _ = self.send_refusal(stream, fields, @http2.error_no_error, ended~)
 }
 
 ///|

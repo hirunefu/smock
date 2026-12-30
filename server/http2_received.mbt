@@ -387,24 +387,43 @@ fn H2Connection::refuse(
         0,
         date=self.ports.dates.at(self.now),
       )
-      self.conn.headers(stream, fields, end=true) catch {
-        _ => {
-          self.reset(stream, @http2.error_internal_error)
-          return
-        }
+      let code = if status == 400 {
+        @http2.error_protocol_error
+      } else {
+        @http2.error_no_error
       }
-      self.streams.ended_by_smock(stream)
-      if !ended {
-        let code = if status == 400 {
-          @http2.error_protocol_error
-        } else {
-          @http2.error_no_error
-        }
-        self.reset(stream, code)
+      if !self.send_refusal(stream, fields, code, ended~) {
+        return
       }
-      self.ports.rejected(self.last_read)
     }
     Call(refusal) => self.refuse_call(stream, refusal, ended~)
   }
   self.end_stream()
+}
+
+///|
+/// Sends on `stream` the HEADERS `fields`, a refusal, which end the stream,
+/// and counts the request as rejected traffic. A request that has not
+/// `ended` is then reset with `code`, so that the client stops sending it.
+/// HEADERS the `Conn` refuses get RST_STREAM INTERNAL_ERROR in place of all
+/// that, and it returns false.
+fn H2Connection::send_refusal(
+  self : H2Connection,
+  stream : Int32,
+  fields : Array[@header.Header],
+  code : Int32,
+  ended~ : Bool,
+) -> Bool {
+  self.conn.headers(stream, fields, end=true) catch {
+    _ => {
+      self.reset(stream, @http2.error_internal_error)
+      return false
+    }
+  }
+  self.streams.ended_by_smock(stream)
+  if !ended {
+    self.reset(stream, code)
+  }
+  self.ports.rejected(self.last_read)
+  true
 }
