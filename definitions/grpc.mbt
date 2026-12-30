@@ -191,26 +191,16 @@ let matched_as_json : String = "a call's message is matched as JSON, with a json
 
 ///|
 /// Reports each member of `response`, a reply of a gRPC Stub at `pointer`,
-/// that it cannot give: `status`, and every one of `response_bodies` but
-/// `json`, which make no sense on a gRPC Stub. It may give `headers`, its
-/// initial metadata, `json`, `grpc`, `template` and `weight`.
+/// that it cannot give, as `response_members` says.
 fn File::refuse_reply(
   self : File,
   pointer : String,
   response : Map[String, Json],
 ) -> Unit {
   for name, _ in response {
-    let why = match name {
-      "status" =>
-        "a gRPC reply's HTTP status is always 200, and grpc.status gives its gRPC status"
-      "events" => "a unary call gets one reply message, not an event stream"
-      "llm" => "an LLM reply is written in an LLM API's HTTP wire form"
-      "json" => continue
-      _ if response_bodies.contains(name) =>
-        "its reply message is json, which smock encodes with the method's output type"
-      _ => continue
+    if response_members.get(name) is Some(Some(why)) {
+      self.no_sense(child_pointer(pointer, name), why)
     }
-    self.no_sense(child_pointer(pointer, name), why)
   }
 }
 
