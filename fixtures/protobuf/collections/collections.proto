@@ -2,8 +2,8 @@
 // kind of value, maps with keys of each kind, a oneof, and a message field
 // whose values a parser merges. The types whose names end in OnTheWire
 // stand in for a real type, with what protoc never writes for it: map
-// entries in any order, without a key or a value, or with a key twice;
-// repeated scalars unpacked; and every member of a oneof.
+// entries in any order; repeated scalars unpacked; and every member of a
+// oneof.
 syntax = "proto3";
 
 package collections;
@@ -19,17 +19,6 @@ service Shelf {
 message Tagged {
   repeated string tags = 1;
   map<int32, int32> counts = 2;
-}
-
-// A Tagged with its map entries as repeated messages.
-message TaggedOnTheWire {
-  repeated string tags = 1;
-  repeated Int32Entry counts = 2;
-}
-
-message Int32Entry {
-  int32 key = 1;
-  int32 value = 2;
 }
 
 enum Kind {
