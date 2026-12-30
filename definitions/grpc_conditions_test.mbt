@@ -1044,7 +1044,7 @@ test "a type name that a set built by hand gives without its leading dot is read
   // problems (docs/grpc/messages.md: a closed enum's value, as in "proto2
   // types", a key that names no field, as in "Conditions on the message",
   // and a key in brackets whose extension extends another type, as in
-  // "Extensions"). (#334)
+  // "Extensions"; #334).
   let yaml =
     #|mocks:
     #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }
