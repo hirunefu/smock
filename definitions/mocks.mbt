@@ -1,3 +1,6 @@
+// The Mocks that Definition files declare, as read: their Hosts, their
+// answer when no Stub matches, and their `grpc`.
+
 ///|
 /// A Mock as a Definition file declares it.
 priv struct MockDecl {

@@ -1,3 +1,6 @@
+// Header fields of a response: the rules of their names and values, and
+// their reader. Those of a gRPC reply are in grpc_metadata.mbt.
+
 ///|
 /// The header names, in lower case, that smock sets on a Stub's response,
 /// so that the Stub cannot give them.

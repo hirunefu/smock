@@ -1,3 +1,7 @@
+// The request conditions of a Stub: the types that matching compares a
+// request with, and their reader. A `json` condition is in
+// json_condition.mbt, and a gRPC Stub's in grpc_conditions.mbt.
+
 ///|
 /// The conditions a request must meet for a Stub to match it. An omitted
 /// condition matches anything.

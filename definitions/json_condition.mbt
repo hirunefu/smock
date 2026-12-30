@@ -1,3 +1,5 @@
+// `json` body conditions: how a JSON value meets one, and their reader.
+
 ///|
 /// A `json` condition on the request body: a JSON value the body must
 /// contain, in which an object whose only member is `pattern`, with a
@@ -6,7 +8,7 @@
 /// `$name`. In a gRPC Stub's, a key that names a field of the message at
 /// its place is that field, as written, and never makes its object a
 /// pattern or an operator.
-/// `File::read_json_condition` reads one, and `File::grpc_conditions` a
+/// `File::read_json_condition` reads one, and `File::read_grpc_condition` a
 /// gRPC Stub's. The value is the condition's own copy, as written, which
 /// nothing outside can change, so the snapshot stays as it was loaded.
 pub struct JsonCondition {

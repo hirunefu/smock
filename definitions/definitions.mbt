@@ -1,3 +1,6 @@
+// A definition set: its files as received, the snapshot of Mocks and Stubs
+// that a valid one gives, how it is validated, and its digest.
+
 ///|
 /// A definition set as Definitions receives it: the Definition files and the
 /// body files, as (relative name, bytes) pairs. Definitions does no I/O; the

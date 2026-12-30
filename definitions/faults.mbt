@@ -1,3 +1,6 @@
+// Faults: the delay and the connection fault of a Stub's `fault`, and their
+// reader.
+
 ///|
 /// The Faults a Stub injects when it matches. Their random draws come from
 /// the Stub's own generator when it has a seed, and otherwise from the

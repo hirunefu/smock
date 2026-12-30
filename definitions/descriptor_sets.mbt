@@ -1,3 +1,6 @@
+// The Descriptor sets that the Mocks of a definition set name, decoded
+// before any Stub is read, since a Stub's kind depends on its Mock's.
+
 ///|
 /// The Descriptor sets that the Mocks of the parsed files name, each decoded
 /// once, so that a Stub of a Mock declared in any file, earlier or later,

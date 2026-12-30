@@ -1,3 +1,6 @@
+// The types that gRPC Stubs serve: the checks of a method's input and output
+// type, and of an error detail's type, with every type each reaches.
+
 ///|
 /// The types of a gRPC Stub's method that gRPC Stubs serve, as
 /// `File::check_grpc_stub` finds them.

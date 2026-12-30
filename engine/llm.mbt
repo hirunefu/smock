@@ -1,3 +1,6 @@
+// LLM replies: a reply written in its API's wire form, whole or as a stream
+// of Server-Sent Events, with the waits between them.
+
 ///|
 /// The body of the LLM reply `reply`, with the strings `strings`, in its
 /// API's wire form, for the request `incoming`: with Content-Type the one

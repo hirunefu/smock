@@ -1,3 +1,6 @@
+// Scenarios: the clause of a Stub and its reader, and the states that the
+// Stubs of a Mock name.
+
 ///|
 /// The file states of a Scenario that a Mock's Stubs name: the Scenario's
 /// name, and the states that the Stubs in the Definition files name for it.

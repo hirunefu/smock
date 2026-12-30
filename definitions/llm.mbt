@@ -1,3 +1,7 @@
+// LLM replies, `llm` in a response: their types, how their strings are
+// rendered, and their reader. The engine writes them in the wire form of
+// their API.
+
 ///|
 /// What a response's `llm` declares beside its strings: an LLM reply by its
 /// content, which the engine writes in the wire form of its API for each
