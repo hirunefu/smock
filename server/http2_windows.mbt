@@ -205,8 +205,8 @@ fn H2Connection::wake(
 /// The windows have held back `rest` octets of the body queued on `stream`:
 /// the stream waits for them from now, behind the streams that wait
 /// already, whatever runs before its task sends the rest (`trickle`).
-/// `queue` and `queue_reply` call it as they queue a response without all
-/// of its body; the task's wait costs no more than when the task made it.
+/// `queue_body` calls it as it queues a response without all of its body;
+/// the task's wait costs no more than when the task made it.
 fn H2Connection::begin_wait(
   self : H2Connection,
   stream : Int32,

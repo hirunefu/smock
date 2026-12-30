@@ -241,26 +241,9 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answer_call(
     _ => ()
   }
   match self.send_answer(stream, outcome, date=ports.dates.at(self.now)) {
-    Some(unsent) =>
-      self.write_slowly(
-        stream,
-        request,
-        unsent.rest,
-        outcome,
-        out,
-        trailers?=unsent.trailers,
-      )
+    Some(unsent) => self.write_slowly(stream, request, unsent, outcome, out)
     None => self.ended_in_place(request, outcome)
   }
-}
-
-///|
-/// The part of a reply's framed message that did not fit when the reply
-/// was queued, and the trailers that follow it, or `None` after the half
-/// that a partial Fault sends, which RST_STREAM INTERNAL_ERROR follows.
-priv struct Unsent {
-  rest : BytesView
-  trailers : Array[@header.Header]?
 }
 
 ///|
@@ -278,15 +261,10 @@ fn call_answer(plan : @engine.ResponsePlan) -> @engine.CallAnswer {
 /// call's Journal entry just before the block that ends the stream. When the
 /// answer is smock's own INTERNAL in place of a reply that does not fit its
 /// types, the entry first records it, and why. A Stub's reply too large to
-/// send gets INTERNAL instead (`answer_too_large`). A reply whose framed
-/// message does not fit the windows, or with `bounded`, from the stream's
-/// task, the room the output bound leaves for one DATA frame
-/// (`H2Writer::frame_room`), gets as much as fits: the rest is returned,
-/// with the trailers that follow it, which the caller sends from the
-/// stream's task, with the entry still to commit. Otherwise it returns
-/// `None`. With a partial Fault, it sends the first half of the answer
-/// instead (`send_partial`), and returns the rest of that half, if any, with
-/// no trailers.
+/// send gets INTERNAL instead (`answer_too_large`). With a partial Fault, it
+/// sends the first half of the answer instead (`send_partial`). Returns what
+/// is left of a framed message that does not fit, as `queue_body` does,
+/// with the entry still to commit, and takes `bounded` as it does.
 fn H2Connection::send_answer(
   self : H2Connection,
   stream : Int32,
@@ -299,12 +277,7 @@ fn H2Connection::send_answer(
     entry.set_grpc_status(answer.status, template_error=unfit.error)
   }
   if outcome.plan.fault is Some(Partial) {
-    let rest = self.send_partial(stream, outcome, date~, bounded~)
-    return if rest.length() > 0 {
-      Some({ rest, trailers: None, })
-    } else {
-      None
-    }
+    return self.send_partial(stream, outcome, date~, bounded~)
   }
   guard answer.reply is Some(reply) else {
     self.answer_status(stream, outcome, date~)
@@ -315,19 +288,14 @@ fn H2Connection::send_answer(
   if self.answer_too_large(stream, outcome, Some(head), trailers, date~) {
     return None
   }
-  let rest = self.queue_reply(
+  self.queue_body(
     stream,
     head,
     @grpc.frame(reply)[:],
-    trailers,
+    Trailers(trailers),
     outcome.journal,
     bounded~,
   )
-  if rest.length() > 0 {
-    Some({ rest, trailers: Some(trailers), })
-  } else {
-    None
-  }
 }
 
 ///|
@@ -530,74 +498,6 @@ fn reply_error(
 ) -> @engine.TemplateError? {
   guard outcome.journal is Some(entry) else { return None }
   Some({ at: @engine.response_pointer(entry.response_index), message, })
-}
-
-///|
-/// Queues on `stream` the reply whose HEADERS are `head`, whose framed
-/// message is `framed` and whose trailers are `trailers`, and commits the
-/// Journal entry `entry` just before the trailers, which end the stream. A
-/// message that fits the windows is queued whole, in one DATA frame that
-/// does not end the stream, then the trailers. One that does not fit gets
-/// as much as the windows allow; the rest is returned, which the caller
-/// sends in the stream's task, with the trailers after it and the entry
-/// still to commit; when the windows held the rest back, the stream waits
-/// for window from then on (`begin_wait`). HEADERS or trailers the `Conn`
-/// refuses get RST_STREAM INTERNAL_ERROR, the entry committed just before
-/// (`reset_after`). In the stream's task, `bounded` is true: the message
-/// queued now is also no more than the output bound leaves for one DATA
-/// frame (`H2Writer::frame_room`), as `queue` holds a body to it. With
-/// `partial`, as for a partial Fault, `framed` is the half of the message
-/// that the Fault sends, and RST_STREAM INTERNAL_ERROR follows it in place
-/// of the trailers, the entry committed just before; a rest is reset by
-/// the caller once it is sent.
-fn H2Connection::queue_reply(
-  self : H2Connection,
-  stream : Int32,
-  head : Array[@header.Header],
-  framed : BytesView,
-  trailers : Array[@header.Header],
-  entry : @engine.JournalEntry?,
-  bounded~ : Bool = false,
-  partial~ : Bool = false,
-) -> BytesView {
-  self.conn.headers(stream, head) catch {
-    _ => {
-      self.reset_after(stream, entry)
-      return framed[0:0]
-    }
-  }
-  let window = self.room(stream)
-  let mut room = window
-  if bounded {
-    let bound = self.writer.frame_room()
-    if bound < room {
-      room = bound
-    }
-  }
-  if framed.length() > room {
-    if room > 0 {
-      self.conn.data(stream, framed[0:room]) catch {
-        _ => return framed[0:0]
-      }
-    }
-    // The windows, not the bound, held back the rest: the stream waits for
-    // them from now, as `queue` has it.
-    if room == window {
-      self.begin_wait(stream, framed.length() - room)
-    }
-    return framed[room:]
-  }
-  // The message fits the windows, so the `Conn` takes it.
-  self.conn.data(stream, framed) catch {
-    _ => return framed[0:0]
-  }
-  if partial {
-    self.reset_after(stream, entry)
-    return framed[0:0]
-  }
-  self.ports.commit(entry)
-  self.end_with_trailers(stream, trailers)
-  framed[0:0]
 }
 
 ///|

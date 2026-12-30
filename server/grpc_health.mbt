@@ -337,23 +337,15 @@ fn[S : @io.Writer + ReadOutput] H2Connection::send_built_in(
     },
     date~,
   )
-  let trailers = status_trailers(@grpc.Ok, None, [])
-  let rest = self.queue_reply(
-    stream,
-    head,
-    @grpc.frame(message),
-    trailers,
-    None,
-  )
-  if rest.length() > 0 {
-    self.write_built_in_slowly(
+  if self.queue_body(
       stream,
-      rest,
-      trailers,
-      mock.name,
-      out,
-      end_early~,
+      head,
+      @grpc.frame(message),
+      Trailers(status_trailers(@grpc.Ok, None, [])),
+      None,
     )
+    is Some(unsent) {
+    self.write_built_in_slowly(stream, unsent, mock.name, out, end_early~)
     return
   }
   if end_early {
@@ -404,19 +396,17 @@ fn H2Connection::answer_built_in_status(
 }
 
 ///|
-/// Sends `rest`, the part of the framed message of a built-in service's
-/// reply on `stream` that did not fit the windows when it was queued, in a
-/// task of its own, which writes to `out` (`trickle`), then the trailers
-/// `trailers`, which end the stream, and, with `end_early`, RST_STREAM
-/// NO_ERROR, for a client that still sends. The answer counts under the
-/// Mock named `mock`, with `stub=""`, when the task ends. The task ends
-/// with its stream, as a slow write of a Stub's reply does
-/// (`write_slowly`).
+/// Sends `unsent`, what is left of a built-in service's reply on `stream`,
+/// in a task of its own, which writes to `out` (`send_rest`), and, with
+/// `end_early`, RST_STREAM NO_ERROR after it, for a client that still
+/// sends. The task ends with its stream, as `write_slowly`'s does. It
+/// differs from that one in what the engine never saw: there is no Journal
+/// entry and no line, and the answer counts under the Mock named `mock`,
+/// with `stub=""`.
 fn[S : @io.Writer + ReadOutput] H2Connection::write_built_in_slowly(
   self : H2Connection,
   stream : Int32,
-  rest : BytesView,
-  trailers : Array[@header.Header],
+  unsent : Unsent,
   mock : String,
   out : WatchedStream[S],
   end_early~ : Bool = false,
@@ -425,13 +415,10 @@ fn[S : @io.Writer + ReadOutput] H2Connection::write_built_in_slowly(
   let stopwatch = self.last_read
   let task = self.group.spawn(no_wait=true, () => {
     defer self.ports.built_in(mock, stopwatch)
-    let finished = self.trickle(stream, rest, None, out, end=false)
-    if finished {
-      self.end_with_trailers(stream, trailers)
-      if end_early {
-        // From the stream's own task, which then ends.
-        self.reset(stream, @http2.error_no_error, own_task=true)
-      }
+    let finished = self.send_rest(stream, unsent, None, out)
+    if finished && end_early {
+      // From the stream's own task, which then ends.
+      self.reset(stream, @http2.error_no_error, own_task=true)
     }
     self.end_task(stream, out, finished~)
   })

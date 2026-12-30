@@ -39,18 +39,15 @@
 /// them, go out with none of the Stub's metadata, and the entry records
 /// INTERNAL, with the reason in its `templateError`.
 ///
-/// A half that does not fit the windows gets as much as fits, or with
-/// `bounded`, from the stream's task, as the output bound leaves for one
-/// DATA frame: the rest is returned, which the caller sends from the
-/// stream's task, then the reset, with the entry still to commit.
-/// Otherwise it returns nothing.
+/// Returns what is left of a half that does not fit, as `queue_body` does,
+/// with the entry still to commit, and takes `bounded` as it does.
 fn H2Connection::send_partial(
   self : H2Connection,
   stream : Int32,
   outcome : @engine.Outcome,
   date~ : String,
   bounded~ : Bool = false,
-) -> BytesView {
+) -> Unsent? {
   let headers = outcome.plan.headers
   let entry = outcome.journal
   let answer = call_answer(outcome.plan)
@@ -65,17 +62,16 @@ fn H2Connection::send_partial(
   }
   guard message is Some(reply) else {
     self.headers_only(stream, head, entry, partial=true)
-    return b""[:]
+    return None
   }
   let framed = @grpc.frame(reply)
-  self.queue_reply(
+  self.queue_body(
     stream,
     head,
     framed[0:framed.length() / 2],
-    [],
+    Reset,
     entry,
     bounded~,
-    partial=true,
   )
 }
 

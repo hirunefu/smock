@@ -55,21 +55,20 @@ fn[S : @io.Writer + ReadOutput] H2Connection::respond(
       self.start_events(stream, request, outcome, events, head~, connect~, out)
       return
     }
-    Bytes(body) => {
-      let rest = self.queue(
-        stream,
-        outcome.plan,
-        body,
-        outcome.journal,
-        head~,
-        connect~,
-        now=self.now,
-      )
-      if rest.length() > 0 {
-        self.write_slowly(stream, request, rest, outcome, out)
+    Bytes(body) =>
+      if self.queue(
+          stream,
+          outcome.plan,
+          body,
+          outcome.journal,
+          head~,
+          connect~,
+          now=self.now,
+        )
+        is Some(unsent) {
+        self.write_slowly(stream, request, unsent, outcome, out)
         return
       }
-    }
     Grpc(_) => abort("an HTTP request gets no gRPC answer")
   }
   self.ended_in_place(request, outcome)
@@ -115,42 +114,33 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait(
     // What was queued before goes out first, so that the response keeps
     // within the output bound.
     let mut finished = self.output_written(stream, out)
-    // Whether the task sent the rest of a partial Fault's response, which
-    // a reset then ends.
-    let mut reset = false
     if finished {
       // From here on the response ends the stream, and commits the entry.
       entry = None
       let now = @async.now()
-      let partial = outcome.plan.fault is Some(Partial)
-      match outcome.plan.fault {
-        Some(Reset) => self.reset_after(stream, outcome.journal)
-        Some(Close) => self.close_by_fault(stream, outcome.journal, out)
+      let unsent = match outcome.plan.fault {
+        Some(Reset) => {
+          self.reset_after(stream, outcome.journal)
+          None
+        }
+        Some(Close) => {
+          self.close_by_fault(stream, outcome.journal, out)
+          None
+        }
         _ =>
           match outcome.plan.body {
-            Events(events) => {
-              let more = self.open_events(
+            Events(events) =>
+              self.open_events(
                 stream,
                 outcome.plan,
                 outcome.journal,
-                events.length(),
+                events,
                 head~,
                 connect~,
                 now~,
               )
-              if more {
-                finished = self.send_events(
-                  stream,
-                  events,
-                  outcome.journal,
-                  out,
-                  partial~,
-                )
-                reset = partial
-              }
-            }
-            Bytes(body) => {
-              let rest = self.queue(
+            Bytes(body) =>
+              self.queue(
                 stream,
                 outcome.plan,
                 body,
@@ -160,90 +150,121 @@ fn[S : @io.Writer + ReadOutput] H2Connection::wait(
                 now~,
                 bounded=true,
               )
-              if rest.length() > 0 {
-                finished = self.trickle(
-                  stream,
-                  rest,
-                  outcome.journal,
-                  out,
-                  end=!partial,
-                )
-                reset = partial
-              }
-            }
             Grpc(_) => abort("an HTTP request gets no gRPC answer")
           }
       }
+      if unsent is Some(unsent) {
+        finished = self.send_rest(stream, unsent, outcome.journal, out)
+      }
     }
-    self.end_task(stream, out, finished~, reset~)
+    self.end_task(stream, out, finished~)
   })
   self.waiting[stream] = task
 }
 
 ///|
-/// Sends `rest`, the part of the body of the response on `stream` that did
-/// not fit the windows when it was queued, in a task of its own, a slow
-/// write, which writes to `out` (`trickle`). `outcome` is what the engine
-/// decided for the request, `request`; it is counted when the task ends.
-/// With a partial Fault, `rest` is the rest of the half that Fault sends,
-/// and once it is queued the task resets the stream with RST_STREAM
-/// INTERNAL_ERROR (`reset_after`). With `trailers`, as for a gRPC reply,
-/// the last DATA does not end the stream: the trailers end it once `rest`
-/// is queued.
+/// What is left to send of an answer once what can go out at once is
+/// queued: the stream's task sends it (`H2Connection::send_rest`).
+priv enum Unsent {
+  /// The rest of a body, or of a gRPC reply's framed message, never empty,
+  /// and what ends the stream after it.
+  Body(BytesView, StreamEnd)
+  /// The events of a stream of Server-Sent Events, whose HEADERS are queued:
+  /// all of them, or with `partial`, as for a partial Fault, the first half,
+  /// which RST_STREAM INTERNAL_ERROR follows.
+  Events(ReadOnlyArray[@definitions.SseEvent], partial~ : Bool)
+}
+
+///|
+/// What ends the stream of an answer after the last octet of its body.
+priv enum StreamEnd {
+  /// The DATA frame that carries that octet, as for an HTTP response.
+  LastData
+  /// The trailers of a gRPC reply.
+  Trailers(Array[@header.Header])
+  /// RST_STREAM INTERNAL_ERROR, as for the half that a partial Fault sends.
+  Reset
+}
+
+///|
+/// Sends `unsent`, what is left of the answer on `stream`, in a task of its
+/// own, which writes to `out` (`send_rest`): the rest of a body larger than
+/// the client's windows, a slow write, or the events of a stream of
+/// Server-Sent Events. `outcome` is what the engine decided for the
+/// request, `request`; it is counted when the task ends.
 ///
 /// The task ends with its stream, as the task of a delay does (`wait`):
-/// when the body is queued in full and written, when a reset cancels it,
-/// or when the connection ends.
+/// when all of it is queued and written, when a reset cancels it, or when
+/// the connection ends.
 fn[S : @io.Writer + ReadOutput] H2Connection::write_slowly(
   self : H2Connection,
   stream : Int32,
   request : H2Request,
-  rest : BytesView,
+  unsent : Unsent,
   outcome : @engine.Outcome,
   out : WatchedStream[S],
-  trailers? : Array[@header.Header],
 ) -> Unit {
   // The read that brought the request in full.
   let stopwatch = self.last_read
   self.will_wait(stream, request, outcome)
   let task = self.group.spawn(no_wait=true, () => {
     defer self.ports.done(outcome, stopwatch)
-    let partial = outcome.plan.fault is Some(Partial)
-    let finished = self.trickle(
-      stream,
-      rest,
-      outcome.journal,
-      out,
-      end=!partial && trailers is None,
-    )
-    if finished && trailers is Some(trailers) {
-      self.end_with_trailers(stream, trailers)
-    }
-    self.end_task(stream, out, finished~, reset=partial)
+    let finished = self.send_rest(stream, unsent, outcome.journal, out)
+    self.end_task(stream, out, finished~)
   })
   self.waiting[stream] = task
 }
 
 ///|
+/// Sends `unsent`, what is left of the answer on `stream`, from the stream's
+/// task, which writes to `out`, then ends the stream, and commits the
+/// Journal entry `entry` just before what ends it (`trickle`,
+/// `send_events`). Returns whether all of it was queued: not when a reset
+/// of the stream, or the end of the connection, came first.
+async fn[S : @io.Writer + ReadOutput] H2Connection::send_rest(
+  self : H2Connection,
+  stream : Int32,
+  unsent : Unsent,
+  entry : @engine.JournalEntry?,
+  out : WatchedStream[S],
+) -> Bool {
+  match unsent {
+    Body(rest, end) => {
+      guard self.trickle(stream, rest, entry, out, end=end is LastData) else {
+        return false
+      }
+      match end {
+        LastData => ()
+        Trailers(trailers) => self.end_with_trailers(stream, trailers)
+        Reset => self.reset_after(stream, None)
+      }
+    }
+    Events(events, partial~) => {
+      guard self.send_events(stream, events, entry, out, partial~) else {
+        return false
+      }
+      if partial {
+        self.reset_after(stream, None)
+      }
+    }
+  }
+  true
+}
+
+///|
 /// Ends the task of `stream`, which writes to `out`. When `finished` is
-/// true, the task has queued the stream's response in full, and with
-/// `reset` RST_STREAM INTERNAL_ERROR follows it, as after the rest of a
-/// partial Fault's response (`reset_after`); what it queued is then
-/// written. When `finished` is false, a reset of the stream or the end of
-/// the connection came first, and left nothing of the task's to write.
-/// Either way the stream waits no more (`answered`), and in the mockoon log
-/// format the task then writes the stream's line, once what it queued is
-/// written (`H2Lines::write_waiting`).
+/// true, the task has queued the stream's response in full, and what it
+/// queued is then written. When `finished` is false, a reset of the stream
+/// or the end of the connection came first, and left nothing of the task's
+/// to write. Either way the stream waits no more (`answered`), and in the
+/// mockoon log format the task then writes the stream's line, once what it
+/// queued is written (`H2Lines::write_waiting`).
 async fn[S : @io.Writer + ReadOutput] H2Connection::end_task(
   self : H2Connection,
   stream : Int32,
   out : WatchedStream[S],
   finished~ : Bool,
-  reset~ : Bool = false,
 ) -> Unit {
-  if finished && reset {
-    self.reset_after(stream, None)
-  }
   self.waiting.remove(stream)
   if finished {
     let _ = self.writer.write(out)
@@ -287,32 +308,21 @@ fn[S : @io.Writer + ReadOutput] H2Connection::answered(
 /// Queues on `stream`, at `now`, the response `plan` describes, whose body
 /// is `body`, to a request that was a HEAD when `head` is true, or a
 /// CONNECT when `connect` is true, and commits the Journal entry `entry`
-/// just before the frame that ends the stream. A response whose body fits
-/// the stream's windows is queued whole: its HEADERS, then its body as
-/// DATA, which ends the stream. A response to HEAD, and one that has no
-/// content, such as a 2xx to a CONNECT, sends no DATA: its HEADERS end the
-/// stream.
-///
-/// A body that does not fit gets its HEADERS and as much of the body as the
-/// windows allow; `queue` then returns the rest, which the caller sends in
-/// the stream's task as the windows widen (`trickle`), with the entry still
-/// to commit. When the windows held the rest back, the stream waits for
-/// window from then on (`begin_wait`). Otherwise it returns nothing.
+/// just before the frame that ends the stream. Its HEADERS go first, then
+/// its body as DATA, which ends the stream (`queue_body`). A response to
+/// HEAD, and one that has no content, such as a 2xx to a CONNECT, sends no
+/// DATA: its HEADERS end the stream (`headers_only`). Returns what is left of
+/// a body that does not fit, with the entry still to commit.
 ///
 /// With a partial Fault, the HEADERS carry the length of the whole `body`,
 /// and the DATA half of it, rounded down, which does not end the stream:
-/// RST_STREAM INTERNAL_ERROR ends it instead, the entry committed just
-/// before (`reset_after`). One that has no content to halve, such as a
-/// response to HEAD, sends its HEADERS without ending the stream, then the
-/// reset. A half that does not fit the windows is returned, as a body that
-/// does not fit is, and the caller resets the stream once it is sent. The
-/// other Faults, and a stream of Server-Sent Events, are not queued here.
+/// RST_STREAM INTERNAL_ERROR ends it instead. One that has no content to
+/// halve, such as a response to HEAD, sends its HEADERS without ending the
+/// stream, then the reset. The other Faults, and a stream of Server-Sent
+/// Events, are not queued here.
 ///
-/// It runs while the event is handled, when the stream has no task, or in
-/// the stream's own task, which goes on once it returns: so a reset here
-/// leaves the task be. In the task, `bounded` is true: the body queued now
-/// is also no more than the output bound leaves for one DATA frame
-/// (`H2Writer::frame_room`), and the task sends the rest as it is written.
+/// It runs while the event is handled, when the stream has no task, or, with
+/// `bounded`, in the stream's own task.
 fn H2Connection::queue(
   self : H2Connection,
   stream : Int32,
@@ -323,8 +333,7 @@ fn H2Connection::queue(
   connect~ : Bool,
   now~ : Int64,
   bounded~ : Bool = false,
-) -> BytesView {
-  let ports = self.ports
+) -> Unsent? {
   let partial = plan.fault is Some(Partial)
   // HEAD gets the length of the body without the body, as on HTTP/1.1. A
   // 2xx to a CONNECT gets neither: smock opens no tunnel.
@@ -339,17 +348,48 @@ fn H2Connection::queue(
     plan.status,
     plan.headers,
     body.length(),
-    date=ports.dates.at(now),
+    date=self.ports.dates.at(now),
     connect~,
   )
   if sent.length() == 0 {
     self.headers_only(stream, fields, entry, partial~)
-    return sent
+    return None
   }
+  let end : StreamEnd = if partial { Reset } else { LastData }
+  self.queue_body(stream, fields, sent, end, entry, bounded~)
+}
+
+///|
+/// Queues on `stream` the HEADERS `fields`, then `body` as DATA, then `end`,
+/// what ends the stream, and commits the Journal entry `entry` just before
+/// it: an HTTP response, or a gRPC reply, whose body is its framed message.
+/// HEADERS that the `Conn` refuses get RST_STREAM INTERNAL_ERROR, the entry
+/// committed just before (`reset_after`).
+///
+/// A body that does not fit the stream's windows gets as much of it as they
+/// allow, and the rest is returned, with the entry still to commit: the
+/// caller sends it in the stream's task as the windows widen (`send_rest`).
+/// When the windows held the rest back, the stream waits for window from
+/// then on (`begin_wait`). Otherwise it returns `None`.
+///
+/// It runs while the event is handled, when the stream has no task, or in
+/// the stream's own task, which goes on once it returns: so a reset here
+/// leaves the task be. In the task, `bounded` is true: the body queued now
+/// is also no more than the output bound leaves for one DATA frame
+/// (`H2Writer::frame_room`), and the task sends the rest as it is written.
+fn H2Connection::queue_body(
+  self : H2Connection,
+  stream : Int32,
+  fields : Array[@header.Header],
+  body : BytesView,
+  end : StreamEnd,
+  entry : @engine.JournalEntry?,
+  bounded~ : Bool = false,
+) -> Unsent? {
   self.conn.headers(stream, fields) catch {
     _ => {
       self.reset_after(stream, entry)
-      return sent[0:0]
+      return None
     }
   }
   let window = self.room(stream)
@@ -360,34 +400,43 @@ fn H2Connection::queue(
       room = bound
     }
   }
-  if sent.length() > room {
+  if body.length() > room {
     if room > 0 {
-      self.conn.data(stream, sent[0:room]) catch {
-        _ => return sent[0:0]
+      self.conn.data(stream, body[0:room]) catch {
+        _ => return None
       }
     }
     // The windows, not the bound, held back the rest: the stream waits for
     // them from now.
     if room == window {
-      self.begin_wait(stream, sent.length() - room)
+      self.begin_wait(stream, body.length() - room)
     }
-    return sent[room:]
+    return Some(Body(body[room:], end))
   }
-  if partial {
-    // What is sent fits the windows, so the `Conn` takes it.
-    self.conn.data(stream, sent) catch {
-      _ => return sent[0:0]
-    }
-    self.reset_after(stream, entry)
-    return sent[0:0]
-  }
-  ports.commit(entry)
   // The body fits the windows, so the `Conn` takes it.
-  self.conn.data(stream, sent, end=true) catch {
-    _ => return sent[0:0]
+  match end {
+    LastData => {
+      self.ports.commit(entry)
+      self.conn.data(stream, body, end=true) catch {
+        _ => return None
+      }
+      self.streams.ended_by_smock(stream)
+    }
+    Trailers(trailers) => {
+      self.conn.data(stream, body) catch {
+        _ => return None
+      }
+      self.ports.commit(entry)
+      self.end_with_trailers(stream, trailers)
+    }
+    Reset => {
+      self.conn.data(stream, body) catch {
+        _ => return None
+      }
+      self.reset_after(stream, entry)
+    }
   }
-  self.streams.ended_by_smock(stream)
-  sent[0:0]
+  None
 }
 
 ///|
