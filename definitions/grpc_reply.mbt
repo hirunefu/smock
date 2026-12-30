@@ -247,7 +247,7 @@ fn WrittenStub::read_grpc_response(
   let body = (fields.body)(reader)
   let templates = GrpcTemplates::{
     headers,
-    // A body of another kind is refused where the Stub is checked.
+    // Any other of `response_bodies` is refused by `File::refuse_reply`.
     json: if body is Value(Json(json)) {
       Some(json)
     } else {
