@@ -15,9 +15,9 @@
 # here: it passes when smock refuses it with the message the documents
 # give for that construct. The one exception is a case that smock refuses
 # first for a known difference: it is listed as differs, and its reason
-# says that it holds the construct too. Before a branch merges into main, this list may
-# keep its bugs, each with its issue, until yaml's L4 ticket (#323) fixes
-# them (docs/merging-into-main.md).
+# says that it holds the construct too. Before a branch merges into main,
+# this list may keep its bugs, each with its issue, until #323 fixes them
+# (docs/merging-into-main.md).
 
 # No document in the stream.
 8G76  differs  The stream holds no document. The documents list it among the valid YAML that smock refuses on purpose: "a file with no document" (docs/openapi/references-and-yaml.md, How YAML is read; yaml/yaml.mbt, parse). smock refuses it: "the document is empty".
