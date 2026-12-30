@@ -53,7 +53,7 @@ test "a call may be followed by steps, as a reference may; a step into what is n
   // the `[ ]` of a step holds "its index or quoted name". No document
   // states the words of `expected an index or a quoted name in [ ], found
   // "}"`; the maintainer confirmed them as the code has them on 2026-12-26
-  // (the seventieth round of #275's answers, point 5, #332).
+  // (#332).
   inspect(
     [
       rendered("${range(1, 3)[1]}"),
@@ -88,13 +88,12 @@ test "a call may be followed by steps, as a reference may; a step into what is n
   )
   // templates.md, Errors when loading, checks "an index in `[ ]`, an
   // integer from 0 to 999999999 without leading zeros" when the files are
-  // loaded: the bound that the maintainer confirmed on 2026-12-17 (the
-  // fifty-ninth round of #275's answers, point 2, #332), the boundary
-  // ledger's L96. At the bound the template loads, and the step past the
-  // end of the request's two `body.items` gives a missing value, so `??`
-  // applies (Missing values and render errors: "a body path that leads
-  // nowhere"). One past it is a load error at the index's first character,
-  // column 14, with the line that the same answer gives.
+  // loaded: the bound that the maintainer confirmed on 2026-12-17 (#332). At
+  // the bound the template loads, and the step past the end of the request's
+  // two `body.items` gives a missing value, so `??` applies (Missing values
+  // and render errors: "a body path that leads nowhere"). One past it is a
+  // load error at the index's first character, column 14, with the line that
+  // the same answer gives.
   inspect(
     [
       rendered("${body.items[999999999] ?? 'none'}"),
@@ -136,10 +135,9 @@ test "a bound of range may be any expression giving an integer, checked when ren
       // (template-helpers.md, Conversions: `range(a, b)` takes "integers
       // from -(2^53 - 1) to 2^53 - 1" and gives "The integers from `a` to
       // `b`"), as literals, checked when loading, and from number(),
-      // checked when rendering: the boundary ledger's row L66b at the
-      // limit. Each is written as its integer (responses.md, JSON bodies:
-      // "the shortest form that reads back as the same 64-bit float").
-      // (#502)
+      // checked when rendering. Each is written as its integer (responses.md,
+      // JSON bodies: "the shortest form that reads back as the same 64-bit
+      // float"). (#502)
       each("range(9007199254740991, 9007199254740991)"),
       each("range(-9007199254740991, -9007199254740991)"),
       each("range(number('9007199254740991'), number('9007199254740991'))"),
@@ -222,8 +220,7 @@ test "a helper whose result takes more than 1 MiB of UTF-8 is a render error" {
   // code points; with its ab, one byte more, an error. (#511)
   // The words after the pointer, `<helper>(): the result takes more than 1
   // MiB`, here and in the two inspects below, are the code's, which the
-  // maintainer confirmed as the code has them on 2026-12-17 (the
-  // fifty-ninth round of #275's answers, point 38, #332).
+  // maintainer confirmed as the code has them on 2026-12-17 (#332).
   inspect(
     [
       rendered("${len(padStart('', 1048576, 'abc'))}"),
@@ -353,13 +350,11 @@ test "json(), number() and raw() are held to the 1 MiB result bound, in a header
   // form for it (RFC 3629, section 3), and no request brings one, so the
   // doc comments of `Input` and `Context::new` leave it out. The bound
   // counts it as three octets, as it counts U+FFFD; the maintainer
-  // confirmed that on 2026-12-24, with no test (the sixty-eighth round of
-  // #275's answers, point 7, #332).
+  // confirmed that on 2026-12-24, with no test (#332).
   // raw(x) gives "`x` without escaping" (Conversions). (#332)
   // The words of `<helper>(): the result takes more than 1 MiB`, here and
   // above, are the code's, which the maintainer confirmed as the code has
-  // them on 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
-  // #332).
+  // them on 2026-12-17 (#332).
   let edges = [
     ("U+007F", "\u{7F}", 1),
     ("U+0080", "\u{80}", 2),

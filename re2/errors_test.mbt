@@ -21,16 +21,13 @@ test "RE2 syntax left out of the subset is rejected as not supported in it" {
   // supported in smock's RE2 subset", or of "non-ASCII capture group name
   // (?P<...> is not supported in smock's RE2 subset", for any non-ASCII
   // character in a name, U+0080 included; the maintainer confirmed them as
-  // the code has them on 2026-11-29 (the thirty-second round of #275's
-  // answers, #326).
+  // the code has them on 2026-11-29 (#326).
   // No document states the words of "escape \n is not supported in smock's
   // RE2 subset" and the like, of "hexadecimal escape \x ...", "quoting with
   // \Q...\E ...", "\C (any byte) ...", "flag U ..." or "named group
   // (?<name>...) ...; use (?P<name>...)" either; the maintainer confirmed
-  // them as the code has them on 2026-11-29 (the thirty-fourth round of
-  // #275's answers, #326). The messages ledger's rows say where each error
-  // is reported (M81, M82, M88, M89 and M121 to M126), and the README that
-  // an escape's error is reported at its backslash.
+  // them as the code has them on 2026-11-29 (#326). The README says that an
+  // escape's error is reported at its backslash.
   inspect(
     errors([
       "\\pL", "\\p{Greek}", "\\PN", "\\P{L}", "a[\\p{L}]", "\\n", "\\t", "\\r", "\\f",
@@ -119,8 +116,7 @@ test "RE2 syntax left out of the subset is rejected as not supported in it" {
   // through google-re2 1.1.20240702 refuses ("invalid character class
   // range: \p{}", and so for the others). The maintainer confirmed the words
   // "Unicode class \p{...} is not supported in smock's RE2 subset" for every
-  // \p and \P on 2026-11-29 (the thirty-second round of #275's answers,
-  // #326).
+  // \p and \P on 2026-11-29 (#326).
   inspect(
     errors(["\\p{}x", "\\P{}", "\\pX", "\\p{Foo}"]),
     content=(
@@ -137,15 +133,12 @@ test "syntax RE2 does not have is rejected as not RE2 syntax" {
   // No document states the words of "escape \b inside a character class is
   // not RE2 syntax" and the like, or of "escape \<c> is not RE2 syntax", for
   // an escape RE2 does not define, U+0080 included; the maintainer confirmed
-  // them as the code has them on 2026-11-29 (the thirty-second round of
-  // #275's answers, #326).
+  // them as the code has them on 2026-11-29 (#326).
   // No document states the words of "backreference \k is not RE2 syntax"
   // and the like, of the texts of other dialects' groups ("lookahead (?= is
   // not RE2 syntax" and the others) or of "possessive quantifier <ops> is
   // not RE2 syntax" either; the maintainer confirmed them as the code has
-  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #326).
-  // The messages ledger's rows say where each error is reported (M78, M86,
-  // M87, M106 and M111 to M120), and the README that an escape's error is
+  // them on 2026-11-29 (#326). The README says that an escape's error is
   // reported at its backslash.
   inspect(
     errors([
@@ -223,8 +216,7 @@ test "syntax RE2 does not have is rejected as not RE2 syntax" {
   // through google-re2 1.1.20240702 refuses each ("invalid perl operator:
   // (?a", and so for the others). No document states the words of "flag <c>
   // is not RE2 syntax", at the letter; the maintainer confirmed them as the
-  // code has them on 2026-11-29 (the thirty-second round of #275's answers,
-  // #326).
+  // code has them on 2026-11-29 (#326).
   inspect(
     errors(["(?a)", "(?z)", "(?A)", "(?Z)"]),
     content=(
@@ -241,20 +233,17 @@ test "malformed patterns are rejected where the problem is" {
   // No document states the words of "missing closing ]", "invalid POSIX
   // class [<text>]", "invalid named capture group (?P<...>" or "escape \b
   // inside a character class is not RE2 syntax"; the maintainer confirmed
-  // them as the code has them on 2026-11-29 (the thirty-second round of
-  // #275's answers, #326).
+  // them as the code has them on 2026-11-29 (#326).
   // No document states the words of "unexpected )", "missing argument to
   // repetition operator <op>", "bad repetition operator <ops>", "invalid
   // character class range <text>", "<escape> cannot end a character class
   // range", "invalid group <text>" or "trailing backslash at end of
   // pattern" either, and the README's example gives "missing closing )"
   // for a group that ( opens; the maintainer confirmed them as the code has
-  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #326),
-  // with (? and (?i at the end of a pattern as a group left open. The
-  // messages ledger's rows say where each error is reported (M79, M80, M84,
-  // M85, M86, M100 to M103 and M107 to M110): "missing closing )" at the (
-  // of the innermost group left open, as (a(b shows. The README says that
-  // an escape's error is reported at its backslash.
+  // them on 2026-11-29 (#326), with (? and (?i at the end of a pattern as a
+  // group left open. "missing closing )" is reported at the ( of the
+  // innermost group left open, as (a(b shows. The README says that an
+  // escape's error is reported at its backslash.
   inspect(
     errors([
       "a)", "a(b))", "(a", "x(?:a(b)", "(a(b", "(?i", "(?", "[a", "[]", "[^]", "ab[c\\]",
@@ -329,16 +318,14 @@ test "malformed patterns are rejected where the problem is" {
   // After `(?`, only the groups that the parser names and refuses have texts
   // of their own, such as `=` or `#` (named in "syntax RE2 does not have
   // ..."). Any other character that is no ASCII letter and no part of the
-  // flags' syntax makes invalid flags (the messages ledger's M79, as the
-  // maintainer decided on 2026-11-29, the thirty-fourth round of #275's
-  // answers, #326): `, {, @ and [, the characters just outside the two
+  // flags' syntax makes invalid flags (as the maintainer decided on
+  // 2026-11-29, #326): `, {, @ and [, the characters just outside the two
   // ranges of ASCII letters, `{` though RE2's syntax page lists Perl's
   // (?{code}), and the ( of the syntax page's conditional branch,
   // (?(cond)true|false). RE2 2024-07-02 through google-re2 1.1.20240702
   // refuses each ("invalid perl operator: (?`", and so for the others). No
-  // document states the words of "invalid flags (?<text>", at the group's
-  // (; the maintainer confirmed them as the code has them on 2026-11-29
-  // (the thirty-second round of #275's answers, #326).
+  // document states the words of "invalid flags (?<text>", at the group's (;
+  // the maintainer confirmed them as the code has them on 2026-11-29 (#326).
   inspect(
     errors(["(?`)", "(?{)", "(?@)", "(?[)", "(?(a)b|c)"]),
     content=(
@@ -353,10 +340,9 @@ test "malformed patterns are rejected where the problem is" {
   // after an item, alone, after ^ or as the end of a range, is refused, as
   // RE2 2024-07-02 through google-re2 1.1.20240702 refuses each ("trailing
   // \"). No document states the words of "missing closing ]"; the
-  // maintainer confirmed them as the code has them on 2026-11-29 (the
-  // thirty-second round of #275's answers, #326), also for a class left
-  // open by a trailing backslash. The messages ledger's M80 says where: at
-  // the class's [.
+  // maintainer confirmed them as the code has them on 2026-11-29 (#326), also
+  // for a class left open by a trailing backslash. It is reported at the
+  // class's [.
   inspect(
     errors(["[a\\", "[\\", "[^\\", "[a-\\"]),
     content=(

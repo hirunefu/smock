@@ -169,10 +169,8 @@ test "a malformed timeout has no milliseconds" {
 ///|
 /// The seed of the property that a `grpc-timeout` written as PROTOCOL-HTTP2
 /// defines it reads as its digits times its unit, and that every other
-/// value is malformed. The tests run with it on every push, in mutation runs
-/// and in kill confirmations, so a failure reproduces. Each week,
-/// `scripts/random-seeds.py` writes a random seed here in a working copy and
-/// prints it (CONTRIBUTING.md, "Seeds").
+/// value is malformed. Every run of the tests uses it, so a failure
+/// reproduces.
 const TIMEOUT_SEED : UInt64 = 13765748678475182504
 
 ///|

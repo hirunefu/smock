@@ -127,8 +127,7 @@ async test "a binary message whose JSON does not encode again is a serialize err
   // requested output format". README.md, "What is here": "a serialize error
   // when it writes the answer after that". The testee gives it for a binary
   // message too, as it does for JSON to JSON, and this input is its test:
-  // the maintainer's answer of 2026-12-24 (the sixty-ninth round of #275's
-  // answers, point 1, #331).
+  // the maintainer's answer of 2026-12-24 (#331).
   //
   // The input is 99 recursive_message in one another. The last holds an
   // entry of map_string_nested_message, field 71, with the key "a" and no
@@ -208,8 +207,7 @@ async test "a request that asks for no output format gives a runtime error" {
   // README.md, "What is here": "Apart from the requests skipped above,
   // ... a request whose output format is none of the four (binary, JSON,
   // JSPB, text) are answered with `runtime_error`", the sentence that the
-  // maintainer chose on 2026-12-20 (the sixty-fifth round of #275's
-  // answers, point 4, #347).
+  // maintainer chose on 2026-12-20 (#347).
   check_member("no-output-format")
 }
 
@@ -223,7 +221,7 @@ async test "a request without a message gives a runtime error" {
   // README.md, "What is here": "Apart from the requests skipped above,
   // ... a request without a message, ... are answered with
   // `runtime_error`", the sentence that the maintainer chose on 2026-12-20
-  // (the sixty-fifth round of #275's answers, point 4, #347).
+  // (#347).
   check_member("no-payload")
 }
 
@@ -248,8 +246,7 @@ async test "bytes that are not a ConformanceRequest give a runtime error" {
   // README.md, "What is here": "Apart from the requests skipped above,
   // bytes that the testee cannot read as a `ConformanceRequest`, ... are
   // answered with `runtime_error`", the sentence that the maintainer chose
-  // on 2026-12-20 (the sixty-fifth round of #275's answers, point 4,
-  // #347).
+  // on 2026-12-20 (#347).
   let set = @protobuf.read_descriptor_set(@fs.read_file(set_path).binary()[:])
   let (field, _) = result_member(answer(set, b"\x08"[:]))
   assert_eq(field, 2)

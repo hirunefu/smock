@@ -138,13 +138,12 @@ test "bits after the last octet of base64 are ignored" {
   // A reply's bytes are "A string in base64, standard or URL-safe, with or
   // without its padding. Bits after its last octet are ignored, so
   // `"QR=="` gives the octet of `"QQ=="`" (docs/grpc/messages.md, "The
-  // reply"). The maintainer confirmed it on 2026-12-17 (the sixty-first
-  // round of #275's answers, point 11, #331). Q is 16 and R 17 (RFC 4648,
-  // section 4, Table 1), so the 12 bits of "QR" are 010000 010001: the
-  // octet 0x41, then the bits 0001, ignored. In the URL-safe alphabet - is
-  // 62 and _ 63 (section 5, Table 2), so "-_" is 111110 111111: the octet
-  // 0xfb, then the bits 1111, ignored; protobuf's conformance suite reads
-  // "-_" as "\xfb" too (BytesFieldBase64Url). Each is a LEN record of
+  // reply"). The maintainer confirmed it on 2026-12-17 (#331). Q is 16 and R
+  // 17 (RFC 4648, section 4, Table 1), so the 12 bits of "QR" are 010000
+  // 010001: the octet 0x41, then the bits 0001, ignored. In the URL-safe
+  // alphabet - is 62 and _ 63 (section 5, Table 2), so "-_" is 111110 111111:
+  // the octet 0xfb, then the bits 1111, ignored; protobuf's conformance suite
+  // reads "-_" as "\xfb" too (BytesFieldBase64Url). Each is a LEN record of
   // some_bytes, field 15: the tag 0x7a, the length 1, then the octet.
   inspect(
     [
@@ -276,10 +275,9 @@ test "map entries are sorted by key, each with its key and its value, as protoc 
   // entries "are sorted by key, each with its key and its value: ..., and
   // string keys in the order of Unicode code points, as in a message's
   // text" (docs/grpc/messages.md, "The reply"), as the maintainer
-  // confirmed on 2026-12-17 (the sixty-first round of #275's answers,
-  // point 8, #331). The same guide puts string keys "by their text, in
-  // the order of Unicode code points" in a message's text ("The request
-  // message as JSON"; protobuf/README.mbt.md: "by their octets"), one
+  // confirmed on 2026-12-17 (#331). The same guide puts string keys "by their
+  // text, in the order of Unicode code points" in a message's text ("The
+  // request message as JSON"; protobuf/README.mbt.md: "by their octets"), one
   // order: "The byte-value lexicographic sorting order of UTF-8 strings is
   // the same as if ordered by character numbers" (RFC 3629, section 1).
   // So U+E000 to U+FFFF go before U+10000 and up, whose first UTF-16 code
@@ -312,14 +310,13 @@ test "two map keys of one value are two entries, in the object's order" {
   // `"1e0"` for 1", and "Two keys of one value, such as `"1"` and `"1.0"`,
   // are two entries of that key, in the object's order, as protoc writes
   // two entries of one key that a message's text gives it". The
-  // maintainer confirmed it on 2026-12-17 (the sixty-first round of #275's
-  // answers, point 2, #331), and these words on 2026-12-20 (the
-  // sixty-sixth round, point 2). So names' keys "1" and "1.0" give two
-  // entries of the key 1, "a" first, each a record of field 41 that holds
-  // the key, then the value, as protoc writes `names {key: 2 value: ""}`
-  // in the test above. protoc 36.2, run as scripts/gen-protobuf-fixtures.sh
-  // runs it, writes `names {key: 1 value: "a"} names {key: 1 value: "b"}`
-  // of replies.Everything as these octets.
+  // maintainer confirmed it on 2026-12-17 (#331), and these words on
+  // 2026-12-20. So names' keys "1" and "1.0" give two entries of the key 1,
+  // "a" first, each a record of field 41 that holds the key, then the value,
+  // as protoc writes `names {key: 2 value: ""}` in the test above. protoc
+  // 36.2, run as scripts/gen-protobuf-fixtures.sh runs it, writes `names
+  // {key: 1 value: "a"} names {key: 1 value: "b"}` of replies.Everything as
+  // these octets.
   inspect(
     reply("Everything", { "names": { "1": "a", "1.0": "b" } }),
     content="ca02050801120161ca02050801120162",
@@ -467,11 +464,10 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
   // problem, at the key that comes later" (docs/grpc/messages.md, "The
   // reply", the row "Any field"), here the proto name. The words are the
   // case's above with the two names in each other's place, as the same
-  // words of a condition have them: "`<other key>` is the one that comes
-  // first, as written" (docs/ledgers/use-cases.md, M151).
+  // words of a condition have them: the key they quote is the one that comes
+  // first, as written.
   // The maintainer confirmed these words for a reply too, as the code has
-  // them, on 2026-12-24 (the sixty-eighth round of #275's answers, point 8,
-  // #331).
+  // them, on 2026-12-24 (#331).
   inspect(
     reply("User", { "userId": 1, "user_id": 2 }),
     content=(
@@ -525,9 +521,8 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
   // nothing for its definitions at fault, "except that `encode_json`
   // raises at a map field whose entry type lacks its key or its value,
   // given a value other than `null`". The maintainer confirmed both on
-  // 2026-12-17 (the sixty-first round of #275's answers, point 4, #331),
-  // and the words "given a value other than `null`" on 2026-12-20 (the
-  // sixty-sixth round, point 4).
+  // 2026-12-17 (#331), and the words "given a value other than `null`" on
+  // 2026-12-20.
   let counts = nested(w => {
     string_field(w, 1, "counts")
     varint_field(w, 3, 1)
@@ -561,8 +556,7 @@ test "JSON that is not a message of the type is an error at the JSON Pointer of 
   )
   // Its words name the key and the value, and the error is raised when the
   // entry type lacks either. The maintainer confirmed them as the code has
-  // them on 2026-12-17 (the sixty-first round of #275's answers, point 1,
-  // #331).
+  // them on 2026-12-17 (#331).
   guard keyed.find_message("p.M") is Some(m) else { abort("no message p.M") }
   inspect(
     try keyed.encode_json(m, { "counts": { "a": 1 } }) catch {
@@ -711,9 +705,8 @@ test "a value of the wrong type or out of its type's range is an error" {
   // number written as a string be "an optional `-`, one digit or more,
   // then optionally `.` and one digit or more, then optionally `e` or `E`,
   // an optional `+` or `-` and one digit or more, with nothing before or
-  // after it" (docs/grpc/messages.md, "The reply"; the sixty-first round
-  // of #275's answers, point 10, #331): "-" has no integer component and
-  // "1e+" no exponent digit. Only the pointer.
+  // after it" (docs/grpc/messages.md, "The reply"; #331): "-" has no integer
+  // component and "1e+" no exponent digit. Only the pointer.
   inspect(
     ["3x3", "12 34", "12,34", "-", "1e+"]
     .map(text => {
@@ -736,8 +729,7 @@ test "a value of the wrong type or out of its type's range is an error" {
   // zeros: an optional `-`, one digit or more, then optionally `.` and one
   // digit or more, ...", so that "`"1."`, `".5"`, `"+1"`, `" 1"` and `"1e"`
   // are problems" (docs/grpc/messages.md, "The reply"). The maintainer
-  // confirmed it on 2026-12-17 (the sixty-first round of #275's answers,
-  // point 10, #331). Only the pointer.
+  // confirmed it on 2026-12-17 (#331). Only the pointer.
   inspect(
     ["1.", "1.e5", ".5", "+1"]
     .map(text => {
@@ -810,11 +802,11 @@ test "a value of the wrong type or out of its type's range is an error" {
   // `18446744073709551615.0` is out of range" (docs/grpc/messages.md, "The
   // reply"); for a 32-bit integer, "a fraction that the float does not
   // keep is lost: `1.0000000000000001` gives 1". The maintainer confirmed
-  // it on 2026-12-17 (the sixty-first round of #275's answers, point 19,
-  // #331). 9007199254740992 is 2^53, so an_int64 (field 4, VARINT: the
-  // tag 0x20) is seven payloads of 0, each with its continuation bit, then
-  // 0x10: 80 x 7 and 10. The float nearest 18446744073709551615.0 is 2^64,
-  // one past the largest uint64. an_int32 is field 3: the tag 0x18, then 1.
+  // it on 2026-12-17 (#331). 9007199254740992 is 2^53, so an_int64 (field 4,
+  // VARINT: the tag 0x20) is seven payloads of 0, each with its continuation
+  // bit, then 0x10: 80 x 7 and 10. The float nearest 18446744073709551615.0
+  // is 2^64, one past the largest uint64. an_int32 is field 3: the tag 0x18,
+  // then 1.
   inspect(
     [
       reply_text("Everything", "{\"anInt64\": 9007199254740993.0}"),
@@ -832,10 +824,9 @@ test "a value of the wrong type or out of its type's range is an error" {
   // keeps every number's with `preserve_number_repr=true`, is read by that
   // text, for an integer of any width" (encode_json's doc comment; the
   // README: "or by its text when its `Json` keeps it (`repr`)"), as the
-  // maintainer decided on 2026-12-20 (the sixty-sixth round of #275's
-  // answers, point 3, #331). So an_int64 is 9007199254740993 exactly,
-  // 2^53 + 1: a first payload of 1 with its continuation bit, then six of
-  // 0 with theirs, then 0x10: 81, 80 x 6 and 10.
+  // maintainer decided on 2026-12-20 (#331). So an_int64 is 9007199254740993
+  // exactly, 2^53 + 1: a first payload of 1 with its continuation bit, then
+  // six of 0 with theirs, then 0x10: 81, 80 x 6 and 10.
   inspect(
     reply(
       "Everything",
@@ -869,15 +860,14 @@ test "a value of the wrong type or out of its type's range is an error" {
     ),
   )
   // An exponent in a long text is read whole too, by the same sentences:
-  // the maintainer's answer of 2026-12-24 (the sixty-eighth round of
-  // #275's answers, point 13, #543). In that issue's first example, 1 and
-  // 100000 zeros, times 10^-1000000, is 10^-900000, a fraction that is not
-  // zeros, so the guide's problem for user_id. In its second, 0.0...01 with
-  // 999990 zeros after the point, times 10^1000000, is 10^9, whose 7-bit
-  // payloads, the low one first, are 0x00, 0x14, 0x6b, 0x5c and 0x03: 80 94
-  // eb dc 03 with their continuation bits. 1 times 10^(2^64) is an integer,
-  // but far out of an int64's range, though 2^64 is 0 in 64 bits, and
-  // 10^(-2^64) is a fraction: the guide's problem for both.
+  // the maintainer's answer of 2026-12-24 (#543). In that issue's first
+  // example, 1 and 100000 zeros, times 10^-1000000, is 10^-900000, a fraction
+  // that is not zeros, so the guide's problem for user_id. In its second,
+  // 0.0...01 with 999990 zeros after the point, times 10^1000000, is 10^9,
+  // whose 7-bit payloads, the low one first, are 0x00, 0x14, 0x6b, 0x5c and
+  // 0x03: 80 94 eb dc 03 with their continuation bits. 1 times 10^(2^64) is
+  // an integer, but far out of an int64's range, though 2^64 is 0 in 64 bits,
+  // and 10^(-2^64) is a fraction: the guide's problem for both.
   inspect(
     [
       reply("User", { "userId": zeros(100000, "e-1000000") }),
@@ -952,8 +942,7 @@ test "a value of the wrong type or out of its type's range is an error" {
   // A Value given a number beyond the range of a double, which struct.proto
   // gives its numbers (`double number_value = 2`), as dynamic.Document's
   // value. The words for a Value are wanted_message's, which the
-  // maintainer confirmed as the code has them on 2026-12-20 (the
-  // sixty-sixth round of #275's answers, point 32, #331).
+  // maintainer confirmed as the code has them on 2026-12-20 (#331).
   let document = @json.parse("{\"value\": 1e400}") catch {
     err => abort("not JSON: \{err}")
   }
@@ -1097,8 +1086,7 @@ test "a value of the wrong type or out of its type's range is an error" {
   // for: "a value of the wrong type or out of its type's range, such as a
   // string that holds a surrogate not in a pair, which UTF-8 cannot
   // write", at "the JSON Pointer of the value at fault". The maintainer
-  // confirmed it on 2026-12-17 (the sixty-first round of #275's answers,
-  // point 9, #331).
+  // confirmed it on 2026-12-17 (#331).
   let broken = [
     [(0xDC00).unsafe_to_char(), (0xDC00).unsafe_to_char()],
     [(0xD800).unsafe_to_char(), 'a'],
@@ -1123,8 +1111,7 @@ test "a value of the wrong type or out of its type's range is an error" {
   // before it is not a pair; and U+DFFF, the last low surrogate, is not
   // "between 0xD800 and 0xDBFF" (step 2), so alone it is no character.
   // Each is an error at the string, as above, and as encode_json's doc
-  // comment says of "a string that holds a surrogate not in a pair" (the
-  // sixty-first round of #275's answers, point 9, #331).
+  // comment says of "a string that holds a surrogate not in a pair" (#331).
   let unpaired = [
     [(0xD800).unsafe_to_char(), '\u{E000}'],
     [(0xDFFF).unsafe_to_char()],
@@ -1145,7 +1132,7 @@ test "a value of the wrong type or out of its type's range is an error" {
   // A surrogate that is not in a pair, which a JSON parser refuses, but a
   // string may hold. encode_json raises for "a string that holds a
   // surrogate not in a pair, which UTF-8 cannot write" (its doc comment;
-  // the sixty-first round of #275's answers, point 9, #331).
+  // #331).
   let lone = String::from_array([(0xD800).unsafe_to_char()])
   inspect(
     reply("Everything", { "aString": Json::string(lone) }),
@@ -1185,8 +1172,7 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   let error = reply("Everything", chain(102))
   // The words are those of a message nested too deep, which the
   // maintainer confirmed as the code has them on 2026-12-20 at
-  // encoded_message's copy, which raises them here (the sixty-sixth round
-  // of #275's answers, point 30, #331).
+  // encoded_message's copy, which raises them here (#331).
   inspect(error.has_suffix(": nests messages deeper than 100"), content="true")
   // A Value as the top message, its JSON `count` arrays, each the only
   // element of the one before, around `last`. A Value and the ListValue
@@ -1219,8 +1205,7 @@ test "messages may nest 100 deep in the top one, and no deeper" {
     "error at \{pointer.to_string()}",
   )
   // Its words are those of a message nested too deep, which the
-  // maintainer confirmed as the code has them on 2026-12-17 (the
-  // sixty-first round of #275's answers, point 1, #331).
+  // maintainer confirmed as the code has them on 2026-12-17 (#331).
   assert_eq(
     encoded(dynamic_set, "google.protobuf.Value", lists(50, Json::array([]))),
     "error: \{pointer.to_string()}: nests messages deeper than 100",
@@ -1268,10 +1253,8 @@ test "messages may nest 100 deep in the top one, and no deeper" {
     "error at \{values.to_string()}",
   )
   // Its words are those of a message nested too deep, which the
-  // maintainer confirmed as the code has them on 2026-12-17 (the
-  // sixty-first round of #275's answers, point 1, #331), and on
-  // 2026-12-20 at write_any's copy, which raises it here (the sixty-sixth
-  // round of #275's answers, point 30, #331).
+  // maintainer confirmed as the code has them on 2026-12-17 (#331), and on
+  // 2026-12-20 at write_any's copy, which raises it here (#331).
   assert_eq(
     encoded(dynamic_set, "google.protobuf.Any", anys_json(100)),
     "error: \{values.to_string()}: nests messages deeper than 100",
@@ -1313,9 +1296,8 @@ test "messages may nest 100 deep in the top one, and no deeper" {
   // levels, for the Struct, its entry and the Value"
   // (docs/grpc/unmatched-and-refused-calls.md, "The decoder's limits").
   // That the encoder counts an entry as the decoder does is the
-  // maintainer's answer of 2026-12-24 (the sixty-eighth round of #275's
-  // answers, point 12, #542). `levels` objects of one member, `x`, around
-  // `last`:
+  // maintainer's answer of 2026-12-24 (#542). `levels` objects of one member,
+  // `x`, around `last`:
   fn objects(levels : Int32, last : Json) -> Json {
     let mut json = last
     for _ in 0..<levels {

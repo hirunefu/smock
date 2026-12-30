@@ -35,10 +35,8 @@ test "$not, $exists and $includes in a json condition are read at any value posi
 ///|
 test "a malformed operator in a json condition is a diagnostic at its JSON Pointer, and an unknown $ key suggests $$ for a literal key" {
   // Its problems `must be true or false` take a form that many fields
-  // share (docs/definition-files.md, "Checking a definitions directory";
-  // the use-case ledger's row M141). The maintainer confirmed its words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // share (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -93,13 +91,12 @@ test "a malformed operator in a json condition is a diagnostic at its JSON Point
   // `$exists` that is not `true` or `false` or a pattern that does not
   // compile, is reported only once that key is removed
   // (docs/definition-files/matching.md, "Negation and presence", which
-  // "Operators in json conditions" points to; round 55 of #275's answers,
-  // point 70). So each value of the first Stub has the one problem of its
-  // other key: `x` and `length`, plain keys; `$$x`, a literal key; `$ref`, a
-  // key that starts with `$` and is no operator. The second Stub has the
-  // same values without that key, and each has the problem of its
-  // operator's condition, at its JSON Pointer. Only the places are shown,
-  // in the order the file gives them.
+  // "Operators in json conditions" points to). So each value of the first
+  // Stub has the one problem of its other key: `x` and `length`, plain keys;
+  // `$$x`, a literal key; `$ref`, a key that starts with `$` and is no
+  // operator. The second Stub has the same values without that key, and each
+  // has the problem of its operator's condition, at its JSON Pointer. Only
+  // the places are shown, in the order the file gives them.
   inspect(
     stub_problem_places([
       stub_with(
@@ -243,10 +240,8 @@ test "$last in a json condition is read at any value position, takes any conditi
 ///|
 test "a malformed $last is a diagnostic at its JSON Pointer: beside another key, with a malformed condition inside, or outside a json condition" {
   // Its problems `must be true or false` take a form that many fields
-  // share (docs/definition-files.md, "Checking a definitions directory";
-  // the use-case ledger's row M141). The maintainer confirmed its words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // share (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(

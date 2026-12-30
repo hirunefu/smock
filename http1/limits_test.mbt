@@ -245,8 +245,7 @@ test "a declared Content-Length over the body limit gets 413 once the head has a
   // to the front of the buffer, or appends it after the GET where it just
   // fits; either way the parser takes out the GET and waits for the body
   // (Parser's documentation: "However the bytes are split into pieces, it
-  // takes out the same requests"). Found by reading the parser, for the
-  // twenty-second round of #275's answers (#433).
+  // takes out the same requests"). Found by reading the parser (#433).
   let post_after_get = (size : Int32) => {
     let head = "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 2147483580\r\n\r\n"
     fed_as(at_the_top, [get, head + "b".repeat(size - head.length())])
@@ -308,9 +307,9 @@ test "a chunked body gets 413 as soon as a chunk size takes it past the body lim
       // The parser takes a body limit of 2147483647 as 2147483646
       // (Parser::Parser's documentation: "A limit of 2^31 - 1, the largest
       // an Int32 holds, is taken as 2^31 - 2", which the maintainer
-      // confirmed on 2026-11-21, #324; the boundary ledger's L52). So a
-      // chunk size of 2147483646 is within it, and the parser waits for the
-      // chunk's data; a chunk size of 2147483647 is past it, and gets 413.
+      // confirmed on 2026-11-21, #324). So a chunk size of 2147483646 is
+      // within it, and the parser waits for the chunk's data; a chunk size of
+      // 2147483647 is past it, and gets 413.
       limited(@http1.Parser(body_limit=2147483647), chunked + "7ffffffe\r\n"),
       limited(@http1.Parser(body_limit=2147483647), chunked + "7fffffff\r\n"),
       limited(@http1.Parser(body_limit=0), chunked + "0\r\n\r\n"),

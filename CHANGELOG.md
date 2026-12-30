@@ -14,6 +14,13 @@ of each GitHub release include its section
   does. It printed nothing ([Commands](docs/commands.md#commands),
   [smock#451](https://github.com/hirunefu/smock/issues/451)).
 
+### Removed
+
+- `SMOCK_COVERAGE_DUMP`, an environment variable for smock's own tests,
+  which 0.5.0 added. smock ignores it now, and writes nothing more to
+  stdout as it exits
+  ([smock#564](https://github.com/hirunefu/smock/issues/564)).
+
 ### Fixed
 
 - `smock serve` starts on a system whose host name is not UTF-8. When a

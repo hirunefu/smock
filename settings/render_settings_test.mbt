@@ -123,10 +123,9 @@ test "render: --time takes an RFC 3339 date-time, in milliseconds since the Unix
   // more of its forms.
   // A date-time whose instant falls outside the years 0 to 9999 once its
   // offset is taken off is refused, with the words that a text that is no
-  // RFC 3339 date-time gets: the maintainer's fiftieth round of #275's
-  // answers (2026-12-02, point 4, #466) decided the refusal and confirmed
-  // the words, and docs/commands.md, smock render, says so. The instants:
-  // the first and the last inside, 0000-01-01T00:00:00.000Z
+  // RFC 3339 date-time gets: the maintainer decided the refusal and confirmed
+  // the words on 2026-12-02 (#466), and docs/commands.md, smock render, says
+  // so. The instants: the first and the last inside, 0000-01-01T00:00:00.000Z
   // (-62167219200000, GNU date's `date -u -d 0000-01-01T00:00:00Z +%s`
   // times 1000) and 9999-12-31T23:59:59.999Z (253402300799999, Python's
   // datetime), each also written with an offset; and outside them, a

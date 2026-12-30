@@ -247,7 +247,7 @@ test "uppercase, lowercase and trim take a number or a boolean as its text, and 
   // problem at column 3. (#511)
   // The words after the column, `lowercase() takes 1 argument, not <n>`,
   // are the code's, which the maintainer confirmed as the code has them on
-  // 2026-12-17 (the fifty-ninth round of #275's answers, point 38, #332).
+  // 2026-12-17 (#332).
   inspect(
     [
       rendered("${lowercase('42')}", input=spaced),
@@ -306,8 +306,7 @@ test "a case mapping that takes more bytes of UTF-8 than its text, and a trimmed
   // 1,048,577, an error. (#512)
   // The words after the pointer, `uppercase(): the result takes more than
   // 1 MiB`, as above, are the code's, which the maintainer confirmed as
-  // the code has them on 2026-12-17 (the fifty-ninth round of #275's
-  // answers, point 38, #332).
+  // the code has them on 2026-12-17 (#332).
   let exact = holding("ɐ".repeat(349525) + "a")
   let over = holding("ɐ".repeat(349525) + "aa")
   inspect(

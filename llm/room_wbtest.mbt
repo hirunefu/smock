@@ -34,21 +34,19 @@ fn room_text(
 
 ///|
 test "a capacity or a size hint is the sum of its counts, added without wrapping, and held at the largest Int32 where the sum passes it" {
-  // Source: room's doc comment, which the maintainer's fiftieth round of
-  // #275's answers asked for (point 8): `count`, `each` for each of
-  // `more`, and `fixed`, with `more` 0 and `each` 1 unless given, added in
-  // Int64 and capped, so that a sum that an Int32 does not hold gives the
-  // largest Int32, 2,147,483,647, and never a number below 0. The sums are
-  // worked by hand: 4 x 536,870,909 = 2,147,483,636, 4 x 536,870,910 =
-  // 2,147,483,640 and 4 x 536,870,911 = 2,147,483,644.
+  // Source: room's doc comment: `count`, `each` for each of `more`, and
+  // `fixed`, with `more` 0 and `each` 1 unless given, added in Int64 and
+  // capped, so that a sum that an Int32 does not hold gives the largest
+  // Int32, 2,147,483,647, and never a number below 0. The sums are worked by
+  // hand: 4 x 536,870,909 = 2,147,483,636, 4 x 536,870,910 = 2,147,483,640
+  // and 4 x 536,870,911 = 2,147,483,644.
   inspect(
     [
       // The calls of today's replies: a Chat stream of 3 pieces and 2 tool
-      // calls, a Responses stream of 1 piece and 2 tool calls (17, as the
-      // round's reading page gives it), a Messages stream of 1 piece and 2
-      // tool calls, the output of a reply with 2 tool calls, and the hint
-      // of the shortest Chat chunk: a head of 76 code units, the delta
-      // `{}` and 59 more.
+      // calls, a Responses stream of 1 piece and 2 tool calls (17), a
+      // Messages stream of 1 piece and 2 tool calls, the output of a reply
+      // with 2 tool calls, and the hint of the shortest Chat chunk: a head of
+      // 76 code units, the delta `{}` and 59 more.
       room_text(3, more=2, fixed=4),
       room_text(1, more=2, each=4, fixed=8),
       room_text(1, more=2, each=4, fixed=5),

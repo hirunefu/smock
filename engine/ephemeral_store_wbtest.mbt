@@ -24,10 +24,9 @@ test "deleting the last Ephemeral Stub of a Mock and Session, a reset and a relo
   // deleted, or a reset or a reload removes them, smock keeps nothing of
   // them, so Sessions that add Ephemeral Stubs and delete them again leave
   // nothing of them behind" (admin-api.md, Sessions and Ephemeral Stubs),
-  // the sentence that the maintainer chose on 2026-12-17 (the fifty-eighth
-  // round of #275's answers, point 16, #333). So the store keeps no
-  // Session of a Mock once that Session's last Ephemeral Stub of the Mock
-  // is gone, and no Mock once its last one is gone.
+  // the sentence that the maintainer chose on 2026-12-17 (#333). So the store
+  // keeps no Session of a Mock once that Session's last Ephemeral Stub of the
+  // Mock is gone, and no Mock once its last one is gone.
   let mocks =
     #|{ "mocks": [{ "name": "users", "default": true }, { "name": "orders", "hosts": ["orders.svc"] }],
   let stubs =

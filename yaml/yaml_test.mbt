@@ -223,8 +223,7 @@ test "a double-quoted scalar has the escapes of JSON and YAML" {
   // The message of each rejected pair: a high surrogate followed by a `\u`
   // escape outside the low surrogates (the first two), or by no `\u`
   // escape at all (the last). No document states its words; the
-  // maintainer confirmed them as the code has them on 2026-11-26 (the
-  // twenty-seventh round of #275's answers, #323).
+  // maintainer confirmed them as the code has them on 2026-11-26 (#323).
   inspect(
     each([
       "a: \"\\uD800\\uDBFF\"", "a: \"\\uD800\\uE000\"", "a: \"\\uD800\\xDC00\"",
@@ -358,8 +357,7 @@ test "comments run from a # after white space to the end of the line" {
   // The pointer of `a: 1\n"b"#c: 2` names the member before the key `b`,
   // whose `:` the parser has not read: "A key of a block mapping counts as
   // a node reached once the parser has read past the `:` after it"
-  // (`ParseError`; the thirty-fourth round of #275's answers, 2026-11-29,
-  // #323).
+  // (`ParseError`; #323).
   inspect(
     each([
       "key: \"value\"# invalid comment", "---\n[ a, b, c, ]#invalid\n", "---\n[ a, b, c,#invalid\n]\n",
@@ -687,13 +685,11 @@ test "flow collections are arrays and objects, and may span lines" {
   // though YAML 1.2.2 does not allow it: inside a flow collection that is a
   // node of a block collection, a line indented no more than that block
   // collection that starts with a closing `]` or `}`" (parse's
-  // documentation; #453, the thirty-third round of #275's answers,
-  // 2026-11-29, widened by the thirty-fourth). The rows below are
-  // the same with a `}`, at a nested mapping's indentation and below it,
-  // and in an item of a sequence. Each value is the one YAML 1.2.2 reads
-  // from the same text with its closing line indented one space more than
-  // the block collection (productions 69, 81, 137, 140 and 197), as the
-  // `yaml` package of npm, 2.8.1, reads it too.
+  // documentation; #453). The rows below are the same with a `}`, at a nested
+  // mapping's indentation and below it, and in an item of a sequence. Each
+  // value is the one YAML 1.2.2 reads from the same text with its closing
+  // line indented one space more than the block collection (productions 69,
+  // 81, 137, 140 and 197), as the `yaml` package of npm, 2.8.1, reads it too.
   inspect(
     both([
       "a: {\n  b: 1\n}", "a:\n  b: [\n    x\n  ]", "a:\n  b: {\n    c: 1\n}", "- [\n  x\n]",
@@ -717,26 +713,24 @@ test "flow collections are arrays and objects, and may span lines" {
   // is read as it would be with the line indented, so the line may go on
   // with more of an enclosing flow collection, as when `a: {b: {c: 1` is
   // followed by `}, d: 2}`, close two collections, as when `a: [[x` is
-  // followed by `]]`, or open another" (parse's documentation; #453, the
-  // thirty-fourth round of #275's answers, 2026-11-29). The first three
-  // rows are those; each value is the one YAML 1.2.2 reads from the same
-  // text with the closing line indented one space more than the mapping
-  // (productions 69, 81, 137, 138, 140 and 141), as the `yaml` package of
-  // npm, 2.8.1, reads it too. The documentation goes on: "Any other line of
-  // the flow collection is indented more than the block collection, unless
-  // it is a comment line or a blank line: one indented no more that starts
-  // with anything else, such as an entry, is rejected, as YAML 1.2.2
-  // rejects it". The last two rows are such lines, a line of entries and
-  // the line after a closing line: YAML 1.2.2 needs a space before either
-  // (`s-flow-line-prefix(1)`, productions 69 and 81), and npm's `yaml`
-  // 2.8.1 rejects both texts. The pointer is the last node the parser
+  // followed by `]]`, or open another" (parse's documentation; #453). The
+  // first three rows are those; each value is the one YAML 1.2.2 reads from
+  // the same text with the closing line indented one space more than the
+  // mapping (productions 69, 81, 137, 138, 140 and 141), as the `yaml`
+  // package of npm, 2.8.1, reads it too. The documentation goes on: "Any
+  // other line of the flow collection is indented more than the block
+  // collection, unless it is a comment line or a blank line: one indented no
+  // more that starts with anything else, such as an entry, is rejected, as
+  // YAML 1.2.2 rejects it". The last two rows are such lines, a line of
+  // entries and the line after a closing line: YAML 1.2.2 needs a space
+  // before either (`s-flow-line-prefix(1)`, productions 69 and 81), and npm's
+  // `yaml` 2.8.1 rejects both texts. The pointer is the last node the parser
   // reached (`ParseError`); the message is the one the unterminated test
   // below gives a flow sequence that is not closed.
   // No document states the words of "unterminated flow sequence"; the
   // maintainer confirmed them as the code has them on 2026-11-30, also for
   // such a line that starts with an entry, where a later line may close the
-  // collection, as in the fourth row (the thirty-fifth round of #275's
-  // answers, #323).
+  // collection, as in the fourth row (#323).
   inspect(
     both([
       "a: {b: {c: 1\n}, d: 2}", "a: [[x\n]]", "a: [[x\n], [z\n]]", "a: [\n  x,\nz\n ]",
@@ -854,8 +848,7 @@ test "one document may start with --- and end with ..." {
   // above the root, so the pointer is `""`. A flow collection may start
   // there (s-l+flow-in-block, production 197), as the last case shows.
   // No document states the words of these two messages; the maintainer
-  // confirmed them as the code has them on 2026-11-26 (the twenty-seventh
-  // round of #275's answers, #323).
+  // confirmed them as the code has them on 2026-11-26 (#323).
   inspect(
     each(["--- a: 1", "--- - a", "--- \"a\": 1", "--- [a]\n"]),
     content=(
@@ -914,8 +907,7 @@ fn as_value(values : Array[String]) -> String {
 test "booleans of YAML 1.1 and non-lowercase booleans and nulls must be quoted" {
   // No document states the words of "may be read as null; quote this
   // value", which `~`, `Null`, `NULL` and `nULL` get after the value quoted;
-  // the maintainer confirmed them as the code has them on 2026-11-29 (the
-  // thirty-third round of #275's answers, #323).
+  // the maintainer confirmed them as the code has them on 2026-11-29 (#323).
   inspect(
     as_value([
       "yes", "Yes", "YES", "yEs", "no", "No", "NO", "on", "On", "ON", "off", "Off",
@@ -1060,8 +1052,7 @@ test "numbers that are not in JSON syntax must be quoted" {
   // (lib/yaml/resolver.py) takes `[-+]?(?:[0-9][0-9_]*)\.[0-9_]*` and
   // `\.[0-9][0-9_]*`, each with an optional `[eE][-+][0-9]+`. So the part
   // after the point is digits, points and `_`, as the maintainer decided on
-  // 2026-11-26 (#275's twenty-seventh round), and each is rejected with
-  // "quote this value", as above.
+  // 2026-11-26, and each is rejected with "quote this value", as above.
   inspect(
     as_value([
       "685.230_15e+03", "685.230_15", "1.5_", "1._5", ".5_", "0._", "-1._5", "._5",
@@ -1086,8 +1077,7 @@ test "timestamps and the YAML 1.1 merge and value keys must be quoted" {
   // No document states the words of "may be read as a timestamp; quote
   // this value", "may be read as a merge key; quote this value" and "may be
   // read as a value key; quote this value", each after the value quoted;
-  // the maintainer confirmed them as the code has them on 2026-11-29 (the
-  // thirty-third round of #275's answers, #323).
+  // the maintainer confirmed them as the code has them on 2026-11-29 (#323).
   // `2001-12-14 21:59:43.10 -5` is a timestamp by the example of
   // yaml.org/type/timestamp.html ("space separated: 2001-12-14 21:59:43.10
   // -5"), not by its expression, which allows white space before the time
@@ -1115,7 +1105,7 @@ test "timestamps and the YAML 1.1 merge and value keys must be quoted" {
 test "the same values quoted are strings, and look-alikes that no YAML version types are strings too" {
   // No document states the words of "a block sequence must start on its own
   // line", which `-` gets; the maintainer confirmed them as the code has them
-  // on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // on 2026-11-26 (#323).
   inspect(
     as_value([
       "'yes'", "\"0x1F\"", "'2001-12-14'", "\"~\"", "yes!", "0X1F", "0xG", ".infinity",
@@ -1238,7 +1228,7 @@ test "the same values quoted are strings, and look-alikes that no YAML version t
 test "a plain key that is not a string in every YAML version must be quoted" {
   // No document states the words of "may be read as null; quote this key",
   // after the key quoted; the maintainer confirmed them as the code has
-  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #323).
+  // them on 2026-11-29 (#323).
   inspect(
     each([
       "on: x", "200: x", "true: x", "null: x", "~: x", "{yes: 1}", "'on': x",
@@ -1271,17 +1261,14 @@ test "malformed indentation gives an error at the last node reached, or a value 
   // mapping must start on its own line", "a block sequence must start on its
   // own line" and "a leading empty line of a block scalar has more spaces
   // than its first line"; the maintainer confirmed them as the code has them
-  // on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
-  // No document states the words of "unexpected content; check the
-  // indentation" either; the maintainer confirmed them as the code has them
-  // on 2026-11-28 (the thirty-first round of #275's answers, #323).
+  // on 2026-11-26 (#323). No document states the words of "unexpected
+  // content; check the indentation" either; the maintainer confirmed them as
+  // the code has them on 2026-11-28 (#323).
   // No document states the words of "bad indentation" and "expected a key
   // followed by ':'" either; the maintainer confirmed them as the code has
-  // them on 2026-11-29 (the thirty-third round of #275's answers, #323).
-  // The pointer of `a: 1\nb` names the member `a`, since `b` has no `:`:
-  // "A key of a block mapping counts as a node reached once the parser has
-  // read past the `:` after it" (`ParseError`; the thirty-fourth round of
-  // #275's answers, 2026-11-29, #323).
+  // them on 2026-11-29 (#323). The pointer of `a: 1\nb` names the member `a`,
+  // since `b` has no `:`: "A key of a block mapping counts as a node reached
+  // once the parser has read past the `:` after it" (`ParseError`; #323).
   inspect(
     each([
       "a:\n  b: 1\n c: 2", "a:\n    b: 1\n  c: 2", "stubs:\n  - id: a\n     mock: m",
@@ -1362,9 +1349,8 @@ test "malformed indentation gives an error at the last node reached, or a value 
   // production 211), so the text is an error, at the whole document, the
   // last node reached (`ParseError`); PyYAML 6.0.3 refuses both texts
   // too. No document states the message; the maintainer confirmed its words
-  // as the code has them on 2026-11-28 (the thirty-first round of #275's
-  // answers, #323), as for the first inspect of this test, so each row
-  // shows the pointer and then the message.
+  // as the code has them on 2026-11-28 (#323), as for the first inspect of
+  // this test, so each row shows the pointer and then the message.
   let pointer = (text : String) => {
     try @yaml.parse(text) catch {
       @yaml.ParseError(pointer~, message~) =>
@@ -1382,11 +1368,10 @@ test "malformed indentation gives an error at the last node reached, or a value 
   )
   // The pointer of a syntax error is the last node the parser reached, which
   // need not be the deepest: "For a syntax error, it names the last node the
-  // parser reached" (`ParseError`; the thirty-fifth round of #275's answers,
-  // 2026-11-30, #323). In each row the parser reaches a deeper node before a
-  // shallower one, and then fails: `/a/b` before `/c`, `/a/0/0` before
-  // `/a/1`, and `/0/1/0` before `/1`. The messages are those of the first
-  // inspect of this test and of the unterminated test below.
+  // parser reached" (`ParseError`; #323). In each row the parser reaches a
+  // deeper node before a shallower one, and then fails: `/a/b` before `/c`,
+  // `/a/0/0` before `/a/1`, and `/0/1/0` before `/1`. The messages are those
+  // of the first inspect of this test and of the unterminated test below.
   inspect(
     both(["a:\n  b: 1\nc: 2\nd", "a: [[1], 2, ", "- [1, [2]]\n- 3\nx"]),
     content=(
@@ -1408,7 +1393,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // No document states the words of "tabs are not allowed in indentation" and
   // "a leading empty line of a block scalar has more spaces than its first
   // line"; the maintainer confirmed them as the code has them on 2026-11-26
-  // (the twenty-seventh round of #275's answers, #323).
+  // (#323).
   inspect(
     each([
       "a:\n\tb: 1", "a:\n  \tb: 1", "- a\n\t- b", "a: |\n\tx", "a:\tb", "a: [1,\t2]",
@@ -1631,10 +1616,9 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // Elsewhere a tab at the start of a line is read: "Inside a flow
   // collection, and on a continuation line of a plain or quoted scalar, a
   // tab after the spaces that the line must start with is read as
-  // separation, as YAML 1.2.2 reads it" (parse's documentation; the
-  // thirty-fourth round of #275's answers, 2026-11-29, #323). The first
-  // five rows are those, and each value is YAML 1.2.2's: such a line starts
-  // with `s-flow-line-prefix(n)`, which is `s-indent(n)` and then
+  // separation, as YAML 1.2.2 reads it" (parse's documentation; #323). The
+  // first five rows are those, and each value is YAML 1.2.2's: such a line
+  // starts with `s-flow-line-prefix(n)`, which is `s-indent(n)` and then
   // `s-separate-in-line`, white space that may hold a tab (production 69),
   // with n = 1 under the key `a` and n = 0 at the top. It is the line
   // prefix inside a flow sequence or mapping (`s-separate-lines`,
@@ -1677,8 +1661,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
   // though its tab comes before the space that the scalar's next line must
   // start with: "A line of white space between two lines of text of a plain
   // or quoted scalar is read as an empty line of the scalar, wherever its
-  // tabs are" (parse's documentation; the thirty-fifth round of #275's
-  // answers, 2026-11-30, #453). The rows are the round's `a: x`, a line of a
+  // tabs are" (parse's documentation; #453). The rows are `a: x`, a line of a
   // tab and ` y`, the same in a double-quoted and a single-quoted scalar,
   // and in a flow sequence. YAML 1.2.2 refuses each, since the line is no
   // `l-empty(1,FLOW-IN)` (production 70), and reads the same text with that
@@ -1713,7 +1696,7 @@ test "tabs in indentation give an error; tabs elsewhere are white space" {
 test "unterminated quotes and flow collections give an error at the last node reached" {
   // No document states the words of "unterminated flow sequence" and
   // "unterminated flow mapping"; the maintainer confirmed them as the code
-  // has them on 2026-11-30 (the thirty-fifth round of #275's answers, #323).
+  // has them on 2026-11-30 (#323).
   inspect(
     each([
       "a: \"abc", "a: 'abc", "a: \"abc\nb: 1", "a: 'abc\n\n", "a: [1, 2", "a: {x: 1",
@@ -1740,8 +1723,7 @@ test "unterminated quotes and flow collections give an error at the last node re
   // documents.
   // In the third, that node is the key `x`, though no `:` follows it: "a
   // key of a flow mapping [counts as a node reached] as soon as the key is
-  // read" (`ParseError`; the thirty-fourth round of #275's answers,
-  // 2026-11-29, #323).
+  // read" (`ParseError`; #323).
   inspect(
     each(["a: [1}", "a: {x: 1]", "a: {\"x\" 1}"]),
     content=(
@@ -1756,8 +1738,8 @@ test "unterminated quotes and flow collections give an error at the last node re
   // production 62), and the value its closing quote (production 109). The
   // message is the one the first rows give for an unterminated
   // double-quoted value. No document states its words; the maintainer
-  // confirmed them as the code has them on 2026-11-26 (the twenty-seventh
-  // round of #275's answers, #323), for this case and the first rows.
+  // confirmed them as the code has them on 2026-11-26 (#323), for this case
+  // and the first rows.
   inspect(
     each(["a: \"x\\"]),
     content=(
@@ -1771,7 +1753,7 @@ test "empty values, empty documents and stray indicators give an error" {
   // No document states the words of "a key must be a plain or quoted scalar"
   // and "invalid escape: a high surrogate must be followed by a low
   // surrogate"; the maintainer confirmed them as the code has them on
-  // 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // 2026-11-26 (#323).
   inspect(
     each([
       "", "# only a comment\n", "---\n", "a:", "a:\nb: 1", "- ", "-\n- b", "{a: }",
@@ -1836,8 +1818,8 @@ test "empty values, empty documents and stray indicators give an error" {
   // modes, with the message above, at the last node reached (the member
   // before it, or the whole document for a flow mapping's first key). No
   // document states the message's words; the maintainer confirmed them as
-  // the code has them on 2026-11-26 (the twenty-seventh round of #275's
-  // answers, #323), in these places and in the rows above.
+  // the code has them on 2026-11-26 (#323), in these places and in the rows
+  // above.
   inspect(
     both(["a: 1\n[b]: 2", "a: 1\n{b: 1}: 2", "{[a]: 1}", "{a: 1, {b: 1}: 2}"]),
     content=(
@@ -1863,7 +1845,7 @@ test "line breaks may be CRLF or CR; a byte order mark may start the text; other
   // as an escape in a double-quoted value", which U+FFFE and U+FFFF get too,
   // and "U+<hex> is a line break in YAML 1.1 only; write it as an escape in a
   // double-quoted value"; the maintainer confirmed them as the code has them
-  // on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
+  // on 2026-11-26 (#323).
   let cases = [
     ("CRLF", "a: 1\r\nb: |\r\n  x\r\n"),
     ("CR", "a: 1\rb: 2"),
@@ -1962,13 +1944,12 @@ test "line breaks may be CRLF or CR; a byte order mark may start the text; other
   // nb-char, which excludes it (production 27). Two marks at the start are
   // two document prefixes in YAML 1.2.2 (production 211), and PyYAML reads
   // the second as text. So that the safe subset reads no text that parsers
-  // read differently, the maintainer decided on 2026-11-26 (#437, the
-  // twenty-seventh round of #275's answers) that a mark outside quotes that
-  // is not the text's first character is rejected: a second mark at the
-  // start, and a mark inside a document. The pointer is the last node
-  // reached, as `ParseError` documents. The maintainer confirmed the
-  // message's words as the code has them on 2026-11-28 (the thirtieth
-  // round of #275's answers, #437). Inside quotes, the mark is text.
+  // read differently, the maintainer decided on 2026-11-26 (#437) that a mark
+  // outside quotes that is not the text's first character is rejected: a
+  // second mark at the start, and a mark inside a document. The pointer is
+  // the last node reached, as `ParseError` documents. The maintainer
+  // confirmed the message's words as the code has them on 2026-11-28 (#437).
+  // Inside quotes, the mark is text.
   let visible = (text : String) => {
     text.replace_all(old="\u{FEFF}", new="<U+FEFF>")
   }
@@ -2054,8 +2035,7 @@ fn message(text : String) -> String {
 ///|
 test "nesting as deep as the JSON parser allows gives a value; deeper nesting gives an error" {
   // No document states the words of "nesting is deeper than 1024 levels"; the
-  // maintainer confirmed them as the code has them on 2026-11-26 (the
-  // twenty-seventh round of #275's answers, #323).
+  // maintainer confirmed them as the code has them on 2026-11-26 (#323).
   // The JSON parser allows 1024 nested collections.
   let flow = (depth : Int32) => "[".repeat(depth) + "]".repeat(depth)
   assert_eq(@yaml.parse(flow(1024)), @json.parse(flow(1024)))
@@ -2063,8 +2043,7 @@ test "nesting as deep as the JSON parser allows gives a value; deeper nesting gi
   // The next two texts break a second rule as well: their collections are
   // never closed. They get the nesting error all the same: "A text nested
   // more deeply than 1024 collections gets the nesting error even when its
-  // collections are not closed" (parse's documentation; the thirty-fourth
-  // round of #275's answers, 2026-11-29, #323).
+  // collections are not closed" (parse's documentation; #323).
   inspect(
     message("[".repeat(100_000)),
     content="nesting is deeper than 1024 levels",
@@ -2079,7 +2058,7 @@ test "nesting as deep as the JSON parser allows gives a value; deeper nesting gi
   // (parse's documentation, the same rule): such a character after the
   // collection one too deep is reported instead. The messages are those
   // the test of control characters above gives, whose words the maintainer
-  // confirmed on 2026-11-26 (the twenty-seventh round of #275's answers).
+  // confirmed on 2026-11-26.
   inspect(
     message("[".repeat(1100) + "\u{1}") +
     "\n" +
@@ -2146,11 +2125,9 @@ test "nesting as deep as the JSON parser allows gives a value; deeper nesting gi
 ///|
 test "very long scalars and collections give a value, or an error when unterminated" {
   // No document states the words of "unterminated double-quoted value"; the
-  // maintainer confirmed them as the code has them on 2026-11-26 (the
-  // twenty-seventh round of #275's answers, #323).
+  // maintainer confirmed them as the code has them on 2026-11-26 (#323).
   // No document states the words of "unterminated flow sequence" either;
-  // the maintainer confirmed them as the code has them on 2026-11-30 (the
-  // thirty-fifth round of #275's answers, #323).
+  // the maintainer confirmed them as the code has them on 2026-11-30 (#323).
   let long = "x".repeat(1_000_000)
   let length = (text : String) => {
     match @yaml.parse(text) {
@@ -2232,10 +2209,10 @@ test "every other plain scalar is a string" {
   // exponent after them, are strings: docs/definition-files.md, "Points
   // with no digit are strings too, with or without a sign before them and
   // an exponent after them, such as `.`, `..`, `+.`, `.e+1` or `.e3`", as
-  // the maintainer decided on 2026-11-26 (#275's twenty-seventh round).
-  // YAML 1.1's float pattern (yaml.org/type/float.html) matches all of these
-  // but `.e3`, and YAML 1.2.2's core schema (section 10.3.2) types none, its
-  // float needing a digit.
+  // the maintainer decided on 2026-11-26. YAML 1.1's float pattern
+  // (yaml.org/type/float.html) matches all of these but `.e3`, and YAML
+  // 1.2.2's core schema (section 10.3.2) types none, its float needing a
+  // digit.
   inspect(
     as_value([".", "..", "...", "+.", "-..", ".e+1", "-.E-5", ".e3"]),
     content=(

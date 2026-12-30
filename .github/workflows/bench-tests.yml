@@ -1,6 +1,6 @@
-# Tests scripts/gke-bench.sh, the GKE run of the benchmark that the merge
-# checklist uses (docs/merging-into-main.md), against fake gcloud, kubectl
-# and docker commands (bench/test_gke_script.py). Nothing reaches a cloud.
+# Tests scripts/gke-bench.sh, the GKE run of the benchmark before a release
+# (docs/releasing.md), against fake gcloud, kubectl and docker commands
+# (bench/test_gke_script.py). Nothing reaches a cloud.
 #
 # The tests take about four minutes and read only the files listed under
 # paths below (the script, the two scripts and the Dockerfile it runs or

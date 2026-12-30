@@ -146,10 +146,8 @@ test "details with OK are a load error, since gRPC sends them only with an error
   // (docs/definition-files/grpc.md, "gRPC error details").
   //
   // Its problems `must be an array` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M139). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     grpc_details(
       (
@@ -255,13 +253,12 @@ test "a templated detail is a structured template, whose @type is looked up at l
   // template until that problem is fixed (docs/definition-files/grpc.md,
   // "gRPC error details"), so a template in it that does not parse, here
   // an unclosed `${`, is no problem of its own yet. The maintainer
-  // confirmed this as the code has it on 2026-12-05 (the fifty-fourth round
-  // of #275's answers, point 35, #469). Each detail below has one such
-  // problem: it is a string, it has no "@type", its "@type" names a type
-  // the set lacks, or it is no type URL. So each gives one problem, at the
-  // detail or at its "@type", and none at the template. The last response
-  // is the same detail with a "@type" that names a type of the set, whose
-  // template is read and is the problem.
+  // confirmed this as the code has it on 2026-12-05 (#469). Each detail below
+  // has one such problem: it is a string, it has no "@type", its "@type"
+  // names a type the set lacks, or it is no type URL. So each gives one
+  // problem, at the detail or at its "@type", and none at the template. The
+  // last response is the same detail with a "@type" that names a type of the
+  // set, whose template is read and is the problem.
   inspect(
     detail_problem_places(
       (

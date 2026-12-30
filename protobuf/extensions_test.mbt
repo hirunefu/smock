@@ -300,7 +300,7 @@ test "an extension follows the syntax of the file that declares it: one of a pro
   // p.label, of the proto3 file, may not. The words are the template `the
   // field <name> holds octets that are not UTF-8`, which the maintainer
   // confirmed as the code has them on 2026-12-20, as one text with all its
-  // instances (the sixty-sixth round of #275's answers, point 25, #331).
+  // instances (#331).
   inspect(
     decoded(b"\xaa\x06\x01\xff"),
     content="error: octet 2: the field label holds octets that are not UTF-8",
@@ -321,9 +321,8 @@ test "an extension declared in an editions file is neither decoded nor encoded, 
   // MessageSets", and encode_json does not encode "types and extensions of
   // editions files, not yet". No document states the words of the two
   // errors; the maintainer confirmed them as the code has them on
-  // 2026-12-26 (the seventieth round of #275's answers, point 7, #331).
-  // The bug #551, which quotes both texts, is open: if its answer changes
-  // one of them, the maintainer is asked about it again.
+  // 2026-12-26 (#331). The bug #551, which quotes both texts, is open: if its
+  // answer changes one of them, the maintainer is asked about it again.
   inspect(
     decoded(edition_extensions_set, "shop.Order", b"\x08\x07"),
     content="error: octet 0: the extension shop.edition.counts is declared in an editions file, which smock does not decode yet",
@@ -411,8 +410,7 @@ test "groups count as messages toward the depth of 100, decoded and encoded" {
   // The 101st group, at the pointer of the value that holds it. The words
   // are those of a message nested too deep, which the maintainer confirmed
   // as the code has them on 2026-12-20 at encoded_message's copy, which
-  // raises them here (the sixty-sixth round of #275's answers, point 30,
-  // #331).
+  // raises them here (#331).
   let pointer = StringBuilder()
   for _ in 0..<101 {
     pointer.write_string("/g")

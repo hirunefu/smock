@@ -219,7 +219,7 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
   // rendered body is, on its own, ...: at most 1 MiB of compact JSON". No
   // document states the words of `the rendered value takes more than 1
   // MiB`; the maintainer confirmed them as the code has them on 2026-12-26
-  // (the seventieth round of #275's answers, point 5, #332).
+  // (#332).
   inspect(
     [
       value(
@@ -270,8 +270,7 @@ test "the value of a Variable is bounded as a rendered body is, and says so" {
   // the value. (#513)
   // The count stops growing at 2^40, so the message gives at least
   // 1099511627776 times: the whole line as the code has it, which the
-  // maintainer confirmed on 2026-12-17 (the fifty-ninth round of #275's
-  // answers, point 5, #332).
+  // maintainer confirmed on 2026-12-17 (#332).
   let mut nest : Json = Json::number(1)
   for name in ["e", "d", "c", "b", "a"] {
     nest = Json::object({
@@ -383,10 +382,9 @@ test "the next rendering for a request reads its own Variables, draws on from th
   // templates.md, Missing values and render errors: "A response rendered
   // after a Stub's Variables or writes gives the same messages about its
   // bounds as any other response", the sentence that the maintainer chose
-  // on 2026-12-17 (the fifty-ninth round of #275's answers, point 4, #332).
-  // The engine renders such a response in a `next()`. So with `more=x`,
-  // `loops` run past the bound in a `next()` gives the message it gives in
-  // a `Context::new`. The words are not pinned.
+  // on 2026-12-17 (#332). The engine renders such a response in a `next()`.
+  // So with `more=x`, `loops` run past the bound in a `next()` gives the
+  // message it gives in a `Context::new`. The words are not pinned.
   let message = (context : @template.Context) => {
     ignore(
       loops.render(context) catch {

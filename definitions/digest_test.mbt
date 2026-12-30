@@ -76,10 +76,9 @@ test "the digest is the same whether it is computed at once or in steps of any s
   // doc comment), so a budget of 0 or below still gives the digest, after
   // at most one step a byte: 1,390 steps for this set. The loop stops there,
   // so a digester that hashed nothing would show `none`, not run on.
-  // A budget below 1 is taken as 1 (the same doc comment, as the
-  // maintainer's fifty-fourth round of #275's answers had it say,
-  // 2026-12-05, point 36, #467), so such a step hashes one byte, as a step
-  // of the budget 1 above does: the digest comes in exactly 1,390 steps.
+  // A budget below 1 is taken as 1 (the same doc comment; #467), so such a
+  // step hashes one byte, as a step of the budget 1 above does: the digest
+  // comes in exactly 1,390 steps.
   inspect(
     [0, -1, @int.MIN_VALUE]
     .map(budget => {

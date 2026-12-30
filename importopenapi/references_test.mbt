@@ -117,10 +117,8 @@ test "a $ref in a response other than the main one is followed too, and one that
 ///|
 test "a problem in a referenced part is reported where it is written, once however many references reach it, and operations reached through a Path Item $ref keep the order of the path keys; a $ref that names a Reference Object is followed on" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
-  // ledger's row M154). The maintainer confirmed their words as the code
-  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-  // point 14, #335).
+  // (docs/importing-openapi.md, "Problems and exit codes"). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (#335).
   inspect(
     stubs_of(
       (
@@ -592,24 +590,21 @@ test "$id at the root of the document and 3.2's $self are ignored: a reference n
 test "references in parts the converter does not read are not followed, and a broken one there is no error: request bodies, parameters, security, callbacks, webhooks, links, 1xx responses, unreached components, and $ref where OpenAPI allows no Reference Object" {
   // Its warnings `webhooks are not imported: <reason>` and `callbacks are
   // not imported` read as docs/openapi/what-is-generated.md says below its
-  // table (the use-case ledger's rows M156 and M157). The maintainer
-  // confirmed their words as the code has them on 2026-12-11 (the
-  // fifty-seventh round of #275's answers, point 14, #335).
+  // table. The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (#335).
   //
   // `/c`: in 3.1 and 3.2, a oneOf or anyOf branch that is only null by its
-  // own keywords is among these parts (References and bundling): the
-  // maintainer's fifty-fourth round of #275's answers, point 18, and the
-  // fifty-fifth, point 9, which has the converter skip such a branch before
-  // its $ref is followed (#480). So a broken $ref there is no error, and
-  // other.json, a file under --ref-dir that is not given, is not asked for:
-  // the conversion needs no document. "Of a branch that a schema along its
-  // chain of `$ref`s makes only null, only the `$ref`s that lead to that
-  // schema are followed" (References and bundling; Composed schemas: "The
-  // chain ends at the first schema at which the keywords read so far are
-  // only null"): e's branch names NullBroken, whose own $ref names nothing,
-  // f's branch names Null beside a property whose $ref names nothing, and
-  // g's names NullFile, whose own $ref names other.json; none is an error,
-  // and other.json is not asked for.
+  // own keywords is among these parts (References and bundling), and the
+  // converter skips such a branch before its $ref is followed (#480). So a
+  // broken $ref there is no error, and other.json, a file under --ref-dir
+  // that is not given, is not asked for: the conversion needs no document.
+  // "Of a branch that a schema along its chain of `$ref`s makes only null,
+  // only the `$ref`s that lead to that schema are followed" (References and
+  // bundling; Composed schemas: "The chain ends at the first schema at which
+  // the keywords read so far are only null"): e's branch names NullBroken,
+  // whose own $ref names nothing, f's branch names Null beside a property
+  // whose $ref names nothing, and g's names NullFile, whose own $ref names
+  // other.json; none is an error, and other.json is not asked for.
   inspect(
     stubs_of(
       (
@@ -704,17 +699,16 @@ test "references in parts the converter does not read are not followed, and a br
   // files that its other `$ref`s name are asked for and read, and count
   // toward the limits of 1,000 documents and 64 MiB, but none of their
   // problems is reported once the branch is skipped" (References and
-  // bundling; the maintainer's fifty-fifth round of #275's answers, points
-  // 30 and 47, #480). So a branch whose $ref names Y in a.json, which is
-  // only null, beside an allOf whose $ref names b.json, is read as taken in
-  // round 1, which asks for a.json, then b.json: "the schema it names is
-  // merged whole at the `$ref`'s place [...], so its branches come before
-  // those of an `allOf` beside the `$ref`" (Keywords beside a $ref). In
-  // round 2 the branch is only null, so the sample is the next branch's,
-  // true (Composed schemas), and b.json, given or missing, gives no
-  // problem. With a.json given before round 1, b.json is not asked for. In
-  // 3.0, the keywords beside a $ref are ignored (Keywords beside a $ref),
-  // so b.json is not asked for either.
+  // bundling; #480). So a branch whose $ref names Y in a.json, which is only
+  // null, beside an allOf whose $ref names b.json, is read as taken in round
+  // 1, which asks for a.json, then b.json: "the schema it names is merged
+  // whole at the `$ref`'s place [...], so its branches come before those of
+  // an `allOf` beside the `$ref`" (Keywords beside a $ref). In round 2 the
+  // branch is only null, so the sample is the next branch's, true (Composed
+  // schemas), and b.json, given or missing, gives no problem. With a.json
+  // given before round 1, b.json is not asked for. In 3.0, the keywords
+  // beside a $ref are ignored (Keywords beside a $ref), so b.json is not
+  // asked for either.
   let null_in_a = fn(openapi : String) {
     (
       $|openapi: \{openapi}
@@ -776,13 +770,12 @@ test "references in parts the converter does not read are not followed, and a br
         #|
       ),
     )
-    // "Once the branch is skipped" (point 47): when a file along the chain
-    // cannot be read, the branch is not skipped, but taken, and every
-    // problem is reported. A file that cannot be read "is an error at each
-    // `$ref` that names it" (References to other files), so with a.json and
-    // b.json both missing, round 1 asks for both, then each is an error at
-    // the $ref that names it, and nothing is written (Problems and exit
-    // codes).
+    // "Once the branch is skipped": when a file along the chain cannot be
+    // read, the branch is not skipped, but taken, and every problem is
+    // reported. A file that cannot be read "is an error at each `$ref` that
+    // names it" (References to other files), so with a.json and b.json both
+    // missing, round 1 asks for both, then each is an error at the $ref that
+    // names it, and nothing is written (Problems and exit codes).
     inspect(
       in_rounds([root], render=sampled),
       content=(
@@ -815,8 +808,7 @@ test "references in parts the converter does not read are not followed, and a br
     ),
   )
   // The files that such a branch's other $refs name "count toward the
-  // limits of 1,000 documents and 64 MiB" (as above; the maintainer's
-  // fifty-fifth round of #275's answers, point 50, #480), and "At most
+  // limits of 1,000 documents and 64 MiB" (as above; #480), and "At most
   // 1,000 documents are read, the document given included [...]. Passing
   // either is an error" (Limits). So in 3.1, a branch whose $ref names
   // a.json's Y, beside an allOf whose $refs name f0.json, f1.json and so

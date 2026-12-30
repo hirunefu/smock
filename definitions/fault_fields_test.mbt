@@ -51,9 +51,8 @@ test "delays, reset, close and partial connection Faults and seeds are read as t
 test "an invalid probability, duration, sigma or seed is a diagnostic at its JSON Pointer" {
   // Its problems `must be an integer from <a> to <b>` take a form that
   // many fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's row M142). The maintainer confirmed
-  // its words as the code has them on 2026-12-11 (the fifty-seventh round
-  // of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed its words as the code has them on
+  // 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -107,18 +106,16 @@ test "an invalid probability, duration, sigma or seed is a diagnostic at its JSO
 test "a malformed fault, delay or connection Fault is a diagnostic at its JSON Pointer" {
   // Its problems `must be an object` and `needs "<name>"` take forms that
   // many fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's rows M138 and M143). The maintainer
-  // confirmed their words as the code has them on 2026-12-11 (the
-  // fifty-seventh round of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (#334).
   //
   // Its delays with no distribution or more than one get the words of
   // docs/definition-files/faults.md, "Delays": "A delay that gives no
   // distribution gets `needs one of "fixed", "uniform" and "lognormal"`.
   // One that gives more than one gets, for example, `has "fixed" and
-  // "uniform"; give exactly one of "fixed", "uniform" and "lognormal"`"
-  // (the use-case ledger's rows M144 and M145). The maintainer confirmed
-  // these words as the code has them on 2026-12-11 (the fifty-seventh
-  // round of #275's answers, point 14, #334).
+  // "uniform"; give exactly one of "fixed", "uniform" and "lognormal"`". The
+  // maintainer confirmed these words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     stub_problems([
       stub_with("a", "\"fault\": [\"delay\"]"),
@@ -192,10 +189,8 @@ test "a malformed fault, delay or connection Fault is a diagnostic at its JSON P
 ///|
 test "a Stub has at most one connection Fault kind" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -227,10 +222,8 @@ test "a Stub has at most one connection Fault kind" {
 test "a uniform delay's min must not exceed its max" {
   // Source: docs/definition-files/faults.md, "Delays": "A `uniform` whose
   // `min` exceeds its `max` gets, at the `uniform`, `"min" (150) must not
-  // exceed "max" (50)`, which gives the two values" (the use-case
-  // ledger's row M146). The maintainer confirmed these words as the code
-  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-  // point 14, #334).
+  // exceed "max" (50)`, which gives the two values". The maintainer confirmed
+  // these words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -253,11 +246,9 @@ test "a delay or a wait that gives more than one distribution is told those it g
   // exactly one of "fixed", "uniform" and "lognormal"`, "which names those
   // it gives in the order `fixed`, `uniform`, `lognormal`, whatever order
   // the file writes them in"; docs/definition-files/llm-responses.md,
-  // "Timing": such a wait gets "a delay's words". The use-case ledger's
-  // row M145. The maintainer confirmed these words as the code has them
-  // on 2026-12-11 (the fifty-seventh round of #275's answers, point 14,
-  // #334). Each Stub writes its distributions in another order than that
-  // one.
+  // "Timing": such a wait gets "a delay's words". The maintainer confirmed
+  // these words as the code has them on 2026-12-11 (#334). Each Stub writes
+  // its distributions in another order than that one.
   inspect(
     stub_problems([
       stub_with(

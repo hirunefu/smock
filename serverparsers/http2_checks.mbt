@@ -4,7 +4,7 @@
 // refuses"): whether HTTP/1.1's rules refuse it, and the body length its
 // `content-length` declares. They use no moonhttp type, only smock's own
 // view of the request, `http1`'s public checks and `definitions`' Host
-// normalisation (ADR 0006); `server` maps the stream's fields onto that view
+// normalisation (ADR 0007); `server` maps the stream's fields onto that view
 // and refuses the stream.
 
 ///|

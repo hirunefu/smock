@@ -147,10 +147,8 @@ test "a [full.name] key that names no extension of the set, or one that extends 
     // gets `must be a string of Unicode text`, then what it is a value of
     // (docs/grpc/messages.md, "Conditions on the message": "A literal for a
     // value of a `string` field, an element of a repeated one or a map's
-    // value included, that is not a string gets [...]"; the use-case
-    // ledger's row M150). The maintainer confirmed these words as the code
-    // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-    // point 14, #334).
+    // value included, that is not a string gets [...]"). The maintainer
+    // confirmed these words as the code has them on 2026-12-11 (#334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
       #|a.yaml: /stubs/0/response/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
@@ -170,12 +168,11 @@ test "a [full.name] key that names no extension of the set, or one that extends 
   // name in brackets: like a key with one bracket, it names no field, and
   // gets the problem for a key that names no field, in a condition and in a
   // reply. The maintainer confirmed this as the code has it on 2026-12-05
-  // (the fifty-fourth round of #275's answers, point 38, #469). That round
-  // names the condition; for the reply, docs/grpc/messages.md says "A key
-  // in brackets, in a condition or a reply, must name an extension"
-  // ("Extensions") and "A key that names no field is a problem" ("The
-  // reply"), and docs/definition-files/grpc.md's reply example words it
-  // (`/stubs/0/response/json/mesage: is not a field of
+  // (#469). That decision names the condition; for the reply,
+  // docs/grpc/messages.md says "A key in brackets, in a condition or a reply,
+  // must name an extension" ("Extensions") and "A key that names no field is
+  // a problem" ("The reply"), and docs/definition-files/grpc.md's reply
+  // example words it (`/stubs/0/response/json/mesage: is not a field of
   // helloworld.HelloReply`, "gRPC Stubs").
   inspect(
     shop_conditions(
@@ -200,9 +197,8 @@ test "a method whose types are extended from an editions file is a load error, a
   // extensions declared in editions files extend, "the problem names one
   // of them, the one with the lowest field number, [...] and the file that
   // declares it", with the example of
-  // shop.edition.counts (the use-case ledger's row M149). The maintainer
-  // confirmed these words as the code has them on 2026-12-11 (the
-  // fifty-seventh round of #275's answers, point 14, #334).
+  // shop.edition.counts. The maintainer confirmed these words as the code has
+  // them on 2026-12-11 (#334).
   inspect(
     shop_conditions(
       (
@@ -261,7 +257,7 @@ test "a method whose types are extended from an editions file is a load error, a
   // edition.proto extends in box.proto's set. The words name the type
   // reached, as the problem for a type of an editions file that a method
   // reaches does. The maintainer confirmed this text as the code has it on
-  // 2026-12-05 (the fifty-fourth round of #275's answers, point 37, #468).
+  // 2026-12-05 (#468).
   inspect(
     shop_conditions(
       (
@@ -433,12 +429,11 @@ test "of the extensions of a type that editions files declare, the problem names
   // is neither of an editions file nor a MessageSet, but that extensions
   // declared in editions files extend, the problem names one of them, the
   // one with the lowest field number, whatever order the files declare them
-  // in, and the file that declares it" (the use-case ledger's row M149).
-  // shop.Order is of shop.proto, proto2, and is no MessageSet.
-  // edition.proto declares `late`, 121, before `early`, 120, and
-  // plain.proto's `low`, 110, is not declared in an editions file. The
-  // maintainer confirmed these words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // in, and the file that declares it". shop.Order is of shop.proto, proto2,
+  // and is no MessageSet. edition.proto declares `late`, 121, before `early`,
+  // 120, and plain.proto's `low`, 110, is not declared in an editions file.
+  // The maintainer confirmed these words as the code has them on 2026-12-11
+  // (#334).
   let yaml =
     #|mocks: [{ name: shop, grpc: { descriptorSet: shop.binpb } }]
     #|stubs:

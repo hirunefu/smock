@@ -21,11 +21,10 @@ fn stop_hex(start : Int32, end : Int32, size_limit : Int32) -> String {
 
 ///|
 test "the head scan's shortcuts stop at the end of the bytes held or at the header size limit past the head's start, whichever comes first, without wrapping up to the largest Int32" {
-  // Source: shortcut_stop's doc comment, which the maintainer's
-  // twenty-fourth round of #275's answers asked for (#435): the bound is
-  // the smaller of `end` and `start + size_limit`, for any `start` and
-  // `end` that are not negative and any limit, and the sum is made only
-  // when it is at most `end`, so it cannot pass the largest Int32.
+  // Source: shortcut_stop's doc comment (#435): the bound is the smaller of
+  // `end` and `start + size_limit`, for any `start` and `end` that are not
+  // negative and any limit, and the sum is made only when it is at most
+  // `end`, so it cannot pass the largest Int32.
   inspect(
     [
       // The bytes held reach past the limit: the limit past `start`.
@@ -111,12 +110,11 @@ fn fits_hex(at : Int32, stop : Int32) -> String {
 
 ///|
 test "a word fits before the shortcuts' bound only when eight bytes lie between, without wrapping up to the largest Int32" {
-  // Source: word_fits's doc comment, which the maintainer's twenty-fourth
-  // round of #275's answers asked for (#435): true when `at + 8` is at
-  // most `stop` as integers, for any positions that are not negative, so
-  // false for a position past `stop` or fewer than eight before it, at any
-  // size. The positions in the last eight below 2^31 are where `at + 8`,
-  // the test before #435, wraps past the largest Int32.
+  // Source: word_fits's doc comment (#435): true when `at + 8` is at most
+  // `stop` as integers, for any positions that are not negative, so false for
+  // a position past `stop` or fewer than eight before it, at any size. The
+  // positions in the last eight below 2^31 are where `at + 8`, the test
+  // before #435, wraps past the largest Int32.
   inspect(
     [
       // Seven, eight and nine bytes between, from 0 and from elsewhere.

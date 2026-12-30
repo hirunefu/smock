@@ -164,10 +164,8 @@ test "each key must name a field of the type at its place, by its proto name or 
     // is a problem at the key that comes later
     // (docs/definition-files/grpc.md, "gRPC Stub conditions": "as is a
     // field given by both its names in one object, at the key that comes
-    // later"; docs/grpc/messages.md, "Conditions on the message"), with
-    // the words of the use-case ledger's row M151. The maintainer
-    // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
-    // round of #275's answers, point 15, #334).
+    // later"; docs/grpc/messages.md, "Conditions on the message"). The
+    // maintainer confirmed this as the code has it on 2026-12-11 (#334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/profile/display: is not a field of users.Profile
       #|a.yaml: /stubs/0/request/body/json/[users.extra]: is not an extension of users.Query: the Descriptor set has no extension users.extra
@@ -190,8 +188,8 @@ test "each key must name a field of the type at its place, by its proto name or 
   // the field given by both its names, at `text`, the key that comes later
   // (docs/definition-files/grpc.md, "gRPC Stub conditions": "at the key
   // that comes later", which the maintainer confirmed as the code has it
-  // on 2026-12-11, the fifty-seventh round of #275's answers, point 15,
-  // #334), and a string for an int32. Only the places are shown.
+  // on 2026-12-11, #334), and a string for an int32. Only the places are
+  // shown.
   inspect(
     filter_problem_places(
       (
@@ -221,18 +219,17 @@ test "each key must name a field of the type at its place, by its proto name or 
     ),
   )
   // A key that names a field is never read as a pattern or an operator
-  // (#483's decision, the fifty-fifth round of #275's answers, point 7);
-  // one that names no field of the type at its place still is. So a
-  // pattern on the int32 limit that does not compile is a problem at its
-  // `pattern` field (matching.md, "Pattern conditions"); in filters.Tagged,
-  // whose field tag has the JSON name `$tag`, a key `$nope` is no operator,
-  // and `$not` beside the field count is an operator beside another key,
-  // reported at that key (matching.md, "Operators in json conditions":
-  // "an operator beside another key"); and a pattern inside the message an
-  // Any holds, under a key given by its proto name, is reported where the
-  // file has it (grpc.md: "Each problem is reported at the JSON Pointer of
-  // the value at fault"). Each condition has no other fault. Only the
-  // places are shown.
+  // (#483's decision); one that names no field of the type at its place still
+  // is. So a pattern on the int32 limit that does not compile is a problem at
+  // its `pattern` field (matching.md, "Pattern conditions"); in
+  // filters.Tagged, whose field tag has the JSON name `$tag`, a key `$nope`
+  // is no operator, and `$not` beside the field count is an operator beside
+  // another key, reported at that key (matching.md, "Operators in json
+  // conditions": "an operator beside another key"); and a pattern inside the
+  // message an Any holds, under a key given by its proto name, is reported
+  // where the file has it (grpc.md: "Each problem is reported at the JSON
+  // Pointer of the value at fault"). Each condition has no other fault. Only
+  // the places are shown.
   inspect(
     filter_problem_places(
       (
@@ -329,12 +326,12 @@ test "each key must name a field of the type at its place, by its proto name or 
   )
   // An operator beside another key is read no further: a problem in its
   // condition is reported only once that key is removed (matching.md,
-  // "Negation and presence"; round 55 of #275's answers, point 70). `abc`
-  // is no value of the int64 user_id, a string for a number (grpc.md, "gRPC
-  // Stub conditions"), and an operator's condition is checked as the value
-  // in its place (the same section). So `$not: abc` beside `x` has the one
-  // problem of `x`, and without `x` the problem of `abc`, at `$not`, the
-  // JSON Pointer of the value at fault. Only the places are shown.
+  // "Negation and presence"). `abc` is no value of the int64 user_id, a
+  // string for a number (grpc.md, "gRPC Stub conditions"), and an operator's
+  // condition is checked as the value in its place (the same section). So
+  // `$not: abc` beside `x` has the one problem of `x`, and without `x` the
+  // problem of `abc`, at `$not`, the JSON Pointer of the value at fault. Only
+  // the places are shown.
   inspect(
     condition_problem_places(
       (
@@ -550,13 +547,12 @@ fn grpc_verdicts(
 
 ///|
 test "a key that names a field is a condition on that field, never a pattern or an operator: with filters.Filter, whose field text has the JSON name pattern, { text: abc } and { pattern: abc } hold for a message whose text is abc, and { text: \"(\" } loads" {
-  // The decision of #483 (the fifty-fifth round of #275's answers, point
-  // 7): a gRPC condition's object whose only member is a field whose JSON
-  // name is `pattern`, or starts with `$`, is a condition on that field, as
-  // the documents say; naming a field never makes a pattern or an operator
-  // of its object. Each key names a field by its proto name or its JSON
-  // name, and becomes its JSON name (docs/definition-files/grpc.md, "gRPC
-  // Stub conditions"); the condition is then matched as any `json`
+  // The decision of #483: a gRPC condition's object whose only member is a
+  // field whose JSON name is `pattern`, or starts with `$`, is a condition on
+  // that field, as the documents say; naming a field never makes a pattern or
+  // an operator of its object. Each key names a field by its proto name or
+  // its JSON name, and becomes its JSON name (docs/definition-files/grpc.md,
+  // "gRPC Stub conditions"); the condition is then matched as any `json`
   // condition is, as a subset (docs/definition-files/matching.md, "A json
   // condition is a subset match"): each listed key with a value that
   // matches, a string exactly, a pattern that matches the whole string,
@@ -695,10 +691,9 @@ test "each literal must be a value of its field's type as smock prints it: one t
   // A literal for a value of a `string` field, a map's value included,
   // that is not a string, as `[Tom]` for display_name and 7 for a value of
   // labels are, gets `must be a string of Unicode text`, then what it is a
-  // value of (docs/grpc/messages.md, "Conditions on the message"; the
-  // use-case ledger's row M150). The maintainer confirmed these words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // value of (docs/grpc/messages.md, "Conditions on the message"). The
+  // maintainer confirmed these words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     conditions(
       (
@@ -835,10 +830,9 @@ test "a sample request's message is normalised as a condition is: a key that nam
   // as a gRPC Stub's `json` condition is when the files load, so a key that
   // names a field by its proto name becomes its JSON name; a pattern or an
   // operator is kept as a condition's is, for the encoder to refuse. A key
-  // that names a field is never a pattern or an operator (#483's decision,
-  // the fifty-fifth round of #275's answers, point 7): in filter.proto,
-  // filters.Filter's field text has the JSON name `pattern`, and
-  // filters.Tagged's field tag the JSON name `$tag`. `$eq` is no operator
+  // that names a field is never a pattern or an operator (#483's decision):
+  // in filter.proto, filters.Filter's field text has the JSON name `pattern`,
+  // and filters.Tagged's field tag the JSON name `$tag`. `$eq` is no operator
   // of a condition, and its operand is checked as the value in its place,
   // an int32, as an operator's is (docs/definition-files/grpc.md, "gRPC
   // Stub conditions"). A pattern or an operator is kept, not read (the doc
@@ -1050,8 +1044,7 @@ test "a type name that a set built by hand gives without its leading dot is read
   // problems (docs/grpc/messages.md: a closed enum's value, as in "proto2
   // types", a key that names no field, as in "Conditions on the message",
   // and a key in brackets whose extension extends another type, as in
-  // "Extensions"). The fifty-seventh round of #275's answers, 2026-12-11,
-  // point 4, #334.
+  // "Extensions"; #334).
   let yaml =
     #|mocks:
     #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }

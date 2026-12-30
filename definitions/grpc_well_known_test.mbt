@@ -260,12 +260,11 @@ let holder_set : String =
 test "a type named as a wrapper whose field 1 has its own type is a message of fields in a condition: the files load, and a value that is no object is a problem" {
   // The bug #546: the check of `{ w: 5 }` never ended. "The load then ends,
   // `{ w: 5 }` gets `must be an object`" (#546's "A fix"; the maintainer's
-  // answer of 2026-12-24, the sixty-eighth round of #275's answers, point
-  // 13). docs/grpc/messages.md, "Conditions on the message": a literal that
-  // can never match is a problem, such as "a map or a message that is not an
-  // object", and its example gives the words after the colon. "A key that
-  // names a field is always that field", so an object in w is a condition on
-  // Int64Value's fields.
+  // answer of 2026-12-24). docs/grpc/messages.md, "Conditions on the
+  // message": a literal that can never match is a problem, such as "a map or
+  // a message that is not an object", and its example gives the words after
+  // the colon. "A key that names a field is always that field", so an object
+  // in w is a condition on Int64Value's fields.
   let holders = (condition : String) => {
     let yaml =
       $|mocks:

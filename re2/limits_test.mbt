@@ -22,11 +22,10 @@ test "repetition counts up to 1000 are allowed, as in RE2" {
     @re2.compile("a{0,1000}b").full_match(ascii(repeat("a", 1000) + "b")),
   )
   // No document states the words of "invalid repetition size <text>"; the
-  // maintainer confirmed them as the code has them on 2026-11-29 (the
-  // thirty-fourth round of #275's answers, #326). The messages ledger's
-  // M104 says where the error is reported, at the {, and that a maximum
-  // below the minimum gets it too, as RE2 2024-07-02 through google-re2
-  // 1.1.20240702 refuses it ("invalid repetition size: {2,1}").
+  // maintainer confirmed them as the code has them on 2026-11-29 (#326). The
+  // error is reported at the {. A maximum below the minimum gets it too, as
+  // RE2 2024-07-02 through google-re2 1.1.20240702 refuses it ("invalid
+  // repetition size: {2,1}").
   inspect(
     errors(["a{1001}", "a{0,1001}", "a{1001,}", "ab{999999999}", "a{2,1}"]),
     content=(
@@ -50,9 +49,8 @@ test "nested repetition counts may multiply to at most 1000, as in RE2" {
   }
   // No document states the words of "nested repetition counts multiply to
   // more than 1000 at <op>"; the maintainer confirmed them as the code has
-  // them on 2026-11-29 (the thirty-fourth round of #275's answers, #326).
-  // The messages ledger's M105 says where the error is reported: at the
-  // counted repetition whose count takes the product past 1000.
+  // them on 2026-11-29 (#326). The error is reported at the counted
+  // repetition whose count takes the product past 1000.
   inspect(
     errors([
       "(a{2}){501}", "((a{10}){10}){11}", "(a{0,2}){501}", "x(?:a{2,}b{3}){334}",
@@ -98,10 +96,8 @@ test "a pattern whose compiled program is too large is a compile error" {
   // Each x{1000} compiles to a thousand instructions. The limit is 100 000.
   // No document states the words of "pattern too large: it compiles to more
   // than 100000 instructions"; the maintainer confirmed them as the code
-  // has them on 2026-11-29 (the thirty-second round of #275's answers,
-  // #326).
-  // The messages ledger's M90 says where the error is reported: at
-  // position 0, whatever the pattern.
+  // has them on 2026-11-29 (#326).
+  // The error is reported at position 0, whatever the pattern.
   let fits = repeat("x{1000}", 50)
   assert_true(@re2.compile(fits).full_match(ascii(repeat("x", 50000))))
   for
@@ -133,10 +129,8 @@ test "a pattern whose compiled program is too large is a compile error" {
 ///|
 test "groups may nest 100 deep" {
   // No document states the words of "groups nest more than 100 deep"; the
-  // maintainer confirmed them as the code has them on 2026-11-29 (the
-  // thirty-second round of #275's answers, #326).
-  // The messages ledger's M83 says where the error is reported: at the ( of
-  // the first group nested 101 deep.
+  // maintainer confirmed them as the code has them on 2026-11-29 (#326).
+  // The error is reported at the ( of the first group nested 101 deep.
   let deep = repeat("(", 100) + "a" + repeat(")", 100)
   assert_true(@re2.compile(deep).full_match(ascii("a")))
   let deep_repeats = repeat("(?:", 100) + "a" + repeat(")*", 100)

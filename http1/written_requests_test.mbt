@@ -5,10 +5,8 @@
 
 ///|
 /// The seed of the property that requests written as RFC 9112 defines them
-/// are read back as written, however the bytes are cut. The tests run with
-/// it on every push, in mutation runs and in kill confirmations, so a
-/// failure reproduces. Each week, `scripts/random-seeds.py` writes a random
-/// seed here in a working copy and prints it (CONTRIBUTING.md, "Seeds").
+/// are read back as written, however the bytes are cut. Every run of the
+/// tests uses it, so a failure reproduces.
 const REQUEST_SEED : UInt64 = 12823592355984658504
 
 ///|

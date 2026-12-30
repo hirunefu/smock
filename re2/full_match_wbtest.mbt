@@ -9,11 +9,8 @@
 // a small size (#326).
 
 ///|
-/// The seed of the property that `full_match` agrees with the Pike VM. The
-/// tests run with it on every push, in mutation runs and in kill
-/// confirmations, so a failure reproduces. Each week,
-/// `scripts/random-seeds.py` writes a random seed here in a working copy and
-/// prints it (CONTRIBUTING.md, "Seeds").
+/// The seed of the property that `full_match` agrees with the Pike VM. Every
+/// run of the tests uses it, so a failure reproduces.
 const FULL_MATCH_SEED : UInt64 = 17552659360335093416
 
 ///|
@@ -586,10 +583,8 @@ test "full_match agrees with the Pike VM on random patterns and inputs" {
 
 ///|
 /// The seed of the property that a regex whose DFA would outgrow its budget
-/// drops it and gets the same results from the Pike VM. The tests run with
-/// it on every push, in mutation runs and in kill confirmations, so a
-/// failure reproduces. Each week, `scripts/random-seeds.py` writes a random
-/// seed here in a working copy and prints it (CONTRIBUTING.md, "Seeds").
+/// drops it and gets the same results from the Pike VM. Every run of the
+/// tests uses it, so a failure reproduces.
 const OVER_BUDGET_SEED : UInt64 = 11880894484732572750
 
 ///|
@@ -937,10 +932,9 @@ test "a regex whose DFA would outgrow its budget drops it and gets the same resu
   // cases have 1 to 10 inputs, which keep it. Half of the characters are `a`,
   // so an input of more than k characters matches 1 time in 2.
   //
-  // The maintainer confirmed these shares on 2026-12-01 (the forty-second
-  // round of #275's answers, #326): 1 case in 10 fills the budget, and a
-  // case ends at most 20 inputs after the one that drops the DFA, where the
-  // replaced test fed each regex 202 more.
+  // The maintainer confirmed these shares on 2026-12-01 (#326): 1 case in 10
+  // fills the budget, and a case ends at most 20 inputs after the one that
+  // drops the DFA, where the replaced test fed each regex 202 more.
   let mut last : (OverBudget, OverBudgetOutcome)? = None
   let mut dropped = 0
   @quickcheck.check(
@@ -1322,20 +1316,18 @@ test "full_match agrees with the Pike VM on every pattern and input up to a smal
   // does, as the test checks.
   //
   // The bounds: re2's tests run in the arm64 native test job that bounds
-  // CI's wall time, and with every re2 mutant of every mutation run, so the
-  // maintainer gave this test about 1 s on wasm-gc (#326). On an arm64
-  // laptop it takes about 0.6 s on wasm-gc and 1.2 s natively. Inputs of up
-  // to 4 characters build 1% more states than inputs of up to 3 for these
-  // patterns, and patterns of up to 4 nodes ten times fewer; the next
-  // sizes, 5 nodes with 4 characters and 4 nodes with 6, take about 2 s and
-  // 3 s on wasm-gc.
+  // CI's wall time, so the maintainer gave this test about 1 s on wasm-gc
+  // (#326). On an arm64 laptop it takes about 0.6 s on wasm-gc and 1.2 s
+  // natively. Inputs of up to 4 characters build 1% more states than inputs
+  // of up to 3 for these patterns, and patterns of up to 4 nodes ten times
+  // fewer; the next sizes, 5 nodes with 4 characters and 4 nodes with 6, take
+  // about 2 s and 3 s on wasm-gc.
   //
-  // The maintainer confirmed this size on 2026-12-01 (the forty-second round
-  // of #275's answers, #326): 5 nodes and 3 characters, as the largest
-  // within about 1 s. The other sizes under 1 s on wasm-gc that no other
-  // such size matches or exceeds in both bounds were 4 nodes with 5
-  // characters (0.74 s) and 3 nodes with 6 (0.32 s); 3 nodes with 7 take
-  // 1.17 s.
+  // The maintainer confirmed this size on 2026-12-01 (#326): 5 nodes and 3
+  // characters, as the largest within about 1 s. The other sizes under 1 s on
+  // wasm-gc that no other such size matches or exceeds in both bounds were 4
+  // nodes with 5 characters (0.74 s) and 3 nodes with 6 (0.32 s); 3 nodes
+  // with 7 take 1.17 s.
   let trees = small_trees(SMALL_NODES)
   let inputs = small_inputs(SMALL_LENGTH)
   let patterns : Map[String, Bool] = Map([])

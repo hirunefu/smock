@@ -264,8 +264,7 @@ test "at the bound: a write that would take the count above it writes nothing an
       h.send("POST", "/cart/items", body="\"\{character}\"")
     })
   }
-  // A lone surrogate in a Session key counts three bytes (the fifty-eighth
-  // round of #275's answers, point 25).
+  // A lone surrogate in a Session key counts three bytes.
   cross("U+D800 alone, a Session key", 157, h => {
     h.send("POST", "/count", session=code_units([0xD800]))
   })
@@ -507,9 +506,8 @@ fn code_units(units : Array[Int32]) -> String {
 ///|
 test "a Session key counts each lone surrogate in it as three bytes, through a request, a Variable set and a copy set" {
   // The maintainer confirmed on 2026-12-17 that a Session key with a lone
-  // surrogate counts three bytes for it against the state bound (the
-  // fifty-eighth round of #275's answers, point 25, #333). UTF-8 has no
-  // form for a lone surrogate (RFC 3629, section 3), so it counts as
+  // surrogate counts three bytes for it against the state bound (#333). UTF-8
+  // has no form for a lone surrogate (RFC 3629, section 3), so it counts as
   // U+FFFD, three bytes, would; a surrogate pair counts the four bytes of
   // its character, as variables.md, The state bound, says: "Names,
   // Session keys and JSON count their bytes in UTF-8".

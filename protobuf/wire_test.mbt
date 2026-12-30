@@ -40,8 +40,7 @@ test "a varint that the input ends inside, or that runs past 10 octets, is an er
   )
   // The README, "The wire format", gives the condition, "a varint longer
   // than 10 octets". No document states the words of the error; the
-  // maintainer confirmed them as the code has them on 2026-12-26 (the
-  // seventieth round of #275's answers, point 7, #331).
+  // maintainer confirmed them as the code has them on 2026-12-26 (#331).
   inspect(
     outcome(b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\x81\x00", read),
     content="error: octet 0: a varint is longer than 10 octets",

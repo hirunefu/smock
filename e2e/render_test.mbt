@@ -592,10 +592,9 @@ async test "the time and the seed can be given to smock render and to the Admin 
     // The Admin render operation's `time` refuses a date-time whose instant
     // falls outside the years 0 to 9999 once its offset is taken off, with
     // the words that a text that is no RFC 3339 date-time gets: the
-    // maintainer's fiftieth round of #275's answers (2026-12-02, point 4,
-    // #466) decided the refusal and confirmed the words, and
-    // docs/admin-api.md, Rendering a Stub, says so. The first and the last
-    // instants inside, 0000-01-01T00:00:00.000Z and
+    // maintainer decided the refusal and confirmed the words on 2026-12-02
+    // (#466), and docs/admin-api.md, Rendering a Stub, says so. The first and
+    // the last instants inside, 0000-01-01T00:00:00.000Z and
     // 9999-12-31T23:59:59.999Z, render and show their time; outside them,
     // a minute before the first and 59.001 seconds after the last (GNU
     // date's -001-12-31T23:59:00Z and 10000-01-01T00:00:59Z), are refused.

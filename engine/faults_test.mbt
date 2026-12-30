@@ -277,9 +277,9 @@ test "a log-normal delay is a whole number of milliseconds around its median, wi
   // "A `sigma` too large for a 64-bit float, such as `1e400`, is taken as
   // infinite: each delay it draws is then 0 or 2147483647 ms, the longest"
   // (faults.md, Delays), the sentence that the maintainer chose on
-  // 2026-12-17 (the fifty-eighth round of #275's answers, point 20, #333):
-  // each of the 50 delays of a seeded Stub whose JSON file gives `sigma:
-  // 1e400` is 0 or 2147483647, and each request gets the Stub's 200.
+  // 2026-12-17 (#333): each of the 50 delays of a seeded Stub whose JSON file
+  // gives `sigma: 1e400` is 0 or 2147483647, and each request gets the Stub's
+  // 200.
   let infinite = Array::makei(50, _ => h.send("GET", "/infinite").plan)
   inspect(
     "sigma 1e400: status 200: \{infinite.iter().all(plan => plan.status == 200)}, delay 0 or 2147483647: \{infinite.iter().all(plan => plan.delay_ms == 0 || plan.delay_ms == 2147483647)}",

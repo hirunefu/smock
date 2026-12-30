@@ -68,8 +68,8 @@ async test "a directory in the body-file subdirectory that two paths lead to giv
   // `releases/3/x.json`". By docs/definition-files/responses.md, a
   // `bodyFile` that "names a file that does not exist, is reported", and
   // both of these exist. The example is #537's first. The maintainer chose
-  // on 2026-12-24 (the sixty-eighth round of #275's answers, point 16,
-  // #537) that a body file is read under each path that leads to it.
+  // on 2026-12-24 (#537) that a body file is read under each path that leads
+  // to it.
   let dir = @fs.tmpdir(prefix="smock-read-")
   defer @fs.rmdir(dir, recursive=true)
   write(dir, "files/releases/3/x.json", "Alice")
@@ -113,7 +113,7 @@ async test "a directory that a path of symlinks leads back up to gives its files
   // directory twice". The example is #537's second: `files/a` leads to
   // `d/e`, whose `back` leads up to `files/d`, so `k.json` in `files/d` is
   // both `a/back/k.json` and `d/k.json`. The maintainer chose it on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 16, #537).
+  // 2026-12-24 (#537).
   let dir = @fs.tmpdir(prefix="smock-read-")
   defer @fs.rmdir(dir, recursive=true)
   write(dir, "files/d/k.json", "Alice")

@@ -225,10 +225,8 @@ test "names and values outside gRPC's grammar and -bin values that are not base6
 ///|
 test "trailers take the shape of headers, and two names that differ only in case are a load error" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     check_stubs(
       (
@@ -254,9 +252,8 @@ test "trailers take the shape of headers, and two names that differ only in case
   // A name with a problem of its own is not compared with the others for
   // case (docs/definition-files/grpc.md, "gRPC reply metadata"), so two
   // such names that differ only in case get one problem each, their own.
-  // The maintainer confirmed this as the code has it on 2026-12-05 (the
-  // fifty-fourth round of #275's answers, point 35, #470). Here two names
-  // that gRPC reserves, and two outside gRPC's grammar.
+  // The maintainer confirmed this as the code has it on 2026-12-05 (#470).
+  // Here two names that gRPC reserves, and two outside gRPC's grammar.
   inspect(
     check_stubs(
       (

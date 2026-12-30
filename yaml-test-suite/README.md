@@ -121,9 +121,9 @@ on a listed case that the suite does not have. Its output lists every
 listed case with its outcome and reason.
 
 Unlike h2spec's lists, these may keep entries marked as bugs, each with
-its issue, when a branch merges into `main`, until yaml's L4 ticket (#323)
-fixes them ([Before merging into main](../docs/merging-into-main.md)).
-None is listed now.
+its issue, when a branch merges into `main`
+([Before merging into main](../docs/merging-into-main.md)). None is listed
+now.
 
 ## How it runs
 

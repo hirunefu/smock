@@ -194,14 +194,13 @@ test "a method whose types are, or reach, types of an editions file or a Message
   // (docs/grpc/messages.md, "What is not served";
   // docs/definition-files/grpc.md, the list of the types gRPC Stubs never
   // serve). The maintainer confirmed this as the code has it on 2026-12-05
-  // (the fifty-fourth round of #275's answers, point 35, #468). Each Stub
-  // names a field, `nope`, that its type lacks: Tint's condition and reply,
-  // on printing.Tinted, which reaches labels.Color; Scan's condition, on
-  // labels.Label, a type of labels.proto itself; and a detail of
-  // printing.Tinted on Copy. Only the types are problems. The last two
-  // Stubs, on Copy, whose type printing.Plain is served, show the problems
-  // that `nope` gives in a condition, a reply and a detail of a type that
-  // is served.
+  // (#468). Each Stub names a field, `nope`, that its type lacks: Tint's
+  // condition and reply, on printing.Tinted, which reaches labels.Color;
+  // Scan's condition, on labels.Label, a type of labels.proto itself; and a
+  // detail of printing.Tinted on Copy. Only the types are problems. The last
+  // two Stubs, on Copy, whose type printing.Plain is served, show the
+  // problems that `nope` gives in a condition, a reply and a detail of a type
+  // that is served.
   inspect(
     check_printing(
       (
@@ -325,10 +324,8 @@ test "the problems at one Stub's path come in the order in which its type's fiel
   // at the Stub's path (docs/grpc/messages.md, "What is not served"),
   // input first. Problems at one place come in the order in which the
   // type's fields reach the types, and a map reaches its value's type
-  // (validate's doc comment, as the maintainer's fifty-fourth round of
-  // #275's answers had it say, 2026-12-05, point 39, #468): labels.Color's
-  // problem comes before labels.Label's on each side. No user document
-  // promises this order.
+  // (validate's doc comment; #468): labels.Color's problem comes before
+  // labels.Label's on each side. No user document promises this order.
   inspect(
     check_printing(
       (

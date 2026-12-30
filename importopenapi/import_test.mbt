@@ -226,11 +226,9 @@ test "the document must be UTF-8 JSON, an object without a repeated key; a leadi
   // Its problems `not valid UTF-8`, `not valid JSON: ` followed by the JSON
   // parser's own words, and `must be an object` for a document that is not
   // an object are worded as docs/importing-openapi.md's "Problems and exit
-  // codes" gives them (the use-case ledger's rows M152, M153 and M154). The
-  // maintainer confirmed their words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #335), and the
-  // parser's words for a second leading mark on 2026-11-28 (the
-  // thirty-first round, point 4).
+  // codes" gives them. The maintainer confirmed their words as the code has
+  // them on 2026-12-11 (#335), and the parser's words for a second leading
+  // mark on 2026-11-28.
   let document = @utf8.encode(with_version("\"openapi\": \"3.1.0\""))
   let inputs : Array[Bytes] = [
     b"\xef\xbb\xbf" + document,
@@ -239,14 +237,13 @@ test "the document must be UTF-8 JSON, an object without a repeated key; a leadi
     b"[]",
     b"{ \"openapi\": \"3.1.0\", \"paths\": { \"/a\": {}, \"/a\": {} } }",
     // Only one leading byte order mark is skipped, as for a YAML document
-    // (#437, the maintainer's decision of 2026-11-28 in the thirtieth round
-    // of #275's answers): RFC 8259 lets a parser ignore a byte order mark
-    // (section 8.1), and its white space is a space, a tab, a line feed or
-    // a carriage return (section 2), so a second mark is text that is not
-    // JSON, refused with the JSON parser's own words, as the incomplete
-    // document above is. The parser counts columns from 0, as for the first
-    // character of YAML text read as JSON in yaml_input_test.mbt's test of
-    // the extensions.
+    // (#437, the maintainer's decision of 2026-11-28): RFC 8259 lets a parser
+    // ignore a byte order mark (section 8.1), and its white space is a space,
+    // a tab, a line feed or a carriage return (section 2), so a second mark
+    // is text that is not JSON, refused with the JSON parser's own words, as
+    // the incomplete document above is. The parser counts columns from 0, as
+    // for the first character of YAML text read as JSON in
+    // yaml_input_test.mbt's test of the extensions.
     b"\xef\xbb\xbf\xef\xbb\xbf" + document,
   ]
   let options = @importopenapi.Options(
@@ -443,10 +440,8 @@ test "3.2's additionalOperations are imported with their keys as written, at the
 ///|
 test "an additionalOperations key that is not an HTTP token, or that names a method with its own field in upper case, is an error" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
-  // ledger's row M154). The maintainer confirmed their words as the code
-  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-  // point 14, #335).
+  // (docs/importing-openapi.md, "Problems and exit codes"). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (#335).
   inspect(
     stubs_of(
       with_paths(
@@ -541,11 +536,10 @@ test "a path key that does not start with /, has unbalanced braces or an empty {
   // The Path Item under a malformed path key is not read, so its references
   // are not followed and its own problems are not reported (the guide's
   // Problems and exit codes): the maintainer confirmed this as the code has
-  // it on 2026-12-05 (the fifty-fourth round of #275's answers, point 17,
-  // #474). So under each kind of key, a Path Item whose `get` is 5, a field
-  // of the wrong type, which is an error where it is read, and a Path Item
-  // that is a `$ref` to other.json, which the converter would ask for, give
-  // the key's error alone.
+  // it on 2026-12-05 (#474). So under each kind of key, a Path Item whose
+  // `get` is 5, a field of the wrong type, which is an error where it is
+  // read, and a Path Item that is a `$ref` to other.json, which the converter
+  // would ask for, give the key's error alone.
   inspect(
     stubs_of(
       with_paths(
@@ -626,13 +620,12 @@ test "when two operations' method and path conditions come out the same, as for 
   // read further: its own problems are not reported and its references are
   // not followed. Its `servers` are read first, since they make its path,
   // so a problem in them is reported". The maintainer decided it on
-  // 2026-12-05 (the fifty-fifth round of #275's answers, point 15, #479).
-  // So under `/a%2Fb`, which decodes as `/a/b`, after `/a/b`: a `get` whose
-  // `deprecated` is "yes" and a `put` whose `responses` is 7, fields of the
-  // wrong type, which are errors where they are read, give a warning each,
-  // and the file is written; a `get` whose response is a `$ref` to
-  // other.json, which is not given, asks for no file, since `/a/b`, the
-  // earlier operation, is written in place, so that no `$ref` leads to it
+  // 2026-12-05 (#479). So under `/a%2Fb`, which decodes as `/a/b`, after
+  // `/a/b`: a `get` whose `deprecated` is "yes" and a `put` whose `responses`
+  // is 7, fields of the wrong type, which are errors where they are read,
+  // give a warning each, and the file is written; a `get` whose response is a
+  // `$ref` to other.json, which is not given, asks for no file, since `/a/b`,
+  // the earlier operation, is written in place, so that no `$ref` leads to it
   // (through another document it would wait for that document: see the
   // rounds below); and a `get` whose own `servers` is 5 gives that error
   // beside its warning, and nothing is written.
@@ -715,13 +708,12 @@ test "when two operations' method and path conditions come out the same, as for 
   )
   // A duplicate operationId is one of those problems: "So a document with
   // an error inside such an operation ([...] a duplicate operationId) is
-  // written with the warning alone" (point 15, as above). And
-  // what-is-generated.md's IDs and conditions that repeat says "Operations
-  // that are left out take part in neither check". So under `/a%2Fb`, after
-  // `/a/b`, a `get` and a `put` give a warning each, and the file is
-  // written: the `get`'s `operationId` "y" is already used by `/ok`'s
-  // `get`, before it, and the `put`'s "z" is used again by `/z`'s `get`,
-  // after it.
+  // written with the warning alone" (as above). And what-is-generated.md's
+  // IDs and conditions that repeat says "Operations that are left out take
+  // part in neither check". So under `/a%2Fb`, after `/a/b`, a `get` and a
+  // `put` give a warning each, and the file is written: the `get`'s
+  // `operationId` "y" is already used by `/ok`'s `get`, before it, and the
+  // `put`'s "z" is used again by `/z`'s `get`, after it.
   inspect(
     kinds_of(
       (
@@ -751,8 +743,7 @@ test "when two operations' method and path conditions come out the same, as for 
   // Path Item is read. Until then, it is read in full: the files that its
   // references name are asked for, read and counted toward the limits of
   // 1,000 documents and 64 MiB, though none of its problems is reported
-  // once it is left out" (the maintainer's fifty-fifth round of #275's
-  // answers, points 37, 47 and 52, #479).
+  // once it is left out" (#479).
   // So in rounds, as the CLI converts, with `/a/b`'s Path Item in
   // other.json: round 1 has the root alone, so it reads `/a%2Fb`'s `get` in
   // full and asks for other.json, then third.json, which the `get`'s
@@ -808,14 +799,14 @@ test "when two operations' method and path conditions come out the same, as for 
       #|
     ),
   )
-  // "Once it is left out" (point 47): when a document along the chain
-  // cannot be read, the later operation is not left out, and its problems
-  // are reported. So with other.json missing, and a `get` under `/a%2Fb`
-  // whose `operationId` is 5 and whose response names third.json, missing
-  // too, round 1 asks for both; then each file is an error at the $ref
-  // that names it, among the document-level problems, and the
-  // `operationId`, a field of the wrong type, is an error after them
-  // (Problems and exit codes), so nothing is written.
+  // "Once it is left out": when a document along the chain cannot be read,
+  // the later operation is not left out, and its problems are reported. So
+  // with other.json missing, and a `get` under `/a%2Fb` whose `operationId`
+  // is 5 and whose response names third.json, missing too, round 1 asks for
+  // both; then each file is an error at the $ref that names it, among the
+  // document-level problems, and the `operationId`, a field of the wrong
+  // type, is an error after them (Problems and exit codes), so nothing is
+  // written.
   let unread =
     #|openapi: 3.1.0
     #|paths:
@@ -883,17 +874,16 @@ test "when two operations' method and path conditions come out the same, as for 
       #|
     ),
   )
-  // "An earlier operation's" (point 52): with two earlier operations, the
-  // one that leaves the later one out need not be the one that its warning
-  // names. `/a/b` names its Path Item in other.json, and `/a%2Fb` and
-  // `/a%2fb`, which decode alike, each have a `get` whose response is in
-  // second.json and in third.json. Round 1 has the root alone: `/a%2Fb`'s
-  // `get` waits for other.json, so it is read in full and asks for
-  // second.json, but `/a%2fb`'s is left out by `/a%2Fb`'s, written in
-  // place, so third.json is never asked for. Round 2 keeps the first in
-  // document order, `/a/b`'s (IDs and conditions that repeat), and each
-  // warning names it, in other.json (References to other files), in the
-  // words of the first rows of this test.
+  // "An earlier operation's": with two earlier operations, the one that
+  // leaves the later one out need not be the one that its warning names.
+  // `/a/b` names its Path Item in other.json, and `/a%2Fb` and `/a%2fb`,
+  // which decode alike, each have a `get` whose response is in second.json
+  // and in third.json. Round 1 has the root alone: `/a%2Fb`'s `get` waits for
+  // other.json, so it is read in full and asks for second.json, but
+  // `/a%2fb`'s is left out by `/a%2Fb`'s, written in place, so third.json is
+  // never asked for. Round 2 keeps the first in document order, `/a/b`'s (IDs
+  // and conditions that repeat), and each warning names it, in other.json
+  // (References to other files), in the words of the first rows of this test.
   let two_earlier =
     #|openapi: 3.1.0
     #|paths:
@@ -944,17 +934,17 @@ test "when two operations' method and path conditions come out the same, as for 
     ),
   )
   // The files that the later operation's references name meanwhile are
-  // "counted toward the limits of 1,000 documents and 64 MiB" (as above;
-  // point 50 of the same round), and "At most 1,000 documents are read,
-  // the document given included [...]. Passing either is an error"
-  // (Limits). So with `/a/b`'s Path Item in other.json, and a `get` under
-  // `/a%2Fb` whose response's schema is an allOf whose $refs name f0.json,
-  // f1.json and so on: with 998 of them, round 1 asks for 999 documents,
-  // 1,000 with the root, and round 2 leaves the `get` out with the warning
-  // alone, and the file is written; with 999, they would pass 1,000, which
-  // is the error that the test of that bound pins (files_test.mbt), and
-  // nothing is written. With other.json given before round 1, the `get` is
-  // left out at once, no f file is asked for, and both are written.
+  // "counted toward the limits of 1,000 documents and 64 MiB" (as above), and
+  // "At most 1,000 documents are read, the document given included [...].
+  // Passing either is an error" (Limits). So with `/a/b`'s Path Item in
+  // other.json, and a `get` under `/a%2Fb` whose response's schema is an
+  // allOf whose $refs name f0.json, f1.json and so on: with 998 of them,
+  // round 1 asks for 999 documents, 1,000 with the root, and round 2 leaves
+  // the `get` out with the warning alone, and the file is written; with 999,
+  // they would pass 1,000, which is the error that the test of that bound
+  // pins (files_test.mbt), and nothing is written. With other.json given
+  // before round 1, the `get` is left out at once, no f file is asked for,
+  // and both are written.
   let waiting = fn(count : Int32) {
     let refs = Array::makei(count, i => "{ $ref: \"f\{i}.json#/P\" }")
     let root =
@@ -1287,10 +1277,8 @@ test "a duplicate operationId among the imported operations, or a generated ID t
 ///|
 test "operations that are not imported take no part in the check of IDs" {
   // Its warning `callbacks are not imported` reads as
-  // docs/openapi/what-is-generated.md says below its table (the use-case
-  // ledger's row M157). The maintainer confirmed its words as the code has
-  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
-  // 14, #335).
+  // docs/openapi/what-is-generated.md says below its table. The maintainer
+  // confirmed its words as the code has them on 2026-12-11 (#335).
   inspect(
     stubs_of(
       with_paths(
@@ -1322,10 +1310,9 @@ test "callbacks and webhooks get one warning each; security, links, descriptions
   // Its warnings read as docs/openapi/what-is-generated.md says below its
   // table: `<part> are not imported`, then the reason, if the row gives
   // one, after a colon, so `callbacks are not imported` and `webhooks are
-  // not imported: they are requests the API sends, not ones it answers`
-  // (the use-case ledger's rows M156 and M157). The maintainer confirmed
-  // their words as the code has them on 2026-12-11 (the fifty-seventh round
-  // of #275's answers, point 14, #335).
+  // not imported: they are requests the API sends, not ones it answers`. The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#335).
   inspect(
     stubs_of(
       (
@@ -1372,11 +1359,10 @@ test "callbacks and webhooks that are not objects with a member get no warning, 
   // `callbacks` and `webhooks` are not imported, with a warning for each
   // operation whose `callbacks` is an object with a member and one when
   // `webhooks` is (docs/openapi/what-is-generated.md, the top table's rows
-  // `callbacks` and `webhooks`; the use-case ledger's rows M156 and M157).
-  // Here `webhooks` is an empty object and the operation's `callbacks` a
-  // number, so neither gets a warning, and the operation is imported. The
-  // maintainer confirmed this as the code has it on 2026-12-17 (the
-  // sixty-third round of #275's answers, point 4, #335).
+  // `callbacks` and `webhooks`). Here `webhooks` is an empty object and the
+  // operation's `callbacks` a number, so neither gets a warning, and the
+  // operation is imported. The maintainer confirmed this as the code has it
+  // on 2026-12-17 (#335).
   inspect(
     stubs_of(
       (
@@ -1397,10 +1383,8 @@ test "callbacks and webhooks that are not objects with a member get no warning, 
 ///|
 test "a document with no operation to import gives a file without Stubs, with a warning among the document-level ones" {
   // Its warning `webhooks are not imported: <reason>` reads as
-  // docs/openapi/what-is-generated.md says below its table (the use-case
-  // ledger's row M156). The maintainer confirmed its words as the code has
-  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
-  // 14, #335).
+  // docs/openapi/what-is-generated.md says below its table. The maintainer
+  // confirmed its words as the code has them on 2026-12-11 (#335).
   inspect(
     import_json(
       (
@@ -1444,10 +1428,8 @@ test "a document with no operation to import gives a file without Stubs, with a 
 ///|
 test "a field the converter reads that has the wrong JSON type is an error at its pointer; parts it does not read are not checked" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
-  // ledger's row M154). The maintainer confirmed their words as the code
-  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-  // point 14, #335).
+  // (docs/importing-openapi.md, "Problems and exit codes"). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (#335).
   inspect(
     stubs_of(
       with_paths(
@@ -1496,10 +1478,8 @@ test "a field the converter reads that has the wrong JSON type is an error at it
 ///|
 test "problems come in order: the document-level ones, then each operation's in the order the document writes them, and within an operation in the order of its responses" {
   // Its warning `webhooks are not imported: <reason>` reads as
-  // docs/openapi/what-is-generated.md says below its table (the use-case
-  // ledger's row M156). The maintainer confirmed its words as the code has
-  // them on 2026-12-11 (the fifty-seventh round of #275's answers, point
-  // 14, #335).
+  // docs/openapi/what-is-generated.md says below its table. The maintainer
+  // confirmed its words as the code has them on 2026-12-11 (#335).
   inspect(
     stubs_of(
       (

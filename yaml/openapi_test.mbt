@@ -133,7 +133,7 @@ test "in the OpenAPI mode, other spellings of YAML 1.1 types are strings" {
   // strings in this mode too: YAML 1.2.2's core schema (section 10.3.2)
   // needs a digit in a float, and docs/definition-files.md says "Points with
   // no digit are strings too" of the safe subset, as the maintainer decided
-  // on 2026-11-26 (#275's twenty-seventh round).
+  // on 2026-11-26.
   inspect(
     openapi_values(["..", "...", "+.", "-..", ".e+1", "-.E-5"]),
     content=(
@@ -249,8 +249,7 @@ test "in the OpenAPI mode, hexadecimal and octal integers above 2^53 - 1, .inf a
   // decimal, or quote this value", "is infinity, which JSON cannot hold;
   // quote this value" and "is NaN, which JSON cannot hold; quote this
   // value", each after the value quoted; the maintainer confirmed them as
-  // the code has them on 2026-11-29 (the thirty-third round of #275's
-  // answers, #323).
+  // the code has them on 2026-11-29 (#323).
   inspect(
     openapi_values(core_limits),
     content=(
@@ -351,11 +350,10 @@ let indentation_indicators : Array[String] = [
 test "in the OpenAPI mode, indentation indicators set a block scalar's indentation, with each chomping indicator" {
   // No document states the words of "tabs are not allowed in indentation",
   // which the last case gets; the maintainer confirmed them as the code has
-  // them on 2026-11-26 (the twenty-seventh round of #275's answers, #323).
-  // No document states the words of "bad indentation", which the two lines
-  // indented less than the indicator gives get, either; the maintainer
-  // confirmed them as the code has them on 2026-11-29 (the thirty-third
-  // round of #275's answers, #323).
+  // them on 2026-11-26 (#323). No document states the words of "bad
+  // indentation", which the two lines indented less than the indicator gives
+  // get, either; the maintainer confirmed them as the code has them on
+  // 2026-11-29 (#323).
   inspect(
     openapi_each(indentation_indicators),
     content=(
@@ -491,11 +489,9 @@ test "malformed text gives the same error in both modes" {
   // No document states the words of "tabs are not allowed in indentation",
   // "U+<hex> is a control character; write it as an escape in a double-quoted
   // value" and "unterminated double-quoted value"; the maintainer confirmed
-  // them as the code has them on 2026-11-26 (the twenty-seventh round of
-  // #275's answers, #323).
+  // them as the code has them on 2026-11-26 (#323).
   // No document states the words of "unterminated flow sequence" either;
-  // the maintainer confirmed them as the code has them on 2026-11-30 (the
-  // thirty-fifth round of #275's answers, #323).
+  // the maintainer confirmed them as the code has them on 2026-11-30 (#323).
   inspect(
     both([
       "", "a:\n\tb: 1", "a: \u{7}", "a: \"abc", "a: [1, 2", "[a, , b]", ": x", "a: |0\n  x",
@@ -643,10 +639,10 @@ test "malformed text gives the same error in both modes" {
   // 1.2.2 allows the mark only before a document and inside quoted scalars
   // (section 5.2; productions 27, 202 and 211; "A BOM must not appear
   // inside a document", Example 5.2), and the maintainer decided on
-  // 2026-11-26 that both modes reject it (#437, the twenty-seventh round of
-  // #275's answers), with the message yaml_test.mbt's test of control
-  // characters gives. In the last case, only the mode for OpenAPI documents
-  // reads the indentation indicator, and so reaches the mark.
+  // 2026-11-26 that both modes reject it (#437), with the message
+  // yaml_test.mbt's test of control characters gives. In the last case, only
+  // the mode for OpenAPI documents reads the indentation indicator, and so
+  // reaches the mark.
   inspect(
     both([
       "\u{FEFF}\u{FEFF}a: 1", "a: x\u{FEFF}y", "- \u{FEFF}a", "a: 1 # c\u{FEFF}",
@@ -707,13 +703,11 @@ test "every input the OpenAPI mode accepts here, the safe subset rejects, or rea
   // value", "may be read as a timestamp; quote this value", "may be read as
   // a merge key; quote this value" and "may be read as a value key; quote
   // this value", each after the value quoted; the maintainer confirmed them
-  // as the code has them on 2026-11-29 (the thirty-third round of #275's
-  // answers, #323).
+  // as the code has them on 2026-11-29 (#323).
   // No document states the words of the key forms "may be read as null;
   // quote this key" and "may be read as a timestamp; quote this key",
   // each after the key quoted, either; the maintainer confirmed them as
-  // the code has them on 2026-11-29 (the thirty-fourth round of #275's
-  // answers, #323).
+  // the code has them on 2026-11-29 (#323).
   // `a: .` and `a: .e3` hold points with no digit, strings in both modes
   // (docs/definition-files.md, "Points with no digit are strings too").
   inspect(
