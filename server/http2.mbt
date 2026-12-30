@@ -259,8 +259,7 @@ priv struct H2Connection {
   /// and a gRPC status for a gRPC call smock refuses. It gets that answer
   /// once it is known whether that frame ended the stream: on its `End`
   /// event, or else once the frame's events are all taken. One frame brings
-  /// at most one such stream. Both are set together (`will_refuse`,
-  /// `will_refuse_call`).
+  /// at most one such stream. Both are set together (`will_refuse`).
   mut refused : Int32
   /// The answer `refused` gets.
   mut refusal : Refusal
