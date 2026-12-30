@@ -32,18 +32,18 @@ priv struct Form {
   /// or `None` when a kind is any non-empty string.
   error_kinds : ReadOnlyArray[String]?
   /// What a generated id of a reply begins with.
-  reply_id : String
+  reply_prefix : String
   /// What a generated call id begins with.
-  call_id : String
+  call_prefix : String
   /// What a message item's id begins with, or `None` when the API sends no
   /// such id.
-  message_id : String?
+  message_prefix : String?
   /// What a function call item's id begins with, or `None` when the API
   /// sends no such id.
-  function_id : String?
+  function_prefix : String?
   /// The name of the header field that carries the request id, in lower
   /// case.
-  request_id : String
+  request_id_header : String
   /// The body of the JSON reply.
   json : (Content) -> Json
   /// Adds the events of the stream to it.

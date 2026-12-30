@@ -33,15 +33,15 @@ let no_calls : FixedArray[String] = []
 fn draw_ids(ids : @prng.Generator, form : Form, strings : Strings) -> Ids {
   let tool_calls = strings.tool_calls
   let count = tool_calls.length()
-  let reply = given_or_drawn(ids, strings.id, form.reply_id)
-  let message = match form.message_id {
+  let reply = given_or_drawn(ids, strings.id, form.reply_prefix)
+  let message = match form.message_prefix {
     Some(prefix) if strings.has_content() => draw_id(ids, prefix)
     _ => {
       skip_id(ids)
       ""
     }
   }
-  let functions = if count == 0 || form.function_id is None {
+  let functions = if count == 0 || form.function_prefix is None {
     no_calls
   } else {
     FixedArray::make(count, "")
@@ -49,11 +49,11 @@ fn draw_ids(ids : @prng.Generator, form : Form, strings : Strings) -> Ids {
   let calls = if count == 0 { no_calls } else { FixedArray::make(count, "") }
   for i in 0..<count {
     // The function call's item id, then the call id.
-    match form.function_id {
+    match form.function_prefix {
       Some(prefix) => functions[i] = draw_id(ids, prefix)
       None => skip_id(ids)
     }
-    calls[i] = given_or_drawn(ids, tool_calls[i].id, form.call_id)
+    calls[i] = given_or_drawn(ids, tool_calls[i].id, form.call_prefix)
   }
   { reply, message, functions, calls, request: draw_id(ids, "req_"), }
 }

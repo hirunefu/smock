@@ -97,7 +97,7 @@ pub fn reply(
     },
     ids: draw_ids(ids, form, strings),
   }
-  let request_id = (form.request_id, content.ids.request)
+  let request_id = (form.request_id_header, content.ids.request)
   if asks_to_stream(request) {
     let stream = Stream::new()
     (form.stream)(content, stream) catch {
