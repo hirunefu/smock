@@ -449,7 +449,7 @@ test "the snapshot holds each Stub's Scenario clause, and each Mock's Scenarios 
   let out = []
   let state = (state : String?) => state.unwrap_or("-")
   for mock in snapshot.mocks {
-    out.push("\{mock.name}: has Scenario Stubs: \{mock.has_scenarios()}")
+    out.push("\{mock.name}: has Scenario Stubs: \{mock.scenarios.length() > 0}")
     for scenario in mock.scenarios {
       out.push(
         "  Scenario \{scenario.name}: \{scenario.states.iter().collect().join(", ")}",

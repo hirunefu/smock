@@ -142,14 +142,6 @@ pub struct Mock {
 }
 
 ///|
-/// Whether any Stub of the Mock has a Scenario clause. A Mock without one
-/// pays only this test for Scenarios when it answers a request, unless the
-/// request's Session added an Ephemeral Stub with a clause to it.
-pub fn Mock::has_scenarios(self : Mock) -> Bool {
-  self.scenarios.length() > 0
-}
-
-///|
 /// The Mock whose Hosts include `host`, a Host normalised by
 /// `normalize_host`.
 pub fn Snapshot::mock_for_host(self : Snapshot, host : String) -> Mock? {
