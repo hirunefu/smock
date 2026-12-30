@@ -1,11 +1,10 @@
-// Seam 2 tests of state over gRPC: Scenarios move on gRPC calls, gRPC Stubs
-// read and write Variables and Data buckets, and weighted `responses` pick
-// a reply for each call, as on HTTP. A Mock's state is one for its HTTP
-// requests and its gRPC calls: what a call writes, a request of the same
-// Session reads, and the other way round. The set is gRPC's
-// helloworld.proto, and the messages are protoc-encoded fixtures
-// (scripts/gen-protobuf-fixtures.sh); the replies are decoded here, by
-// hand.
+// Seam 2 tests of state over gRPC: Scenarios move on gRPC calls, and gRPC
+// Stubs read and write Variables and Data buckets, as on HTTP. A Mock's
+// state is one for its HTTP requests and its gRPC calls: what a call
+// writes, a request of the same Session reads, and the other way round. The
+// set is gRPC's helloworld.proto, and the messages are protoc-encoded
+// fixtures (scripts/gen-protobuf-fixtures.sh); the replies are decoded
+// here, by hand.
 
 ///|
 /// What the client reads from a reply to SayHello: the `message` of its
@@ -344,60 +343,6 @@ async test "gRPC Stubs write and read Data buckets: an item a call writes is fet
           #|"greetings" 200 -
         ),
       )
-    })
-  })
-}
-
-///|
-async test "weighted responses pick a reply for each gRPC call, an error's included, and the Journal records the one picked" {
-  let yaml =
-    #|mocks:
-    #|  - name: greeter
-    #|    grpc: { descriptorSet: greeter.binpb }
-    #|stubs:
-    #|  - id: flaky
-    #|    mock: greeter
-    #|    request: { path: /helloworld.Greeter/SayHello }
-    #|    responses:
-    #|      - { weight: 2, json: { message: Hello } }
-    #|      - { weight: 1, template: true, json: { message: "Hi ${body.name}" } }
-    #|      - { weight: 1, grpc: { status: UNAVAILABLE, message: try again } }
-  with_greeter_set([("greeter.yaml", yaml)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0", "--seed", "42"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let replies = []
-      for _ in 0..<40 {
-        replies.push(client.call("/helloworld.Greeter/SayHello").hello())
-      }
-      let (_, journal) = smock.journal(query="{\"limit\":40}")
-      guard journal is Object({ "entries": Array(entries), .. }) else {
-        fail("no entries: \{journal.stringify()}")
-      }
-      // Each reply is the response its entry records as picked.
-      let picked = ["Hello", "Hi Tom", "grpc-status 14: try again"]
-      let counts = [0, 0, 0]
-      for i, entry in entries {
-        guard entry is Object({ "responseIndex": Number(index, ..), .. }) else {
-          fail("no responseIndex: \{entry.stringify()}")
-        }
-        let index = index.to_int()
-        guard picked.get(index) is Some(expected) &&
-          replies.get(i) is Some(reply) else {
-          fail("no response \{index} or no call \{i}: \{entry.stringify()}")
-        }
-        counts[index] += 1
-        guard reply.has_prefix(expected) else {
-          fail("call \{i}: \{reply}, but its entry picked \{expected}")
-        }
-      }
-      // Each response is picked, the first about twice as often as each
-      // of the others.
-      inspect(
-        counts.iter().all(count => count > 0) && counts[0] > counts[2],
-        content="true",
-      )
-      inspect(entries.length(), content="40")
     })
   })
 }

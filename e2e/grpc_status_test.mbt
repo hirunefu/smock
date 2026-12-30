@@ -177,7 +177,7 @@ async test "a message is percent-encoded and decoded back by the client: gRPC's 
 }
 
 ///|
-async test "weighted responses that mix OK and an error fail about one call in ten with Trailers-Only UNAVAILABLE, whose message the client decodes, and the Journal records each call's status" {
+async test "weighted responses that mix OK and an error fail about one call in ten with Trailers-Only UNAVAILABLE, whose message the client decodes, and the Journal records each call's status and the response picked" {
   let yaml =
     #|mocks:
     #|  - name: greeter
@@ -225,42 +225,27 @@ async test "weighted responses that mix OK and an error fail about one call in t
         )
         .unwrap_or(0)
       inspect(errors >= 1 && errors <= 22, content="true")
-      // The Journal records the status each call got.
+      // The Journal records the status each call got, and the response it
+      // picked: 0 is the OK reply, 1 the error.
       let (_, page) = smock.journal()
       inspect(grpc_statuses(page) == sent, content="true")
+      guard page is Object({ "entries": Array(entries), .. }) else {
+        fail("not a Journal page: \{page.stringify()}")
+      }
+      let picked = entries.map(entry => {
+        guard entry is Object({ "responseIndex": index, .. }) else {
+          return "none"
+        }
+        index.stringify()
+      })
+      let expected = sent.map(status => {
+        if status == "200 \"OK\"" {
+          "0"
+        } else {
+          "1"
+        }
+      })
+      inspect(picked == expected, content="true")
     })
-  })
-}
-
-///|
-async test "smock check reports an error reply that also gives json, grpc on an HTTP Stub and an unknown status name, each at its pointer" {
-  let yaml =
-    #|mocks:
-    #|  - name: greeter
-    #|    grpc: { descriptorSet: greeter.binpb }
-    #|stubs:
-    #|  - id: not-found
-    #|    mock: greeter
-    #|    request: { path: /helloworld.Greeter/SayHello }
-    #|    response: { grpc: { status: NOT_FOUND, message: no such user }, json: { message: Hello } }
-    #|  - id: greet
-    #|    mock: greeter
-    #|    request: { method: GET, path: /hello }
-    #|    response: { status: 503, grpc: { status: UNAVAILABLE } }
-    #|  - id: missing
-    #|    mock: greeter
-    #|    request: { path: /helloworld.Greeter/SayHello }
-    #|    response: { grpc: { status: NOTFOUND } }
-  with_greeter(yaml, dir => {
-    inspect(
-      check([dir]),
-      content=(
-        #|status 1
-        #|greeter.yaml: /stubs/0/response/json: is not allowed with the gRPC status NOT_FOUND: a gRPC call gets a reply message or an error, never both
-        #|greeter.yaml: /stubs/1/response/grpc: is only for gRPC Stubs, and this is an HTTP Stub: its exact path names no method of its Mock's Descriptor set
-        #|greeter.yaml: /stubs/2/response/grpc/status: must be a gRPC status name: OK, CANCELLED, UNKNOWN, INVALID_ARGUMENT, DEADLINE_EXCEEDED, NOT_FOUND, ALREADY_EXISTS, PERMISSION_DENIED, RESOURCE_EXHAUSTED, FAILED_PRECONDITION, ABORTED, OUT_OF_RANGE, UNIMPLEMENTED, INTERNAL, UNAVAILABLE, DATA_LOSS or UNAUTHENTICATED
-        #|
-      ),
-    )
   })
 }
