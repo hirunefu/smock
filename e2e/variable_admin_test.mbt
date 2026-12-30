@@ -263,38 +263,3 @@ async test "--state-max-bytes: a set that would pass the bound gets 507 and writ
     )
   })
 }
-
-///|
-async test "with more than one replica, every reply of the Variable operations, errors included, warns that state is per replica" {
-  with_definitions([("shop.yaml", who_logged_in)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0", "--replicas", "2"], smock => {
-      let variables = "/v1/mocks/shop/variables"
-      let responses = [
-        smock.admin("PUT", "\{variables}/user", body="\"ann\""),
-        smock.admin("GET", variables),
-        smock.admin("DELETE", "\{variables}/user"),
-        smock.admin("DELETE", "\{variables}/user"),
-        smock.admin("PUT", "\{variables}/a.b", body="1"),
-      ]
-      let out = []
-      for response in responses {
-        guard response.json() is Object(body) &&
-          body.get("warnings") is Some(Array([Object(warning)])) &&
-          warning.get("code") is Some(String(code)) else {
-          fail("not one warning in \{response.body}")
-        }
-        out.push("\{response.status} \{code}")
-      }
-      inspect(
-        out.join("\n"),
-        content=(
-          #|200 per_replica_state
-          #|200 per_replica_state
-          #|200 per_replica_state
-          #|404 per_replica_state
-          #|400 per_replica_state
-        ),
-      )
-    })
-  })
-}

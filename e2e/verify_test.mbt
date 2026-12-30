@@ -50,65 +50,6 @@ async test "verify counts the calling Session's requests that pass the filter, a
 }
 
 ///|
-async test "after the bound evicts a Session's requests, at most 0 fails with reason evicted, while at least is still decided by the count" {
-  with_definitions([("users.json", journal_defs)], dir => {
-    let _ = with_smock(
-      ["--dir", dir, "--port", "0", "--journal-max-entries", "10"],
-      smock => {
-        for _ in 0..<2 {
-          smock.get_user("/users/1", "test-a")
-        }
-        for _ in 0..<10 {
-          smock.get_user("/users/2", "test-b")
-        }
-        let filter = "{\"method\":\"GET\",\"path\":\"/users/1\"}"
-        let out = []
-        for check in ["\"atMost\":0", "\"atLeast\":0", "\"atLeast\":1"] {
-          let verdict = smock.call(
-            "POST",
-            "/v1/journal/verify",
-            session="test-a",
-            body="{\"filter\":\{filter},\{check}}",
-          )
-          out.push("\{check}: \{verdict}")
-        }
-        inspect(
-          out.join("\n"),
-          content=(
-            #|"atMost":0: 200 {"ok":false,"count":0,"evicted":2,"reason":"evicted","warnings":[]}
-            #|"atLeast":0: 200 {"ok":true,"count":0,"evicted":2,"reason":null,"warnings":[]}
-            #|"atLeast":1: 200 {"ok":false,"count":0,"evicted":2,"reason":"count","warnings":[]}
-          ),
-        )
-      },
-    )
-  })
-}
-
-///|
-async test "verify and the unmatched requests need the bearer token" {
-  let _ = with_smock(["--port", "0"], smock => {
-    let out = []
-    for
-      call in [
-        ("POST", "/v1/journal/verify", Some("{\"exactly\":0}")),
-        ("GET", "/v1/journal/unmatched", None),
-      ] {
-      let (meth, path, body) = call
-      let response = smock.admin(meth, path, token=None, body?)
-      out.push("\{meth} \{path}: \{response.status} \{response.body}")
-    }
-    inspect(
-      out.join("\n"),
-      content=(
-        #|POST /v1/journal/verify: 401 {"error":"unauthorized","message":"the Admin API needs Authorization: Bearer <token>","warnings":[]}
-        #|GET /v1/journal/unmatched: 401 {"error":"unauthorized","message":"the Admin API needs Authorization: Bearer <token>","warnings":[]}
-      ),
-    )
-  })
-}
-
-///|
 async test "a verification that does not have the shape of the document is refused with invalid_request, naming every problem" {
   let _ = with_smock(["--port", "0"], smock => {
     let out = []

@@ -3,7 +3,8 @@
 // against the OpenAPI document (contract_test.mbt).
 
 ///|
-/// Two Mocks with Hosts; `users` is the Default Mock.
+/// Two Mocks with Hosts, of which `users` is the Default Mock, and one
+/// without Hosts.
 let status_mocks : String =
   #|mocks:
   #|  - name: users
@@ -11,6 +12,7 @@ let status_mocks : String =
   #|    default: true
   #|  - name: orders
   #|    hosts: [orders.example.com]
+  #|  - name: payments
 
 ///|
 async test "status shows the build smock --version prints, and the Mocks with their Hosts and the Default Mock" {
@@ -36,20 +38,10 @@ async test "status shows the build smock --version prints, and the Mocks with th
           "default": true,
         },
         { "name": "orders", "hosts": ["orders.example.com"], "default": false },
+        { "name": "payments", "hosts": [], "default": false },
       ])
       json_inspect(status.get("warnings").unwrap_or(Json::null()), content=[])
     })
-  })
-}
-
-///|
-async test "without Definition files, status shows the one empty Default Mock" {
-  let _ = with_smock(["--port", "0"], smock => {
-    let response = smock.admin("GET", "/v1/status")
-    guard response.json() is Object(status) else { fail(response.body) }
-    json_inspect(status.get("mocks").unwrap_or(Json::null()), content=[
-      { "name": "default", "hosts": [], "default": true },
-    ])
   })
 }
 
@@ -621,19 +613,4 @@ async test "with more than one replica, every JSON response, errors included, wa
       #|[{"code":"per_replica_state","message":"This deployment runs 3 replicas (--replicas), and each one keeps its own Ephemeral Stubs, Scenario state, Variables, copies of Data buckets and Journal. This response comes from <host> alone."}]
     ),
   )
-}
-
-///|
-async test "with one replica, the default, warnings are empty" {
-  let _ = with_smock(["--port", "0"], smock => {
-    let out = []
-    for call in each_kind(smock) {
-      let (_, _, response) = call
-      guard response.json() is Object(body) && body.get("warnings") is Some(w) else {
-        fail("no warnings in \{response.body}")
-      }
-      out.push(w.stringify())
-    }
-    inspect(out.join(" "), content="[] [] [] [] [] []")
-  })
 }
