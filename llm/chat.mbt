@@ -123,12 +123,11 @@ fn chat_finish_reason(declaration : Declaration, strings : Strings) -> String {
 /// the text after its `after` code points and follows it as an error data
 /// frame with the message `strings.error_message`, in place of the tool
 /// calls and every chunk after them, so the stream has no end marker.
-fn chat_stream(content : Content, out : Stream) -> Unit {
+fn chat_stream(content : Content, out : Stream) -> Unit raise PastBound {
   let { declaration, strings, ids, .. } = content
   let usage = asks_for_usage(content.request)
   let chunks = ChatChunks::new(content, usage~)
   let tool_calls = strings.tool_calls
-  let pace = Pace::new()
   let text_pieces = strings.sent_pieces(declaration)
   out.make_room(room(text_pieces.length(), more=tool_calls.length(), fixed=4))
   let opening = if strings.has_content() {
@@ -139,21 +138,17 @@ fn chat_stream(content : Content, out : Stream) -> Unit {
   out.push(NoWait, None, chunks.chunk(opening, "null"))
   for piece in text_pieces {
     // A stream over the bound is not sent, so it stops here.
-    if out.over() {
-      return
-    }
+    out.check_bound()
     let delta = "{\"content\":\{quoted(piece)}}"
-    out.push(pace.piece(), None, chunks.chunk(delta, "null"))
+    out.push(out.piece_wait(), None, chunks.chunk(delta, "null"))
   }
   if declaration.error is Some(error) {
     // The error takes the wait a next piece would.
-    out.push(pace.piece(), None, chat_error(error, strings.error_message))
+    out.push(out.piece_wait(), None, chat_error(error, strings.error_message))
     return
   }
   for k in 0..<tool_calls.length() {
-    if out.over() {
-      return
-    }
+    out.check_bound()
     let call = tool_calls[k]
     out.push(
       NoWait,
@@ -164,11 +159,9 @@ fn chat_stream(content : Content, out : Stream) -> Unit {
       ),
     )
     for piece in pieces(call.arguments, declaration.chunk_size) {
-      if out.over() {
-        return
-      }
+      out.check_bound()
       out.push(
-        pace.piece(),
+        out.piece_wait(),
         None,
         chunks.chunk(
           "{\"tool_calls\":[{\"index\":\{k},\"function\":{\"arguments\":\{quoted(piece)}}}]}",
@@ -178,7 +171,7 @@ fn chat_stream(content : Content, out : Stream) -> Unit {
     }
   }
   out.push(
-    pace.closing(),
+    out.closing_wait(),
     None,
     chunks.chunk("{}", "\"\{chat_finish_reason(declaration, strings)}\""),
   )

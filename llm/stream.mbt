@@ -6,6 +6,8 @@ priv struct Stream {
   events : Array[Event]
   /// The bytes of UTF-8 the events so far take as they are sent.
   mut bytes : Int32
+  /// Whether an event has taken the `first` wait slot.
+  mut started : Bool
   /// What the stream's waits complete, its closing event, or `None` when no
   /// event depends on them.
   mut closing : Closing?
@@ -14,7 +16,7 @@ priv struct Stream {
 ///|
 /// A new stream, with no event.
 fn Stream::new() -> Stream {
-  { events: [], bytes: 0, closing: None, }
+  { events: [], bytes: 0, started: false, closing: None, }
 }
 
 ///|
@@ -63,22 +65,29 @@ fn Stream::push(
 }
 
 ///|
-/// Whether the events so far take more than `max_reply_bytes`.
-fn Stream::over(self : Stream) -> Bool {
-  self.bytes > max_reply_bytes
+/// A stream takes more than `max_reply_bytes`. It is not to be sent, so
+/// nothing more of it is written.
+priv suberror PastBound
+
+///|
+/// Raises `PastBound` when the events so far, with `more` bytes of events
+/// that are not written yet, none by default, take more than
+/// `max_reply_bytes`. The stream is then over: the count is only compared
+/// with the bound.
+fn Stream::check_bound(
+  self : Stream,
+  more~ : Int64 = 0L,
+) -> Unit raise PastBound {
+  if self.bytes.to_int64() + more > max_reply_bytes.to_int64() {
+    self.bytes = max_reply_bytes + 1
+    raise PastBound
+  }
 }
 
 ///|
-/// Whether events that take `bytes` bytes more as they are sent, counted
-/// before they are written, would take the stream past `max_reply_bytes`.
-/// When they would, the stream is over, as if they had been added, and they
-/// are not to be written: the count is only compared with the bound.
-fn Stream::passes(self : Stream, bytes : Int64) -> Bool {
-  if self.bytes.to_int64() + bytes <= max_reply_bytes.to_int64() {
-    return false
-  }
-  self.bytes = max_reply_bytes + 1
-  true
+/// Whether the events so far take more than `max_reply_bytes`.
+fn Stream::over(self : Stream) -> Bool {
+  self.bytes > max_reply_bytes
 }
 
 ///|
@@ -113,23 +122,9 @@ fn utf8_length(text : String) -> Int32 {
 }
 
 ///|
-/// The wait slots of one stream's events, given in the order they are
-/// sent.
-priv struct Pace {
-  /// Whether an event has taken the `first` slot.
-  mut started : Bool
-}
-
-///|
-/// The wait slots of a new stream.
-fn Pace::new() -> Pace {
-  { started: false, }
-}
-
-///|
 /// The slot of an event that carries a piece: `first` for the first one,
 /// `interval` for each later one.
-fn Pace::piece(self : Pace) -> WaitSlot {
+fn Stream::piece_wait(self : Stream) -> WaitSlot {
   if self.started {
     Interval
   } else {
@@ -142,7 +137,7 @@ fn Pace::piece(self : Pace) -> WaitSlot {
 /// The slot of an event that closes the reply: none after a piece, and
 /// `first` for the first closing event of a reply with no piece, so that
 /// such a reply waits once before it ends.
-fn Pace::closing(self : Pace) -> WaitSlot {
+fn Stream::closing_wait(self : Stream) -> WaitSlot {
   if self.started {
     NoWait
   } else {

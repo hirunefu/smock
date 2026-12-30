@@ -96,7 +96,10 @@ pub fn reply(
   let request_id = (form.request_id, content.ids.request)
   if asks_to_stream(request) {
     let stream = Stream::new()
-    (form.stream)(content, stream)
+    (form.stream)(content, stream) catch {
+      // It stops there, and its reply says so.
+      PastBound => ()
+    }
     stream.reply(request_id)
   } else {
     json_reply((form.json)(content), request_id)

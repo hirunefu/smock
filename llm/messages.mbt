@@ -123,7 +123,7 @@ fn messages_stop_sequence(stop_reason : String, request : Json?) -> Json {
 /// `after` code points, with no text block when none is sent, and follows
 /// it as an `error` event with the message `strings.error_message`, in
 /// place of the block's stop, the tool calls and every event after them.
-fn messages_stream(content : Content, out : Stream) -> Unit {
+fn messages_stream(content : Content, out : Stream) -> Unit raise PastBound {
   let { declaration, strings, ids, .. } = content
   // Empty text has no block, as in the JSON reply, even when `chunks`
   // gives empty pieces, so that both give the same message. Nor has text
@@ -135,7 +135,6 @@ fn messages_stream(content : Content, out : Stream) -> Unit {
     no_pieces
   }
   let tool_calls = strings.tool_calls
-  let pace = Pace::new()
   out.make_room(
     room(text_pieces.length(), more=tool_calls.length(), each=4, fixed=5),
   )
@@ -166,12 +165,10 @@ fn messages_stream(content : Content, out : Stream) -> Unit {
     )
     for piece in text_pieces {
       // A stream over the bound is not sent, so it stops here.
-      if out.over() {
-        return
-      }
+      out.check_bound()
       let delta = "{\"type\":\"text_delta\",\"text\":\{quoted(piece)}}"
       out.push(
-        pace.piece(),
+        out.piece_wait(),
         Some("content_block_delta"),
         content_block_delta(0, delta),
       )
@@ -180,7 +177,7 @@ fn messages_stream(content : Content, out : Stream) -> Unit {
   if declaration.error is Some(error) {
     // The error takes the wait a next piece would, and ends the stream.
     out.push(
-      pace.piece(),
+      out.piece_wait(),
       Some("error"),
       messages_error(error, strings.error_message),
     )
@@ -192,9 +189,7 @@ fn messages_stream(content : Content, out : Stream) -> Unit {
   // Each tool call's block follows, at the next index.
   let first_call = if has_text { 1 } else { 0 }
   for k in 0..<tool_calls.length() {
-    if out.over() {
-      return
-    }
+    out.check_bound()
     let call = tool_calls[k]
     let index = first_call + k
     out.push(
@@ -213,12 +208,10 @@ fn messages_stream(content : Content, out : Stream) -> Unit {
       content_block_delta(index, empty_json_delta),
     )
     for piece in pieces(call.arguments, declaration.chunk_size) {
-      if out.over() {
-        return
-      }
+      out.check_bound()
       let delta = "{\"type\":\"input_json_delta\",\"partial_json\":\{quoted(piece)}}"
       out.push(
-        pace.piece(),
+        out.piece_wait(),
         Some("content_block_delta"),
         content_block_delta(index, delta),
       )
@@ -237,7 +230,7 @@ fn messages_stream(content : Content, out : Stream) -> Unit {
     "usage": { "output_tokens": count(declaration.usage.output) },
   }
   out.push(
-    pace.closing(),
+    out.closing_wait(),
     Some("message_delta"),
     @template.compact_json(message_delta),
   )

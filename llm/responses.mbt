@@ -237,10 +237,10 @@ fn response_object(
 }
 
 ///|
-/// Adds the Responses stream that says `content` to `stream`. Each event
-/// has an `event:` line equal to its `type`, and one `data:` line of
-/// compact JSON whose `sequence_number` counts from 0, in the members and
-/// the order of the reference's stream example: `response.created` and
+/// Adds the Responses stream that says `content` to `out`. Each event has
+/// an `event:` line equal to its `type`, and one `data:` line of compact
+/// JSON whose `sequence_number` counts from 0, in the members and the order
+/// of the reference's stream example: `response.created` and
 /// `response.in_progress` give the Response object in progress; the message
 /// item is opened at `output_index` 0, then its `output_text` part, then
 /// one `response.output_text.delta` follows per piece, and the part and the
@@ -257,18 +257,16 @@ fn response_object(
 /// event with the message `strings.error_message`, in place of the item's
 /// closing events, the tool calls and every event after them, so the stream
 /// has no closing event.
-fn responses_stream(content : Content, stream : Stream) -> Unit {
+fn responses_stream(content : Content, out : Stream) -> Unit raise PastBound {
   let { declaration, strings, ids, .. } = content
   let tool_calls = strings.tool_calls
   // The message item, the reply's first, unless tool calls follow empty
   // text, or a mid-stream error cuts the text at 0.
   let has_message = strings.has_content() && declaration.sends_text()
   let text_pieces = strings.sent_pieces(declaration)
-  let pace = Pace::new()
-  stream.make_room(
+  out.make_room(
     room(text_pieces.length(), more=tool_calls.length(), each=4, fixed=8),
   )
-  let out = ResponsesEvents::new(stream)
   // The Response in progress, the same in both opening events.
   let opening = response_object(
     content,
@@ -282,15 +280,13 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
   // large, so their bytes are counted before the object is written once:
   // a stream they would take past the bound stops before them.
   let length = @template.compact_length(Json::object(opening))
-  if out.passes(
-      out.response_bytes("response.created", length) +
-      out.response_bytes("response.in_progress", length, ahead=1),
-    ) {
-    return
-  }
+  out.check_bound(
+    more=response_bytes("response.created", length, 0) +
+      response_bytes("response.in_progress", length, 1),
+  )
   let opening = "\"response\":\{@template.compact_json(Json::object(opening))}"
-  out.push(NoWait, "response.created", opening)
-  out.push(NoWait, "response.in_progress", opening)
+  out.push_numbered(NoWait, "response.created", opening)
+  out.push_numbered(NoWait, "response.in_progress", opening)
   let status = responses_status(declaration)
   // The items the closing event's Response holds, in output_index order.
   let output : Array[Json] = Array(capacity=room(tool_calls.length(), fixed=1))
@@ -298,24 +294,22 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
   // id and indexes, once the item is opened at output_index 0.
   let part_of = if has_message {
     let item_id = quoted(ids.message)
-    out.push(
+    out.push_numbered(
       NoWait,
       "response.output_item.added",
       "\"output_index\":0,\"item\":{\"id\":\{item_id},\"type\":\"message\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}",
     )
     let part_of = "\"item_id\":\{item_id},\"output_index\":0,\"content_index\":0"
-    out.push(
+    out.push_numbered(
       NoWait,
       "response.content_part.added",
       "\{part_of},\"part\":\{@template.compact_json(output_text_part(""))}",
     )
     for piece in text_pieces {
       // A stream over the bound is not sent, so it stops here.
-      if out.over() {
-        return
-      }
-      out.push(
-        pace.piece(),
+      out.check_bound()
+      out.push_numbered(
+        out.piece_wait(),
         "response.output_text.delta",
         "\{part_of},\"delta\":\{quoted(piece)}",
         after=no_logprobs,
@@ -328,8 +322,8 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
   if declaration.error is Some(error) {
     // The error takes the wait a next piece would, and ends the stream: it
     // has no closing event, so its waits complete nothing.
-    out.push(
-      pace.piece(),
+    out.push_numbered(
+      out.piece_wait(),
       "error",
       responses_error(error, strings.error_message),
     )
@@ -337,40 +331,32 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
   }
   if has_message {
     // Each closing event of the item carries the whole text.
-    if out.over() {
-      return
-    }
+    out.check_bound()
     // A reply with no piece waits before its first closing event. With
     // tool calls after it, the text is not empty, so it has a piece.
-    out.push(
-      pace.closing(),
+    out.push_numbered(
+      out.closing_wait(),
       "response.output_text.done",
       "\{part_of},\"text\":\{quoted(strings.text)}",
       after=no_logprobs,
     )
-    if out.over() {
-      return
-    }
-    out.push(
-      pace.closing(),
+    out.check_bound()
+    out.push_numbered(
+      out.closing_wait(),
       "response.content_part.done",
       "\{part_of},\"part\":\{@template.compact_json(output_text_part(strings.text))}",
     )
-    if out.over() {
-      return
-    }
+    out.check_bound()
     let item = message_item(ids.message, status, strings.text)
-    out.push(
-      pace.closing(),
+    out.push_numbered(
+      out.closing_wait(),
       "response.output_item.done",
       "\"output_index\":0,\"item\":\{@template.compact_json(item)}",
     )
     output.push(item)
   }
   for k in 0..<tool_calls.length() {
-    if out.over() {
-      return
-    }
+    out.check_bound()
     let call = tool_calls[k]
     let output_index = output.length()
     let item_id = ids.functions[k]
@@ -382,18 +368,16 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
       arguments="",
       status="in_progress",
     )
-    out.push(
+    out.push_numbered(
       NoWait,
       "response.output_item.added",
       "\"output_index\":\{output_index},\"item\":\{@template.compact_json(added)}",
     )
     let arguments_of = "\"item_id\":\{quoted(item_id)},\"output_index\":\{output_index}"
     for piece in pieces(call.arguments, declaration.chunk_size) {
-      if out.over() {
-        return
-      }
-      out.push(
-        pace.piece(),
+      out.check_bound()
+      out.push_numbered(
+        out.piece_wait(),
         "response.function_call_arguments.delta",
         "\{arguments_of},\"delta\":\{quoted(piece)}",
       )
@@ -403,21 +387,17 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
     // closing events, which a reply with no piece waits before.
     let last = k == tool_calls.length() - 1
     // Each closing event of the item carries the whole arguments.
-    if out.over() {
-      return
-    }
-    out.push(
+    out.check_bound()
+    out.push_numbered(
       if last {
-        pace.closing()
+        out.closing_wait()
       } else {
         NoWait
       },
       "response.function_call_arguments.done",
       "\{arguments_of},\"arguments\":\{quoted(call.arguments)}",
     )
-    if out.over() {
-      return
-    }
+    out.check_bound()
     let item = function_call_item(
       call,
       id=item_id,
@@ -425,7 +405,7 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
       arguments=call.arguments,
       status="completed",
     )
-    out.push(
+    out.push_numbered(
       NoWait,
       "response.output_item.done",
       "\"output_index\":\{output_index},\"item\":\{@template.compact_json(item)}",
@@ -433,9 +413,7 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
     output.push(item)
   }
   // The closing event carries the whole text and every item.
-  if out.over() {
-    return
-  }
+  out.check_bound()
   // Until the waits are handed over, the Response completes when it is
   // received, as with no wait. An incomplete one never completes.
   let completes = declaration.stop_reason is None
@@ -447,19 +425,16 @@ fn responses_stream(content : Content, stream : Stream) -> Unit {
   }
   // It copies the request's settings too, so its bytes are counted before
   // it is written.
-  if out.passes(
-      out.response_bytes(kind, @template.compact_length(Json::object(response))),
-    ) {
-    return
-  }
-  let sequence_number = out.next
-  out.push(
-    pace.closing(),
+  let sequence_number = out.events.length()
+  let length = @template.compact_length(Json::object(response))
+  out.check_bound(more=response_bytes(kind, length, sequence_number))
+  out.push_numbered(
+    out.closing_wait(),
     kind,
     "\"response\":\{@template.compact_json(Json::object(response))}",
   )
   if completes {
-    stream.closing = Some({
+    out.closing = Some({
       received: content.received,
       response,
       sequence_number,
@@ -482,70 +457,35 @@ fn responses_error(error : MidStreamError, message : String) -> String {
 let no_logprobs : String = ",\"logprobs\":[]"
 
 ///|
-/// The events of one Responses stream, numbered as they are added.
-priv struct ResponsesEvents {
-  /// The events so far.
-  stream : Stream
-  /// The `sequence_number` of the next event.
-  mut next : Int32
-}
-
-///|
-/// The events of the Responses stream `stream`, which has none yet.
-fn ResponsesEvents::new(stream : Stream) -> ResponsesEvents {
-  { stream, next: 0, }
-}
-
-///|
-/// Whether the events so far take more than `max_reply_bytes`.
-fn ResponsesEvents::over(self : ResponsesEvents) -> Bool {
-  self.stream.over()
-}
-
-///|
-/// Whether events that take `bytes` bytes more, counted before they are
-/// written, would take the stream past `max_reply_bytes`, as
-/// `Stream::passes` says.
-fn ResponsesEvents::passes(self : ResponsesEvents, bytes : Int64) -> Bool {
-  self.stream.passes(bytes)
-}
-
-///|
-/// The bytes that the event of type `kind` takes as it is sent when its
-/// one member between `type` and `sequence_number` is `response`, a
-/// Response object of `length` bytes of compact JSON, and its
-/// `sequence_number` is that of the event `ahead` after the next one:
-/// counted without writing the object.
-fn ResponsesEvents::response_bytes(
-  self : ResponsesEvents,
+/// The bytes that the event of type `kind` with the `sequence_number` given
+/// takes as it is sent when its one member between them is `response`, a
+/// Response object of `length` bytes of compact JSON: counted without
+/// writing the object.
+fn response_bytes(
   kind : String,
   length : Int64,
-  ahead~ : Int32 = 0,
+  sequence_number : Int32,
 ) -> Int64 {
-  let frame = event_data(kind, "\"response\":", self.next + ahead, "")
+  let frame = event_data(kind, "\"response\":", sequence_number, "")
   // `event: `, the type and its line feed; `data: `, its line feed and the
   // blank line.
   (16 + kind.length() + utf8_length(frame)).to_int64() + length
 }
 
 ///|
-/// Adds the event of type `kind` whose members after `type` and before
-/// `sequence_number` are `members`, and after it `after`, each given as
-/// compact JSON, with the wait slot `wait` and the next `sequence_number`.
-fn ResponsesEvents::push(
-  self : ResponsesEvents,
+/// Adds the event of a Responses stream of type `kind`, whose members after
+/// `type` and before `sequence_number` are `members`, and after it `after`,
+/// each given as compact JSON, with the wait slot `wait`. Its
+/// `sequence_number` counts the events before it.
+fn Stream::push_numbered(
+  self : Stream,
   wait : WaitSlot,
   kind : String,
   members : String,
   after~ : String = "",
 ) -> Unit {
-  let sequence_number = self.next
-  self.next += 1
-  self.stream.push(
-    wait,
-    Some(kind),
-    event_data(kind, members, sequence_number, after),
-  )
+  let sequence_number = self.events.length()
+  self.push(wait, Some(kind), event_data(kind, members, sequence_number, after))
 }
 
 ///|

@@ -47,7 +47,7 @@ priv struct Form {
   /// The body of the JSON reply.
   json : (Content) -> Json
   /// Adds the events of the stream to it.
-  stream : (Content, Stream) -> Unit
+  stream : (Content, Stream) -> Unit raise PastBound
 }
 
 ///|
