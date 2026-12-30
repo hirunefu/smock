@@ -139,6 +139,21 @@ tests that "could go" for another e2e test would add 168 lines, and
 | | h2c, h2, limits, Faults, the drain | the http2_* files that stay whole |
 | bench/README.md | the benchmark's mixes | bench 1, 3, 5 and 7 |
 
+## What else goes with a test
+
+Besides the helpers of a test's file, the commit that removes one of these
+tests takes out the files that only it reads, or changes the comment that
+names it:
+
+- descriptor_set 4: the sets `twice` and `unresolved` in
+  fixtures/protobuf/invalid/, a `.txtpb` and a `.binpb` each, with their
+  lines in scripts/gen-protobuf-fixtures.sh and their words in
+  fixtures/protobuf/README.md. `duplicate-name` stays, since the Schema's
+  fixtures hold a copy of it.
+- render 12: the comment in settings/render_settings_test.mbt says that it
+  pins the parser's words too.
+- import_openapi 15: the same in settings/import_openapi_settings_test.mbt.
+
 ## The files that stay whole
 
 The tests of these files need a socket, HTTP/2 frames, TLS, a signal, the
@@ -279,7 +294,7 @@ round.
 | Row | Test | Checks | Verdict | Why, or where |
 | ---: | --- | --- | --- | --- |
 | 1 | `a browser's cross-origin list and read of ...` | list, read and 404 with `crud.headers` and the counts | covered | engine/crud_test.mbt `a CRUD Stub lists its bucket at its path ...`, engine/crud_test.mbt `crud.headers goes on every answer of ...`. Wire: crud 4 |
-| 2 | `smock render and the Admin render operation ...` | render of a list and of a create from the sample's data; a sample that fits no operation | covered | engine/crud_render_test.mbt `rendering the orders CRUD Stub for a ...`, engine/crud_render_test.mbt `rendering a create, replace, update or ...`, to which the create from the sample's data was added; engine/crud_render_test.mbt `a sample whose method and path fit no ...`. That the command and the Admin API agree: render 4. The Admin API's 400 is the one of an unknown response index: render 14 |
+| 2 | `smock render and the Admin render operation ...` | render of a list and of a create from the sample's data; a sample that fits no operation | covered | engine/crud_render_test.mbt `rendering the orders CRUD Stub for a ...`, engine/crud_render_test.mbt `rendering a create, replace, update or ...`, to which the create from the sample's data was added; engine/crud_render_test.mbt `a sample whose method and path fit no ...`. That the command and the Admin API agree: render 4. The Admin API's 400 `invalid_request` comes from the match arm of server/admin.mbt that the unknown response index of render 14 takes too, so a change that splits the arm needs a test of this one |
 | 3 | `smock check warns about an override placed ...` | the warning about a later override; the Near miss of a method the Stub does not serve | covered | definitions/crud_warnings_test.mbt `an earlier CRUD Stub shadows a later ordinary ...`, engine/crud_near_miss_test.mbt `the ticket's example: with only the CRUD ...`, engine/crud_near_miss_test.mbt `a CRUD Stub fails method when it does ...`, engine/crud_near_miss_test.mbt `the Journal's unmatched listing shows ...`. Wire: check 2, verify 6 |
 | 4 | `the spec's example over real sockets: a Session ...` | create, list, pay and the Journal's `crud`, for two Sessions | stays | the test that keeps CRUD Stubs, `crud.headers` and `dataWrites` wired |
 
@@ -581,7 +596,7 @@ round.
 | 1 | `a template failure, a data write failure ...` | the error line of each kind of failure, before the request's line | stays | log stream; the test that keeps the error line wired |
 | 2 | `after a delay, a template failure writes ...` | the error line after a delay | stays | clock, log stream |
 | 3 | `when a reset Fault replaces the 500 of a ...` | the error line when a reset Fault replaces the 500 | stays | socket, log stream |
-| 4 | `a 507 from the state bound, a CRUD Stub's ...` | 507, a CRUD Stub's 404 and 400 and a no-match write no error line | covered | engine/outcome_errors_test.mbt `an outcome carries its template error ...`: these four outcomes carry no error, and the server writes the line only for one that does. The requests' own lines: log/mockoon_test.mbt `a Transaction recorded line names the ...`. Wire: mockoon_error_lines 1, mockoon_golden 1 (a request without an error) |
+| 4 | `a 507 from the state bound, a CRUD Stub's ...` | 507, a CRUD Stub's 404 and 400 and a no-match write no error line | covered | engine/outcome_errors_test.mbt `an outcome carries its template error ...`: these four outcomes carry no error, and one guard for every outcome, `serving_error` of server/mockoon_lines.mbt, lets the line out only for one that does. The requests' own lines: log/mockoon_test.mbt `a Transaction recorded line names the ...`. Wire: mockoon_log 1, whose 404s with no Stub matched pass that guard; no test that stays has the 507 or the CRUD Stub's answers in this format |
 
 ## mockoon_golden
 
