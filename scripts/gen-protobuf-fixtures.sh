@@ -176,6 +176,7 @@ copy helloworld/greeter.binpb schema/v1/fixtures/body-files/greeter.binpb
 hex_test helloworld/greeter.binpb greeter_set "The Descriptor set of gRPC's helloworld.proto, fixtures/protobuf/helloworld/greeter.binpb, in hex." protobuf
 hex_test helloworld/greeter.binpb greeter_set "The Descriptor set of gRPC's helloworld.proto, fixtures/protobuf/helloworld/greeter.binpb, in hex." definitions
 hex_test helloworld/greeter.binpb greeter_set "The Descriptor set of gRPC's helloworld.proto, fixtures/protobuf/helloworld/greeter.binpb, in hex." engine
+hex_test helloworld-v2/greeter.binpb greeter_v2_set "The Descriptor set of helloworld.proto in a second version, whose messages also have the field version, fixtures/protobuf/helloworld-v2/greeter.binpb, in hex." engine
 
 # A service whose methods reach types that gRPC Stubs serve, and types
 # they do not serve yet, from a proto3, a proto2 and an editions file.
