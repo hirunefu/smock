@@ -1,5 +1,5 @@
-// The start-up and the drain of `smock serve`: the listeners, the first
-// load of the definitions and the certificates, and the end.
+// The start-up and the drain of `smock serve`: what the process serves with,
+// the first load of the definitions and the certificates, and the end.
 
 ///|
 /// Runs `smock serve`: listens on the admin port, loads the definitions and
@@ -324,33 +324,6 @@ async fn Startup::run(
 }
 
 ///|
-/// Serves the Admin API on `listener`, each connection in a task of `group`
-/// that does not keep the group from ending, until the task is cancelled.
-async fn[X] Startup::serve_admin(
-  self : Startup,
-  group : @async.TaskGroup[X],
-  listener : @socket.TcpServer,
-) -> Unit {
-  let { settings, admin, .. } = self
-  accept_loop(listener, conn => {
-    group.spawn_bg(no_wait=true, allow_failure=true, () => {
-      defer conn.close()
-      let _ = serve_connection(
-        conn,
-        settings,
-        respond=(stream, request, _, _) => {
-          @io.Writer::write(stream, admin.respond(request))
-          @http1.keeps_open(request~)
-        },
-        reject=(stream, status, is_head, _) => {
-          @io.Writer::write(stream, admin.reject(status, is_head~))
-        },
-      )
-    })
-  })
-}
-
-///|
 /// Reads the definitions directory for the first time, or returns `None`
 /// when the definition set is invalid, with each of its problems logged.
 async fn Startup::load_definitions(self : Startup) -> @definitions.Snapshot? {
@@ -425,98 +398,6 @@ fn Startup::reloader(
 }
 
 ///|
-/// Logs that the listeners `plain` and `tls` are open. Each line names the
-/// protocols its port serves: the plain port HTTP/1.1, and HTTP/2 by prior
-/// knowledge; the TLS port those of `alpn`, which ALPN offers.
-fn log_listening(
-  settings : @settings.ServeSettings,
-  logger : @log.Logger,
-  plain : @socket.TcpServer,
-  tls : @socket.TcpServer,
-  alpn~ : Array[String],
-) -> Unit {
-  logger.info("listening", fields={
-    "listener": "plain",
-    "address": Json::string("0.0.0.0:\{plain.addr.port()}"),
-    "protocols": ["http/1.1", "h2c"],
-  })
-  let tls_fields : Map[String, Json] = {
-    "listener": "tls",
-    "address": Json::string("0.0.0.0:\{tls.addr.port()}"),
-    "protocols": Json::array(alpn.map(protocol => Json::string(protocol))),
-  }
-  if settings.tls is Some(files) {
-    add_file_fields(tls_fields, files)
-  }
-  logger.info("listening", fields=tls_fields)
-}
-
-///|
-/// Accepts the connections of the listeners `plain` and `tls`, and serves
-/// each in a task of `group`, among `connections`, until the task is
-/// cancelled, which closes both listeners.
-async fn[X] MockPorts::accept(
-  self : MockPorts,
-  group : @async.TaskGroup[X],
-  connections : Connections,
-  certificates : Certificates,
-  plain : @socket.TcpServer,
-  tls : @socket.TcpServer,
-) -> Unit {
-  @async.with_task_group(listeners => {
-    listeners.spawn_bg(() => {
-      defer plain.close()
-      accept_loop(plain, conn => {
-        connections.serve(group, conn, connection => {
-          let _ = self.serve(conn, conn, connection, h2c=true)
-        })
-      })
-    })
-    listeners.spawn_bg(() => {
-      defer tls.close()
-      accept_loop(tls, conn => {
-        connections.serve(group, conn, connection => {
-          self.serve_tls(conn, connection, certificates)
-        })
-      })
-    })
-  })
-}
-
-///|
-/// Serves `connection`, which the TLS port has accepted as `conn`: its
-/// handshake, with the certificate that `certificates` select, then the
-/// protocol that ALPN chose.
-async fn MockPorts::serve_tls(
-  self : MockPorts,
-  conn : @socket.Tcp,
-  connection : Connection,
-  certificates : Certificates,
-) -> Unit {
-  // A connection that is still in its handshake has sent no request bytes,
-  // so the idle timeout bounds the handshake too. It gets the certificate
-  // presented when its handshake starts: a later one is for later
-  // connections.
-  let stream = @async.with_timeout_opt(self.settings.idle_timeout_ms, () => {
-    TlsStream::accept(conn, name => certificates.select(name))
-  })
-  guard stream is Some(Some(stream)) else { return }
-  // ALPN chose the protocol: HTTP/2, whose loop reads the preface itself, or
-  // HTTP/1.1, which never looks for it.
-  let writable = if stream.is_http2() {
-    self.serve_http2(stream, connection, b"")
-  } else {
-    self.serve(stream, conn, connection, h2c=false)
-  }
-  // A reset sends no close_notify: the RST alone ends the connection. Nor
-  // does a connection whose client takes nothing more, as after a write
-  // timed out: the write would wait.
-  if writable {
-    stream.shutdown()
-  }
-}
-
-///|
 /// Drains `connections`, once the drain has started, and returns when they
 /// have all ended. `listening` is the task that accepts connections.
 async fn MockPorts::drain(
@@ -551,40 +432,5 @@ async fn MockPorts::drain(
   })
   if self.mockoon is Some(lines) {
     lines.stopped()
-  }
-}
-
-///|
-/// Listens on `port` of every IPv4 address, or logs why it cannot.
-async fn listen(
-  logger : @log.Logger,
-  listener : String,
-  port : Int32,
-) -> @socket.TcpServer? {
-  let address = "0.0.0.0:\{port}"
-  try @socket.TcpServer(@socket.Addr::parse(address), reuse_addr=true) catch {
-    err => {
-      logger.error("cannot listen", fields={
-        "listener": Json::string(listener),
-        "address": Json::string(address),
-        "error": Json::string(err.to_string()),
-      })
-      None
-    }
-  } noraise {
-    server => Some(server)
-  }
-}
-
-///|
-/// Accepts connections on `listener` and hands each one to `serve`, which
-/// serves it in a task of its own, until the task is cancelled.
-async fn accept_loop(
-  listener : @socket.TcpServer,
-  serve : (@socket.Tcp) -> Unit,
-) -> Unit {
-  for ;; {
-    let (conn, _) = listener.accept()
-    serve(conn)
   }
 }
