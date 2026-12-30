@@ -478,7 +478,7 @@ pub fn Engine::render(
   // A gRPC Stub renders as a call, whatever the sample's method and
   // Content-Type, which are only conditions.
   let grpc = match (stub.serves, mock.descriptor_set) {
-    (Grpc(_, rpc~, ..), Some(set)) => Some((set, rpc))
+    (Grpc(_, rpc~), Some(set)) => Some((set, rpc))
     _ => None
   }
   let incoming = Incoming::new(

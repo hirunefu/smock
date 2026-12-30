@@ -31,7 +31,7 @@ fn check_shipping(stubs : String) -> String raise {
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           let kind = match stub.serves {
-            Grpc(_, rpc~, ..) => "gRPC Stub of \{rpc.name}"
+            Grpc(_, rpc~) => "gRPC Stub of \{rpc.name}"
             Http(_) | Crud(_) => "HTTP Stub"
           }
           lines.push("\{mock.name}: \{stub.id}: \{kind}")

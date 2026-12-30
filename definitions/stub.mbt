@@ -29,14 +29,10 @@ pub enum Serves {
   /// What an HTTP Stub serves, other than a CRUD Stub.
   Http(Ordinary[HttpResponse])
   /// What a gRPC Stub serves: calls to `rpc`, the method of its Mock's
-  /// Descriptor set that its exact path names, as
-  /// `/helloworld.Greeter/SayHello` does. `path` is that path: a call
-  /// reaches the Stub by it alone, and no HTTP request does.
-  Grpc(
-    Ordinary[GrpcResponse],
-    path~ : String,
-    rpc~ : @protobuf.MethodDescriptor
-  )
+  /// Descriptor set that the exact path of its request conditions names, as
+  /// `/helloworld.Greeter/SayHello` does. A call reaches the Stub by that
+  /// path alone (`Stub::grpc_path`), and no HTTP request does.
+  Grpc(Ordinary[GrpcResponse], rpc~ : @protobuf.MethodDescriptor)
   /// A CRUD Stub's keyed Data bucket, its path and its headers, `crud`.
   Crud(Crud)
 }
@@ -53,7 +49,9 @@ pub fn Stub::is_grpc(self : Stub) -> Bool {
 /// as `/helloworld.Greeter/SayHello`. `None` for an HTTP Stub.
 pub fn Stub::grpc_path(self : Stub) -> String? {
   match self.serves {
-    Grpc(_, path~, ..) => Some(path)
+    Grpc({ request: { path: Some(Has(Exact(path))), .. }, .. }, ..) =>
+      Some(path)
+    Grpc(_, ..) => abort("a gRPC Stub has an exact path")
     Http(_) | Crud(_) => None
   }
 }

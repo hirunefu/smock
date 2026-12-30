@@ -69,7 +69,7 @@ impl KindReader for GrpcReader with fn read(self, key, value, at) {
 
 ///|
 impl KindReader for GrpcReader with fn serves(self) {
-  let { named: { path, rpc, set, } as named, ordinary, json_condition, } = self
+  let { named: { rpc, set, .. } as named, ordinary, json_condition, } = self
   let { file, pointer, members, .. } = ordinary.stub
   let served = file.check_grpc_stub(pointer, members, named)
   // Its exact conditions on binary metadata are matched as a call's values
@@ -82,7 +82,7 @@ impl KindReader for GrpcReader with fn serves(self) {
     }
     None => request
   }
-  Grpc(ordinary.serves(finish => finish(served.output)), path~, rpc~)
+  Grpc(ordinary.serves(finish => finish(served.output)), rpc~)
 }
 
 ///|
