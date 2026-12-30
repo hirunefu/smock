@@ -398,6 +398,21 @@ test "the authority of an absolute-form target is the Host, and wins over the Ho
       #|{"error":"no Mock for this Host","host":"[fe80::1","acceptedHosts":["orders.example.com","users.example.com"]}
     ),
   )
+  // With a Default Mock, an authority that no Mock lists reaches it, not the
+  // Mock that the Host header names.
+  let h = harness([
+    mock_file("users", "\"hosts\": [\"users.example.com\"], \"default\": true"),
+    mock_file("orders", "\"hosts\": [\"orders.example.com\"]"),
+  ])
+  inspect(
+    answer(h, "http://unknown.example.com/x", [("Host", "orders.example.com")]),
+    content=(
+      #|ViaDefault("users")
+      #|200
+      #|Smock-Mock: users; via=default
+      #|from users
+    ),
+  )
 }
 
 ///|

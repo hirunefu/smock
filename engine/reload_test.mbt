@@ -304,6 +304,48 @@ test "an invalid set leaves the current snapshot serving with its digest, and th
 }
 
 ///|
+test "a reload swaps in a Mock's Descriptor set that was built again, and keeps the set it serves when the new one does not decode or lacks an import" {
+  // The problems are those that loading the set reports, as
+  // definitions/descriptor_set_test.mbt pins them.
+  let greeter = [
+    (
+      "greeter.json",
+      (
+        #|{ "mocks": [{ "name": "greeter", "grpc": { "descriptorSet": "greeter.binpb" } }] }
+      ),
+    ),
+  ]
+  // A set of the file a.proto alone; then with the file b.proto too; then
+  // cut short; then a.proto importing b.proto, which the set lacks.
+  let h = harness(greeter, body_files=[
+    ("greeter.binpb", b"\x0a\x09\x0a\x07a.proto"),
+  ])
+  let before = h.engine.status().digest
+  let reload = (set : Bytes) => {
+    h.reload(greeter, body_files=[("greeter.binpb", set)])
+  }
+  let rebuilt = reload(b"\x0a\x09\x0a\x07a.proto\x0a\x09\x0a\x07b.proto")
+  let served = h.engine.status().digest
+  inspect(served != before, content="true")
+  let cut = reload(b"\x0a\x09\x0a")
+  let incomplete = reload(b"\x0a\x12\x0a\x07a.proto\x1a\x07b.proto")
+  inspect(
+    [rebuilt, cut, incomplete]
+    .map(reload_summary)
+    .join("\n")
+    .replace_all(old=before, new="<before>")
+    .replace_all(old=served, new="<served>"),
+    content=(
+      #|Swapped at 1791815460000: <before> -> <served>
+      #|Failed at 1791815460000: <served> -> <served>
+      #|greeter.json: /mocks/0/grpc/descriptorSet: "greeter.binpb": not a Descriptor set, a FileDescriptorSet in protobuf's binary encoding: octet 1: a length of 9 runs past the end of the input, which has 1 octets left
+      #|Failed at 1791815460000: <served> -> <served>
+      #|greeter.json: /mocks/0/grpc/descriptorSet: "greeter.binpb": a.proto imports b.proto, which is not in the set; build the set with protoc --include_imports, or with buf build
+    ),
+  )
+}
+
+///|
 test "a set read with problems fails even when its files are valid" {
   let h = harness([("users.json", users_with_body_file)], body_files=[
     ("users/1.json", alice),

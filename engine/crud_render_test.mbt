@@ -92,6 +92,23 @@ test "rendering the orders CRUD Stub for a list query shows the list it would an
 ///|
 test "rendering a create, replace, update or delete shows the answer a request would get and the write it would make, as the op of dataWrites that makes it; a read shows no write" {
   let h = harness(crud_shop(), body_files=data_body_files)
+  // An order of the sample's own data, whose create gets the key after it.
+  inspect(
+    h.render_answer("orders", {
+      "method": "POST",
+      "path": "/api/v1/orders",
+      "body": "{\"status\":\"new\"}",
+      "data": { "orders": [{ "id": 7, "status": "paid" }] },
+    }),
+    content=(
+      #|201
+      #|Content-Type: application/json
+      #|Location: /api/v1/orders/8
+      #|Access-Control-Allow-Origin: *
+      #|{"status":"new","id":8}
+      #|dataWrites: [{"op":"append","bucket":"orders","key":null,"value":{"status":"new","id":8}}]
+    ),
+  )
   let out = []
   for
     case in [
