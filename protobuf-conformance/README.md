@@ -70,7 +70,7 @@ runner until the script, or the protoc version it checks, changes. The
 build takes a few minutes. A branch can restore the cache that `main`
 saved, and not another branch's, so the job runs on every push to `main`,
 also where `main` skips the tests of a tree that already passed
-([Build and test](../CONTRIBUTING.md#build-and-test)). When the run
+([What CI runs](../CONTRIBUTING.md#what-ci-runs)). When the run
 fails, CI keeps the runner's lists of what differs from the failure list
 as the artifact `protobuf-conformance`.
 
