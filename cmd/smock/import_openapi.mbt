@@ -94,14 +94,10 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
     return 1
   }
   print_problems(problems)
-  // `wrote ` and then the line of a problem about the whole output, so that
-  // the output is named as a problem's line names a file, on one line.
-  let summary = @definitions.Diagnostic::{
-    file: output,
-    pointer: "",
-    message: "\{stubs} Stubs from \{operations} operations, \{problems.length()} warnings",
-  }
-  println("wrote \{summary.to_string()}")
+  print_written(
+    output,
+    "\{stubs} Stubs from \{operations} operations, \{problems.length()} warnings",
+  )
   0
 }
 
@@ -294,6 +290,15 @@ fn nothing_written(file : String, message : String) -> Int32 {
   print_problem(file, message)
   print_nothing_written(1)
   1
+}
+
+///|
+/// Prints the summary line of an import that wrote `file`, with the counts
+/// `counts`: `wrote ` and then the line of a problem about the whole file, so
+/// that the file is named as a problem's line names one, on one line.
+fn print_written(file : String, counts : String) -> Unit {
+  let summary = @definitions.Diagnostic::{ file, pointer: "", message: counts, }
+  println("wrote \{summary.to_string()}")
 }
 
 ///|
