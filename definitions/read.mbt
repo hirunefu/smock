@@ -868,6 +868,7 @@ fn File::read_variables(
     self.error(pointer, "must be an object")
     return no_variable_writes
   }
+  let reader = self.template_reader(stub_pointer, buckets, templated=true)
   let names = []
   let values = []
   for name, value in members {
@@ -879,23 +880,8 @@ fn File::read_variables(
       )
       continue
     }
-    match
-      @template.Structured::parse(
-        value,
-        pointer=template_pointer(stub_pointer, field),
-        env=self.env,
-        buckets~,
-        role="a Variable's value",
-      ) {
-      Ok(template) => {
-        names.push(name)
-        values.push(template)
-      }
-      Err(problems) =>
-        for problem in problems {
-          self.report_template_problem(stub_pointer, problem)
-        }
-    }
+    names.push(name)
+    values.push(reader.json(value, field, role="a Variable's value"))
   }
   {
     names: ReadOnlyArray::from_array(names),
