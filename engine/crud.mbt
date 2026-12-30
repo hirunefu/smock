@@ -232,8 +232,9 @@ fn crud_write(
 ///   generator seeded with `draw`.
 ///
 /// Raises the `KeyedFailure` that says why, `NotAnObject` for a body that
-/// is not a JSON object, when the write cannot be applied, and then leaves
-/// the space's copies as they were. Checks no bound and stores nothing.
+/// is not a JSON object, when the write cannot be applied. A keyed write
+/// raises before it changes anything, so the space's copies are then as
+/// they were. Checks no bound and stores nothing.
 fn crud_apply(
   working : WorkingCopies,
   bucket : @definitions.DataBucket,
@@ -252,7 +253,6 @@ fn crud_apply(
   }
   let sent = working.sent(op, body)
   let i = working.reach(bucket.name, bucket.initial)
-  errdefer working.undo()
   let item = match op {
     Append =>
       working.append_item(

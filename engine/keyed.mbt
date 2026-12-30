@@ -1,8 +1,9 @@
 // Writes to keyed Data buckets: to one item, found by its key text, and
 // appends, which give an item without a key a new one. These are the write
 // operations of a CRUD Stub too. Each keeps the rules of keyed buckets,
-// changes the working copy in place, records how to undo the change, and
-// moves the copy's count by what the item changed.
+// raises before it changes anything when it cannot be applied, changes the
+// working copy in place, records how to undo the change, and moves the
+// copy's count by what the item changed.
 
 ///|
 /// Why a write to a keyed Data bucket cannot be applied. A data write then
