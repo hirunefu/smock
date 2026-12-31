@@ -156,7 +156,8 @@ of each GitHub release include its section
   [smock#552](https://github.com/hirunefu/smock/issues/552)).
 - The Journal entries of unmatched requests share what the Stub expects of
   the body. Each held a copy of its own of an exact or a `json` body
-  condition, which `--journal-max-bytes` did not count
+  condition, and of each path of an `xml` condition that failed, which
+  `--journal-max-bytes` did not count
   ([The Journal](docs/admin-api.md#the-journal)).
 - `smock import-openapi` checks the referenced file that it has open, and
   reads that one. It checked what was at the path, then opened the path to
