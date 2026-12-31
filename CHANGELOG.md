@@ -133,9 +133,10 @@ of each GitHub release include its section
   `number(true)`, is now an error when the files are loaded, as it is for
   the other helpers that take a number. Such a call loaded, and failed each
   time it was rendered. A file that worked can stop loading too: one with
-  such a call in a branch of `$if` that no request takes, or with such a
-  literal after `??`, as in `number(query.n ?? 'none')`, which worked while
-  the request gave `n`. Write a number in place of the literal, as in
+  such a call where no request renders it, as in a branch of `$if` that none
+  takes or after a `??` that none needs, or with such a literal after `??`,
+  as in `number(query.n ?? 'none')`, which worked while the request gave
+  `n`. Write a number in place of the literal, as in
   `number(query.n ?? 0)`, or the text after the call, as in
   `number(query.n) ?? 'none'`
   ([Conversions](docs/definition-files/template-helpers.md#conversions),
