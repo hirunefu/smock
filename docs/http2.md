@@ -360,7 +360,7 @@ HEADERS](grpc/unmatched-and-refused-calls.md#calls-answered-from-their-headers))
   is not checked.
 - No `host` field is added for `:authority`. `header.host` and a `host`
   header condition see only a `host` field the client sent, so tell Hosts
-  apart with each Mock's `hosts`. In a template, use `host`: one that
+  apart with each Mock's `hosts`. In a template, use `host`. A template that
   inserts `header.host` needs a `??` fallback, or a request with no `host`
   field gets 500, or INTERNAL for a gRPC call ([Missing values and render
   errors](definition-files/templates.md#missing-values-and-render-errors)).

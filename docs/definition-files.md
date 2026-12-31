@@ -206,9 +206,9 @@ mocks:
   client that gives its Host by `:authority` alone sends none, so tell
   Hosts apart with each Mock's `hosts`. In a template,
   [`host`](definition-files/templates.md#the-host) gives the Host over
-  HTTP/1.1 and HTTP/2 alike. One that inserts `header.host` needs a `??`
-  fallback: without one, such a request gets 500, or INTERNAL for a gRPC
-  call ([Missing values and render
+  HTTP/1.1 and HTTP/2 alike. A template that inserts `header.host` needs a
+  `??` fallback: without one, such a request gets 500, or INTERNAL for a
+  gRPC call ([Missing values and render
   errors](definition-files/templates.md#missing-values-and-render-errors)).
 - Hosts are exact names, with no wildcards. They are compared
   case-insensitively, without the port and without a trailing dot, so
