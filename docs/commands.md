@@ -42,10 +42,11 @@ returns for a sample request before a test relies on it. The sample is JSON,
 optional (`GET /` without query, headers, body, Session, Variables or
 data); the path and the query values are given percent-decoded, as Stub
 conditions compare them, and a repeated parameter or header takes an array
-of values. Cookies come
-from `headers.Cookie`, as a request's come from its `Cookie` fields, and
-form fields from the body, read as a form when `headers.Content-Type` says
-it is one. `vars` maps the name of each
+of values. The Host that templates read as
+[`host`](definition-files/templates.md#the-host) comes from `headers.Host`,
+cookies from `headers.Cookie`, as a request's come from its `Cookie` fields,
+and form fields from the body, read as a form when `headers.Content-Type`
+says it is one. `vars` maps the name of each
 [Variable](definition-files/variables.md#variables) templates read to its value;
 a rendering never reads the live Variables. `data` maps the name of each
 [Data bucket](definition-files/data-buckets.md#data-buckets) of the Stub's Mock
