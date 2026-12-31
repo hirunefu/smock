@@ -224,10 +224,8 @@ jobs:
         with:
           cosign-release: ${{ env.COSIGN_RELEASE }}
 
-      - id: syft
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          syft-version: v1.54.1
+      - name: Install syft
+        run: scripts/install-tools.sh "$RUNNER_TEMP/bin" syft
 
       - name: Log in to ghcr.io
         env:
@@ -258,15 +256,13 @@ jobs:
       # modules that the build of that architecture resolved. The SBOM must
       # agree with NOTICE before it is attested.
       - name: Make and attest the SBOM of each architecture
-        env:
-          SYFT: ${{ steps.syft.outputs.cmd }}
         run: |
           mkdir sbom
           for arch in amd64 arm64; do
             digest=$(docker buildx imagetools inspect --raw "$IMAGE:$VERSION" | jq -r --arg arch "$arch" \
               '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest')
             sbom="sbom/smock-$VERSION-linux-$arch.spdx.json"
-            "$SYFT" scan "registry:$IMAGE@$digest" --output "spdx-json=$sbom"
+            syft scan "registry:$IMAGE@$digest" --output "spdx-json=$sbom"
             scripts/add-smock-to-sbom.sh "$sbom" "$VERSION" "$GITHUB_SHA" "out/modules-linux-$arch.json"
             scripts/check-sbom-notice.sh "$sbom"
             cosign attest --yes --type spdxjson --predicate "$sbom" "$IMAGE@$digest"
