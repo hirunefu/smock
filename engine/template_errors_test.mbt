@@ -134,6 +134,20 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/1/response/body: template: column 3: range() takes 2 arguments, not 3
     ),
   )
+  // number() of a literal that is no number, alone and as the alternative
+  // of a fallback, as the other helpers that take a number report it:
+  // template-helpers.md, How helpers read their arguments. (#552)
+  inspect(
+    template_problems(
+      ["${number('abc')}", "${number(query.n ?? true)}", "${number('7')}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not "abc"
+      #|m.yaml: /stubs/1/response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not true
+    ),
+  )
   // A call of a fake helper that smock does not have, whose name after the
   // dot is one letter, is an unknown helper as `${fake.phone()}` is above:
   // templates.md, Errors when loading, checks "every name, loop variable

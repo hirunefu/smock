@@ -105,6 +105,16 @@ of each GitHub release include its section
   as OpenSSL has it. The answer waited until the client sent something else,
   or until smock had something else to send
   ([HTTPS](docs/running.md#https)).
+- A literal argument of the template helper `number` that is not a number,
+  nor a string that is a JSON number, such as `number('abc')` or
+  `number(true)`, is now an error when the files are loaded, as it is for
+  the other helpers that take a number. Such a call loaded, and failed each
+  time it was rendered. The same holds for a literal after `??`, so a file
+  with `number(query.n ?? 'none')`, which worked while the request gave
+  `n`, no longer loads. Write a number there, as in `number(query.n ?? 0)`,
+  or the text after the call, as in `number(query.n) ?? 'none'`
+  ([Conversions](docs/definition-files/template-helpers.md#conversions),
+  [smock#552](https://github.com/hirunefu/smock/issues/552)).
 
 ## [0.5.1] - 2026-12-28
 

@@ -66,6 +66,11 @@ Each argument may be any expression.
 | `json(x)` | any value | Text templates only: `x` written as JSON. |
 | `raw(x)` | a string, number, boolean or null | Text templates only: `x` without escaping. |
 
+A literal argument of `number`, such as `'abc'`, or a literal alternative of
+a fallback, such as the `'none'` of `number(query.n ?? 'none')`, is checked
+when the files are loaded: one that is not a number, nor a string that is a
+JSON number, is an error.
+
 A bound of `range` can be any expression that gives an integer, such as
 `len(body.items)`; a string is not one, so write `number(query.n)` for a
 bound from the query. A bound that is not an integer in range is an error
