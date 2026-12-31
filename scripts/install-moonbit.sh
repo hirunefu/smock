@@ -11,7 +11,7 @@
 #   record  installs nothing: writes .moonbit-version.sha256 for the version
 #           in .moonbit-version, after a change of it
 #
-# It needs curl, and tar and sha256sum but for latest.
+# It needs curl, tar and sha256sum, and bash for latest.
 set -eu
 cd "$(dirname "$0")/.."
 
