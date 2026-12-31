@@ -327,13 +327,15 @@ async fn Startup::run(
 /// Reads the definitions directory for the first time, or returns `None`
 /// when the definition set is invalid, with each of its problems logged.
 async fn Startup::load_definitions(self : Startup) -> @definitions.Snapshot? {
-  let { settings, .. } = self
+  // Every loading setting is named, so that a new one is not forgotten here.
+  // `new` has read the variables of `template_env`.
+  let { body_file_dir, template_env: _, header_size_limit, } = self.settings.loading
   match
     @defdir.load(
-      settings.dir,
-      body_file_dir=settings.loading.body_file_dir,
+      self.settings.dir,
+      body_file_dir~,
       env=self.template_env,
-      header_size_limit=settings.loading.header_size_limit,
+      header_size_limit~,
     ) {
     Ok(snapshot) => Some(snapshot)
     Err(diagnostics) => {
