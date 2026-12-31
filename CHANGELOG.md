@@ -8,6 +8,36 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-31
+
+**Upgrading from 0.5.1.** This release adds `host` to the templates and
+corrects bugs. No flag, operation of the Admin API or key of the
+Definition files is added, removed or renamed. A few things that 0.5.1
+took are now refused, so run `smock check` of this release on your
+Definition files first. What a user of 0.5.1 may notice; the entries below
+give the detail:
+
+- When the files load, each of these is now a problem, and an Ephemeral
+  Stub with one gets 400 `invalid_stub`:
+  - a loop variable named `host`, `true`, `false` or `null`;
+  - in the template helper `number`, a literal that is not a number, nor a
+    string that is a JSON number, also after a `??` inside the call, as in
+    `number(query.n ?? 'none')`, which worked while the request gave `n`.
+- The Journal can hold somewhat fewer entries of unmatched requests within
+  the same `--journal-max-bytes`.
+- smock needs Linux's `/proc` to read body files, and the files that a
+  document's references name for `smock import-openapi`. Without it, each
+  such file is an error.
+- An HTTP/2 connection that smock ends for a connection error or a defence
+  can stay open for up to a second longer.
+
+Much of smock's own code was also rearranged. That should change nothing
+for a user but what the entries below name.
+
+The two known issues of 0.5.0 are still open
+([smock#392](https://github.com/hirunefu/smock/issues/392),
+[smock#262](https://github.com/hirunefu/smock/issues/262)).
+
 ### Added
 
 - `host` in a template gives the Host that the request was sent to, as the
@@ -58,8 +88,9 @@ of each GitHub release include its section
 
 ### Fixed
 
-- A gRPC Stub no longer loads when its reply's type reaches an editions file
-  or a MessageSet through a field that is not repeated and whose type has the
+- A gRPC Stub no longer loads when its reply's type, or the type of an error
+  detail whose `@type` has no expression, reaches an editions file or a
+  MessageSet through a field that is not repeated and whose type has the
   option `map_entry`. smock already refused such a type for its request. No
   protobuf compiler writes such a field
   ([What is not served](docs/grpc/messages.md#what-is-not-served),
@@ -1937,7 +1968,8 @@ below and the sections linked give the detail:
 
 - The first public release.
 
-[Unreleased]: https://github.com/hirunefu/smock/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/hirunefu/smock/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/hirunefu/smock/releases/tag/v0.5.2
 [0.5.1]: https://github.com/hirunefu/smock/releases/tag/v0.5.1
 [0.5.0]: https://github.com/hirunefu/smock/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hirunefu/smock/releases/tag/v0.4.0

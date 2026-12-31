@@ -1,6 +1,6 @@
 name = "smock/smock"
 
-version = "0.5.1"
+version = "0.5.2"
 
 license = "Apache-2.0"
 
