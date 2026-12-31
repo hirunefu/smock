@@ -21,8 +21,8 @@
 # job run in every run, so main's binaries are built and checked from
 # main's commit, and ci.yml keeps them once every check has passed.
 #
-# scripts/check-ci-artifacts.sh checks the conditions under which the jobs
-# here run and the binaries are handed over and kept.
+# Nothing here sets a concurrency group: one would be shared with the
+# calling workflow.
 name: Build and test
 
 on:

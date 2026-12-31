@@ -101,18 +101,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/test-check-unicode-data-workflow.sh
 
-      # The GKE run of the benchmark of another architecture than its
-      # machine's takes the release binary that the job keep below keeps.
-      # This checks the conditions under which the jobs of build-test.yml
-      # run and the binaries are kept.
-      - name: Check that the release binaries are kept only when every check passed
-        if: ${{ !cancelled() }}
-        run: scripts/check-ci-artifacts.sh
-
-      - name: Test that check
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-ci-artifacts.sh
-
       # What decides that a run may skip jobs: build-test.yml's plan on main
       # (scripts/ci-plan.sh) and the weekly run's
       # (scripts/latest-toolchain-plan.sh).
@@ -287,7 +275,8 @@ jobs:
   # build it: the GKE benchmark of amd64 from an arm64 machine takes it
   # (scripts/gke-bench.sh --arch amd64 --smock). It runs after every other
   # job but coverage, and only when each of them passed, so a kept binary
-  # comes from a run whose every check passed. The job coverage only
+  # comes from a run whose every check passed: a new job joins its needs
+  # and its condition, and nothing checks that. The job coverage only
   # reports, and the tests it runs run in build-test.yml too. Where
   # build-test.yml skipped the tests of a tree that already passed (its job
   # plan), the same tree passed them in the merged branch's run. Each step

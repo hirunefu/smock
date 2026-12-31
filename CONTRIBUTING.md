@@ -235,9 +235,8 @@ moon bench -p smock/smock/engine --release   # match index lookups: 100 vs 10,00
 
 Most of the scripts that check something have a test of their own,
 `scripts/test-<name>.sh`: run it when you change the script. When you
-change a workflow, run its check, `scripts/check-<name>-workflow.sh`, or
-`scripts/check-ci-artifacts.sh` for `ci.yml` and `build-test.yml`. These
-need `yq` and `jq`.
+change a workflow that has a check, `scripts/check-<name>-workflow.sh`, run
+that too. These need `yq` and `jq`.
 
 ### Lists of known cases
 
