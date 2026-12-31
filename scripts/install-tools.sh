@@ -6,7 +6,7 @@
 # (scripts/test-helm-chart.sh, scripts/test-helm-chart-on-kind.sh) and the
 # release workflow to package and push it.
 #
-# usage: scripts/install-kubernetes-tools.sh [<directory>] [<tool>...]
+# usage: scripts/install-tools.sh [<directory>] [<tool>...]
 #   tools: helm, kubectl, kind (default: all three)
 set -eu
 
@@ -20,7 +20,7 @@ case $(uname -m) in
 x86_64) arch=amd64 ;;
 aarch64 | arm64) arch=arm64 ;;
 *)
-  echo "install-kubernetes-tools: unsupported machine $(uname -m)" >&2
+  echo "install-tools: unsupported machine $(uname -m)" >&2
   exit 1
   ;;
 esac
@@ -67,11 +67,11 @@ for tool in "$@"; do
     install -m 755 "$tmp/kind" "$directory/kind"
     ;;
   *)
-    echo "install-kubernetes-tools: unknown tool $tool" >&2
+    echo "install-tools: unknown tool $tool" >&2
     exit 2
     ;;
   esac
-  echo "install-kubernetes-tools: installed $tool into $directory"
+  echo "install-tools: installed $tool into $directory"
 done
 
 if [ -n "${GITHUB_PATH:-}" ]; then

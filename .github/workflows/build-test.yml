@@ -232,7 +232,7 @@ jobs:
       - run: moon version --all
 
       - name: Install helm, kubectl and kind
-        run: scripts/install-kubernetes-tools.sh "$RUNNER_TEMP/bin"
+        run: scripts/install-tools.sh "$RUNNER_TEMP/bin"
 
       # The cluster of the Helm chart's test below. Creating it takes most
       # of that test's time and needs neither the binary nor the image, so

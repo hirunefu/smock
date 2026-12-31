@@ -403,7 +403,7 @@ the same Schemas again.
   differs by it too.
 - **The tools that scripts install at pinned versions**: oha
   (`scripts/install-oha.sh`, whose version the benchmark's plans name
-  too), helm, kubectl and kind (`scripts/install-kubernetes-tools.sh`),
+  too), helm, kubectl and kind (`scripts/install-tools.sh`),
   kind's node image (`scripts/test-helm-chart-on-kind.sh`) and
   check-jsonschema (`scripts/check-schema.sh`). The maintainer moves them
   by hand.
