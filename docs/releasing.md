@@ -375,8 +375,14 @@ the same Schemas again.
   among them, so a toolchain release that breaks moonhttp shows there
   first. The maintainer moves the pin by hand, and with it the toolchain
   that NOTICE names, which `scripts/check-notice.sh` compares with the
-  pin. A version that an example or a test fixture names stays as it is:
-  nothing compares it.
+  pin. Then run `scripts/install-moonbit.sh record`, which downloads the
+  new version's archives and writes their SHA-256 to
+  `.moonbit-version.sha256`, and commit that file with the pin: nothing
+  installs the new version without it. The command compares the
+  toolchain's archives with the hashes that MoonBit publishes for them.
+  For the core library's archive MoonBit publishes none, so its hash is
+  that of the download. A version that an example or a test fixture names
+  stays as it is: nothing compares it.
 - **The MoonBit modules** imported in `moon.mod`. The maintainer moves
   them by hand, and checks NOTICE as
   [Every release after](#every-release-after) says. moonhttp moves only
