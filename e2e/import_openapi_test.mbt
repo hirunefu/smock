@@ -1577,13 +1577,16 @@ async test "smock import-openapi reports a referenced file that a symlink leads 
 }
 
 ///|
-async test "smock import-openapi without /proc reports each referenced file, since it cannot tell where the file it opened is, and imports a document that names no other file" {
+async test "smock import-openapi without /proc reports a referenced file that it could otherwise read, since it cannot tell where the file it opened is, gives any other file its own reason, and imports a document that names no other file" {
   // docs/openapi/references-and-yaml.md, References to other files: "On a
-  // system without `/proc`, a reference to another file is an error, with
-  // the reason `smock cannot tell where it is without /proc/self/fd`."
+  // system without `/proc`, a file that smock could otherwise read is an
+  // error too." Its reason is `smock cannot tell where it is without
+  // /proc/self/fd`, and that of a file that is not there is `no such file`.
   with_definitions(
     [
-      ("api/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: a.yaml } }"),
+      (
+        "api/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: a.yaml }, /b: { $ref: b.yaml } }",
+      ),
       ("api/a.yaml", "get: { responses: { 200: { description: A } } }"),
       ("api/alone.json", one_operation),
     ],
@@ -1610,7 +1613,8 @@ async test "smock import-openapi without /proc reports each referenced file, sin
         content=(
           #|status 1
           #|api/openapi.yaml: /paths/~1a/$ref: api/a.yaml cannot be read: smock cannot tell where it is without /proc/self/fd
-          #|nothing written: 1 errors
+          #|api/openapi.yaml: /paths/~1b/$ref: api/b.yaml cannot be read: no such file
+          #|nothing written: 2 errors
           #|status 0
           #|wrote defs/m.yaml: 1 Stubs from 1 operations, 0 warnings
           #|
