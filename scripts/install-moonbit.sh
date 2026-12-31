@@ -57,7 +57,8 @@ pinned)
       fail "$path does not have the SHA-256 in $record, so it is not installed"
   done
 
-  # From here on, what the official installer, install/unix.sh, does.
+  # From here on, what the official installer, install/unix.sh, does, but
+  # for adding bin to PATH in the user's shell configuration.
   mkdir -p "$root"
   [ ! "$root" -ef / ] || fail "choose a directory below / for the toolchain"
   rm -rf "${root:?}/lib" "$root/include"
