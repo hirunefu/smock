@@ -571,8 +571,9 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // wrong as a whole, ..., it is the first character of the reference or
   // the call".
   // `j2` gives a literal as the name in `as`, which templates.md refuses
-  // there too: "or `true`, `false` or `null`, which are literals" (#553).
-  // No document states the words of 14 of the texts below. templates.md and
+  // there too: "or `true`, `false` or `null`, which are literals" (#553). No
+  // document states the words of its text.
+  // Nor does one state the words of 14 more texts below. templates.md and
   // template-helpers.md give the condition of each, such as "Other keys
   // that start with `$` are reserved" and, for `k`, "The name in `as` is
   // ASCII letters, digits, `_` and `-`, starting with a letter or `_`"
