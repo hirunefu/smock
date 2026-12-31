@@ -8,8 +8,24 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Added
+
+- `host` in a template gives the Host that the request was sent to, as the
+  client sent it, such as `Api.Example.com:8080`. It gives the same text
+  over HTTP/1.1, over HTTP/2 and for a gRPC call, also when the client
+  sends `:authority` and no `host` field, where `header.host` is missing.
+  Without a Host it is missing too, so `??` applies
+  ([The Host](docs/definition-files/templates.md#the-host),
+  [smock#536](https://github.com/hirunefu/smock/issues/536)).
+
 ### Changed
 
+- A loop variable named `host`, as in `as: host`, now fails to load, since
+  `host` is the template root of the request's Host. Give the loop variable
+  another name, such as `h`, and read the element as `${h}`. No other valid
+  file changes meaning ([Structured
+  templates](docs/definition-files/templates.md#structured-templates),
+  [smock#536](https://github.com/hirunefu/smock/issues/536)).
 - `smock --` prints the usage and exits with status 0, as `smock` alone
   does. It printed nothing ([Commands](docs/commands.md#commands),
   [smock#451](https://github.com/hirunefu/smock/issues/451)).

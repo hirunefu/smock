@@ -28,6 +28,7 @@ environment that has a counterpart:
   buckets and CRUD Stubs, Variables, `responses`, the template roots
   `cookie` and `env`, the helpers for text, encodings, JWTs, dates and
   arithmetic, `find`, byte ranges and `smock import-openapi` came in 0.3.0.
+  The template root `host` needs a release later than 0.5.1.
   An older smock fails to load a Definition file that uses one of those
   fields, roots or helpers, and `smock check` names each, as in `/data: is
   not a known field` or `unknown helper "add"`.

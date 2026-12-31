@@ -677,6 +677,8 @@ method, and its reply is encoded with the new output type.
 A gRPC Stub sees a call as a request:
 
 - The method is `POST`, and the path is the call's `:path`.
+- The Host is the call's `:authority`, or else its `host` field, which a
+  template reads as [`host`](definition-files/templates.md#the-host).
 - The headers are the call's metadata, every field, `content-type` and
   `te` included, with `-bin` values unpadded
   ([Request metadata](grpc/metadata-and-status.md#request-metadata)).
