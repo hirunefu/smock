@@ -171,7 +171,7 @@ jobs:
       # built there.
       - name: Install helm
         if: ${{ !cancelled() }}
-        run: scripts/install-kubernetes-tools.sh "$RUNNER_TEMP/bin" helm
+        run: scripts/install-tools.sh "$RUNNER_TEMP/bin" helm
 
       - name: Lint the chart
         if: ${{ !cancelled() }}

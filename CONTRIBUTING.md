@@ -223,7 +223,7 @@ scripts/check-grpcurl.sh dist/smock                  # a real gRPC client, and t
 scripts/check-llm-sdks.sh dist/smock                 # the official LLM SDKs read smock's LLM responses
 docker build --tag smock:dev .
 scripts/smoke-test-image.sh smock:dev 0.0.0-dev "$(git rev-parse --short=12 HEAD)" "moonc $(moonc -v | cut -d' ' -f1)"
-scripts/test-helm-chart-on-kind.sh smock:dev         # the chart on a kind cluster (scripts/install-kubernetes-tools.sh)
+scripts/test-helm-chart-on-kind.sh smock:dev         # the chart on a kind cluster (scripts/install-tools.sh ~/.local/bin helm kubectl kind)
 ```
 
 Outside suites of the protocol modules, and reports:
