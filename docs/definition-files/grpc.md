@@ -310,15 +310,17 @@ that no Stub uses:
 
 smock then checks neither the Stub's `json` condition, nor its replies, nor
 its details against that type: their own problems show once the type is
-served. This check does not look into an `Any`, where an enum of an editions
-file is served, and where a reply may hold a message of a type that such an
-extension extends ([What is not
-served](../grpc/messages.md#what-is-not-served)).
+served.
 
 Every other type is served on both sides, with fields of every type:
 scalars, enums, nested messages, `optional` fields, repeated fields, maps,
 oneofs, and every well-known type, in its ProtoJSON form
 ([Well-known types](../grpc/messages.md#well-known-types)).
+
+The check of a method's types does not look into an `Any`. There, an enum of
+an editions file is served, and a reply may hold a message of a type that an
+extension declared in an editions file extends, without that extension
+([What is not served](../grpc/messages.md#what-is-not-served)).
 
 ### Ephemeral gRPC Stubs
 
