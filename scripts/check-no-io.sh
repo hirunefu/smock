@@ -24,6 +24,8 @@
 #
 # A new package of smock/smock is checked with no edit here. One that is meant
 # to do I/O is added to `io_packages`, and a new protocol module to `modules`.
+#
+# It needs git, and a checkout.
 set -eu
 cd "$(dirname "$0")/.."
 
