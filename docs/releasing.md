@@ -387,14 +387,12 @@ the same Schemas again.
   them by hand, and checks NOTICE as
   [Every release after](#every-release-after) says. moonhttp moves only
   through its own gate: [Upgrading moonhttp](#upgrading-moonhttp).
-- **The cosign and syft versions**, which the workflows pass to the
-  actions that install them: cosign's once, as `COSIGN_RELEASE` in
-  `release.yml`'s `env`, which the image's and the chart's jobs both
-  pass as `cosign-release`, and syft's as `syft-version` (`release.yml`
-  and `build-test.yml`). Dependabot moves the actions, not these inputs.
-  The maintainer moves them by hand: when Dependabot moves
-  `sigstore/cosign-installer` or `anchore/sbom-action`, check whether
-  cosign or syft has a newer release too.
+- **The cosign version**, which `release.yml` passes to the action that
+  installs cosign: once, as `COSIGN_RELEASE` in its `env`, which the
+  image's and the chart's jobs both pass as `cosign-release`. Dependabot
+  moves the action, not this input. The maintainer moves it by hand: when
+  Dependabot moves `sigstore/cosign-installer`, check whether cosign has
+  a newer release too.
 - **The load generator's image** of the GKE benchmark,
   `bench/gke/generator.Dockerfile` (`python:3.13-slim`), on purpose. It
   is not shipped, and a new base between two runs on GKE would be one more
@@ -403,10 +401,13 @@ the same Schemas again.
   differs by it too.
 - **The tools that scripts install at pinned versions**: oha
   (`scripts/install-oha.sh`, whose version the benchmark's plans name
-  too), helm, kubectl and kind (`scripts/install-kubernetes-tools.sh`),
+  too), helm, kubectl, kind and syft (`scripts/install-tools.sh`),
   kind's node image (`scripts/test-helm-chart-on-kind.sh`) and
   check-jsonschema (`scripts/check-schema.sh`). The maintainer moves them
-  by hand.
+  by hand. In `scripts/install-tools.sh` a version moves together with
+  its two SHA-256 digests, for amd64 and arm64, which each project
+  publishes next to the download: syft in the checksums file of its
+  GitHub release. A download with another digest is not installed.
 - **The SDKs of the SDK job** and its Python: openai-python and
   anthropic-sdk-python in `llm-sdks/requirements.in`, every package they
   need in `llm-sdks/requirements.txt`, by version and hash, and the Python
