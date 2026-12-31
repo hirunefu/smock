@@ -190,81 +190,145 @@ fn Journal::new(settings : JournalSettings) -> Journal {
 /// Whether the requests `mock` answers are recorded; `mock` is `None` for
 /// a request no Mock answers.
 fn Journal::records(self : Journal, mock : @definitions.Mock?) -> Bool {
-  self.settings.enabled && mock.map_or(true, mock => mock.journal)
+  guard mock is Some(mock) else { return self.settings.enabled }
+  self.settings.enabled && mock.journal
 }
 
 ///|
-/// The uncommitted entry of a request the engine answered with `plan`.
+/// The uncommitted entry of a request that the engine answered as `decision`
+/// says, and that `mock` answered, or no Mock. There is none when the
+/// Journal does not record it (`records`).
 fn Journal::entry(
   self : Journal,
+  mock : @definitions.Mock?,
   request : Request,
   session~ : String?,
   host~ : String?,
   resolution~ : Resolution,
   matched~ : MatchedStub?,
   scenario~ : ScenarioMove?,
-  response_index~ : Int32?,
-  variables_written~ : ReadOnlyArray[String],
-  data_written~ : ReadOnlyArray[String],
-  content_error~ : ContentError?,
-  crud~ : CrudCall?,
   near_miss~ : NearMiss?,
+  decision : Decision,
   body_size~ : Int32,
-  plan~ : ResponsePlan,
   digest~ : String,
   now~ : Int64,
-) -> JournalEntry {
+) -> JournalEntry? {
+  guard self.records(mock) else { return None }
   // An entry is made for every request, so it is built with plain matches,
   // which allocate no closures or tuples.
   let limit = self.settings.body_limit
   let body = truncate(request.body, limit)
   let truncated = body.length() < request.body.length()
-  // The Near miss is rebuilt only when it holds something to cut.
-  let near_miss = match near_miss {
-    Some(near_miss) if near_miss.needs_cut(truncated~, limit~) =>
-      Some(near_miss.cut(body, truncated~, limit~))
-    _ => near_miss
-  }
-  let mock = match resolution {
-    ByHost(name) | ViaDefault(name) => Some(name)
-    NoMock => None
-  }
-  let via_default = resolution is ViaDefault(_)
-  let template_error = match content_error {
-    Some({ failure: Template(error), .. }) => Some(error)
-    _ => None
-  }
-  let data_error = match content_error {
-    Some({ failure: Data(error), .. }) => Some(error)
-    _ => None
-  }
+  let plan = decision.plan
   let status = match plan.fault {
     Some(Close | Reset) => None
-    _ => Some(plan.status)
+    Some(Partial) | None => Some(plan.status)
   }
-  let mut text = request.meth.length() +
-    request.target.length() +
-    request.version.length()
-  for header in request.headers {
-    text += header.0.length() + header.1.length()
+  let entry = {
+    seq: 0L,
+    received_at: now,
+    duration_ms: None,
+    session,
+    host,
+    mock: match resolution {
+      ByHost(name) | ViaDefault(name) => Some(name)
+      NoMock => None
+    },
+    via_default: resolution is ViaDefault(_),
+    digest,
+    // The request itself when its body is whole: nothing changes it.
+    request: if truncated {
+      { ..request, body, }
+    } else {
+      request
+    },
+    body_size,
+    body_truncated: truncated,
+    stub: match matched {
+      Some(FromFile(id)) | Some(Ephemeral(id)) => Some(id)
+      None => None
+    },
+    stub_source: match matched {
+      Some(matched) => Some(matched.source())
+      None => None
+    },
+    scenario,
+    response_index: decision.response_index,
+    variables_written: decision.variables_written,
+    data_written: decision.data_written,
+    data_error: match decision.content_error {
+      Some({ failure: Data(error), .. }) => Some(error)
+      _ => None
+    },
+    crud: decision.crud,
+    // The Near miss is rebuilt only when it holds something to cut.
+    near_miss: match near_miss {
+      Some(near_miss) if near_miss.needs_cut(truncated~, limit~) =>
+        Some(near_miss.cut(body, truncated~, limit~))
+      _ => near_miss
+    },
+    status,
+    // A call that a reset or close Fault ends gets no status, gRPC's no more
+    // than HTTP's.
+    grpc_status: if status is Some(_) {
+      plan.planned_grpc_status()
+    } else {
+      None
+    },
+    fault: plan.fault,
+    template_error: decision.template_error(),
+    size: 0,
   }
-  let stub = match matched {
-    Some(FromFile(id)) | Some(Ephemeral(id)) => Some(id)
-    None => None
-  }
-  let stub_source = match matched {
-    Some(matched) => Some(matched.source())
-    None => None
-  }
-  text += text_length(session) +
+  entry.size = entry.counted()
+  Some(entry)
+}
+
+///|
+/// The bytes the entry counts against the Journal's byte bound, as
+/// `JournalSettings::max_bytes` says.
+fn JournalEntry::counted(self : JournalEntry) -> Int32 {
+  // Taken apart in full, without `..`, so that a new field is counted, or
+  // passed over by name as one of the fixed fields, which count 256 bytes in
+  // every entry.
+  let {
+    session,
+    host,
+    mock,
+    request: { meth, target, version, headers, body, },
+    stub,
+    scenario,
+    variables_written,
+    data_written,
+    data_error,
+    crud,
+    near_miss,
+    template_error,
+    seq: _,
+    received_at: _,
+    duration_ms: _,
+    via_default: _,
+    digest: _,
+    body_size: _,
+    body_truncated: _,
+    stub_source: _,
+    response_index: _,
+    status: _,
+    grpc_status: _,
+    fault: _,
+    size: _,
+  } = self
+  let mut text = meth.length() +
+    target.length() +
+    version.length() +
+    text_length(session) +
     text_length(host) +
     text_length(mock) +
     text_length(stub)
-  if template_error is Some(error) {
-    text += error.at.length() + error.message.length()
+  for header in headers {
+    text += header.0.length() + header.1.length()
   }
-  if scenario is Some(moved) {
-    text += moved.name.length() + moved.from.length() + moved.to.length()
+  if scenario is Some({ name, from, to, }) {
+    text += name.length() + from.length() + to.length()
   }
   for i in 0..<variables_written.length() {
     text += variables_written[i].length()
@@ -275,63 +339,41 @@ fn Journal::entry(
   if data_error is Some(error) {
     text += error.at.length() + error.message.length()
   }
+  if template_error is Some(error) {
+    text += error.at.length() + error.message.length()
+  }
   if crud is Some(call) {
     text += call.op.name().length() + text_length(call.key)
   }
+  let near_miss = match near_miss {
+    Some(near_miss) => near_miss.counted()
+    None => 0
+  }
+  256 + 2 * text + body.length() + near_miss
+}
+
+///|
+/// The bytes a Near miss counts in its entry: its text, and what each value
+/// it keeps from a form or an XML body costs besides.
+fn NearMiss::counted(self : NearMiss) -> Int32 {
+  let { stub, stub_source: _, failed, } = self
+  let mut text = stub.length()
   let mut values = 0
-  if near_miss is Some(near_miss) {
-    text += near_miss.stub.length()
-    for failed in near_miss.failed {
-      for value in failed.actual {
-        text += value.length()
-      }
-      if failed.condition is (Form(_) | Xml(_)) {
-        values += failed.actual.length()
-      }
-      // A Scenario condition also shows the Scenario and the state the
-      // Stub requires; the state it is in is its actual value.
-      if failed is { condition: Scenario(name), expected: Exact(state), .. } {
-        text += name.length() + state.length()
-      }
+  for failure in failed {
+    let { condition, expected, actual, } = failure
+    for value in actual {
+      text += value.length()
+    }
+    if condition.from_body() is Values {
+      values += actual.length()
+    }
+    // A Scenario condition also shows the Scenario and the state the Stub
+    // requires; the state it is in is its actual value.
+    if (condition, expected) is (Scenario(name), Exact(state)) {
+      text += name.length() + state.length()
     }
   }
-  {
-    seq: 0L,
-    received_at: now,
-    duration_ms: None,
-    session,
-    host,
-    mock,
-    via_default,
-    digest,
-    // The request itself when its body is whole: nothing changes it.
-    request: if truncated {
-      { ..request, body, }
-    } else {
-      request
-    },
-    body_size,
-    body_truncated: truncated,
-    stub,
-    stub_source,
-    scenario,
-    response_index,
-    variables_written,
-    data_written,
-    data_error,
-    crud,
-    near_miss,
-    status,
-    // A call that a reset or close Fault ends gets no status, gRPC's no more
-    // than HTTP's.
-    grpc_status: match plan.grpc {
-      Some(part) if status is Some(_) => Some(part.status)
-      _ => None
-    },
-    fault: plan.fault,
-    template_error,
-    size: 256 + 2 * text + body.length() + value_overhead * values,
-  }
+  2 * text + value_overhead * values
 }
 
 ///|
@@ -368,9 +410,9 @@ fn NearMiss::needs_cut(
   let mut kept = 0
   for i in 0..<self.failed.length() {
     let failed = self.failed[i]
-    match failed.condition {
-      Body => if truncated { return true }
-      Form(_) | Xml(_) =>
+    match failed.condition.from_body() {
+      Whole => if truncated { return true }
+      Values =>
         for j in 0..<failed.actual.length() {
           let length = utf8_length(failed.actual[j])
           if value_room(length, kept~, limit~) != length {
@@ -378,7 +420,7 @@ fn NearMiss::needs_cut(
           }
           kept += length + value_overhead
         }
-      _ => ()
+      Nothing => ()
     }
   }
   false
@@ -400,10 +442,10 @@ fn NearMiss::cut(
   let mut kept = 0
   for i in 0..<self.failed.length() {
     let failed_condition = self.failed[i]
-    match failed_condition.condition {
-      Body if truncated =>
+    match failed_condition.condition.from_body() {
+      Whole if truncated =>
         failed.push({ ..failed_condition, actual: [@utf8.decode_lossy(body)], })
-      Form(_) | Xml(_) => {
+      Values => {
         let actual = []
         for j in 0..<failed_condition.actual.length() {
           let value = failed_condition.actual[j]
@@ -417,7 +459,7 @@ fn NearMiss::cut(
         }
         failed.push({ ..failed_condition, actual, })
       }
-      _ => failed.push(failed_condition)
+      Whole | Nothing => failed.push(failed_condition)
     }
   }
   { ..self, failed, }

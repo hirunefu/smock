@@ -35,10 +35,9 @@ test "every problem is reported, each with its file and JSON Pointer" {
   // Its problems `must be an object`, `must be an array`,
   // `must be a non-empty string`, `must be an integer from <a> to <b>` and
   // `needs "<name>"` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138, M139, M140, M142 and M143). The
+  // (docs/definition-files.md, "Checking a definitions directory"). The
   // maintainer confirmed their words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // (#334).
   inspect(
     problems([
       ("b.json", "{ \"mocks\": [ "),
@@ -113,15 +112,13 @@ test "every problem is reported, each with its file and JSON Pointer" {
 test "a YAML file outside the safe subset gets a diagnostic with its file and the JSON Pointer of the offending value" {
   // No document states the words of smock/yaml's "unterminated double-quoted
   // value" and "tabs are not allowed in indentation"; the maintainer
-  // confirmed them as the code has them on 2026-11-26 (the twenty-seventh
-  // round of #275's answers, #323).
+  // confirmed them as the code has them on 2026-11-26 (#323).
   // No document states the words of smock/yaml's "may be read as null;
   // quote this value", after the value quoted, either; the maintainer
-  // confirmed them as the code has them on 2026-11-29 (the thirty-third
-  // round of #275's answers, #323).
+  // confirmed them as the code has them on 2026-11-29 (#323).
   // No document states the words of smock/yaml's "unterminated flow
   // sequence" either; the maintainer confirmed them as the code has them on
-  // 2026-11-30 (the thirty-fifth round of #275's answers, #323).
+  // 2026-11-30 (#323).
   inspect(
     problems([
       (
@@ -173,10 +170,9 @@ test "a YAML file outside the safe subset gets a diagnostic with its file and th
 test "a YAML file is validated like the equivalent JSON file" {
   // Its problems `must be an object`, `must be a non-empty string` and
   // `must be an integer from <a> to <b>` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138, M140 and M142). The maintainer confirmed
-  // their words as the code has them on 2026-12-11 (the fifty-seventh
-  // round of #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   let yaml =
     #|mocks:
     #|  - name: ""
@@ -262,10 +258,8 @@ test "a JSON file with a duplicate key is rejected at the later key, as the equi
 /// problem is about the whole file, with no pointer (#283).
 test "YAML and JSON files are read together, in byte-wise name order" {
   // Its problems `must be an array` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M139). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     problems([
       ("b.yml", "mocks: [{ name: b }]\nstubs: 7\n"),
@@ -304,10 +298,8 @@ test "a file that is not UTF-8 gets a diagnostic" {
 ///|
 test "a diagnostic carries the file, the JSON Pointer and the message" {
   // Its problems `needs "<name>"` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M143). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   let set : @definitions.DefinitionSet = {
     files: [("a.json", @utf8.encode("{ \"mocks\": [{}] }"))],
     body_files: [],
@@ -402,10 +394,8 @@ test "a Stub may use the fields the Schema defines for Mocks, Stubs and response
 ///|
 test "a Mock's journal is true or false" {
   // Its problems `must be true or false` take a form that many fields
-  // share (docs/definition-files.md, "Checking a definitions directory";
-  // the use-case ledger's row M141). The maintainer confirmed its words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // share (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     problems([
       (
@@ -482,9 +472,8 @@ test "two Mocks with the same name are rejected at the later one in file-name or
 test "hosts are host names or IP addresses, optionally with a port, and default is true or false" {
   // Its problems `must be an array` and `must be true or false` take forms
   // that many fields share (docs/definition-files.md, "Checking a
-  // definitions directory"; the use-case ledger's rows M139 and M141). The
-  // maintainer confirmed their words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // definitions directory"). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (#334).
   inspect(
     problems([
       (

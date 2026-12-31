@@ -57,7 +57,7 @@ pub fn DataOp::name(self : DataOp) -> String {
 
 ///|
 /// The most writes a Stub's `dataWrites` holds.
-pub let max_data_writes : Int32 = 100
+let max_data_writes : Int32 = 100
 
 ///|
 /// What a Stub without `dataWrites` writes: nothing.
@@ -165,6 +165,11 @@ fn File::read_data_write(
   }
   // Whether the write has a problem: whether any is reported from here on.
   let reported = self.diagnostics.length()
+  let reader = self.template_reader(
+    stub_pointer,
+    buckets.templates,
+    templated=true,
+  )
   // The op, when it is one of the four.
   let mut op : DataOp? = None
   let mut bucket = None
@@ -187,57 +192,76 @@ fn File::read_data_write(
       "bucket" => bucket = self.name(field, field_value)
       "key" =>
         if self.string(field, field_value) is Some(source) {
-          match
-            @template.Text::parse(
-              source,
-              pointer=template_pointer(stub_pointer, field),
-              kind=Body(Plain),
-              env=self.env,
-              buckets=buckets.templates,
-            ) {
-            Ok(template) => key = Some(template)
-            Err(problem) => self.report_template_problem(stub_pointer, problem)
-          }
+          key = Some(reader.plain_text(source, field))
         }
       "value" =>
-        match
-          @template.Structured::parse(
-            field_value,
-            pointer=template_pointer(stub_pointer, field),
-            env=self.env,
-            buckets=buckets.templates,
-            role="a data write's value",
-          ) {
-          Ok(template) => value = Some(template)
-          Err(problems) =>
-            for problem in problems {
-              self.report_template_problem(stub_pointer, problem)
-            }
-        }
+        value = Some(
+          reader.json(field_value, field, role="a data write's value"),
+        )
       _ => self.unknown_field(field)
     }
   }
   self.require(members, pointer, "op")
   self.require(members, pointer, "bucket")
-  let key_pointer = child_pointer(pointer, "key")
-  let value_pointer = child_pointer(pointer, "value")
-  let has_key = members.contains("key")
-  // The members each op takes: `remove` takes `key` alone, `append`
-  // `value` alone, and `set` and `merge` `value` and, optionally, `key`.
-  if op is Some(op) {
-    if op is Remove {
-      self.require(members, pointer, "key")
-      if members.contains("value") {
-        self.error(value_pointer, "\"remove\" takes no value")
-      }
-    } else {
-      self.require(members, pointer, "value")
-      if op is Append && has_key {
-        self.error(key_pointer, "\"append\" takes no key")
-      }
+  self.check_op_members(pointer, members, op)
+  self.check_written_bucket(
+    pointer,
+    op,
+    bucket,
+    key,
+    value,
+    has_key=members.contains("key"),
+    buckets~,
+  )
+  guard self.diagnostics.length() == reported &&
+    bucket is Some(bucket) &&
+    op is Some(op) else {
+    return None
+  }
+  Some({ op, bucket, key, value, })
+}
+
+///|
+/// Reports the members of `members`, a write at `pointer`, that its op, `op`,
+/// needs or does not take: `remove` takes `key` alone, `append` `value`
+/// alone, and `set` and `merge` `value` and, optionally, `key`.
+fn File::check_op_members(
+  self : File,
+  pointer : String,
+  members : Map[String, Json],
+  op : DataOp?,
+) -> Unit {
+  guard op is Some(op) else { return }
+  if op is Remove {
+    self.require(members, pointer, "key")
+    if members.contains("value") {
+      self.error(child_pointer(pointer, "value"), "\"remove\" takes no value")
+    }
+  } else {
+    self.require(members, pointer, "value")
+    if op is Append && members.contains("key") {
+      self.error(child_pointer(pointer, "key"), "\"append\" takes no key")
     }
   }
-  // A literal value that already breaks its op never loads.
+}
+
+///|
+/// Reports what makes the write at `pointer`, with its op, bucket, key and
+/// value as read, wrong for the bucket it names, one of `buckets`: a key, or
+/// none, that the op cannot take there, and a literal value that already
+/// breaks the op, which never loads. `has_key` says whether the write gives
+/// `key`, read or not.
+fn File::check_written_bucket(
+  self : File,
+  pointer : String,
+  op : DataOp?,
+  bucket : String?,
+  key : @template.Text?,
+  value : @template.Structured?,
+  has_key~ : Bool,
+  buckets~ : MockBuckets,
+) -> Unit {
+  let value_pointer = child_pointer(pointer, "value")
   let literal = match value {
     Some(template) => template.literal()
     None => None
@@ -251,7 +275,7 @@ fn File::read_data_write(
       Some(Unkeyed) =>
         if has_key && !(op is Some(Append)) {
           self.error(
-            key_pointer,
+            child_pointer(pointer, "key"),
             "is allowed only on a keyed bucket, and the Data bucket \{name.escape()} has no \"key\"",
           )
         }
@@ -284,12 +308,6 @@ fn File::read_data_write(
         )
       }
   }
-  guard self.diagnostics.length() == reported &&
-    bucket is Some(bucket) &&
-    op is Some(op) else {
-    return None
-  }
-  Some({ op, bucket, key, value, })
 }
 
 ///|

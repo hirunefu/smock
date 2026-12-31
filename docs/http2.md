@@ -1027,4 +1027,4 @@ against the plain port and the TLS port on every push.
 [`scripts/h2spec/plain.txt`](../scripts/h2spec/plain.txt) and
 [`scripts/h2spec/tls.txt`](../scripts/h2spec/tls.txt) list the cases that
 do not pass yet on each port, with their reasons
-([Build and test](../CONTRIBUTING.md#build-and-test)).
+([Lists of known cases](../CONTRIBUTING.md#lists-of-known-cases)).

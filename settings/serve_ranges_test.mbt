@@ -91,7 +91,7 @@ test "ranges: each port, by its flag or its variable, takes 0 and 65535, and ref
         "--port",
         "SMOCK_PORT",
         [
-          "0", "65535", "-1", "65536", "eighty", "00000008080", "000000000000000000008080",
+          "0", "65535", "-1", "65536", "eighty", "8_080", "", "00000008080", "000000000000000000008080",
         ],
         settings => settings.port.to_string(),
       ),
@@ -114,6 +114,8 @@ test "ranges: each port, by its flag or its variable, takes 0 and 65535, and ref
       #|-1: invalid value "-1" for --port (SMOCK_PORT): must be an integer from 0 to 65535
       #|65536: invalid value "65536" for --port (SMOCK_PORT): must be an integer from 0 to 65535
       #|eighty: invalid value "eighty" for --port (SMOCK_PORT): must be an integer from 0 to 65535
+      #|8_080: invalid value "8_080" for --port (SMOCK_PORT): must be an integer from 0 to 65535
+      #|: invalid value "" for --port (SMOCK_PORT): must be an integer from 0 to 65535
       #|00000008080: 8080
       #|000000000000000000008080: 8080
       #|0: 0
@@ -408,7 +410,7 @@ test "ranges: --header-size-limit, by its flag or SMOCK_HEADER_SIZE_LIMIT, takes
       "--header-size-limit",
       "SMOCK_HEADER_SIZE_LIMIT",
       ["1", "1073741824", "0", "1073741825", "16KiB"],
-      settings => settings.header_size_limit.to_string(),
+      settings => settings.loading.header_size_limit.to_string(),
     ),
     content=(
       #|1: 1

@@ -39,16 +39,20 @@ fn grpc_details(
       let lines = []
       for mock in snapshot.mocks {
         for stub in mock.stubs {
-          guard stub.serves is Ordinary(ordinary) else { continue }
+          guard stub.serves is Grpc(ordinary, ..) else { continue }
           let replies = []
           for weighted in ordinary.responses {
             replies.push(
-              match weighted.response.grpc {
-                None | Some({ details: Written(_, None), .. }) => "-"
-                Some({ details: Written(details, Some(status)), .. }) =>
-                  "\{details.length()} \{@utf8.decode(status.value)}"
-                Some({ details: Templated(details), .. }) =>
+              match weighted.response.content {
+                Written(
+                  {
+                    grpc: Some({ details, encoded_status: Some(status), .. }),
+                    ..
+                  }
+                ) => "\{details.length()} \{@utf8.decode(status.value)}"
+                Templated({ grpc: Some({ details, .. }), .. }) =>
                   "\{details.length()} template"
+                _ => "-"
               },
             )
           }
@@ -129,9 +133,9 @@ test "the ticket's example: an error's details as written go out in google.rpc.S
   }
   let mock = snapshot.mocks[0]
   guard mock.descriptor_set is Some(set) &&
-    mock.stubs[0].serves is Ordinary(ordinary) &&
-    ordinary.responses[0].response.grpc
-    is Some({ details: Written(_, Some(status)), .. }) else {
+    mock.stubs[0].serves is Grpc(ordinary, ..) &&
+    ordinary.responses[0].response.content
+    is Written({ grpc: Some({ encoded_status: Some(status), .. }), .. }) else {
     fail("no status encoded at load")
   }
   inspect(physical_equal(status.set, set), content="true")
@@ -146,10 +150,8 @@ test "details with OK are a load error, since gRPC sends them only with an error
   // (docs/definition-files/grpc.md, "gRPC error details").
   //
   // Its problems `must be an array` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M139). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     grpc_details(
       (
@@ -255,13 +257,12 @@ test "a templated detail is a structured template, whose @type is looked up at l
   // template until that problem is fixed (docs/definition-files/grpc.md,
   // "gRPC error details"), so a template in it that does not parse, here
   // an unclosed `${`, is no problem of its own yet. The maintainer
-  // confirmed this as the code has it on 2026-12-05 (the fifty-fourth round
-  // of #275's answers, point 35, #469). Each detail below has one such
-  // problem: it is a string, it has no "@type", its "@type" names a type
-  // the set lacks, or it is no type URL. So each gives one problem, at the
-  // detail or at its "@type", and none at the template. The last response
-  // is the same detail with a "@type" that names a type of the set, whose
-  // template is read and is the problem.
+  // confirmed this as the code has it on 2026-12-05 (#469). Each detail below
+  // has one such problem: it is a string, it has no "@type", its "@type"
+  // names a type the set lacks, or it is no type URL. So each gives one
+  // problem, at the detail or at its "@type", and none at the template. The
+  // last response is the same detail with a "@type" that names a type of the
+  // set, whose template is read and is the problem.
   inspect(
     detail_problem_places(
       (
@@ -406,13 +407,13 @@ test "encoded statuses are equal when they are encoded with the same set into th
       Err(problems) =>
         fail(problems.map(problem => problem.to_string()).join("\n"))
     }
-    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    guard snapshot.mocks[0].stubs[0].serves is Grpc(ordinary, ..) else {
       fail("not an ordinary Stub")
     }
     let out = []
     for weighted in ordinary.responses {
-      guard weighted.response.grpc
-        is Some({ details: Written(_, Some(status)), .. }) else {
+      guard weighted.response.content
+        is Written({ grpc: Some({ encoded_status: Some(status), .. }), .. }) else {
         fail("no status encoded at load")
       }
       out.push(status)
@@ -483,11 +484,11 @@ test "an encoded status's Debug text shows its value, the octets of grpc-status-
     Err(problems) =>
       fail(problems.map(problem => problem.to_string()).join("\n"))
   }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Grpc(ordinary, ..) else {
     fail("not an ordinary Stub")
   }
-  guard ordinary.responses[0].response.grpc
-    is Some({ details: Written(_, Some(status)), .. }) else {
+  guard ordinary.responses[0].response.content
+    is Written({ grpc: Some({ encoded_status: Some(status), .. }), .. }) else {
     fail("no status encoded at load")
   }
   debug_inspect(

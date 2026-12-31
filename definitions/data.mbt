@@ -47,7 +47,7 @@ pub fn NewKey::name(self : NewKey) -> String {
 /// Whether `name` can name a Data bucket: 1 to 128 name characters, which
 /// are ASCII letters, digits, `_` and `-`, as for a Variable. So
 /// `data.NAME` needs no quotes, and a URL no escapes.
-pub fn is_bucket_name(name : String) -> Bool {
+fn is_bucket_name(name : String) -> Bool {
   is_variable_name(name)
 }
 

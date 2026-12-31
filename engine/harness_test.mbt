@@ -87,18 +87,26 @@ fn Harness::send(
 ///|
 /// The response plan of `outcome` as status, headers and body, one per line.
 fn response(outcome : @engine.Outcome) -> String {
-  let plan = outcome.plan
   let out = StringBuilder()
-  out.write_string("\{plan.status}\n")
-  for header in plan.headers {
-    out.write_string("\{header.0}: \{header.1}\n")
-  }
-  match plan.body {
+  out.write_string(head(outcome))
+  match outcome.plan.body {
     Bytes(body) => out.write_string(@utf8.decode_lossy(body))
     Events(events) =>
       for event in events {
         out.write_string("\{sse_event(event)}\n")
       }
+    Grpc(_) => abort("an HTTP request gets no gRPC answer")
+  }
+  out.to_string()
+}
+
+///|
+/// The status and headers of the response plan of `outcome`, one per line.
+fn head(outcome : @engine.Outcome) -> String {
+  let out = StringBuilder()
+  out.write_string("\{outcome.plan.status}\n")
+  for header in outcome.plan.headers {
+    out.write_string("\{header.0}: \{header.1}\n")
   }
   out.to_string()
 }
@@ -120,6 +128,7 @@ fn describe(outcome : @engine.Outcome) -> String {
       for event in events {
         out.write_string("  event: \{sse_event(event)}\n")
       }
+    Grpc(_) => abort("an HTTP request gets no gRPC answer")
   }
   out.write_string("  delay_ms: \{plan.delay_ms}\n")
   out.write_string("  fault: \{@debug.to_string(plan.fault)}\n")

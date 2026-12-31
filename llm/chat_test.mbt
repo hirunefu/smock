@@ -210,8 +210,7 @@ test "created is the time the request was received, in whole seconds" {
       // A time before 1970 that is not a whole second rounds toward zero,
       // to the second after it: 1969-12-31T23:59:58.500Z, -1,500 ms, gives
       // -1, not -2 (docs/definition-files/llm-responses.md, Ids, seeds and
-      // time, as the maintainer's fiftieth round of #275's answers had it
-      // written, point 10).
+      // time).
       model_and_created(None, now=-1_500L),
     ].join("\n"),
     content=(

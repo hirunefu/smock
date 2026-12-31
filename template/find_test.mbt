@@ -134,7 +134,7 @@ test "a number member that keeps the text 1e-1000000000000000000 does not meet t
   // request): the value's exponent is 10^18, the member's -10^18. So the
   // member does not meet it, read as its float 0 or as the number its text
   // writes, and the call is missing: the test that the maintainer chose on
-  // 2026-12-17 (the fifty-ninth round of #275's answers, point 20, #332).
+  // 2026-12-17 (#332).
   let vars : Map[String, Json] = {
     "x": [{ "v": Json::number(0.0, repr="1e-1000000000000000000") }],
   }
@@ -175,9 +175,7 @@ test "same_number finds 0 kept as 0.00 and -0 kept as -0.00 the same, numbers by
   // value", and json conditions compare "numbers by their value"
   // (matching.md, How a Stub matches a request): 0 and -0 are the same
   // value, read as floats or as the exact decimals their texts write. The
-  // test that the maintainer chose on 2026-12-17 (the fifty-ninth round
-  // of #275's answers, point 20, #332) and confirmed in the sixty-fifth
-  // round (point 19).
+  // maintainer chose this test on 2026-12-17 (#332).
   inspect(
     @template.same_number(0.0, Some("0.00"), -0.0, Some("-0.00")),
     content="true",

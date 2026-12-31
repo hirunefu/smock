@@ -55,6 +55,7 @@ fn ids_of(outcome : @engine.Outcome) -> String {
       for event in events {
         lines.push("chunk: \{data_member(event.data, "id")}")
       }
+    Grpc(_) => abort("an HTTP request gets no gRPC answer")
   }
   lines.join("\n")
 }
@@ -124,6 +125,7 @@ test "the reply's model is the Stub's model when given, otherwise the request's 
         }
         models
       }
+      Grpc(_) => abort("an HTTP request gets no gRPC answer")
     }
     "\{matched_id(outcome).unwrap_or("no Stub")}: \{models.join(" ")}"
   }

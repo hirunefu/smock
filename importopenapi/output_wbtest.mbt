@@ -46,9 +46,9 @@ test "a file above the bound is an error with the file that gives its size" {
   // nothing is written" (the guide's Limits), and "Problems with
   // `--output` come first, named by `--output` as given, with no pointer"
   // (the guide's Problems and exit codes). A file of 64 MiB is more than
-  // a test may build, so, as #275's fifty-seventh round asked, the bound
-  // is set at the size of a file of one operation, which is then written,
-  // and at one byte less, where it is an error and nothing is written.
+  // a test may build, so the bound is set at the size of a file of one
+  // operation, which is then written, and at one byte less, where it is an
+  // error and nothing is written.
   let stub : Stub = {
     id: "m.a.200",
     meth: "GET",

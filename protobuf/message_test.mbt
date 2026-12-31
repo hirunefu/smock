@@ -505,7 +505,7 @@ test "control characters are escaped as JSON escapes them" {
   // U+2029 and `/` included, is written as itself in UTF-8"
   // (docs/grpc/messages.md, "The request message as JSON"; decode_json's
   // doc comment says the same), as the maintainer decided on 2026-12-20
-  // (the sixty-sixth round of #275's answers, point 16, #331).
+  // (#331).
   let message = nested(w => string_field(w, 1, "a\u{0}\u{1f}\t\r\u{8}\u{c}/z"))
   inspect(
     decoded(greeter_set, "helloworld.HelloRequest", message),
@@ -590,8 +590,7 @@ test "a message that does not parse is an error at the octet where it breaks" {
   )
   // The words are the template `the field <name> holds octets that are not
   // UTF-8`, which the maintainer confirmed as the code has them on
-  // 2026-12-20, as one text with all its instances (the sixty-sixth round
-  // of #275's answers, point 25, #331).
+  // 2026-12-20, as one text with all its instances (#331).
   inspect(
     decoded(greeter_set, request, b"\x0a\x02\xc3\x28"),
     content="error: octet 1: the field name holds octets that are not UTF-8",
@@ -612,13 +611,11 @@ test "a message that does not parse is an error at the octet where it breaks" {
 // when the entry holds it and its type's value field is a repeated message
 // or group, which protoc refuses; and a type named `google.protobuf.Value`
 // whose last held field by number is a repeated message or group." The
-// maintainer confirmed it on 2026-12-17 (the sixty-second round of #275's
-// answers, point 3, #331), then with a third place, a type named as a
-// wrapper whose field 1 is a message, which #546's fix took away on
-// 2026-12-24 (the sixty-eighth round, point 13): such a type is an object
-// of its fields. Each set is written field by field, and each message is
-// decoded in both forms, as decode_canonical_json prints the rest "as
-// `decode_json` prints it".
+// maintainer confirmed it on 2026-12-17 (#331), then with a third place, a
+// type named as a wrapper whose field 1 is a message, which #546's fix took
+// away on 2026-12-24: such a type is an object of its fields. Each set is
+// written field by field, and each message is decoded in both forms, as
+// decode_canonical_json prints the rest "as `decode_json` prints it".
 
 ///|
 /// A FieldDescriptorProto named `name`, numbered `number`, with the label
@@ -711,7 +708,7 @@ test "a map entry's value that is a repeated message prints as {}, whatever it h
   // its key, field 1: the doc comment's first place sets no condition on
   // the order in which the entry type declares its fields, so the value
   // prints as {} all the same. The maintainer chose this case on
-  // 2026-12-20 (the sixty-sixth round of #275's answers, point 37, #331).
+  // 2026-12-20 (#331).
   let value_first = nested(w => {
     string_field(w, 1, "E")
     message_field(w, 2, shaped_field("value", 2, 3, 11, type_name=".t.Inner"))
@@ -747,8 +744,7 @@ test "a type named as a wrapper whose field 1 is a message prints as an object o
   // `google.protobuf.Int64Value`, whose field 1 is missing, is repeated or
   // has another type than the one it wraps, such as `int64`, ... has no
   // form of its own: it prints as an object of its fields." The maintainer's
-  // answer of 2026-12-24 (the sixty-eighth round of #275's answers, point
-  // 13, #546).
+  // answer of 2026-12-24 (#546).
   // A set whose google.protobuf.Int64Value has a message, a
   // google.protobuf.Inner, as field 1, given a message with no record,
   // whose message field is then not printed, and one whose field 1 holds an
@@ -799,8 +795,8 @@ test "a type named as a wrapper whose field 1 is a message prints as an object o
   // elements: x at its default, 0, which canonical ProtoJSON leaves out
   // (decode_canonical_json's doc comment: "A field without presence is left
   // out at its default"), and not the message field, which it does not
-  // hold. The maintainer chose this case on 2026-12-20 (the sixty-sixth
-  // round of #275's answers, point 37, #331), when it printed as {}.
+  // hold. The maintainer chose this case on 2026-12-20 (#331), when it
+  // printed as {}.
   let entry_wrapper = nested(w => {
     string_field(w, 1, "Int64Value")
     message_field(
@@ -886,8 +882,7 @@ test "a Value whose held field is a repeated message prints as {}" {
   // 1a 00). The doc comment's second place leaves out no type for its
   // options, so the element, whose last held field by number is a
   // repeated message, prints as {}, in a list of m's elements. The
-  // maintainer chose these cases on 2026-12-20 (the sixty-sixth round of
-  // #275's answers, point 37, #331).
+  // maintainer chose these cases on 2026-12-20 (#331).
   let listed_value = (fields : (@protobuf.Writer) -> Unit) => {
     set_of([
       file_proto(
@@ -960,10 +955,8 @@ test "a type named as a wrapper with no field 1, or as a Struct or a ListValue w
   // type than the one it wraps, or named `google.protobuf.Struct` or
   // `google.protobuf.ListValue` whose field 1 is missing or is not a
   // repeated message, is `Fields`." The maintainer chose both on 2026-12-20
-  // (the sixty-sixth round of #275's answers, point 23, #331), and on
-  // 2026-12-24 the type of a wrapper's field 1 (the sixty-eighth round,
-  // point 13, #546) and that it is not repeated (the sixty-ninth round,
-  // point 2).
+  // (#331), and on 2026-12-24 the type of a wrapper's field 1 (#546) and that
+  // it is not repeated.
   // A set of the package google.protobuf whose Int32Value has only a string
   // field `name` numbered 2, whose Struct has no field, and whose ListValue
   // has a string field `value` numbered 1, given a name of "x" (12 01 78),
@@ -1099,10 +1092,9 @@ test "types named as wrappers whose field 1 leads back to them are objects of th
   // 1; }` and whose Holder has `Int64Value w = 1`, on whose w a check of a
   // value never ended. "The load then ends, `{ w: 5 }` gets `must be an
   // object`, and the encoder and the decoder treat the type as an object"
-  // (#546's "A fix"; the maintainer's answer of 2026-12-24, the sixty-eighth
-  // round of #275's answers, point 13). The same for two types that name
-  // each other, and for a BoolValue whose field 1 is a BoolValue, which the
-  // issue names too. Each set is written field by field.
+  // (#546's "A fix"; the maintainer's answer of 2026-12-24). The same for two
+  // types that name each other, and for a BoolValue whose field 1 is a
+  // BoolValue, which the issue names too. Each set is written field by field.
   //
   // Five is refused by both, in the words for a message
   // (docs/grpc/messages.md, "The reply", and the issue); `{}` is kept, since
@@ -1202,12 +1194,11 @@ test "a type named as a wrapper whose field 1 is repeated is an object of its fi
   // has another type than the one it wraps, such as `int64`, ... has no
   // form of its own: it prints as an object of its fields." json_form's doc
   // comment: such a type "is `Fields`". The maintainer's answer of
-  // 2026-12-24 (the sixty-ninth round of #275's answers, point 2, #331).
-  // Each of the nine wrappers of protobuf's wrappers.proto, with a field 1
-  // of the type it wraps, by the numbers of descriptor.proto's
-  // FieldDescriptorProto.Type, that is repeated, such as `message
-  // Int64Value { repeated int64 value = 1; }`, and a Holder with a field w
-  // of it.
+  // 2026-12-24 (#331). Each of the nine wrappers of protobuf's
+  // wrappers.proto, with a field 1 of the type it wraps, by the numbers of
+  // descriptor.proto's FieldDescriptorProto.Type, that is repeated, such as
+  // `message Int64Value { repeated int64 value = 1; }`, and a Holder with a
+  // field w of it.
   let set_with = (name : String, type_ : UInt64) => {
     set_of([
       file_proto(
@@ -1329,8 +1320,7 @@ test "a type named google.protobuf.Value refuses a JSON value that it has no mem
   // encode_json's doc comment: "A type named `google.protobuf.Value` that
   // has no member for the kind of a JSON value, which only a set that gives
   // it another shape than protobuf's has, refuses that value as a value of
-  // the wrong type." The maintainer chose it on 2026-12-20 (the
-  // sixty-sixth round of #275's answers, point 29, #331).
+  // the wrong type." The maintainer chose it on 2026-12-20 (#331).
   // The set of this file, which protoc 36.1 builds, written field by field:
   //   syntax = "proto3"; package google.protobuf;
   //   message Value { string string_value = 3; }

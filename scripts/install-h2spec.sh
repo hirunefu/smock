@@ -8,8 +8,9 @@
 # linux/arm64, such as a developer's machine, it builds h2spec from its tag,
 # checked against the tag's pinned commit, with a pinned Go, checked against
 # its pinned SHA-256 digest; Go checks the modules h2spec needs against
-# h2spec's go.sum. Either way, `h2spec --version` names the version and the
-# commit. Nothing is left behind but h2spec, and nothing is configured.
+# h2spec's go.sum. That build downloads about 70 MB. Either way, `h2spec
+# --version` names the version and the commit. Nothing is left behind but
+# h2spec, and nothing is configured.
 #
 # It needs curl, tar and sha256sum, and git on arm64.
 #

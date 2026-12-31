@@ -293,8 +293,7 @@ test "Struct, Value, ListValue, NullValue and Any in their ProtoJSON forms" {
   )
   // docs/grpc/messages.md, "Any": "An Any whose type the set lacks cannot be
   // printed." No document states the words of the error; the maintainer
-  // confirmed them as the code has them on 2026-12-24 (the sixty-eighth
-  // round of #275's answers, point 9, #331).
+  // confirmed them as the code has them on 2026-12-24 (#331).
   inspect(
     canonical(dynamic_set, "google.protobuf.Any", fixture(any_missing)),
     content=(

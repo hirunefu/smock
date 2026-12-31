@@ -205,6 +205,10 @@ test "a [full.name] key that names no extension of the set, or one that extends 
     shop_encoded("shop.Itinerary", "{\"[shop.priority]\": 1}"),
     content="error: /[shop.priority]: is not an extension of shop.Itinerary: shop.priority extends shop.Order",
   )
+  inspect(
+    shop_encoded("shop.Itinerary", "{\"note\": {\"[shop.priority]\": 3}}"),
+    content="error: /note/[shop.priority]: is not an extension of shop.Itinerary.Note: shop.priority extends shop.Order",
+  )
   // An extension's value is checked against its type, at its key.
   inspect(
     shop_encoded("shop.Order", "{\"[shop.Gift.gift]\": {\"wrap\": 1}}"),
@@ -230,6 +234,42 @@ test "a [full.name] key that names no extension of the set, or one that extends 
   inspect(
     shop_encoded("shop.Order", "{\"priority\": 1}"),
     content="error: /priority: is not a field of shop.Order",
+  )
+}
+
+///|
+test "a [full.name] key that names an extension of another type is not an extension of the message, though an extension of the message has its number" {
+  // The messages p.A and p.B, each with 100 to 199 for extensions, and an
+  // int32 numbered 100 that extends each.
+  let extended = (name : String) => {
+    message_proto(name, body=w => {
+      message_field(
+        w,
+        5,
+        nested(w => {
+          varint_field(w, 1, 100)
+          varint_field(w, 2, 200)
+        }),
+      )
+    })
+  }
+  let file = file_proto("p.proto", package_name="p", syntax="proto2", body=w => {
+    message_field(w, 4, extended("A"))
+    message_field(w, 4, extended("B"))
+    message_field(w, 7, field_proto("of_a", 100, 5, extendee=".p.A"))
+    message_field(w, 7, field_proto("of_b", 100, 5, extendee=".p.B"))
+  })
+  let set = @protobuf.read_descriptor_set(set_of([file]))
+  guard set.find_message("p.A") is Some(message) else { fail("no A") }
+  let encoded = (text : String) => {
+    @hex.encode(set.encode_json(message, @json.parse(text))) catch {
+      err => "error: \{err}"
+    }
+  }
+  inspect(encoded("{\"[p.of_a]\": 1}"), content="a00601")
+  inspect(
+    encoded("{\"[p.of_b]\": 1}"),
+    content="error: /[p.of_b]: is not an extension of p.A: p.of_b extends p.B",
   )
 }
 
@@ -300,7 +340,7 @@ test "an extension follows the syntax of the file that declares it: one of a pro
   // p.label, of the proto3 file, may not. The words are the template `the
   // field <name> holds octets that are not UTF-8`, which the maintainer
   // confirmed as the code has them on 2026-12-20, as one text with all its
-  // instances (the sixty-sixth round of #275's answers, point 25, #331).
+  // instances (#331).
   inspect(
     decoded(b"\xaa\x06\x01\xff"),
     content="error: octet 2: the field label holds octets that are not UTF-8",
@@ -321,9 +361,8 @@ test "an extension declared in an editions file is neither decoded nor encoded, 
   // MessageSets", and encode_json does not encode "types and extensions of
   // editions files, not yet". No document states the words of the two
   // errors; the maintainer confirmed them as the code has them on
-  // 2026-12-26 (the seventieth round of #275's answers, point 7, #331).
-  // The bug #551, which quotes both texts, is open: if its answer changes
-  // one of them, the maintainer is asked about it again.
+  // 2026-12-26 (#331). The bug #551, which quotes both texts, is open: if its
+  // answer changes one of them, the maintainer is asked about it again.
   inspect(
     decoded(edition_extensions_set, "shop.Order", b"\x08\x07"),
     content="error: octet 0: the extension shop.edition.counts is declared in an editions file, which smock does not decode yet",
@@ -411,8 +450,7 @@ test "groups count as messages toward the depth of 100, decoded and encoded" {
   // The 101st group, at the pointer of the value that holds it. The words
   // are those of a message nested too deep, which the maintainer confirmed
   // as the code has them on 2026-12-20 at encoded_message's copy, which
-  // raises them here (the sixty-sixth round of #275's answers, point 30,
-  // #331).
+  // raises them here (#331).
   let pointer = StringBuilder()
   for _ in 0..<101 {
     pointer.write_string("/g")

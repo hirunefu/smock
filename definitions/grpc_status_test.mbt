@@ -23,16 +23,18 @@ fn grpc_replies(stubs : String) -> String raise {
     Ok(snapshot) => {
       let lines = []
       for stub in snapshot.mocks[0].stubs {
-        guard stub.serves is Ordinary(ordinary) else { continue }
+        guard stub.serves is Grpc(ordinary, ..) else { continue }
         let replies = []
         for weighted in ordinary.responses {
           replies.push(
-            match weighted.response.grpc {
-              None => "-"
-              Some({ status, message: None, .. }) => "\{status}"
-              Some({ status, message: Some(Written(text)), .. }) =>
+            match weighted.response.content {
+              Written({ grpc: None, .. }) | Templated({ grpc: None, .. }) => "-"
+              Written({ grpc: Some({ status, message: None, .. }), .. })
+              | Templated({ grpc: Some({ status, message: None, .. }), .. }) =>
+                "\{status}"
+              Written({ grpc: Some({ status, message: Some(text), .. }), .. }) =>
                 "\{status} \{text.escape()}"
-              Some({ status, message: Some(Templated(text)), .. }) =>
+              Templated({ grpc: Some({ status, message: Some(text), .. }), .. }) =>
                 "\{status} template \{text.source.escape()}"
             },
           )
@@ -76,10 +78,8 @@ test "a gRPC Stub's reply gives its status by name and a Unicode message, OK wit
 ///|
 test "a status that is not one of gRPC's seventeen names, a message that is not a string and an unknown member of grpc are load errors" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     check_stubs(
       (
@@ -174,7 +174,7 @@ test "a gRPC reply reads Variables and Data buckets when its templated message, 
   // (docs/definition-files/templates.md, "What is a template with
   // `template: true`"). A response reads Variables, or Data buckets, when
   // one of its templates reads `vars.NAME`, or `data.NAME` (the doc
-  // comments of Response's `reads_variables` and `reads_data`). The set is
+  // comments of GrpcResponse's `reads_variables` and `reads_data`). The set is
   // details.binpb (details_set_test.mbt): helloworld.proto and googleapis'
   // error_details.proto.
   let yaml =
@@ -219,7 +219,7 @@ test "a gRPC reply reads Variables and Data buckets when its templated message, 
     Err(problems) =>
       fail(problems.map(problem => problem.to_string()).join("\n"))
   }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Grpc(ordinary, ..) else {
     fail("not an ordinary Stub")
   }
   let out = []

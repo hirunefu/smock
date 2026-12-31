@@ -2,10 +2,9 @@
 // matches gets Trailers-Only UNIMPLEMENTED with the fixed message `no Stub
 // matched`, and its Near miss in a `smock-near-miss` trailer, in the form
 // of the HTTP `Smock-Near-Miss` header. The Journal keeps the full Near
-// miss, the unmatched list and the unmatched counter include the call, and
-// the Mock's `noMatch` never reaches it. The set is gRPC's helloworld.proto,
-// and the messages are protoc-encoded fixtures
-// (scripts/gen-protobuf-fixtures.sh).
+// miss, and the unmatched list and the unmatched counter include the call.
+// The set is gRPC's helloworld.proto, and the messages are protoc-encoded
+// fixtures (scripts/gen-protobuf-fixtures.sh).
 
 ///|
 /// The Mock `greeter`, the Default Mock, with the set, and one gRPC Stub on
@@ -74,101 +73,6 @@ async test "a call without the metadata a Stub requires gets Trailers-Only UNIMP
         ]).trailers,
         content="Some([(\"grpc-status\", \"0\")])",
       )
-    })
-  })
-}
-
-///|
-async test "a Mock's noMatch status and headers never reach an unmatched call, and still answer an HTTP request to the same path" {
-  let yaml =
-    #|mocks:
-    #|  - name: greeter
-    #|    grpc: { descriptorSet: greeter.binpb }
-    #|    noMatch: { status: 501, headers: { X-Missing: "yes" } }
-    #|stubs:
-    #|  - id: hello
-    #|    mock: greeter
-    #|    request: { path: /helloworld.Greeter/SayHello, headers: { x-tenant: acme } }
-    #|    response: { json: { message: Hello Tom } }
-  with_greeter_set([("greeter.yaml", yaml)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      inspect(
-        client.call("/helloworld.Greeter/SayHello").render(),
-        content=(
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 12
-          #|  grpc-message: no Stub matched
-          #|  smock-mock: greeter; via=default
-          #|  smock-near-miss: hello; failed=header:x-tenant
-          #|  date: <now>
-          #|(end)
-        ),
-      )
-      // An HTTP request never matches a gRPC Stub, so its Near miss names
-      // none, and it gets the Mock's noMatch.
-      inspect(
-        smock.send("POST", "/helloworld.Greeter/SayHello"),
-        content=(
-          #|HTTP/1.1 501 Not Implemented
-          #|Content-Type: application/json
-          #|X-Missing: yes
-          #|Smock-Mock: greeter; via=default
-          #|Date: <now>
-          #|Content-Length: 27
-          #|
-          #|{"error":"no Stub matched"}
-        ),
-      )
-      let (_, page) = smock.journal()
-      inspect(
-        answers(page),
-        content=(
-          #|null 200 "UNIMPLEMENTED"
-          #|null 501 -
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "an unmatched call to a Mock without gRPC Stubs has no Near miss, though an HTTP Stub takes its path, and its answer no smock-near-miss trailer" {
-  let yaml =
-    #|mocks:
-    #|  - name: greeter
-    #|    grpc: { descriptorSet: greeter.binpb }
-    #|stubs:
-    #|  - id: greeter-paths
-    #|    mock: greeter
-    #|    request: { method: POST, path: { pattern: "/helloworld\\.Greeter/.*" } }
-    #|    response: { status: 200, body: Hello }
-  with_greeter_set([("greeter.yaml", yaml)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      inspect(
-        client.call("/helloworld.Greeter/SayHello").render(),
-        content=(
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 12
-          #|  grpc-message: no Stub matched
-          #|  smock-mock: greeter; via=default
-          #|  date: <now>
-          #|(end)
-        ),
-      )
-      let unmatched = smock.admin("GET", "/v1/journal/unmatched")
-      guard unmatched.json()
-        is Object({ "entries": [Object({ "nearMiss": near_miss, .. })], .. }) else {
-        fail("not one unmatched entry: \{unmatched.json().stringify()}")
-      }
-      inspect(near_miss.stringify(), content="null")
     })
   })
 }

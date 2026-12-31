@@ -112,10 +112,8 @@ test "valid requests fed one byte at a time come out as when fed whole" {
 
 ///|
 /// The seed of the property that valid requests cut into random pieces come
-/// out as when fed whole. The tests run with it on every push, in mutation
-/// runs and in kill confirmations, so a failure reproduces. Each week,
-/// `scripts/random-seeds.py` writes a random seed here in a working copy and
-/// prints it (CONTRIBUTING.md, "Seeds").
+/// out as when fed whole. Every run of the tests uses it, so a failure
+/// reproduces.
 const SPLIT_SEED : UInt64 = 8975720889551314310
 
 ///|

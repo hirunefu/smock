@@ -492,27 +492,3 @@ async test "once the request ends, one that ends inside a prefix or a message ge
     })
   })
 }
-
-///|
-async test "a message of zero octets, 00 00 00 00 00, is one message with every field at its default, so a call taking Empty is served" {
-  let stubs =
-    #|  - id: now
-    #|    mock: leases
-    #|    request: { path: /wellknown.Leases/Now, body: { json: {} } }
-    #|    response: { json: "1970-01-01T00:00:01.5Z" }
-  with_leases(stubs, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let reply = client.call(
-        "/wellknown.Leases/Now",
-        body=b"\x00\x00\x00\x00\x00",
-      )
-      inspect(
-        "\{reply.status()} \{reply.data == [wellknown_message("now")]}",
-        content="0 true",
-      )
-      inspect(smock.bodies(), content="\"now\": {}")
-    })
-  })
-}

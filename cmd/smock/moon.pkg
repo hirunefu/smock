@@ -4,7 +4,6 @@ import {
   "moonbitlang/async/os_error",
   "moonbitlang/core/argparse",
   "moonbitlang/core/buffer",
-  "moonbitlang/core/coverage",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",

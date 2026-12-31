@@ -163,7 +163,7 @@ test "values: --body-file-dir, by its flag or SMOCK_BODY_FILE_DIR, takes a subdi
   // stays below it.
   inspect(
     [
-      serve_shows([], settings => "default: \{settings.body_file_dir}"),
+      serve_shows([], settings => "default: \{settings.loading.body_file_dir}"),
       each_by_flag_and_variable(
         "--body-file-dir",
         "SMOCK_BODY_FILE_DIR",
@@ -171,7 +171,7 @@ test "values: --body-file-dir, by its flag or SMOCK_BODY_FILE_DIR, takes a subdi
           "bodies", "bodies/v1", "../files", "/srv/files", "bodies/../../files",
           ".", "",
         ],
-        settings => settings.body_file_dir,
+        settings => settings.loading.body_file_dir,
       ),
     ].join("\n"),
     content=(
@@ -421,5 +421,23 @@ test "values: --tls-mock-certs refuses an entry with a member beside its two fil
     content=(
       #|{"users":{"certFile":"u.crt","keyFile":"u.key","ca":"ca.crt"}}: invalid value "{\"users\":{\"certFile\":\"u.crt\",\"keyFile\":\"u.key\",\"ca\":\"ca.crt\"}}" for --tls-mock-certs (SMOCK_TLS_MOCK_CERTS): the entry of the Mock "users" must be {"certFile": <path>, "keyFile": <path>}, with paths that are not empty
     ),
+  )
+}
+
+///|
+test "values: a flag wins over its variable, even one whose value the setting refuses" {
+  // `ServeSettings` documents it: "The flag wins over the variable, and the
+  // variable over the default".
+  inspect(
+    serve_shows(
+      ["--dir", "defs", "--port", "0"],
+      settings => "\{path(settings.dir)} \{settings.port} \{settings.tls_port}",
+      env={
+        "SMOCK_DIR": "/nonexistent",
+        "SMOCK_PORT": "not a port",
+        "SMOCK_TLS_PORT": "9443",
+      },
+    ),
+    content="defs 0 9443",
   )
 }

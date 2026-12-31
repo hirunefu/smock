@@ -49,48 +49,27 @@ priv struct MetadataBlock {
 }
 
 ///|
-/// The blocks that `response`, a gRPC Stub's reply, goes out in, as the
-/// server sends it, each with its size: its header block, then its
+/// The blocks that `reply`, a gRPC Stub's reply as written, goes out in, as
+/// the server sends it, each with its size: its header block, then its
 /// trailers, or its one Trailers-Only block for an error without initial
 /// metadata. Each counts `:status`, `content-type`, `grpc-status`,
 /// `grpc-message` percent-encoded, `grpc-status-details-bin` with the
 /// details' google.rpc.Status, the metadata with values trimmed of
 /// spaces at either end, and `date` unless the metadata gives one.
 /// `smock-mock`, which smock adds only when the Default Mock answers, is
-/// not counted. `None` for a templated reply, whose sizes are known only
-/// once rendered.
-fn metadata_blocks(response : Response) -> Array[MetadataBlock]? {
-  guard response.headers is Written(headers) else { return None }
-  // A reply with `template` on has templated headers, also when its
-  // templates have a problem, and one without has every part written
-  // (File::read_response). So a reply with written headers has a written
-  // message, written details and written trailers.
-  let (status, message, details, trailers) = match response.grpc {
-    None => (@grpc.Status::Ok, 0, 0, no_metadata)
-    Some({ status, message, trailers: Written(trailers), details, }) => {
-      let message = match message {
-        Some(Written(text)) =>
-          field_cost(12, @grpc.percent_encode(text).length())
-        Some(Templated(_)) =>
-          abort(
-            "a reply with templated headers is not counted, and one with written headers has every part written",
-          )
-        None => 0
-      }
-      let details = match details {
-        Written(_, Some(encoded)) => field_cost(23, encoded.value.length())
-        Written(_, None) => 0
-        Templated(_) =>
-          abort(
-            "a reply with templated headers is not counted, and one with written headers has every part written",
-          )
-      }
-      (status, message, details, trailers)
-    }
-    Some({ trailers: Templated(_), .. }) =>
-      abort(
-        "a reply with templated headers is not counted, and one with written headers has every part written",
-      )
+/// not counted.
+fn metadata_blocks(reply : GrpcRendered) -> Array[MetadataBlock] {
+  let { headers, grpc, .. } = reply
+  let { status, message, trailers, encoded_status, .. } = grpc.unwrap_or(
+    ends_ok,
+  )
+  let message = match message {
+    Some(text) => field_cost(12, @grpc.percent_encode(text).length())
+    None => 0
+  }
+  let details = match encoded_status {
+    Some(encoded) => field_cost(23, encoded.value.length())
+    None => 0
   }
   let code = status.code()
   let ending = field_cost(11, if code < 10 { 1 } else { 2 }) +
@@ -98,7 +77,7 @@ fn metadata_blocks(response : Response) -> Array[MetadataBlock]? {
     details +
     metadata_cost(trailers)
   if status is Ok || headers.length() > 0 {
-    Some([
+    [
       {
         name: "header block",
         size: reply_head_cost +
@@ -106,20 +85,16 @@ fn metadata_blocks(response : Response) -> Array[MetadataBlock]? {
         smock_date_cost(headers),
       },
       { name: "trailers", size: ending, },
-    ])
+    ]
   } else {
-    Some([
+    [
       {
         name: "Trailers-Only block",
         size: reply_head_cost + ending + smock_date_cost(trailers),
       },
-    ])
+    ]
   }
 }
-
-///|
-/// No metadata: the trailing metadata of a reply without `grpc`.
-let no_metadata : ReadOnlyArray[(String, String)] = ReadOnlyArray::from_array([])
 
 ///|
 /// The octets `fields`, metadata as written, cost in a header list, each
@@ -161,17 +136,16 @@ fn smock_date_cost(fields : ReadOnlyArray[(String, String)]) -> Int32 {
 }
 
 ///|
-/// Reports at `pointer` each block of `response`, a gRPC Stub's static
-/// reply at `pointer`, that takes more than `--header-size-limit`: the
-/// server could not send it.
+/// Reports at `pointer` each block of `reply`, a gRPC Stub's reply as
+/// written there, that takes more than `--header-size-limit`: the server
+/// could not send it.
 fn File::check_metadata_size(
   self : File,
   pointer : String,
-  response : Response,
+  reply : GrpcRendered,
 ) -> Unit {
-  guard metadata_blocks(response) is Some(blocks) else { return }
   let limit = self.header_size_limit
-  for block in blocks {
+  for block in metadata_blocks(reply) {
     if block.size > limit {
       self.error(
         pointer,

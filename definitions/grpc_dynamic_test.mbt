@@ -29,7 +29,7 @@ fn documents(stubs : String) -> String raise {
     Ok(snapshot) => {
       let lines = []
       for stub in snapshot.mocks[0].stubs {
-        guard stub.serves is Ordinary(ordinary) else { continue }
+        guard stub.serves is Grpc(ordinary, ..) else { continue }
         let condition = match ordinary.request.body {
           Some(Json(condition)) => condition.to_json().stringify()
           _ => "no condition"
@@ -37,9 +37,10 @@ fn documents(stubs : String) -> String raise {
         let messages = []
         for weighted in ordinary.responses {
           messages.push(
-            match weighted.response.encoded {
-              Some(encoded) => "[\{@hex.encode(encoded.message)}]"
-              None => "none"
+            match weighted.response.content {
+              Written({ encoded: Some(encoded), .. }) =>
+                "[\{@hex.encode(encoded.message)}]"
+              _ => "none"
             },
           )
         }
@@ -113,6 +114,32 @@ test "conditions on Struct, Value, ListValue and NullValue: a Struct's keys are 
     // document-nulls.binpb.
     content=(
       #|put: {"labels":{"count":3,"user_name":"x","$$exists":true,"nested":{"sizes":{"$includes":2.5}},"team":{"pattern":"^c"}},"value":2.5,"nothing":null,"list":[1,null,{"a":1,"b":[true]}],"byName":{"a":null,"b":{"$exists":true}},"values":{"$includes":null},"maybe":null,"none":null,"attachment":{"@type":"type.googleapis.com/helloworld.HelloRequest","name":{"pattern":"^T"}},"attachments":[{"@type":"type.googleapis.com/google.protobuf.Empty"},{"@type":"type.googleapis.com/google.protobuf.Value","value":2},{"@type":"type.googleapis.com/google.protobuf.Any","value":{"@type":"type.googleapis.com/helloworld.HelloRequest","name":"Ann"}},{"@type":{"pattern":"Duration$"}},{}]} [0a0c0a0a0a04676f6e6512020800120208001a040a0208002a020800320a0a04676f6e651202080048005800620100]
+    ),
+  )
+  // The types as a method's whole input and output, whose replies protoc
+  // encodes as fixtures/protobuf/wellknown/struct.binpb, value.binpb and
+  // list.binpb.
+  inspect(
+    documents(
+      (
+        #|  - id: describe
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Describe, body: { json: { name: Tom, age: 42 } } }
+        #|    response: { json: { age: 42.0, name: Tom } }
+        #|  - id: echo
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/Echo, body: { json: { ok: true } } }
+        #|    response: { json: { ok: true } }
+        #|  - id: list
+        #|    mock: documents
+        #|    request: { path: /dynamic.Documents/List, body: { json: [Tom, null, 7] } }
+        #|    response: { json: [Tom, null, 7.0] }
+      ),
+    ),
+    content=(
+      #|describe: {"name":"Tom","age":42} [0a100a0361676512091100000000000045400a0d0a046e616d6512051a03546f6d]
+      #|echo: {"ok":true} [2a0a0a080a026f6b12022001]
+      #|list: ["Tom",null,7] [0a051a03546f6d0a0208000a09110000000000001c40]
     ),
   )
   // A Struct's key written `$$id` is shown as written and matched as the

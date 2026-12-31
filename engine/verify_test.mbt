@@ -40,6 +40,19 @@ test "after the bound evicts a Session's entries, at most 0 fails with reason ev
     ),
     content={ "ok": false, "count": 0, "evicted": 2, "reason": "evicted" },
   )
+  // "atLeast is still decided by the count, because eviction can only lower
+  // it" (docs/admin-api.md, Verifying calls and unmatched requests).
+  inspect(
+    h.verdicts(
+      Some("test-a"),
+      ["\"atLeast\": 0", "\"atLeast\": 1"],
+      filter="{ \"method\": \"GET\", \"path\": \"/users/1\" }",
+    ),
+    content=(
+      #|"atLeast": 0 -> {"ok":true,"count":0,"evicted":2,"reason":null}
+      #|"atLeast": 1 -> {"ok":false,"count":0,"evicted":2,"reason":"count"}
+    ),
+  )
 }
 
 ///|

@@ -20,7 +20,7 @@ pub let default_state_max_bytes : Int32 = 64 * 1024 * 1024
 /// bound refused. Every store of per-Session state shares the engine's one.
 priv struct StateBound {
   /// The most bytes the count may hold.
-  max_bytes : Int32
+  max_bytes : Int64
   /// The bytes the count holds now. It never passes `max_bytes`, since a
   /// write that would take it there is refused.
   mut bytes : Int32
@@ -31,7 +31,7 @@ priv struct StateBound {
 
 ///|
 /// A bound of `max_bytes`, with nothing counted.
-fn StateBound::new(max_bytes : Int32) -> StateBound {
+fn StateBound::new(max_bytes : Int64) -> StateBound {
   { max_bytes, bytes: 0, refused: 0L, }
 }
 
@@ -39,7 +39,7 @@ fn StateBound::new(max_bytes : Int32) -> StateBound {
 /// Whether the count can grow by `more` bytes, which may be negative,
 /// without passing the bound.
 fn StateBound::fits(self : StateBound, more : Int64) -> Bool {
-  self.bytes.to_int64() + more <= self.max_bytes.to_int64()
+  self.bytes.to_int64() + more <= self.max_bytes
 }
 
 ///|
@@ -136,31 +136,4 @@ fn value_bytes(value : Json) -> Int64 {
 /// without the comma before it.
 fn member_bytes(name : String, value : Json) -> Int64 {
   @template.compact_length(Json::string(name)) + 1L + value_bytes(value)
-}
-
-///|
-/// The response to a request whose writes the bound on per-Session state
-/// refused: 507, with what the bound counts, or for a gRPC call (`grpc`),
-/// RESOURCE_EXHAUSTED `state limit reached` in gRPC's form
-/// (`grpc_failure`), as gRPC names a lack of resources.
-fn state_limit_reached(
-  stub : String,
-  message : String,
-  grpc~ : Bool,
-) -> ResponsePlan {
-  if grpc {
-    return grpc_failure(ResourceExhausted, "state limit reached")
-  }
-  json_failure(507, state_limit_body(stub, message))
-}
-
-///|
-/// The body of a 507 for a request of the Stub `stub` whose writes the
-/// bound on per-Session state refused, for the reason `message`.
-fn state_limit_body(stub : String, message : String) -> Json {
-  {
-    "error": "state limit reached",
-    "stub": Json::string(stub),
-    "message": Json::string(message),
-  }
 }

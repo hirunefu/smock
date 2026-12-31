@@ -117,8 +117,7 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
       // closed" (an error when the files are loaded).
       // The words of its message, as of the two before it, are the
       // code's, which the maintainer confirmed as the code has them on
-      // 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
-      // #332).
+      // 2026-12-17 (#332).
        "${now(\"yyyy '\")}",
     ]
     .map(source => rendered(source))
@@ -156,7 +155,7 @@ test "the week-numbering year, the day of the year, any other letter, a run of a
   // No document gives the words of `the format "<format>" has <run>, but
   // <letter> is written <lengths>`, here as in the lines above: they are
   // the code's, which the maintainer confirmed as the code has them on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 8, #332).
+  // 2026-12-24 (#332).
   inspect(
     ["HHH", "hhh", "mmm", "sss", "TT"]
     .map(format => rendered("${now('\{format}')}"))
@@ -327,8 +326,7 @@ test "an offset is a string literal, Z or ±HH:MM with HH up to 23 and MM up to 
     // offsets are checked when the files are loaded.
     // The words of the message, here as in the lines above, are the
     // code's, which the maintainer confirmed as the code has them on
-    // 2026-12-17 (the fifty-ninth round of #275's answers, point 38,
-    // #332).
+    // 2026-12-17 (#332).
      "'+a9:00'", "'+0a:00'", "'+09:a0'", "'+09:0a'",
   ]
   inspect(
@@ -460,8 +458,7 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
     // The words of `dateTimeShift(): argument 2 must be a duration, ...`,
     // here as in the lines above, and of `dateTimeShift(): the time is
     // outside the years 0 to 9999` are the code's, which the maintainer
-    // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
-    // of #275's answers, point 38, #332).
+    // confirmed as the code has them on 2026-12-17 (#332).
      "'PD'", "'PTH'",
   ]
   // template-helpers.md, "Dates", gives the conditions of the errors of
@@ -474,7 +471,7 @@ test "a duration is a string literal; weeks, fractions, an amount of more than 9
   // more than 9 digits`, and, in the second snapshot, `dateFormat():
   // argument 2 must be a format, ...` and `the format "YYYY" has YYYY,
   // ...`. The maintainer confirmed the five as the code has them on
-  // 2026-12-26 (the seventieth round of #275's answers, point 5, #332).
+  // 2026-12-26 (#332).
   inspect(
     durations
     .map(duration => {
@@ -621,7 +618,7 @@ test "a date, or what a helper writes, outside the years 0 to 9999 is a render e
       // The words of the render error `<helper>(): the time is outside
       // the years 0 to 9999`, here as in the lines above, are the code's,
       // which the maintainer confirmed as the code has them on 2026-12-17
-      // (the fifty-ninth round of #275's answers, point 38, #332).
+      // (#332).
       at("${dateTimeShift(body.first, 'P584560000Y')}"),
     ].join("\n"),
     content=(
@@ -675,7 +672,7 @@ test "a literal date, or a literal alternative of a fallback, that is not a date
       // The words of the problem `<helper>(): argument 1 must be a date:
       // ..., not <value>`, here as in the lines above, are the code's,
       // which the maintainer confirmed as the code has them on 2026-12-17
-      // (the fifty-ninth round of #275's answers, point 38, #332).
+      // (#332).
        "${dateFormat('0000-01-01', 'yyyy-MM-dd')}", "${dateFormat('9999-12-31T23:59:59.999Z', 'yyyy-MM-dd')}",
       "${dateFormat(-62167219200000, 'yyyy-MM-dd')}", "${dateFormat(253402300799999, 'yyyy-MM-dd')}",
       "${dateFormat(-62167219200001, 'yyyy')}", "${dateFormat(253402300800000, 'yyyy')}",
@@ -724,8 +721,7 @@ test "a date written in more than 1 MiB of UTF-8 is a render error" {
   // an error".
   // The words of `now(): the result takes more than 1 MiB`, here as
   // above, are the code's, which the maintainer confirmed as the code has
-  // them on 2026-12-17 (the fifty-ninth round of #275's answers, point
-  // 38, #332).
+  // them on 2026-12-17 (#332).
   inspect(
     [
       rendered("${len(now('\{under}yyyy'))}"),

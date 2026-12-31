@@ -122,8 +122,7 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // (#502)
   // The words of `<helper>() takes <n> arguments, not <m>`, here as in the
   // lines above, are the code's, which the maintainer confirmed as the
-  // code has them on 2026-12-17 (the fifty-ninth round of #275's answers,
-  // point 38, #332).
+  // code has them on 2026-12-17 (#332).
   inspect(
     template_problems(
       ["${range(1)}", "${range(1, 2, 3)}"]
@@ -160,8 +159,7 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // (#509)
   // No document gives the words of these messages, `<helper>() takes
   // <what>, not <n>`: each line is whole, as the code has it, since the
-  // maintainer confirmed the words on 2026-12-17 (the fifty-ninth round of
-  // #275's answers, point 38, #332).
+  // maintainer confirmed the words on 2026-12-17 (#332).
   inspect(
     template_problems(
       [
@@ -197,13 +195,12 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // and bounds of its literal arguments" when the files are loaded.
   // (#509)
   // Fake data states the rule since the maintainer chose its sentence on
-  // 2026-12-17 (the fifty-ninth round of #275's answers, point 33, #332):
-  // "For `fake.int` and `fake.decimal`, `min` must not exceed `max`: a call
-  // where it does, such as `fake.int(5, 1)`, is an error when the files are
-  // loaded." No document gives the message's words, `<helper>(): the
-  // minimum <min> exceeds the maximum <max>`: the line is whole, as the
-  // code has it, since the maintainer confirmed the words on the same day
-  // (point 38).
+  // 2026-12-17 (#332): "For `fake.int` and `fake.decimal`, `min` must not
+  // exceed `max`: a call where it does, such as `fake.int(5, 1)`, is an error
+  // when the files are loaded." No document gives the message's words,
+  // `<helper>(): the minimum <min> exceeds the maximum <max>`: the line is
+  // whole, as the code has it, since the maintainer confirmed the words on
+  // the same day.
   inspect(
     template_problems(
       ["${fake.decimal(1, 1, 2)}", "${fake.decimal(5, 1, 2)}"]
@@ -218,11 +215,10 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // a call of 100 loads, and one of 101 is a load error at the call's
   // first character, as `${fake.pick()}` is above; templates.md, Errors
   // when loading, checks "the number of arguments of each call" when the
-  // files are loaded. The boundary ledger's L65d. (#509)
+  // files are loaded. (#509)
   // No document gives the message's words, `fake.pick() takes 1 to 100
   // literals, not <n>`: the line is whole, as the code has it, since the
-  // maintainer confirmed the words on 2026-12-17 (the fifty-ninth round of
-  // #275's answers, point 38, #332).
+  // maintainer confirmed the words on 2026-12-17 (#332).
   let pick = (n : Int32) => {
     "${fake.pick(\{Array::makei(n, i => i.to_string()).join(", ")})}"
   }
@@ -237,9 +233,8 @@ test "a text template that does not parse is reported with the file, the JSON Po
     ),
   )
   // Two load errors whose words and columns no document gives, which the
-  // maintainer confirmed as the code has them on 2026-12-17 (the
-  // fifty-ninth round of #275's answers, point 3, #332). A number with a
-  // leading zero is reported at its first character, as templates.md,
+  // maintainer confirmed as the code has them on 2026-12-17 (#332). A number
+  // with a leading zero is reported at its first character, as templates.md,
   // Errors when loading, has it: "For a literal that is not well-formed,
   // such as the number `1e` in `${1e}`, the column is the literal's first
   // character". A `.` with no name after it, also when `(` follows, is
@@ -257,26 +252,23 @@ test "a text template that does not parse is reported with the file, the JSON Po
     ),
   )
   // The value past an end of each range of integers that a fake helper's
-  // literal arguments take and that the lines above leave out, the
-  // boundary ledger's rows. templates.md, Errors when loading, checks "the
-  // kinds and bounds of its literal arguments" when the files are loaded,
-  // and gives the column of such a problem, here as in the lines above:
-  // "For an argument of the wrong kind or out of its bounds, such as the
-  // `0` in `${fake.hex(0)}`, it is the argument's first character", a
-  // sentence that the sixty-eighth round of #275's answers added
-  // (2026-12-24, point 8, #332). template-helpers.md, Fake data, gives the
-  // ranges:
-  // - L23a: `fake.hex(n)`, "`n` from 1 to 64": 0 (65 is above).
-  // - L23b: `fake.words(n)`, "`n` from 1 to 100": 101 (0 is above).
-  // - L65a: `fake.int(min, max)`, "integer literals from -(2^53 - 1) to
+  // literal arguments take and that the lines above leave out. templates.md,
+  // Errors when loading, checks "the kinds and bounds of its literal
+  // arguments" when the files are loaded, and gives the column of such a
+  // problem, here as in the lines above: "For an argument of the wrong kind
+  // or out of its bounds, such as the `0` in `${fake.hex(0)}`, it is the
+  // argument's first character", a sentence that the maintainer added on
+  // 2026-12-24 (#332). template-helpers.md, Fake data, gives the ranges:
+  // - `fake.hex(n)`, "`n` from 1 to 64": 0 (65 is above).
+  // - `fake.words(n)`, "`n` from 1 to 100": 101 (0 is above).
+  // - `fake.int(min, max)`, "integer literals from -(2^53 - 1) to
   //   2^53 - 1": -2^53 and 2^53.
-  // - L65b: `fake.decimal(min, max, places)`, "integer literals from -10^9
+  // - `fake.decimal(min, max, places)`, "integer literals from -10^9
   //   to 10^9": 10^9 + 1 (-10^9 - 1 is above).
-  // - L65c: its "`places` from 1 to 6": 0 (7 is above).
+  // - its "`places` from 1 to 6": 0 (7 is above).
   // The words of `<helper>(): argument <n> must be an integer literal from
   // <min> to <max>` are the code's, a form which the maintainer confirmed
-  // as the code has it on 2026-12-17, for toFixed's places (the
-  // fifty-ninth round of #275's answers, point 38, #332).
+  // as the code has it on 2026-12-17, for toFixed's places (#332).
   inspect(
     template_problems(
       [
@@ -307,7 +299,7 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // No document gives the words of `expected a value, found ")"` and
   // `expected , or ), found the end` either. They and that column are the
   // code's, which the maintainer confirmed as the code has them on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 8, #332).
+  // 2026-12-24 (#332).
   inspect(
     template_problems(
       ["${)}", "${len(body.a"]
@@ -323,15 +315,14 @@ test "a text template that does not parse is reported with the file, the JSON Po
   // of a condition or a value is expected. templates.md, Errors when
   // loading: "After a character that is not ASCII, a message that says
   // what it found gives its code point, as in `found "あ" (U+3042)`".
-  // The maintainer decided the form on 2026-12-24 (the sixty-eighth round
-  // of #275's answers, point 15, #332) for the bug #545: `U+` and at least
-  // four upper-case hexadecimal digits. The characters are the bug's, but
-  // for U+000C, with U+3042, the sentence's, U+0080, the first that is not
-  // ASCII, and U+1F600, whose code point has five digits. U+0085 and U+2028
-  // keep the escape that a problem's line has for them; U+007F, the last
-  // ASCII character, and U+000B are written as before, by their escape
-  // alone. The column is the character's. Each character is shown here as
-  // <c>, and is given by a YAML escape.
+  // The maintainer decided the form on 2026-12-24 (#332) for the bug #545:
+  // `U+` and at least four upper-case hexadecimal digits. The characters are
+  // the bug's, but for U+000C, with U+3042, the sentence's, U+0080, the first
+  // that is not ASCII, and U+1F600, whose code point has five digits. U+0085
+  // and U+2028 keep the escape that a problem's line has for them; U+007F,
+  // the last ASCII character, and U+000B are written as before, by their
+  // escape alone. The column is the character's. Each character is shown here
+  // as <c>, and is given by a YAML escape.
   let found = [
     ("\\xA0", '\u{a0}'),
     ("\\u3042", '\u{3042}'),
@@ -501,13 +492,11 @@ test "a template of several lines is reported with the line and the column of th
   // templates.md, Errors when loading: "A line feed is the last character
   // of the line it ends, so a problem at a line feed, such as a `.`
   // followed by one, is on that line, at the line feed's own column.",
-  // the sentence that the maintainer chose on 2026-12-20 (the sixty-fifth
-  // round of #275's answers, point 13, #332). The body, written with \n
-  // in a YAML string, is `${body.`, a line feed and `}`, and its problem
-  // is at that line feed, the eighth character of line 1: a `.` with no
-  // name after it is reported at the character after the dot, as the
-  // maintainer confirmed on 2026-12-17 (the fifty-ninth round of #275's
-  // answers, point 3, #332).
+  // the sentence that the maintainer chose on 2026-12-20 (#332). The body,
+  // written with \n in a YAML string, is `${body.`, a line feed and `}`, and
+  // its problem is at that line feed, the eighth character of line 1: a `.`
+  // with no name after it is reported at the character after the dot, as the
+  // maintainer confirmed on 2026-12-17 (#332).
   inspect(
     template_problems(
       (
@@ -572,8 +561,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // that start with `$` are reserved" and, for `k`, "The name in `as` is
   // ASCII letters, digits, `_` and `-`, starting with a letter or `_`"
   // (Structured templates). The maintainer confirmed the 14 as the code has
-  // them on 2026-12-26 (the seventieth round of #275's answers, point 5,
-  // #332):
+  // them on 2026-12-26 (#332):
   // - `a $each needs "as" and "do"`: `b` and `c`;
   // - `an object with "$each" has only ...`: `d`, and `f` for "$if";
   // - `a $if needs "then"`: `e`;
@@ -700,8 +688,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // The words of `template: its loops run at least <n> times; one
   // response runs at most 10000 loop iterations`, here as for 10201
   // above, are the code's, which the maintainer confirmed as the code has
-  // them on 2026-12-17 (the fifty-ninth round of #275's answers, point
-  // 38, #332).
+  // them on 2026-12-17 (#332).
   let empty = "{ $each: \"range(3, 1)\", as: i, do: 1 }"
   let ten_thousand = "{ $each: \"range(1, 1000)\", as: i, do: { $each: \"range(1, 9)\", as: j, do: 1 } }"
   let one = "{ $each: \"range(1, 1)\", as: i, do: 1 }"
@@ -725,8 +712,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // condition, written without ${ }. (#513)
   // The words of the message, `loop.index is only inside $each`, as in a
   // text template in the first test, are the code's, which the maintainer
-  // confirmed as the code has them on 2026-12-17 (the fifty-ninth round
-  // of #275's answers, point 38, #332).
+  // confirmed as the code has them on 2026-12-17 (#332).
   inspect(
     template_problems(
       templated(
@@ -758,10 +744,9 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // over literal ranges of 10,001 iterations in all: no response passes
   // "at most 10,000 loop iterations in all", and the file loads. (#513)
   // Missing values and render errors says how loops count when the files
-  // are loaded since the maintainer chose its sentence on 2026-12-17 (the
-  // fifty-ninth round of #275's answers, point 35, #332): "a `$if` counts
-  // its branch with fewer iterations, whatever its condition, or none
-  // without `else`". Here `then` counts none, so the $if counts none.
+  // are loaded since the maintainer chose its sentence on 2026-12-17 (#332):
+  // "a `$if` counts its branch with fewer iterations, whatever its condition,
+  // or none without `else`". Here `then` counts none, so the $if counts none.
   inspect(
     template_problems(
       templated(
@@ -779,8 +764,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // whose loops they are. (#513)
   // The count stops growing at 2^40, so the message gives at least
   // 1099511627776 times: the whole line as the code has it, which the
-  // maintainer confirmed on 2026-12-17 (the fifty-ninth round of #275's
-  // answers, point 5, #332).
+  // maintainer confirmed on 2026-12-17 (#332).
   let mut nested = "1"
   for name in ["g", "f", "e", "d", "c", "b"] {
     nested = "{ $each: \"range(1, 1000)\", as: \{name}, do: \{nested} }"

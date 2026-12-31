@@ -49,10 +49,8 @@ test "variables beside response or responses take any JSON value, a template or 
 ///|
 test "a name that is empty, too long or has other characters, variables that are not an object, and a value that does not parse are load errors at their JSON Pointer" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   let long = "v".repeat(129)
   inspect(
     variable_problems(
@@ -134,7 +132,7 @@ test "a Stub writes Variables when its variables name one, and none without vari
   }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     out.push("\{stub.id}: writes Variables \{ordinary.writes_variables()}")
@@ -201,7 +199,7 @@ test "a response reads Variables when one of its templates reads vars: a header,
   }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     for i, weighted in ordinary.responses {

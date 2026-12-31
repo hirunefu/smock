@@ -150,6 +150,7 @@ fn sent_events(outcome : @engine.Outcome) -> (Bool, Array[GoldenEvent]) {
       }
       (true, parsed)
     }
+    Grpc(_) => abort("an HTTP request gets no gRPC answer")
   }
 }
 

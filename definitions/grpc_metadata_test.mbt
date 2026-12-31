@@ -9,18 +9,19 @@
 // (grpc_stubs_test.mbt) renders the problems.
 
 ///|
-/// One field of reply metadata as `reply_metadata` shows it: its name, then
-/// its value as written, or its template's source after `template`.
-fn shown_metadata(fields : @definitions.ResponseHeaders) -> String {
-  let shown = match fields {
-    Written(fields) =>
-      fields.iter().map(field => "\{field.0}: \{field.1.escape()}").collect()
-    Templated(fields) =>
-      fields
-      .iter()
-      .map(field => "\{field.0}: template \{field.1.source.escape()}")
-      .collect()
-  }
+/// Fields of reply metadata as `reply_metadata` shows them: each one's name,
+/// then its value as written.
+fn shown_metadata(fields : ReadOnlyArray[(String, String)]) -> String {
+  "[\{fields.map(field => "\{field.0}: \{field.1.escape()}").join(", ")}]"
+}
+
+///|
+/// As `shown_metadata`, for templates: each one's name, then its template's
+/// source after `template`.
+fn shown_templates(fields : ReadOnlyArray[(String, @template.Text)]) -> String {
+  let shown = fields.map(field => {
+    "\{field.0}: template \{field.1.source.escape()}"
+  })
   "[\{shown.join(", ")}]"
 }
 
@@ -44,15 +45,22 @@ fn reply_metadata(stubs : String) -> String raise {
     Ok(snapshot) => {
       let lines = []
       for stub in snapshot.mocks[0].stubs {
-        guard stub.serves is Ordinary(ordinary) else { continue }
+        guard stub.serves is Grpc(ordinary, ..) else { continue }
         for weighted in ordinary.responses {
-          let response = weighted.response
-          let trailers = match response.grpc {
-            Some(reply) => shown_metadata(reply.trailers)
-            None => "-"
+          let (headers, trailers) = match weighted.response.content {
+            Written({ headers, grpc, .. }) =>
+              (
+                shown_metadata(headers),
+                grpc.map(reply => shown_metadata(reply.trailers)),
+              )
+            Templated({ headers, grpc, .. }) =>
+              (
+                shown_templates(headers),
+                grpc.map(reply => shown_templates(reply.trailers)),
+              )
           }
           lines.push(
-            "\{stub.id}: headers \{shown_metadata(response.headers)} trailers \{trailers}",
+            "\{stub.id}: headers \{headers} trailers \{trailers.unwrap_or("-")}",
           )
         }
       }
@@ -194,7 +202,7 @@ test "names and values outside gRPC's grammar and -bin values that are not base6
         #|    mock: greeter
         #|    request: { path: /helloworld.Greeter/SayHello }
         #|    responses:
-        #|      - headers: { "x!y": a, "x y": b, "x/y": c, "é": d, "": e, x-tab: "a\tb", x-cafe: "café", x-smile: "☺" }
+        #|      - headers: { "x!y": a, "x y": b, "x/y": c, "é": d, "": e, x-tab: "a\tb", x-cafe: "café", x-smile: "☺", served-bin: "AA=" }
         #|        grpc: { trailers: { "x:y": a, x-tag: [ok, "a\tb"], x-line: "a\nb", trace-bin: "AA=", tag-bin: [AAE, "-_8", "A"] } }
         #|      - template: true
         #|        headers: { x-cafe: "café ${body.name}", x-line: "a\nb" }
@@ -210,6 +218,7 @@ test "names and values outside gRPC's grammar and -bin values that are not base6
       #|a.yaml: /stubs/0/responses/0/headers/x-tab: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
       #|a.yaml: /stubs/0/responses/0/headers/x-cafe: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
       #|a.yaml: /stubs/0/responses/0/headers/x-smile: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
+      #|a.yaml: /stubs/0/responses/0/headers/served-bin: must be standard base64, padded or not: a field whose name ends with -bin is binary
       #|a.yaml: /stubs/0/responses/0/grpc/trailers/x:y: is not a gRPC metadata name: in lower case, it may hold only 0-9, a-z, _, - and .
       #|a.yaml: /stubs/0/responses/0/grpc/trailers/x-tag/1: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
       #|a.yaml: /stubs/0/responses/0/grpc/trailers/x-line: must hold only characters from 0x20 to 0x7E: other values go in a field whose name ends with -bin, in base64
@@ -225,10 +234,8 @@ test "names and values outside gRPC's grammar and -bin values that are not base6
 ///|
 test "trailers take the shape of headers, and two names that differ only in case are a load error" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     check_stubs(
       (
@@ -254,9 +261,8 @@ test "trailers take the shape of headers, and two names that differ only in case
   // A name with a problem of its own is not compared with the others for
   // case (docs/definition-files/grpc.md, "gRPC reply metadata"), so two
   // such names that differ only in case get one problem each, their own.
-  // The maintainer confirmed this as the code has it on 2026-12-05 (the
-  // fifty-fourth round of #275's answers, point 35, #470). Here two names
-  // that gRPC reserves, and two outside gRPC's grammar.
+  // The maintainer confirmed this as the code has it on 2026-12-05 (#470).
+  // Here two names that gRPC reserves, and two outside gRPC's grammar.
   inspect(
     check_stubs(
       (
@@ -307,8 +313,10 @@ fn shown_header_condition(condition : @definitions.ValueCondition) -> String {
 ///|
 /// The `headers` conditions of `stub`, as matching sees them.
 fn header_conditions(stub : @definitions.Stub) -> String {
-  guard stub.serves is Ordinary(ordinary) else { return "not ordinary" }
-  let shown = ordinary.request.headers
+  guard stub.serves is (Http({ request, .. }) | Grpc({ request, .. }, ..)) else {
+    return "not ordinary"
+  }
+  let shown = request.headers
     .iter()
     .map(header => "\{header.0}: \{shown_header_condition(header.1)}")
     .collect()

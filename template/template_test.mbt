@@ -94,6 +94,76 @@ test "a structured template keeps the types of single values, loops and branches
 }
 
 ///|
+test "a value as written parses nothing: what looks like a template is its text, and it renders to itself" {
+  let context = @template.Context::as_written()
+  let text = (source : String) => {
+    @template.Text::as_written(source, pointer="/response/body").render(context) catch {
+      _ => "an error"
+    }
+  }
+  let json = (source : Json) => {
+    let json = @template.Structured::as_written(
+      source,
+      pointer="/response/json",
+    )
+    let rendered = @utf8.decode(json.render(context)) catch { _ => "an error" }
+    "\{rendered}, the value itself \{json.written() == Some(source)}"
+  }
+  inspect(
+    [
+      text("${path} $${literal} ${"),
+      json({ "$if": "${nothing}", "id": "${path}" }),
+      json([{ "$each": 1 }]),
+    ].join("\n"),
+    content=(
+      #|${path} $${literal} ${
+      #|{"$if":"${nothing}","id":"${path}"}, the value itself true
+      #|[{"$each":1}], the value itself true
+    ),
+  )
+}
+
+///|
+test "the output of values as written has no bound, as a rendering for a request has" {
+  let text = @template.Text::as_written(
+    "a".repeat(@template.max_output + 1),
+    pointer="/response/body",
+  )
+  let length = (context : @template.Context) => {
+    text.render(context).length().to_string() catch {
+      RenderError(at~, message~) => "error at \{at}: \{message}"
+    }
+  }
+  inspect(length(@template.Context::as_written()), content="1048577")
+  inspect(
+    length(
+      @template.Context::new(
+        request,
+        now=nine,
+        rand=@template.helper_generator(1),
+      ),
+    ),
+    content="error at /response/body: the rendered body or events take more than 1 MiB",
+  )
+}
+
+///|
+test "a parsed structured template is as written only when it is one value with nothing to render" {
+  let written = (source : Json) => {
+    match @template.Structured::parse(source, pointer="/response/json") {
+      Ok(json) => json.written() is Some(_)
+      Err(_) => abort("not a template")
+    }
+  }
+  inspect(
+    [written(1), written({ "id": 1 }), written("${path}")]
+    .map(Bool::to_string)
+    .join(" "),
+    content="true false false",
+  )
+}
+
+///|
 test "structured templates are equal when they are written the same, for the same field" {
   // The doc comment of Structured's Eq: "Structured templates are equal
   // when they are written the same, for the same field." So the same

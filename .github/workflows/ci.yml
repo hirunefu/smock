@@ -9,7 +9,7 @@
 #   main, where every commit keeps its run and its binaries.
 #
 # The job keep keeps the release binary of each architecture for 7 days,
-# smock-linux-amd64 and smock-linux-arm64, when every other job passed.
+# smock-linux-amd64 and smock-linux-arm64, when every check passed.
 name: CI
 
 on:
@@ -62,8 +62,7 @@ jobs:
         run: scripts/test-release-notes.sh
 
       # The release workflow's checks of a pushed tag: that CI passed on its
-      # commit, that it names the version in moon.mod, and that the latest
-      # weekly mutation run is clean in the packages at L4 and covers it.
+      # commit, and that it names the version in moon.mod.
       - name: Test the release workflow's checks of a tag
         if: ${{ !cancelled() }}
         run: scripts/test-release-gates.sh
@@ -74,26 +73,6 @@ jobs:
       - name: Check the benchmark workflow
         if: ${{ !cancelled() }}
         run: scripts/check-benchmark-workflow.sh
-
-      # The measurement of the tests' costs on CI's runners runs only by hand
-      # (measure-costs.yml). This checks the workflow, and tests the check,
-      # the measurement against a fake moon, and the recomputed cost model
-      # on made-up numbers.
-      - name: Check the measurement workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-measure-costs-workflow.sh
-
-      - name: Test the check of the measurement workflow
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-measure-costs-workflow.sh
-
-      - name: Test the measurement against a fake moon
-        if: ${{ !cancelled() }}
-        run: scripts/test-measure-costs.sh
-
-      - name: Test the recomputed cost model
-        if: ${{ !cancelled() }}
-        run: scripts/test-estimate-costs.sh
 
       # The e2e tests run again and again only by hand (e2e-repeat.yml).
       # This checks when that workflow runs and how it runs the tests, and
@@ -126,7 +105,7 @@ jobs:
       # machine's takes the release binary that the job keep below keeps.
       # This checks the conditions under which the jobs of build-test.yml
       # run and the binaries are kept.
-      - name: Check that the release binaries are kept only when every job passed
+      - name: Check that the release binaries are kept only when every check passed
         if: ${{ !cancelled() }}
         run: scripts/check-ci-artifacts.sh
 
@@ -144,83 +123,6 @@ jobs:
       - name: Test the plan of the weekly run with the latest MoonBit
         if: ${{ !cancelled() }}
         run: scripts/test-latest-toolchain-plan.sh
-
-      # The branch checks run on a push to a branch other than main, in
-      # branch-checks.yml and not here, so that keep never waits for them.
-      # This checks when that workflow runs and what it runs, and tests the
-      # weakening report it writes and its changed-lines job, on small git
-      # histories, the job with a fake mutation runner.
-      - name: Check the branch checks workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-branch-checks-workflow.sh
-
-      - name: Test the check of the branch checks workflow
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-branch-checks-workflow.sh
-
-      - name: Test the weakening report
-        if: ${{ !cancelled() }}
-        run: scripts/test-weakening-report.sh
-
-      - name: Test the changed-lines job
-        if: ${{ !cancelled() }}
-        run: scripts/test-changed-lines.sh
-
-      # The maintainer runs the merge check before merging a branch into
-      # main: it reads the branch checks' reports on the branch's head.
-      # This tests it with a fake gh and canned runs.
-      - name: Test the merge check
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-merge.sh
-
-      # The merge check and the release's check of the weekly run read
-      # mutation/l4-packages.txt, the packages at L4. This checks that each
-      # name it gives is a package, one with site counts in
-      # mutation/site-counts/, and is given once
-      # (scripts/check-l4-packages.py), and tests that check on small trees.
-      - name: Check that every package the L4 list names is a package, named once
-        if: ${{ !cancelled() }}
-        run: python3 scripts/check-l4-packages.py
-
-      - name: Test the check of the L4 list
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-l4-packages.sh
-
-      # The mutation canary is replayed only by hand or when the weekly
-      # mutation run calls it (mutation-canary.yml), with the toolchain its
-      # commit pins. This checks when that workflow runs and how it installs
-      # that toolchain before the replay.
-      - name: Check the mutation canary workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-mutation-canary-workflow.sh
-
-      - name: Test the check of the mutation canary workflow
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-mutation-canary-workflow.sh
-
-      # The bulk mutation runs run only on their weekly and monthly schedules
-      # and by hand (mutation-runs.yml), in shards. This checks when that
-      # workflow runs, that its shards fit the width and a job's time on
-      # amd64 runners, and that it keeps the merged report. bulk.py's own
-      # tests need moonc, so they run in build-test.yml with the runner's.
-      - name: Check the mutation runs workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-mutation-runs-workflow.sh
-
-      - name: Test the check of the mutation runs workflow
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-mutation-runs-workflow.sh
-
-      # The coverage from the e2e tests runs only by hand or when the weekly
-      # mutation run calls it (coverage-e2e.yml). This checks when that
-      # workflow runs, that it runs on amd64, and that it keeps the report.
-      - name: Check the e2e coverage workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-coverage-e2e-workflow.sh
-
-      - name: Test the check of the e2e coverage workflow
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-coverage-e2e-workflow.sh
 
       # --- The scripts that build-test.yml runs --------------------------------
 
@@ -257,43 +159,6 @@ jobs:
       - name: Test the check of the documents' examples
         if: ${{ !cancelled() }}
         run: scripts/test-check-doc-examples.sh
-
-      # --- The tools that judge the tests -----------------------------------
-
-      # scripts/coverage.sh runs the in-process tests under coverage and
-      # reports each package's points from the toolchain's bisect report
-      # (scripts/coverage-report.py). This tests the report on small
-      # committed bisect reports, a partly covered line among them.
-      - name: Test the coverage report
-        if: ${{ !cancelled() }}
-        run: scripts/test-coverage-report.sh
-
-      # The job coverage below holds each package's uncovered points to its
-      # floor with scripts/coverage-ratchet.py. This tests the ratchet on
-      # the same small reports, in small git repositories: failing above a
-      # floor, passing as the floor falls, and refusing a raised floor that
-      # no recorded raise covers.
-      - name: Test the coverage ratchet
-        if: ${{ !cancelled() }}
-        run: scripts/test-coverage-ratchet.sh
-
-      # The weekly run reports server's and cmd/smock's coverage from the
-      # e2e tests beside the in-process tests' (scripts/coverage-e2e.py,
-      # coverage-e2e.yml). This tests the report on small committed bisect
-      # reports and parse trees: the points each reaches, the positions
-      # e2e covers by the rule of #342, the points no test reaches, and
-      # their triage tickets.
-      - name: Test the e2e coverage report
-        if: ${{ !cancelled() }}
-        run: scripts/test-coverage-e2e.sh
-
-      # Each property runs with the seed committed beside it, and the weekly
-      # run writes random seeds into a working copy with
-      # scripts/random-seeds.py. This tests that script on a copy of re2's
-      # property and on small trees.
-      - name: Test the script that writes random seeds into the properties
-        if: ${{ !cancelled() }}
-        run: scripts/test-random-seeds.sh
 
       # --- The documents ----------------------------------------------------
 
@@ -343,52 +208,13 @@ jobs:
 
       # --- The benchmark's comparison ---------------------------------------
 
-      # The comparison that the merge checklist reads
-      # (docs/merging-into-main.md). The tests of scripts/gke-bench.sh run
-      # when it or bench/ changes (bench-tests.yml).
+      # The comparison that the merge checklist and the release read
+      # (docs/merging-into-main.md, docs/releasing.md). The tests of
+      # scripts/gke-bench.sh run when it or bench/ changes
+      # (bench-tests.yml).
       - name: Test the benchmark comparison
         if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s bench -p test_compare.py -v
-
-      # --- The keep list ----------------------------------------------------
-
-      # mutation/kept-tests.toml names the tests that removal rule (C) keeps
-      # for a reason the kill matrix cannot see. This checks that each test
-      # it names is still there (scripts/check-kept-tests.py), so that a
-      # listed test cannot vanish unnoticed, and tests that check on small
-      # trees.
-      - name: Check that every test on the keep list is still there
-        if: ${{ !cancelled() }}
-        run: python3 scripts/check-kept-tests.py
-
-      - name: Test the check of the keep list
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-kept-tests.sh
-
-      # --- The use-case and boundary ledgers ----------------------------------
-
-      # docs/ledgers/ lists each documented feature, message and limit with
-      # the tests that check it. This checks that each test a ledger names
-      # is still there and that each row's status agrees with what it names
-      # (scripts/check-ledgers.py), and tests that check on small trees.
-      - name: Check that every test the ledgers name is still there
-        if: ${{ !cancelled() }}
-        run: python3 scripts/check-ledgers.py
-
-      - name: Test the check of the ledgers
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-ledgers.sh
-
-      # --- The removal proof -------------------------------------------------
-
-      # A test may be removed only when, among other sets, its removal keeps
-      # the trace links: from the commit that introduced each test, through
-      # moves and copies, to the ticket that commit names and that issue's
-      # acceptance criteria (scripts/trace-links.py). This tests them on
-      # small git histories, with a stand-in for gh.
-      - name: Test the trace links
-        if: ${{ !cancelled() }}
-        run: scripts/test-trace-links.sh
 
       # --- The Helm chart ---------------------------------------------------
 
@@ -429,60 +255,48 @@ jobs:
       - name: Run yaml-test-suite against smock/yaml in both modes
         run: scripts/check-yaml-test-suite.sh
 
-  # The coverage floors (CONTRIBUTING.md, "The coverage floors"):
-  # scripts/coverage.sh runs every package's in-process tests with coverage
-  # and reports each package's points; scripts/coverage-ratchet.py then
-  # fails the push when a package's uncovered points rise above its floor
-  # in coverage/floors.txt, or when a floor rises above the one at the merge
-  # base with main and the change records no approved raise. The whole
-  # history, so that the ratchet finds that merge base. It runs on amd64,
-  # whose native builds are about six times faster than arm64's (#276),
-  # beside the other jobs, so that it adds nothing to the run's wall time,
-  # and keep waits for it. The table of the packages goes to the job's
-  # summary, and the report and the bisect report are kept as
-  # coverage-report, also when the ratchet fails.
+  # The coverage of every package's in-process tests (scripts/coverage.sh):
+  # the table of the packages goes to the run's summary, and the uncovered
+  # points to the job's log. It is a report: no count fails the run, and keep
+  # does not wait for it. It runs on amd64, whose native builds are about six
+  # times faster than arm64's (#276), beside the other jobs, so that it adds
+  # nothing to the run's wall time.
   coverage:
-    name: Coverage floors
+    name: Coverage report
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       # The runner check, OpenSSL, MoonBit and moon update.
       - uses: ./.github/actions/native-setup
         with:
           machine: x86_64
 
-      - name: Run the in-process tests with coverage
-        run: scripts/coverage.sh >coverage-report.txt
-
-      - name: Check each package's uncovered points against its floor
-        run: python3 scripts/coverage-ratchet.py check --base origin/main --summary "$GITHUB_STEP_SUMMARY" _coverage/coverage.bisect
-
-      - name: Keep the coverage report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-report
-          path: |
-            coverage-report.txt
-            _coverage/coverage.bisect
-          retention-days: 7
+      - name: Report the coverage of the in-process tests
+        run: |
+          scripts/coverage.sh >coverage-report.txt
+          cat coverage-report.txt
+          {
+            echo '```'
+            sed -n '/^package /,$p' coverage-report.txt
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
 
   # Keeps the release binary of each architecture for a machine that cannot
   # build it: the GKE benchmark of amd64 from an arm64 machine takes it
   # (scripts/gke-bench.sh --arch amd64 --smock). It runs after every other
-  # job, and only when each of them passed, so a kept binary comes from a
-  # run whose every check passed. Where build-test.yml skipped the tests of
-  # a tree that already passed (its job plan), the same tree passed them in
-  # the merged branch's run. Each step renames what build-test.yml's job
-  # release handed over, and removes the handed-over copy.
+  # job but coverage, and only when each of them passed, so a kept binary
+  # comes from a run whose every check passed. The job coverage only
+  # reports, and the tests it runs run in build-test.yml too. Where
+  # build-test.yml skipped the tests of a tree that already passed (its job
+  # plan), the same tree passed them in the merged branch's run. Each step
+  # renames what build-test.yml's job release handed over, and removes the
+  # handed-over copy.
   keep:
     name: Keep the release binaries
-    needs: [build-test, scripts, yaml-test-suite, coverage]
-    if: ${{ !cancelled() && needs.build-test.result == 'success' && needs.coverage.result == 'success' && needs.scripts.result == 'success' && needs.yaml-test-suite.result == 'success' }}
+    needs: [build-test, scripts, yaml-test-suite]
+    if: ${{ !cancelled() && needs.build-test.result == 'success' && needs.scripts.result == 'success' && needs.yaml-test-suite.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

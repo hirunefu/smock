@@ -23,7 +23,8 @@
 #   not verify.
 #
 # Both must print what the transcript gives. A difference fails the run,
-# which shows the difference and everything grpcurl printed.
+# which shows the difference and everything grpcurl printed. To add a call,
+# add its file, run this script, and compare what it shows with the file.
 #
 # In each document of the guide, read on its own, every grpcurl command of
 # an `sh` block, its lines joined, must be a transcript's, as written or in

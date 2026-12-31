@@ -1,9 +1,10 @@
 // The mapping from an HTTP/2 stream onto the engine's request: a stream's
-// request reaches the engine once it has ended, or a CONNECT once its
-// HEADERS have arrived, as one request with the version `HTTP/2`, and
-// `:authority` as the engine's authority input. Its field section is mapped
-// when it arrives, on the stream's `Request` event, so that what is checked
-// and counted there is what the engine will see.
+// request reaches the engine once it has ended, or a CONNECT once its HEADERS
+// have arrived, as one request with the version `HTTP/2`, or as one
+// `@engine.Call` when it is a gRPC call, and `:authority` as the engine's
+// authority input. Its field section is mapped when it arrives, on the
+// stream's `Request` event, so that what is checked and counted there is what
+// the engine will see.
 
 ///|
 /// A request arriving on one HTTP/2 stream, from its HEADERS until the
@@ -40,21 +41,26 @@ priv struct H2Request {
   /// When the read timeout ends it, in `@async.now()` milliseconds: the
   /// read timeout after the read that brought its first frame.
   deadline : Int64
-  /// Whether it is a gRPC call: its `content-type` is `application/grpc`,
-  /// alone or followed by `+` or `;`.
-  grpc : Bool
-  /// Whether it is a gRPC call whose content subtype smock does not serve:
-  /// any but none or `proto`, such as `json`. Of several `content-type`
-  /// fields that make it a call, the last decides, as in grpc-go.
+  /// What it holds as a gRPC call, which it is when its `content-type` is
+  /// `application/grpc`, alone or followed by `+` or `;`. `None` for an HTTP
+  /// request.
+  grpc : CallState?
+}
+
+///|
+/// What only a gRPC call holds while its request arrives.
+priv struct CallState {
+  /// Whether smock does not serve its content subtype: any but none or
+  /// `proto`, such as `json`. Of several `content-type` fields that make a
+  /// request a call, the last decides, as in grpc-go.
   unserved_subtype : Bool
-  /// For a gRPC call, how far the framing of its messages is read, as its
-  /// body arrives; `None` for an HTTP request.
-  deframer : @grpc.Deframer?
-  /// For a gRPC call with a `grpc-timeout`, when its deadline passes, in
-  /// `@async.now()` milliseconds: the timeout after the read that brought
-  /// its HEADERS (`check_head`). `forever` for a call without one, or
-  /// whose timeout no delay can outlast, and for an HTTP request.
-  mut call_deadline : Int64
+  /// How far the framing of its messages is read, as its body arrives.
+  deframer : @grpc.Deframer
+  /// With a `grpc-timeout`, when its deadline passes, in `@async.now()`
+  /// milliseconds: the timeout after the read that brought its HEADERS
+  /// (`check_head`). `forever` for a call without one, or whose timeout no
+  /// delay can outlast.
+  mut deadline : Int64
   /// Whether it is a call to the built-in reflection service of its Mock,
   /// as found when its HEADERS arrived (`answer_from_headers`): it is
   /// answered as soon as its first message is whole, even while the
@@ -153,8 +159,7 @@ fn H2Request::new(
   let mut cookies : StringBuilder? = None
   let mut declared = -1L
   let mut expects = false
-  let mut grpc = false
-  let mut unserved_subtype = false
+  let mut grpc : CallState? = None
   for place in 0..<fields.length() {
     let field = fields[place]
     let name = field.name
@@ -195,8 +200,12 @@ fn H2Request::new(
         expects = true
       } else if name == b"content-type" &&
         @grpc.content_subtype(field.value[:]) is Some(subtype) {
-        grpc = true
-        unserved_subtype = !is_served_subtype(subtype)
+        grpc = Some({
+          unserved_subtype: !is_served_subtype(subtype),
+          deframer: @grpc.Deframer(),
+          deadline: forever,
+          reflection: false,
+        })
       }
       headers.push(text)
     }
@@ -208,7 +217,7 @@ fn H2Request::new(
   // A gRPC call's binary metadata loses its padding, so that padded and
   // unpadded clients look alike to the Stubs and in the Journal. An HTTP
   // request's fields stay as received.
-  if grpc {
+  if grpc is Some(_) {
     unpad_binary_metadata(headers)
   }
   // Only a CONNECT has no `:path`, as moonhttp sees to: its target is
@@ -227,14 +236,6 @@ fn H2Request::new(
     parts: None,
     deadline,
     grpc,
-    unserved_subtype,
-    deframer: if grpc {
-      Some(@grpc.Deframer())
-    } else {
-      None
-    },
-    call_deadline: forever,
-    reflection: false,
   }
 }
 
@@ -299,16 +300,44 @@ fn H2Request::receive(self : H2Request, data : Bytes) -> Unit {
 }
 
 ///|
-/// The engine's view of the request as `to_engine` gives it, with an empty
-/// body: how a gRPC call that cannot reach a gRPC Stub goes to the engine,
-/// from its HEADERS or once it has ended.
-fn H2Request::without_body(self : H2Request) -> @engine.Request {
+/// The whole body, once the request has ended. A body that came in several
+/// DATA frames is joined into one, and the buffer that held them is let go,
+/// so that the request holds its body once while the engine works on it.
+fn H2Request::whole_body(self : H2Request) -> Bytes {
+  if self.parts is Some(parts) {
+    self.body = parts.to_bytes()
+    self.parts = None
+  }
+  self.body
+}
+
+///|
+/// What follows the first prefix in the body of the request, a gRPC call
+/// that has ended: its message, when the body is one whole message
+/// (`check_end`). Empty when the body ends before that prefix does.
+fn H2Request::message(self : H2Request) -> BytesView {
+  let body = self.whole_body()
+  if body.length() < @grpc.prefix_length {
+    return b""
+  }
+  body[@grpc.prefix_length:]
+}
+
+///|
+/// The engine's view of the request, a gRPC call, with `message`, the octets
+/// of its message without their prefix. Without `message`, it is the call as
+/// its HEADERS give it, and the octets received so far: how a call is looked
+/// up before its request has ended, and how one that then cannot reach a gRPC
+/// Stub goes to the engine. `authority` goes to the engine beside it.
+fn H2Request::to_call(
+  self : H2Request,
+  message~ : BytesView = b"",
+) -> @engine.Call {
   {
-    meth: self.meth,
-    target: self.target,
-    version: "HTTP/2",
-    headers: self.headers,
-    body: b"",
+    path: self.target,
+    metadata: self.headers,
+    message,
+    octets: self.received(),
   }
 }
 
@@ -317,20 +346,13 @@ fn H2Request::without_body(self : H2Request) -> @engine.Request {
 /// once its HEADERS have arrived: `:method` is the method, `:path` the
 /// target as sent (`:authority` for a CONNECT), the version `HTTP/2`, and
 /// the headers the regular fields; pseudo-header fields are not among them.
-/// `authority` goes to the engine beside it. A body that came in several
-/// DATA frames is joined into one, and the buffer that held them is let
-/// go, so that the request holds its body once while the engine, or the
-/// gRPC layer's decoder, works on it.
+/// `authority` goes to the engine beside it.
 fn H2Request::to_engine(self : H2Request) -> @engine.Request {
-  if self.parts is Some(parts) {
-    self.body = parts.to_bytes()
-    self.parts = None
-  }
   {
     meth: self.meth,
     target: self.target,
     version: "HTTP/2",
     headers: self.headers,
-    body: self.body,
+    body: self.whole_body(),
   }
 }

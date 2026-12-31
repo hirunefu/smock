@@ -45,7 +45,7 @@ fn MatchIndex::new(stubs : ReadOnlyArray[Stub]) -> MatchIndex {
   }
   for position, stub in stubs {
     match stub.serves {
-      Ordinary(ordinary) =>
+      Http(ordinary) =>
         match (ordinary.request.path, ordinary.request.meth) {
           (Some(Has(Exact(path))), meth) => {
             let stubs = match index.by_path.get(path) {
@@ -68,6 +68,8 @@ fn MatchIndex::new(stubs : ReadOnlyArray[Stub]) -> MatchIndex {
       // for every request of its Mock, behind the cheap prefix test of its
       // path (`Crud::operation`).
       Crud(_) => index.scanned.push(position)
+      // No HTTP request matches a gRPC Stub, and `stubs` holds none.
+      Grpc(_, ..) => ()
     }
   }
   index

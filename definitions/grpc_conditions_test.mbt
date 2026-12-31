@@ -32,7 +32,8 @@ fn conditions(stubs : String) -> String raise {
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           let condition = match stub.serves {
-            Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) =>
+            Http({ request: { body: Some(Json(condition)), .. }, .. })
+            | Grpc({ request: { body: Some(Json(condition)), .. }, .. }, ..) =>
               condition.to_json().stringify()
             _ => "no json condition"
           }
@@ -164,10 +165,8 @@ test "each key must name a field of the type at its place, by its proto name or 
     // is a problem at the key that comes later
     // (docs/definition-files/grpc.md, "gRPC Stub conditions": "as is a
     // field given by both its names in one object, at the key that comes
-    // later"; docs/grpc/messages.md, "Conditions on the message"), with
-    // the words of the use-case ledger's row M151. The maintainer
-    // confirmed this as the code has it on 2026-12-11 (the fifty-seventh
-    // round of #275's answers, point 15, #334).
+    // later"; docs/grpc/messages.md, "Conditions on the message"). The
+    // maintainer confirmed this as the code has it on 2026-12-11 (#334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/profile/display: is not a field of users.Profile
       #|a.yaml: /stubs/0/request/body/json/[users.extra]: is not an extension of users.Query: the Descriptor set has no extension users.extra
@@ -190,8 +189,8 @@ test "each key must name a field of the type at its place, by its proto name or 
   // the field given by both its names, at `text`, the key that comes later
   // (docs/definition-files/grpc.md, "gRPC Stub conditions": "at the key
   // that comes later", which the maintainer confirmed as the code has it
-  // on 2026-12-11, the fifty-seventh round of #275's answers, point 15,
-  // #334), and a string for an int32. Only the places are shown.
+  // on 2026-12-11, #334), and a string for an int32. Only the places are
+  // shown.
   inspect(
     filter_problem_places(
       (
@@ -221,18 +220,17 @@ test "each key must name a field of the type at its place, by its proto name or 
     ),
   )
   // A key that names a field is never read as a pattern or an operator
-  // (#483's decision, the fifty-fifth round of #275's answers, point 7);
-  // one that names no field of the type at its place still is. So a
-  // pattern on the int32 limit that does not compile is a problem at its
-  // `pattern` field (matching.md, "Pattern conditions"); in filters.Tagged,
-  // whose field tag has the JSON name `$tag`, a key `$nope` is no operator,
-  // and `$not` beside the field count is an operator beside another key,
-  // reported at that key (matching.md, "Operators in json conditions":
-  // "an operator beside another key"); and a pattern inside the message an
-  // Any holds, under a key given by its proto name, is reported where the
-  // file has it (grpc.md: "Each problem is reported at the JSON Pointer of
-  // the value at fault"). Each condition has no other fault. Only the
-  // places are shown.
+  // (#483's decision); one that names no field of the type at its place still
+  // is. So a pattern on the int32 limit that does not compile is a problem at
+  // its `pattern` field (matching.md, "Pattern conditions"); in
+  // filters.Tagged, whose field tag has the JSON name `$tag`, a key `$nope`
+  // is no operator, and `$not` beside the field count is an operator beside
+  // another key, reported at that key (matching.md, "Operators in json
+  // conditions": "an operator beside another key"); and a pattern inside the
+  // message an Any holds, under a key given by its proto name, is reported
+  // where the file has it (grpc.md: "Each problem is reported at the JSON
+  // Pointer of the value at fault"). Each condition has no other fault. Only
+  // the places are shown.
   inspect(
     filter_problem_places(
       (
@@ -329,12 +327,12 @@ test "each key must name a field of the type at its place, by its proto name or 
   )
   // An operator beside another key is read no further: a problem in its
   // condition is reported only once that key is removed (matching.md,
-  // "Negation and presence"; round 55 of #275's answers, point 70). `abc`
-  // is no value of the int64 user_id, a string for a number (grpc.md, "gRPC
-  // Stub conditions"), and an operator's condition is checked as the value
-  // in its place (the same section). So `$not: abc` beside `x` has the one
-  // problem of `x`, and without `x` the problem of `abc`, at `$not`, the
-  // JSON Pointer of the value at fault. Only the places are shown.
+  // "Negation and presence"). `abc` is no value of the int64 user_id, a
+  // string for a number (grpc.md, "gRPC Stub conditions"), and an operator's
+  // condition is checked as the value in its place (the same section). So
+  // `$not: abc` beside `x` has the one problem of `x`, and without `x` the
+  // problem of `abc`, at `$not`, the JSON Pointer of the value at fault. Only
+  // the places are shown.
   inspect(
     condition_problem_places(
       (
@@ -529,7 +527,7 @@ fn grpc_verdicts(
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           guard stub.serves
-            is Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) else {
+            is Grpc({ request: { body: Some(Json(condition)), .. }, .. }, ..) else {
             lines.push("\{stub.id}: no json condition")
             continue
           }
@@ -549,14 +547,197 @@ fn grpc_verdicts(
 }
 
 ///|
+/// The message that protoc encoded as `octets`, in hex, a `message` of the set
+/// `set`, as smock prints it: the JSON text that a call's Stubs see.
+fn printed_message(
+  set : String,
+  message : String,
+  octets : String,
+) -> String raise {
+  let set = @protobuf.read_descriptor_set(set_bytes(set))
+  guard set.find_message(message) is Some(type_) else {
+    fail("no type \{message}")
+  }
+  let json = @protobuf.decode_json(
+    set,
+    type_,
+    @hex.decode(octets),
+    limit=1024 * 1024,
+  )
+  @utf8.decode(json)
+}
+
+///|
+test "a condition inside an Any, by a field's proto name or by a pattern, holds for the message that a call sends, as smock decodes it" {
+  // A filters.Tagged whose held, field 3, is an Any of a Tagged whose tag,
+  // field 1, is `inner`, and then one whose tag is `outer`. The JSON name
+  // of tag is `$tag`.
+  let messages = [
+    b"\x1a\x2d\x0a\x22type.googleapis.com/filters.Tagged\x12\x07\x0a\x05inner", b"\x1a\x2d\x0a\x22type.googleapis.com/filters.Tagged\x12\x07\x0a\x05outer",
+  ].map(octets => {
+    printed_message(filter_set, "filters.Tagged", @hex.encode(octets))
+  })
+  inspect(
+    filter_verdicts(
+      (
+        #|  - id: by-proto-name
+        #|    mock: filters
+        #|    request:
+        #|      path: /filters.Filters/Tag
+        #|      body: { json: { held: { "@type": type.googleapis.com/filters.Tagged, tag: inner } } }
+        #|    response: {}
+        #|  - id: by-pattern
+        #|    mock: filters
+        #|    request:
+        #|      path: /filters.Filters/Tag
+        #|      body: { json: { held: { "@type": type.googleapis.com/filters.Tagged, tag: { pattern: "ou.*" } } } }
+        #|    response: {}
+      ),
+      messages,
+    ),
+    content=(
+      #|by-proto-name: {"held":{"@type":"type.googleapis.com/filters.Tagged","$tag":"inner"}} true false
+      #|by-pattern: {"held":{"@type":"type.googleapis.com/filters.Tagged","$tag":{"pattern":"ou.*"}}} false true
+    ),
+  )
+}
+
+///|
+test "conditions by proto names, enum numbers and aliases, on a map's integer keys and on floats hold for the messages protoc encodes, as smock decodes them" {
+  // fixtures/protobuf/users/query.binpb, ratio-9-99.binpb and
+  // ratio-16777217.binpb, which protoc encodes from the .txtpb files beside
+  // them.
+  let messages = [
+    "082a10011dcdcccc3d2202fbff2a0908071205736576656e320201023a150a03546f6d120e0a0a6d6174685f73636f7265105a42050a03416e6e",
+    "082a1d0ad71f41", "082a1d0000804b",
+  ].map(octets => printed_message(users_set, "users.Query", octets))
+  inspect(
+    messages.join("\n"),
+    content=(
+      #|{"userId":42,"status":"ACTIVE","ratio":0.1,"token":"+/8=","labels":{"7":"seven"},"history":["ACTIVE","SUSPENDED"],"profile":{"displayName":"Tom","scores":{"math_score":90}},"friends":[{"displayName":"Ann","scores":{}}]}
+      #|{"userId":42,"status":"STATUS_UNSPECIFIED","ratio":9.99,"token":"","labels":{},"history":[],"friends":[]}
+      #|{"userId":42,"status":"STATUS_UNSPECIFIED","ratio":16777216,"token":"","labels":{},"history":[],"friends":[]}
+    ),
+  )
+  inspect(
+    grpc_verdicts(
+      "users",
+      users_set,
+      (
+        #|  - id: proto-names
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { user_id: 42, profile: { display_name: Tom, scores: { math_score: 90 } } } }
+        #|    response: { json: { id: found } }
+        #|  - id: enum-numbers
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { status: 1, history: [1, 2] } } }
+        #|    response: { json: { id: found } }
+        #|  - id: enum-alias
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { status: ENABLED, history: { $includes: ENABLED } } }
+        #|    response: { json: { id: found } }
+        #|  - id: data-keys
+        #|    mock: users
+        #|    request:
+        #|      path: /users.Users/Find
+        #|      body: { json: { labels: { "7": seven }, friends: { $includes: { displayName: Ann } }, token: "+/8=" } }
+        #|    response: { json: { id: found } }
+        #|  - id: tenth
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { ratio: 0.1 } } }
+        #|    response: { json: { id: found } }
+        #|  - id: nine-ninety-nine
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { ratio: 9.99 } } }
+        #|    response: { json: { id: found } }
+        #|  - id: rounded
+        #|    mock: users
+        #|    request: { path: /users.Users/Find, body: { json: { ratio: 16777217 } } }
+        #|    response: { json: { id: found } }
+      ),
+      messages,
+    ),
+    content=(
+      #|proto-names: {"userId":42,"profile":{"displayName":"Tom","scores":{"math_score":90}}} true false false
+      #|enum-numbers: {"status":"ACTIVE","history":["ACTIVE","SUSPENDED"]} true false false
+      #|enum-alias: {"status":"ACTIVE","history":{"$includes":"ACTIVE"}} true false false
+      #|data-keys: {"labels":{"7":"seven"},"friends":{"$includes":{"displayName":"Ann"}},"token":"+/8="} true false false
+      #|tenth: {"ratio":0.1} true false false
+      #|nine-ninety-nine: {"ratio":9.99} false true false
+      #|rounded: {"ratio":16777216} false false true
+    ),
+  )
+}
+
+///|
+test "a field without presence meets a condition on its default, and one with presence $exists only when the message sets it; an enum's number that its type lacks stays a number" {
+  // "A field without presence, such as a plain proto3 `string` or `int32`,
+  // prints even when the message leaves it out", "at its default", and "A
+  // proto3 `optional` field, a member of a oneof, a message field and every
+  // singular field of a proto2 message print only when the message holds
+  // them, even at their default" (docs/grpc/messages.md, "The request message
+  // as JSON"). The messages are an empty one,
+  // fixtures/protobuf/scalars/every-presence.binpb, which sets three fields
+  // with presence at their defaults, order-twice.binpb, which gives its id
+  // twice, and order-newer.binpb, whose status is 7 and which has fields that
+  // an Order lacks.
+  let messages = [
+    printed_message(scalars_set, "scalars.Every", ""),
+    printed_message(scalars_set, "scalars.Every", "aa0100b00100ba0100"),
+    printed_message(scalars_set, "scalars.Order", "0801082a"),
+    printed_message(
+      scalars_set, "scalars.Order", "080518072a070a054b796f746f3206535052494e473a08010000000200000042070a054f73616b61",
+    ),
+  ]
+  inspect(
+    "\{messages[2]}\n\{messages[3]}",
+    content=(
+      #|{"id":42,"price":0,"status":"STATUS_UNSPECIFIED","note":""}
+      #|{"id":5,"price":0,"status":7,"note":"","address":{"city":"Kyoto"}}
+    ),
+  )
+  inspect(
+    grpc_verdicts(
+      "orders",
+      scalars_set,
+      (
+        #|  - id: optional-set
+        #|    mock: orders
+        #|    request: { path: /scalars.Orders/Check, body: { json: { maybeCount: { $exists: true } } } }
+        #|    response: { json: {} }
+        #|  - id: at-defaults
+        #|    mock: orders
+        #|    request:
+        #|      path: /scalars.Orders/Check
+        #|      body: { json: { aDouble: 0, aString: "", aStatus: STATUS_UNSPECIFIED, anAddress: { $exists: false } } }
+        #|    response: { json: {} }
+        #|  - id: unknown-status
+        #|    mock: orders
+        #|    request: { path: /scalars.Orders/Place, body: { json: { status: 7 } } }
+        #|    response: { json: {} }
+      ),
+      messages,
+    ),
+    content=(
+      #|optional-set: {"maybeCount":{"$exists":true}} false true false false
+      #|at-defaults: {"aDouble":0,"aString":"","aStatus":"STATUS_UNSPECIFIED","anAddress":{"$exists":false}} true false false false
+      #|unknown-status: {"status":7} false false false true
+    ),
+  )
+}
+
+///|
 test "a key that names a field is a condition on that field, never a pattern or an operator: with filters.Filter, whose field text has the JSON name pattern, { text: abc } and { pattern: abc } hold for a message whose text is abc, and { text: \"(\" } loads" {
-  // The decision of #483 (the fifty-fifth round of #275's answers, point
-  // 7): a gRPC condition's object whose only member is a field whose JSON
-  // name is `pattern`, or starts with `$`, is a condition on that field, as
-  // the documents say; naming a field never makes a pattern or an operator
-  // of its object. Each key names a field by its proto name or its JSON
-  // name, and becomes its JSON name (docs/definition-files/grpc.md, "gRPC
-  // Stub conditions"); the condition is then matched as any `json`
+  // The decision of #483: a gRPC condition's object whose only member is a
+  // field whose JSON name is `pattern`, or starts with `$`, is a condition on
+  // that field, as the documents say; naming a field never makes a pattern or
+  // an operator of its object. Each key names a field by its proto name or
+  // its JSON name, and becomes its JSON name (docs/definition-files/grpc.md,
+  // "gRPC Stub conditions"); the condition is then matched as any `json`
   // condition is, as a subset (docs/definition-files/matching.md, "A json
   // condition is a subset match"): each listed key with a value that
   // matches, a string exactly, a pattern that matches the whole string,
@@ -695,10 +876,9 @@ test "each literal must be a value of its field's type as smock prints it: one t
   // A literal for a value of a `string` field, a map's value included,
   // that is not a string, as `[Tom]` for display_name and 7 for a value of
   // labels are, gets `must be a string of Unicode text`, then what it is a
-  // value of (docs/grpc/messages.md, "Conditions on the message"; the
-  // use-case ledger's row M150). The maintainer confirmed these words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // value of (docs/grpc/messages.md, "Conditions on the message"). The
+  // maintainer confirmed these words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     conditions(
       (
@@ -835,10 +1015,9 @@ test "a sample request's message is normalised as a condition is: a key that nam
   // as a gRPC Stub's `json` condition is when the files load, so a key that
   // names a field by its proto name becomes its JSON name; a pattern or an
   // operator is kept as a condition's is, for the encoder to refuse. A key
-  // that names a field is never a pattern or an operator (#483's decision,
-  // the fifty-fifth round of #275's answers, point 7): in filter.proto,
-  // filters.Filter's field text has the JSON name `pattern`, and
-  // filters.Tagged's field tag the JSON name `$tag`. `$eq` is no operator
+  // that names a field is never a pattern or an operator (#483's decision):
+  // in filter.proto, filters.Filter's field text has the JSON name `pattern`,
+  // and filters.Tagged's field tag the JSON name `$tag`. `$eq` is no operator
   // of a condition, and its operand is checked as the value in its place,
   // an int32, as an operator's is (docs/definition-files/grpc.md, "gRPC
   // Stub conditions"). A pattern or an operator is kept, not read (the doc
@@ -1050,8 +1229,7 @@ test "a type name that a set built by hand gives without its leading dot is read
   // problems (docs/grpc/messages.md: a closed enum's value, as in "proto2
   // types", a key that names no field, as in "Conditions on the message",
   // and a key in brackets whose extension extends another type, as in
-  // "Extensions"). The fifty-seventh round of #275's answers, 2026-12-11,
-  // point 4, #334.
+  // "Extensions"; #334).
   let yaml =
     #|mocks:
     #|  - { name: shop, grpc: { descriptorSet: shop.binpb } }

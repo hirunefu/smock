@@ -58,9 +58,8 @@ test "dataWrites holds 1 to 100 writes, each an object with a known op, a bucket
   // Its problems `must be an object`, `must be an array`,
   // `must be a non-empty string` and `needs "<name>"` take forms that many
   // fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's rows M138, M139, M140 and M143). The
-  // maintainer confirmed their words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed their words as the code has them on
+  // 2026-12-11 (#334).
   let many = "      - { op: set, bucket: visits, value: 1 }\n".repeat(101)
   // The limit and just past it. Sources: data-buckets.md, "Writing buckets:
   // `dataWrites`" ("a list of 1 to 100 writes") and its list of problems
@@ -398,7 +397,7 @@ test "a Stub keeps its writes in the order written, each with its op, bucket, ke
   }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     out.push("\{stub.id}: writes data \{ordinary.writes_data()}")

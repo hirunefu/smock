@@ -2,15 +2,7 @@
 /// Ends the process with `code`, through `moonbitlang/x`'s supported exit:
 /// neither core nor `moonbitlang/async` exposes one with a status. Usage
 /// errors, including invalid settings, exit with 2.
-///
-/// With `SMOCK_COVERAGE_DUMP` set and not empty, it first writes the
-/// coverage counters to stdout, for the e2e tests' coverage: core's
-/// coverage runtime prints them only there. A build without coverage has no
-/// counters to write.
 fn exit(code : Int32) -> Unit {
-  if @env.get_env_var("SMOCK_COVERAGE_DUMP") is Some(value) && value != "" {
-    @coverage.end()
-  }
   @sys.exit(code)
 }
 
@@ -45,34 +37,7 @@ async fn main {
           return
         }
       }
-      // Log entries go to stderr in the json format. In the mockoon format,
-      // every line goes to stdout, through the one writer that the
-      // Mockoon-equivalent lines go through too. The format is decided here
-      // only: the server writes the Mockoon-equivalent lines when it is
-      // given that writer.
-      let (logger, stdout) = match settings.log_format {
-        Json =>
-          (
-            @log.Logger(write_line=line => eprintln(line), now=() => {
-              @async.now()
-            }),
-            None,
-          )
-        Mockoon => {
-          let stdout = @server.StdoutLines::new()
-          (
-            @log.Logger(format=Mockoon, write_line=line => stdout.push(line), now=() => {
-              @async.now()
-            }),
-            Some(stdout),
-          )
-        }
-      }
-      let admin_auth = if settings.admin_auth { "on" } else { "off" }
-      @buildinfo.current().log_startup(logger, fields={
-        "adminAuth": Json::string(admin_auth),
-      })
-      exit(@server.serve(settings, logger, stdout~))
+      exit(serve(settings))
     }
     Some(("check", matches)) => {
       let settings = @settings.CheckSettings::from_matches(matches) catch {
@@ -114,6 +79,38 @@ async fn main {
 }
 
 ///|
+/// Runs `smock serve`: logs the startup line, then serves until the drain
+/// ends. Returns the exit status, as `@server.serve` does.
+async fn serve(settings : @settings.ServeSettings) -> Int32 {
+  // Log entries go to stderr in the json format. In the mockoon format,
+  // every line goes to stdout, through the one writer that the
+  // Mockoon-equivalent lines go through too. The format is decided here
+  // only: the server writes the Mockoon-equivalent lines when it is
+  // given that writer.
+  let (logger, stdout) = match settings.log_format {
+    Json =>
+      (
+        @log.Logger(write_line=line => eprintln(line), now=() => @async.now()),
+        None,
+      )
+    Mockoon => {
+      let stdout = @server.StdoutLines::new()
+      (
+        @log.Logger(format=Mockoon, write_line=line => stdout.push(line), now=() => {
+          @async.now()
+        }),
+        Some(stdout),
+      )
+    }
+  }
+  let admin_auth = if settings.admin_auth { "on" } else { "off" }
+  @buildinfo.current().log_startup(logger, fields={
+    "adminAuth": Json::string(admin_auth),
+  })
+  @server.serve(settings, logger, stdout~)
+}
+
+///|
 /// Runs `smock render`: loads the definitions directory as `smock serve`
 /// does, with the environment variables it lists read from its own
 /// environment, reads the sample request, renders the named Stub's
@@ -128,13 +125,7 @@ async fn main {
 /// when its body is not a message of a gRPC Stub's input type. Every
 /// problem goes to stderr.
 async fn render(settings : @settings.RenderSettings) -> Int32 {
-  let snapshot = match
-    load_definitions(
-      settings.dir,
-      body_file_dir=settings.body_file_dir,
-      template_env=settings.template_env,
-      header_size_limit=settings.header_size_limit,
-    ) {
+  let snapshot = match load_definitions(settings.dir, settings.loading) {
     Ok(snapshot) => snapshot
     Err(diagnostics) => {
       for diagnostic in diagnostics {
@@ -204,13 +195,7 @@ async fn check(settings : @settings.CheckSettings) -> Int32 {
       "smock check: the definitions directory \{dir} does not exist, so it is read as an empty definition set",
     )
   }
-  match
-    load_definitions(
-      dir,
-      body_file_dir=settings.body_file_dir,
-      template_env=settings.template_env,
-      header_size_limit=settings.header_size_limit,
-    ) {
+  match load_definitions(dir, settings.loading) {
     Ok(snapshot) => {
       for warning in snapshot.warnings() {
         println(warning.to_string())
@@ -227,17 +212,15 @@ async fn check(settings : @settings.CheckSettings) -> Int32 {
 }
 
 ///|
-/// Loads the definitions directory `dir` as `smock serve` does, with its
-/// body files in `body_file_dir`, for `smock check` and `smock render`.
-/// Templates may read the environment variables `template_env` lists, with
-/// their values from smock's own environment, and each block of a static
-/// gRPC reply's metadata may take `header_size_limit` octets.
+/// Loads the definitions directory `dir` as `smock serve` does with the
+/// settings `loading`, for `smock check` and `smock render`. Templates may
+/// read the environment variables it lists, with their values from smock's
+/// own environment.
 async fn load_definitions(
   dir : String,
-  body_file_dir~ : String,
-  template_env~ : Array[String],
-  header_size_limit~ : Int32,
+  loading : @settings.LoadingSettings,
 ) -> Result[@definitions.Snapshot, Array[@definitions.Diagnostic]] {
+  let { body_file_dir, template_env, header_size_limit, } = loading
   @defdir.load(
     Some(dir),
     body_file_dir~,

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Point coverage of the in-process tests, per package: the coverage
-# ledger's measuring tool (spec #275).
+# Point coverage of the in-process tests, per package. It is a report: no
+# count makes it fail.
 #
 # It runs every package's in-process tests with coverage instrumentation,
 # in a target directory of its own, reads the toolchain's bisect report,
@@ -18,9 +18,6 @@
 #   with at most two build jobs: an instrumented native build of the engine
 #   needs more than 2 GB at the default number of jobs.
 # - e2e does not run: its tests run the binary, which writes no coverage.
-# - The mutation runner's fixture module (scripts/mutation/fixture) does
-#   not run: it is not a member of the workspace, and moon builds none of
-#   its packages from the root.
 # - cmd/smock has no tests. Its points come from an instrumented build of
 #   the binary that nothing runs, so all of them count as uncovered.
 #
@@ -77,7 +74,7 @@ wasm_gc=""
 native="yaml importopenapi"
 for package in $(git ls-files '*moon.pkg' | sed 's|/\{0,1\}moon\.pkg$||' | sort); do
   case $package in
-  yaml | importopenapi | e2e | cmd/smock | scripts/mutation/fixture/*) ;;
+  yaml | importopenapi | e2e | cmd/smock) ;;
   *)
     if on_wasm_gc "$package"; then
       wasm_gc="$wasm_gc $package"

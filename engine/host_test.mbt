@@ -371,8 +371,7 @@ test "the authority of an absolute-form target is the Host, and wins over the Ho
       // gives starts with `[` and has no `]`, ... it is kept as it is, in
       // lower case, and no Mock can list it"; without a Default Mock, "a
       // 404 that names its Host and every Host the Mocks declare"). The
-      // maintainer confirmed this as the code has it on 2026-12-11 (the
-      // fifty-seventh round of #275's answers, point 3, #334).
+      // maintainer confirmed this as the code has it on 2026-12-11 (#334).
       answer(h, "http://[FE80::1/x", [("Host", "users.example.com")]),
     ].join("\n---\n"),
     content=(
@@ -397,6 +396,21 @@ test "the authority of an absolute-form target is the Host, and wins over the Ho
       #|404
       #|Content-Type: application/json
       #|{"error":"no Mock for this Host","host":"[fe80::1","acceptedHosts":["orders.example.com","users.example.com"]}
+    ),
+  )
+  // With a Default Mock, an authority that no Mock lists reaches it, not the
+  // Mock that the Host header names.
+  let h = harness([
+    mock_file("users", "\"hosts\": [\"users.example.com\"], \"default\": true"),
+    mock_file("orders", "\"hosts\": [\"orders.example.com\"]"),
+  ])
+  inspect(
+    answer(h, "http://unknown.example.com/x", [("Host", "orders.example.com")]),
+    content=(
+      #|ViaDefault("users")
+      #|200
+      #|Smock-Mock: users; via=default
+      #|from users
     ),
   )
 }

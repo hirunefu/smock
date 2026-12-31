@@ -20,10 +20,10 @@ fn seeded_generators(
 }
 
 ///|
-/// The last step of the match decision, Faults: `plan`, which comes without
-/// a delay or a Fault, with those that `stub` decides for the request whose
-/// one draw is `draw`, as `decide_faults` says. A Stub without `fault` keeps
-/// the plan as it is.
+/// `plan`, the answer decided for a request, which comes without a delay or
+/// a Fault, with those that `stub` decides for the request whose one draw is
+/// `draw`, as `decide_faults` says. A Stub without `fault` keeps the plan as
+/// it is.
 fn with_faults(
   plan : ResponsePlan,
   stub : @definitions.Stub,
@@ -111,9 +111,8 @@ fn polar_keeps(s : Double) -> Bool {
 
 ///|
 /// `ms`, which is 0 or more, or NaN, rounded to whole milliseconds: core's
-/// `Double::to_int` gives 0 for NaN and saturates at `@int.MAX_VALUE`, which
-/// is `@definitions.max_milliseconds`, the longest delay a Definition file
-/// can give.
+/// `Double::to_int` gives 0 for NaN and saturates at `@int.MAX_VALUE`, the
+/// longest delay a Definition file can give.
 fn milliseconds(ms : Double) -> Int32 {
   ms.round().to_int()
 }
@@ -130,10 +129,7 @@ pub fn Outcome::without_fault(self : Outcome) -> Outcome {
   let plan = { ..self.plan, fault: None, }
   if self.journal is Some(entry) {
     entry.status = Some(plan.status)
-    entry.grpc_status = match plan.grpc {
-      Some(part) => Some(part.status)
-      None => None
-    }
+    entry.grpc_status = plan.planned_grpc_status()
     entry.fault = None
   }
   { ..self, plan, }

@@ -72,6 +72,8 @@ pub struct Context {
   /// Whether the rendering is of a Variable's value rather than of a
   /// response, as the messages about its bounds say.
   priv mut of_value : Bool
+  /// Whether the output is bounded: that of values as written is not.
+  priv bounded : Bool
 }
 
 ///|
@@ -124,6 +126,21 @@ pub fn Context::new(
     data,
     copies,
     of_value: false,
+    bounded: true,
+  }
+}
+
+///|
+/// The rendering of values as written, once, when they are loaded: there is
+/// no request to read, and no bound on the output.
+pub fn Context::as_written() -> Context {
+  {
+    ..Context::new(
+      { meth: "", path: "", query: [], headers: [], body: b"", },
+      now=0L,
+      rand=helper_generator(0),
+    ),
+    bounded: false,
   }
 }
 
@@ -200,7 +217,7 @@ fn Context::check_output(
   total : Int32,
   at : String,
 ) -> Unit raise RenderError {
-  if total > max_output {
+  if self.bounded && total > max_output {
     let what = if self.of_value {
       "the rendered value takes"
     } else {

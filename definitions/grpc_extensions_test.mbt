@@ -41,7 +41,7 @@ fn shop_conditions(stubs : String) -> String raise {
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           let condition = match stub.serves {
-            Ordinary({ request: { body: Some(Json(condition)), .. }, .. }) =>
+            Grpc({ request: { body: Some(Json(condition)), .. }, .. }, ..) =>
               condition.to_json().stringify()
             _ => "no json condition"
           }
@@ -104,6 +104,55 @@ test "an extension's value is checked and normalised at its place, as a field's 
 }
 
 ///|
+test "conditions on extensions and groups hold for the messages protoc encodes, as smock decodes them" {
+  // fixtures/protobuf/extensions/order.binpb, order-full.binpb and
+  // itinerary.binpb.
+  let messages = [
+    printed_message(extensions_set, "shop.Order", "0807a00603"),
+    printed_message(
+      extensions_set, "shop.Order", "0808120467696674a006feffffffffffffffff01aa060161aa0600b3060a0766726167696c65b406f206050a03726564c00c01",
+    ),
+    printed_message(
+      extensions_set, "shop.Itinerary", "0a04746f7572131a05506172697323280930112414131a044c796f6e143b4208627920747261696e3c",
+    ),
+  ]
+  inspect(
+    grpc_verdicts(
+      "shop",
+      extensions_set,
+      (
+        #|  - id: example
+        #|    mock: shop
+        #|    request: { path: /shop.Orders/Place, body: { json: { "[shop.priority]": 3 } } }
+        #|    response: {}
+        #|  - id: full
+        #|    mock: shop
+        #|    request:
+        #|      path: /shop.Orders/Place
+        #|      body:
+        #|        json:
+        #|          "[shop.codes]": { $includes: "" }
+        #|          "[shop.label]": { text: fragile }
+        #|          "[shop.Gift.gift]": { wrap: red }
+        #|    response: {}
+        #|  - id: tour
+        #|    mock: shop
+        #|    request:
+        #|      path: /shop.Orders/Plan
+        #|      body: { json: { stop: { $includes: { city: Paris, window: { opens: 9 } } }, note: { text: by train } } }
+        #|    response: {}
+      ),
+      messages,
+    ),
+    content=(
+      #|example: {"[shop.priority]":3} true false false
+      #|full: {"[shop.codes]":{"$includes":""},"[shop.label]":{"text":"fragile"},"[shop.Gift.gift]":{"wrap":"red"}} false true false
+      #|tour: {"stop":{"$includes":{"city":"Paris","window":{"opens":9}}},"note":{"text":"by train"}} false false true
+    ),
+  )
+}
+
+///|
 test "a [full.name] key that names no extension of the set, or one that extends another type, is a problem in a condition and in a reply" {
   inspect(
     shop_conditions(
@@ -147,10 +196,8 @@ test "a [full.name] key that names no extension of the set, or one that extends 
     // gets `must be a string of Unicode text`, then what it is a value of
     // (docs/grpc/messages.md, "Conditions on the message": "A literal for a
     // value of a `string` field, an element of a repeated one or a map's
-    // value included, that is not a string gets [...]"; the use-case
-    // ledger's row M150). The maintainer confirmed these words as the code
-    // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-    // point 14, #334).
+    // value included, that is not a string gets [...]"). The maintainer
+    // confirmed these words as the code has them on 2026-12-11 (#334).
     content=(
       #|a.yaml: /stubs/0/request/body/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
       #|a.yaml: /stubs/0/response/json/[shop.urgency]: is not an extension of shop.Order: the Descriptor set has no extension shop.urgency
@@ -170,12 +217,11 @@ test "a [full.name] key that names no extension of the set, or one that extends 
   // name in brackets: like a key with one bracket, it names no field, and
   // gets the problem for a key that names no field, in a condition and in a
   // reply. The maintainer confirmed this as the code has it on 2026-12-05
-  // (the fifty-fourth round of #275's answers, point 38, #469). That round
-  // names the condition; for the reply, docs/grpc/messages.md says "A key
-  // in brackets, in a condition or a reply, must name an extension"
-  // ("Extensions") and "A key that names no field is a problem" ("The
-  // reply"), and docs/definition-files/grpc.md's reply example words it
-  // (`/stubs/0/response/json/mesage: is not a field of
+  // (#469). That decision names the condition; for the reply,
+  // docs/grpc/messages.md says "A key in brackets, in a condition or a reply,
+  // must name an extension" ("Extensions") and "A key that names no field is
+  // a problem" ("The reply"), and docs/definition-files/grpc.md's reply
+  // example words it (`/stubs/0/response/json/mesage: is not a field of
   // helloworld.HelloReply`, "gRPC Stubs").
   inspect(
     shop_conditions(
@@ -194,15 +240,45 @@ test "a [full.name] key that names no extension of the set, or one that extends 
 }
 
 ///|
+test "a [full.name] key that names an extension of another type is a problem in a condition and in a reply, though an extension of the type at its place has its number" {
+  // parcel.proto, proto2, in a FileDescriptorSet: the message parcel.Parcel,
+  // with 100 to 199 for extensions, and the int32 parcel.weight, an
+  // extension of it numbered 100, as shop.priority of shop.Order is. Two
+  // sets after one another are the set of the files of both.
+  let parcel = b"\x0a\x47\x0a\x0cparcel.proto\x12\x06parcel\x22\x0f\x0a\x06Parcel\x2a\x05\x08\x64\x10\xc8\x01\x3a\x1e\x0a\x06weight\x12\x0e.parcel.Parcel\x18\x64\x20\x01\x28\x05"
+  let yaml =
+    #|mocks: [{ name: shop, grpc: { descriptorSet: shop.binpb } }]
+    #|stubs:
+    #|  - id: place
+    #|    mock: shop
+    #|    request: { path: /shop.Orders/Place, body: { json: { "[parcel.weight]": 1 } } }
+    #|    response: { json: { "[parcel.weight]": 1 } }
+  let problems = match
+    @definitions.load({
+      files: [("a.yaml", @utf8.encode(yaml))],
+      body_files: [("shop.binpb", set_bytes(extensions_set) + parcel)],
+    }) {
+    Ok(_) => "loaded"
+    Err(problems) => problems.map(problem => problem.to_string()).join("\n")
+  }
+  inspect(
+    problems,
+    content=(
+      #|a.yaml: /stubs/0/request/body/json/[parcel.weight]: is not an extension of shop.Order: parcel.weight extends parcel.Parcel
+      #|a.yaml: /stubs/0/response/json/[parcel.weight]: is not an extension of shop.Order: parcel.weight extends parcel.Parcel
+    ),
+  )
+}
+
+///|
 test "a method whose types are extended from an editions file is a load error, as a type of an editions file is; one whose types are not loads" {
   // Source of the words: docs/grpc/messages.md, "What is not served": for
   // a type that is neither of an editions file nor a MessageSet, but that
   // extensions declared in editions files extend, "the problem names one
   // of them, the one with the lowest field number, [...] and the file that
   // declares it", with the example of
-  // shop.edition.counts (the use-case ledger's row M149). The maintainer
-  // confirmed these words as the code has them on 2026-12-11 (the
-  // fifty-seventh round of #275's answers, point 14, #334).
+  // shop.edition.counts. The maintainer confirmed these words as the code has
+  // them on 2026-12-11 (#334).
   inspect(
     shop_conditions(
       (
@@ -261,7 +337,7 @@ test "a method whose types are extended from an editions file is a load error, a
   // edition.proto extends in box.proto's set. The words name the type
   // reached, as the problem for a type of an editions file that a method
   // reaches does. The maintainer confirmed this text as the code has it on
-  // 2026-12-05 (the fifty-fourth round of #275's answers, point 37, #468).
+  // 2026-12-05 (#468).
   inspect(
     shop_conditions(
       (
@@ -433,12 +509,11 @@ test "of the extensions of a type that editions files declare, the problem names
   // is neither of an editions file nor a MessageSet, but that extensions
   // declared in editions files extend, the problem names one of them, the
   // one with the lowest field number, whatever order the files declare them
-  // in, and the file that declares it" (the use-case ledger's row M149).
-  // shop.Order is of shop.proto, proto2, and is no MessageSet.
-  // edition.proto declares `late`, 121, before `early`, 120, and
-  // plain.proto's `low`, 110, is not declared in an editions file. The
-  // maintainer confirmed these words as the code has them on 2026-12-11
-  // (the fifty-seventh round of #275's answers, point 14, #334).
+  // in, and the file that declares it". shop.Order is of shop.proto, proto2,
+  // and is no MessageSet. edition.proto declares `late`, 121, before `early`,
+  // 120, and plain.proto's `low`, 110, is not declared in an editions file.
+  // The maintainer confirmed these words as the code has them on 2026-12-11
+  // (#334).
   let yaml =
     #|mocks: [{ name: shop, grpc: { descriptorSet: shop.binpb } }]
     #|stubs:

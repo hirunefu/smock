@@ -401,6 +401,7 @@ test "a rendering reads each bucket's initial value, also when the sample names 
     match rendering.body {
       Bytes(body) => "\{rendering.status} \{@utf8.decode_lossy(body)}"
       Events(_) => "(events)"
+      Grpc(_) => "(gRPC)"
     }
   }
   inspect(

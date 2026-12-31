@@ -450,8 +450,8 @@ test "fault works on a CRUD Stub as on any Stub: every matched request takes its
   // faults.md, Delays, says it in a sentence of its own: "For a Stub
   // without `fault`, or whose `fault` has no `delay`, smock does not wait
   // before the status line", the sentence that the maintainer chose on
-  // 2026-12-17 (the fifty-eighth round of #275's answers, point 19, #333).
-  // A function, so that its requests go after all those above.
+  // 2026-12-17 (#333). A function, so that its requests go after all those
+  // above.
   let plain = () => {
     ["/plain", "/plain/1001", "/plain/404"]
     .map(target => {

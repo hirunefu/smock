@@ -16,9 +16,9 @@
 // announces, then by its flag (`H2Connection::check_messages`). Once the
 // request has ended, its framing: a request that ends inside a prefix or
 // a message, and one with no message or several (`check_end`). Then its
-// message, as it is decoded: one that does not parse, one whose decoded
-// JSON passes `--body-limit`, and one whose decoded JSON holds more values
-// than a message of its size may print (`decoding_refusal`).
+// message, as the engine decodes it: one that does not parse, one whose
+// decoded JSON passes `--body-limit`, and one whose decoded JSON holds more
+// values than a message of its size may print (`decoding_refusal`).
 
 ///|
 /// Why smock refuses a gRPC call, and so how it answers it.
@@ -126,21 +126,22 @@ fn CallRefusal::fields(self : CallRefusal) -> ReadOnlyArray[(String, String)] {
 }
 
 ///|
-/// What smock refuses in the HEADERS of `request`, a gRPC call, once spec
-/// E's checks have passed, or `None`: in this order, a method other than
-/// POST, a content subtype other than none and `proto`, a malformed
-/// `grpc-timeout`, then a `content-length` over `body_limit`. As it reads
-/// the timeouts, it sets the call's deadline, which counts from `arrived`,
-/// when its HEADERS arrived (`H2Request::time_out`).
+/// What smock refuses in the HEADERS of `request`, the gRPC call `state`,
+/// once spec E's checks have passed, or `None`: in this order, a method
+/// other than POST, a content subtype other than none and `proto`, a
+/// malformed `grpc-timeout`, then a `content-length` over `body_limit`. As it
+/// reads the timeouts, it sets the call's deadline, which counts from
+/// `arrived`, when its HEADERS arrived (`CallState::time_out`).
 fn check_head(
   request : H2Request,
+  state : CallState,
   body_limit : Int32,
   arrived~ : Int64,
 ) -> CallRefusal? {
   if request.meth != "POST" {
     return Some(NotPost)
   }
-  if request.unserved_subtype {
+  if state.unserved_subtype {
     return Some(UnservedSubtype)
   }
   for header in request.headers {
@@ -148,7 +149,7 @@ fn check_head(
       guard @grpc.timeout_ms(header.1) is Some(timeout) else {
         return Some(MalformedTimeout)
       }
-      request.time_out(timeout, arrived~)
+      state.time_out(timeout, arrived~)
     }
   }
   if request.declared > body_limit.to_int64() {
@@ -167,12 +168,12 @@ let longest_delay_ms : Int64 = 0x7FFF_FFFF
 /// `timeout` milliseconds from `arrived`, when its HEADERS arrived. A
 /// timeout longer than `longest_delay_ms` gives no deadline. Of several
 /// `grpc-timeout` fields, each well formed, the last decides.
-fn H2Request::time_out(
-  self : H2Request,
+fn CallState::time_out(
+  self : CallState,
   timeout : Int64,
   arrived~ : Int64,
 ) -> Unit {
-  self.call_deadline = if timeout > longest_delay_ms {
+  self.deadline = if timeout > longest_delay_ms {
     forever
   } else {
     arrived + timeout

@@ -45,21 +45,13 @@ async fn[S : @io.Reader] ConnectionLoop::read_preface(
     } else {
       self.read_since + self.read_timeout
     }
-    if deadline - self.now <= 0L {
+    if !self.begin_read(deadline, idle=held == 0) {
       return Ended
     }
-    if self.connection is Some(connection) {
-      connection.idle = held == 0
-    }
-    self.watchdog.reading(deadline, self.now)
     let n = @io.Reader::read(stream, self.buf, offset=held)
-    self.watchdog.stop_reading()
-    if self.connection is Some(connection) {
-      connection.idle = false
+    if !self.end_read(n) {
+      return Ended
     }
-    guard n > 0 else { return Ended }
-    self.last_read = Stopwatch::start()
-    self.now = @async.now()
     if held == 0 {
       self.read_since = self.now
     }

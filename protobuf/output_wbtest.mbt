@@ -72,8 +72,7 @@ test "the text's buffers double from the room it starts with, and the one that w
       buffers_shown(1026, 1),
       // At an odd limit, a buffer of half the limit, rounded down, is
       // followed by the last: twice it would hold all of the limit but an
-      // octet. output.mbt's header comment says so since 2026-12-20 (the
-      // sixty-sixth round of #275's answers, point 11, #331).
+      // octet. output.mbt's header comment says so since 2026-12-20 (#331).
       buffers_shown(1025, 1),
       // No text may be printed, and the one octet is made: the one limit
       // whose buffers are not under three times it.
@@ -200,10 +199,9 @@ test "a limit of 2^31 - 1 is taken as 2^31 - 2: an output with the limit 2^31 - 
   // decode_json's doc comment: "a `limit` of 2^31 - 1, the largest an
   // Int32 holds, as 2^31 - 2, so that the text may pass it by an octet;
   // `TooLarge` carries the limit so taken" (TooLarge's: "2^31 - 2 for
-  // 2^31 - 1"). The maintainer confirmed it on 2026-12-20 (the
-  // sixty-sixth round of #275's answers, point 10, #331). What the decoder
-  // holds is "bounded by `limit` too" (the same doc comment), and holding
-  // makes no buffer: each output starts with room for 0 octets, so no
+  // 2^31 - 1"). The maintainer confirmed it on 2026-12-20 (#331). What the
+  // decoder holds is "bounded by `limit` too" (the same doc comment), and
+  // holding makes no buffer: each output starts with room for 0 octets, so no
   // buffer of more than 0 octets is made, where a text near 2^31 octets
   // would show the same through `decode_json`.
   let held = (limit : Int32, octets : Int32) => {

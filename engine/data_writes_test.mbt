@@ -416,8 +416,7 @@ test "a write that cannot be applied writes nothing, Variables included, picks n
   // went wrong" (data-buckets.md, "When a write fails"). JSON's kinds are
   // "object, array, string, number, boolean and null" (variables.md, "The
   // state bound"). The words of the message are the code's, which the
-  // maintainer confirmed as the code has them on 2026-12-24 (the
-  // sixty-eighth round of #275's answers, point 8, #333).
+  // maintainer confirmed as the code has them on 2026-12-24 (#333).
   let failed = h.send("POST", "/merge", body="true", session="s")
   step("merge true", failed)
   out.push("the answer: \{reply(failed)}")
@@ -1129,6 +1128,7 @@ test "rendering a Stub with dataWrites writes nothing: its response sees its wri
     match rendering.body {
       Bytes(body) => "\{rendering.status} \{@utf8.decode_lossy(body)}"
       Events(_) => "events"
+      Grpc(_) => "gRPC"
     }
   }
   let out = [render(), render()]

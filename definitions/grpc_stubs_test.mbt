@@ -44,9 +44,8 @@ fn check_stubs(stubs : String) -> String raise {
       for mock in snapshot.mocks {
         for stub in mock.stubs {
           let kind = match stub.serves {
-            Ordinary({ grpc_method: Some(rpc), .. }) =>
-              "gRPC Stub of \{rpc.name}"
-            Ordinary(_) | Crud(_) => "HTTP Stub"
+            Grpc(_, rpc~) => "gRPC Stub of \{rpc.name}"
+            Http(_) | Crud(_) => "HTTP Stub"
           }
           lines.push("\{mock.name}: \{stub.id}: \{kind}")
         }
@@ -63,10 +62,8 @@ fn check_stubs(stubs : String) -> String raise {
 ///|
 test "a Stub whose exact path names a unary method of its Mock's set is a gRPC Stub, which needs no status; an HTTP Stub still does" {
   // Its problems `needs "<name>"` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M143). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     check_stubs(
       (
@@ -122,10 +119,8 @@ test "a gRPC Stub's json reply is read as ProtoJSON and checked against the meth
   // responses, ...").
   //
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     check_stubs(
       (
@@ -166,6 +161,12 @@ test "a gRPC Stub's json reply is read as ProtoJSON and checked against the meth
 }
 
 ///|
+/// The names of `headers`, header fields, in brackets.
+fn[V] header_names(headers : ReadOnlyArray[(String, V)]) -> String {
+  "[\{headers.iter().map(header => header.0).collect().join(", ")}]"
+}
+
+///|
 /// The names of the header fields of each response of each Stub that
 /// `check_stubs` loads, one Stub per line, or every problem.
 fn reply_headers(stubs : String) -> String raise {
@@ -183,18 +184,24 @@ fn reply_headers(stubs : String) -> String raise {
       snapshot.mocks[0].stubs
       .iter()
       .map(stub => {
-        guard stub.serves is Ordinary(ordinary) else { return stub.id }
-        let names = ordinary.responses
-          .iter()
-          .map(weighted => {
-            let names = match weighted.response.headers {
-              Written(headers) => headers.iter().map(header => header.0)
-              Templated(headers) => headers.iter().map(header => header.0)
-            }
-            "[\{names.collect().join(", ")}]"
-          })
-          .collect()
-        "\{stub.id}: \{names.join(" ")}"
+        let names = match stub.serves {
+          Http(ordinary) =>
+            ordinary.responses.map(weighted => {
+              match weighted.response.content {
+                Written({ headers, .. }) => header_names(headers)
+                Templated({ headers, .. }) => header_names(headers)
+              }
+            })
+          Grpc(ordinary, ..) =>
+            ordinary.responses.map(weighted => {
+              match weighted.response.content {
+                Written({ headers, .. }) => header_names(headers)
+                Templated({ headers, .. }) => header_names(headers)
+              }
+            })
+          Crud(_) => return stub.id
+        }
+        "\{stub.id}: \{names.iter().collect().join(" ")}"
       })
       .collect()
       .join("\n")
@@ -318,6 +325,10 @@ test "fields that make no sense on a gRPC Stub are refused at load, each at its 
         #|    mock: greeter
         #|    request: { path: /helloworld.Greeter/SayHello, body: { xml: {} } }
         #|    response: {}
+        #|  - id: llm
+        #|    mock: greeter
+        #|    request: { path: /helloworld.Greeter/SayHello }
+        #|    response: { llm: { api: openai-chat, text: hi } }
       ),
     ),
     content=(
@@ -332,6 +343,7 @@ test "fields that make no sense on a gRPC Stub are refused at load, each at its 
       #|a.yaml: /stubs/1/responses/2/llm: makes no sense on a gRPC Stub: an LLM reply is written in an LLM API's HTTP wire form
       #|a.yaml: /stubs/2/request/body/form: makes no sense on a gRPC Stub: a call's message is matched as JSON, with a json condition
       #|a.yaml: /stubs/3/request/body/xml: makes no sense on a gRPC Stub: a call's message is matched as JSON, with a json condition
+      #|a.yaml: /stubs/4/response/llm: makes no sense on a gRPC Stub: an LLM reply is written in an LLM API's HTTP wire form
     ),
   )
 }
@@ -490,15 +502,23 @@ fn reply_messages(stubs : String) -> String raise {
     Ok(snapshot) => {
       let lines = []
       for stub in snapshot.mocks[0].stubs {
-        guard stub.serves is Ordinary(ordinary) else { continue }
         let messages = []
-        for weighted in ordinary.responses {
-          messages.push(
-            match weighted.response.encoded {
-              Some(encoded) => "[\{@hex.encode(encoded.message)}]"
-              None => "none"
-            },
-          )
+        match stub.serves {
+          Http(ordinary) =>
+            for _ in ordinary.responses {
+              messages.push("none")
+            }
+          Grpc(ordinary, ..) =>
+            for weighted in ordinary.responses {
+              messages.push(
+                match weighted.response.content {
+                  Written({ encoded: Some(encoded), .. }) =>
+                    "[\{@hex.encode(encoded.message)}]"
+                  _ => "none"
+                },
+              )
+            }
+          Crud(_) => continue
         }
         lines.push("\{stub.id}: \{messages.join(" ")}")
       }
@@ -567,8 +587,9 @@ test "a static reply is encoded when the files load, with every proto3 field typ
   let mock = snapshot.mocks[0]
   guard mock.descriptor_set is Some(set) &&
     set.find_method("/catalog.Catalog/GetItem") is Some(rpc) &&
-    mock.stubs[0].serves is Ordinary(ordinary) &&
-    ordinary.responses[0].response.encoded is Some(encoded) else {
+    mock.stubs[0].serves is Grpc(ordinary, ..) &&
+    ordinary.responses[0].response.content
+    is Written({ encoded: Some(encoded), .. }) else {
     fail("no reply encoded at load")
   }
   inspect(physical_equal(encoded.output, set.output_of(rpc)), content="true")
@@ -829,12 +850,12 @@ test "encoded reply messages are equal when they are encoded with the same outpu
       Err(problems) =>
         fail(problems.map(problem => problem.to_string()).join("\n"))
     }
-    guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+    guard snapshot.mocks[0].stubs[0].serves is Grpc(ordinary, ..) else {
       fail("not an ordinary Stub")
     }
     let out = []
     for weighted in ordinary.responses {
-      guard weighted.response.encoded is Some(encoded) else {
+      guard weighted.response.content is Written({ encoded: Some(encoded), .. }) else {
         fail("no message encoded at load")
       }
       out.push(encoded)

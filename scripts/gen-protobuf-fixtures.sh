@@ -176,6 +176,7 @@ copy helloworld/greeter.binpb schema/v1/fixtures/body-files/greeter.binpb
 hex_test helloworld/greeter.binpb greeter_set "The Descriptor set of gRPC's helloworld.proto, fixtures/protobuf/helloworld/greeter.binpb, in hex." protobuf
 hex_test helloworld/greeter.binpb greeter_set "The Descriptor set of gRPC's helloworld.proto, fixtures/protobuf/helloworld/greeter.binpb, in hex." definitions
 hex_test helloworld/greeter.binpb greeter_set "The Descriptor set of gRPC's helloworld.proto, fixtures/protobuf/helloworld/greeter.binpb, in hex." engine
+hex_test helloworld-v2/greeter.binpb greeter_v2_set "The Descriptor set of helloworld.proto in a second version, whose messages also have the field version, fixtures/protobuf/helloworld-v2/greeter.binpb, in hex." engine
 
 # A service whose methods reach types that gRPC Stubs serve, and types
 # they do not serve yet, from a proto3, a proto2 and an editions file.
@@ -200,11 +201,8 @@ build_set "--include_imports --include_source_info" annotated annotated.binpb an
 # source info, and Buf's field 8042 in each file.
 message buf-image buf/alpha/image/v1/image.proto buf.alpha.image.v1.Image greeter
 
-# Sets that protoc would never write, written as text: a file twice, a name
-# defined twice, and types that do not resolve.
-message invalid google/protobuf/descriptor.proto google.protobuf.FileDescriptorSet twice
+# A set that protoc would never write, written as text: a name defined twice.
 message invalid google/protobuf/descriptor.proto google.protobuf.FileDescriptorSet duplicate-name
-message invalid google/protobuf/descriptor.proto google.protobuf.FileDescriptorSet unresolved
 copy invalid/duplicate-name.binpb schema/v1/fixtures/body-files/duplicate-name.binpb
 
 # A method whose types hold a oneof and a proto3 optional field.
@@ -232,21 +230,14 @@ descriptor_set scalars scalars.binpb scalars.proto
 message scalars scalars.proto scalars.Order order
 message scalars scalars.proto scalars.Every every-max
 message scalars scalars.proto scalars.Every every-min
-message scalars scalars.proto scalars.Every every-floats
-message scalars scalars.proto scalars.Every every-specials
-message scalars scalars.proto scalars.Every every-infinity
 message scalars scalars.proto scalars.Every every-presence
 message scalars scalars.proto scalars.OrderOnTheWire order-twice
 message scalars scalars.proto scalars.OrderOnTheWire order-newer
-message scalars scalars.proto scalars.OrderOnTheWire order-not-utf8
 hex_test scalars/scalars.binpb scalars_set "The Descriptor set of fixtures/protobuf/scalars/scalars.proto, fixtures/protobuf/scalars/scalars.binpb, in hex." protobuf
 hex_test scalars/scalars.binpb scalars_set "The Descriptor set of fixtures/protobuf/scalars/scalars.proto, fixtures/protobuf/scalars/scalars.binpb, in hex." definitions
 hex_test scalars/order.binpb order "The order of the ticket's example, as protoc encodes it: fixtures/protobuf/scalars/order.binpb, in hex." protobuf
 hex_test scalars/every-max.binpb every_max "An Every with each scalar field at its largest value, as protoc encodes it: fixtures/protobuf/scalars/every-max.binpb, in hex." protobuf
 hex_test scalars/every-min.binpb every_min "An Every with each signed scalar field at its smallest value, as protoc encodes it: fixtures/protobuf/scalars/every-min.binpb, in hex." protobuf
-
-# A method whose input type has fields of the well-known type Timestamp.
-descriptor_set stamped stamped.binpb stamped.proto
 
 # A service whose output types hold every proto3 field type but the
 # well-known types, and replies of them, which smock/protobuf encodes from
@@ -262,11 +253,6 @@ for reply in maxima minima specials lists maps choice inner; do
   hex_test "replies/$reply.binpb" "everything_$reply" "The Everything of fixtures/protobuf/replies/$reply.txtpb, as protoc encodes it, in hex." protobuf
 done
 
-# Output types that reach well-known types that gRPC Stubs do not serve
-# yet, at the top or through nested messages, and a type of a proto2 file;
-# and an input type with well-known types that they do not serve yet.
-descriptor_set unserved unserved.binpb unserved.proto
-
 # A request of version 2 of helloworld.proto, which carries the field
 # version that version 1 lacks.
 message helloworld-v2 helloworld.proto helloworld.HelloRequest hello-request
@@ -275,13 +261,9 @@ message helloworld-v2 helloworld.proto helloworld.HelloRequest hello-request
 # and what a client may send in place of them.
 descriptor_set collections collections.binpb collections.proto
 message collections collections.proto collections.Tagged tagged
-message collections collections.proto collections.TaggedOnTheWire tagged-counts
-message collections collections.proto collections.TaggedOnTheWire tagged-tags
 message collections collections.proto collections.Lists lists
 message collections collections.proto collections.ListsOnTheWire lists-on-the-wire
-message collections collections.proto collections.Lists lists-more
 message collections collections.proto collections.MapsOnTheWire maps
-message collections collections.proto collections.MapsOnTheWire maps-gaps
 message collections collections.proto collections.Choice choice-word
 message collections collections.proto collections.Choice choice-number
 message collections collections.proto collections.Choice choice-item
@@ -332,7 +314,6 @@ message wellknown wellknown.proto wellknown.Lease lease
 message wellknown wellknown.proto wellknown.Known known
 message wellknown wellknown.proto wellknown.Known known-defaults
 message wellknown wellknown.proto wellknown.Lease lease-too-late
-message wellknown google/protobuf/timestamp.proto google.protobuf.Timestamp now
 message wellknown google/protobuf/duration.proto google.protobuf.Duration wait
 message wellknown google/protobuf/wrappers.proto google.protobuf.FloatValue scale
 hex_test wellknown/wellknown.binpb wellknown_set "The Descriptor set of fixtures/protobuf/wellknown/wellknown.proto, fixtures/protobuf/wellknown/wellknown.binpb, in hex." protobuf "$wellknown_licence"

@@ -67,10 +67,8 @@ test "query, header and body conditions are read as the Schema defines them" {
 ///|
 test "a malformed query, header or body condition is a diagnostic at its JSON Pointer" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -142,10 +140,8 @@ test "pattern conditions on the path, query, headers and body are read as the Sc
 ///|
 test "a malformed pattern condition is a diagnostic at its JSON Pointer" {
   // Its problems `needs "<name>"` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M143). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with(
@@ -184,12 +180,11 @@ test "a malformed pattern condition is a diagnostic at its JSON Pointer" {
 ///|
 test "a pattern that does not compile is a diagnostic at the JSON Pointer of its pattern field, with the error and its position in the pattern" {
   // The words of smock/re2's compile errors, and where each is reported,
-  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
-  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
-  // M101 ("missing closing )", at the ( of the group left open), M103 ("bad
-  // repetition operator", at the first operator), M104 ("invalid
-  // repetition size", at the {), M82 (a non-ASCII group name, at the
-  // group's () and M100 ("unexpected )", at that )).
+  // as the maintainer confirmed them on 2026-11-29 (#326): "missing closing
+  // )", at the ( of the group left open; "bad repetition operator", at the
+  // first operator; "invalid repetition size", at the {; a non-ASCII group
+  // name, at the group's (; "unexpected )", at that ); and a Unicode class,
+  // at the backslash.
   inspect(
     stub_problems([
       stub_with(
@@ -205,7 +200,11 @@ test "a pattern that does not compile is a diagnostic at the JSON Pointer of its
         "b", "\"request\": { \"path\": { \"pattern\": \"/café/(?P<é>x)\" } }",
       ),
       stub_with(
-        "c", "\"request\": { \"query\": { \"~q\": { \"pattern\": \")\" } } }",
+        "c",
+        (
+          #|"request": { "query": { "~q": { "pattern": ")" } },
+          #|  "headers": { "X-Region": { "pattern": "\\p{Greek}+" } } }
+        ),
       ),
     ]),
     content=(
@@ -215,6 +214,7 @@ test "a pattern that does not compile is a diagnostic at the JSON Pointer of its
       #|a.json: /stubs/0/request/body/pattern: is not a valid pattern: position 1: invalid repetition size {1001}
       #|a.json: /stubs/1/request/path/pattern: is not a valid pattern: position 6: non-ASCII capture group name (?P<é> is not supported in smock's RE2 subset
       #|a.json: /stubs/2/request/query/~0q/pattern: is not a valid pattern: position 0: unexpected )
+      #|a.json: /stubs/2/request/headers/X-Region/pattern: is not a valid pattern: position 0: Unicode class \p{Greek} is not supported in smock's RE2 subset
     ),
   )
 }
@@ -228,11 +228,9 @@ test "a pattern with syntax outside smock's RE2 subset, or that is not RE2 synta
     )
   }
   // The words of smock/re2's compile errors, and where each is reported,
-  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
-  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
-  // M81 (a Unicode class), M89 (a POSIX class, at the [ of its [:), M121
-  // ("flag U", at the U), M123 ("hexadecimal escape \x"), M112
-  // ("lookahead (?=", at the group's () and M111 ("backreference \1"); the
+  // as the maintainer confirmed them on 2026-11-29 (#326): a Unicode class; a
+  // POSIX class, at the [ of its [:; "flag U", at the U; "hexadecimal escape
+  // \x"; "lookahead (?=", at the group's (; and "backreference \1". The
   // README says that an escape's error is reported at its backslash.
   inspect(
     stub_problems(
@@ -255,11 +253,9 @@ test "a pattern with syntax outside smock's RE2 subset, or that is not RE2 synta
 ///|
 test "a pattern object in a json condition that does not compile is a diagnostic at the JSON Pointer of its pattern field, each one reported" {
   // The words of smock/re2's compile errors, and where each is reported,
-  // as the maintainer confirmed them on 2026-11-29 (the thirty-second and
-  // thirty-fourth rounds of #275's answers, #326): the messages ledger's
-  // M101 ("missing closing )", at the ( of the group left open), M104
-  // ("invalid repetition size", at the {), M81 (a Unicode class, at the
-  // backslash) and M112 ("lookahead (?=", at the group's ().
+  // as the maintainer confirmed them on 2026-11-29 (#326): "missing closing
+  // )", at the ( of the group left open; "invalid repetition size", at the {;
+  // a Unicode class, at the backslash; and "lookahead (?=", at the group's (.
   inspect(
     stub_problems([
       stub_with(
@@ -305,7 +301,7 @@ test "the snapshot holds each pattern compiled when the set is loaded, ready to 
     body_files: [],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary({ request, .. }) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http({ request, .. }) else {
     fail("not an ordinary Stub")
   }
   debug_inspect(
@@ -338,9 +334,8 @@ test "the snapshot holds each pattern compiled when the set is loaded, ready to 
 test "a priority is an integer from -2147483648 to 2147483647" {
   // Its problems `must be an integer from <a> to <b>` take a form that
   // many fields share (docs/definition-files.md, "Checking a definitions
-  // directory"; the use-case ledger's row M142). The maintainer confirmed
-  // its words as the code has them on 2026-12-11 (the fifty-seventh round
-  // of #275's answers, point 14, #334).
+  // directory"). The maintainer confirmed its words as the code has them on
+  // 2026-12-11 (#334).
   inspect(
     stub_problems([
       stub_with("a", "\"priority\": -2147483648"),
@@ -391,10 +386,9 @@ test "a Scenario clause names its Scenario and gives requires, moveTo or both, e
 test "a malformed Scenario clause is a diagnostic at its JSON Pointer" {
   // Its problems `must be an object`, `must be a non-empty string` and
   // `needs "<name>"` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138, M140 and M143). The maintainer confirmed
-  // their words as the code has them on 2026-12-11 (the fifty-seventh
-  // round of #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     stub_problems([
       stub_with("a", "\"scenario\": \"checkout\""),
@@ -461,14 +455,14 @@ test "the snapshot holds each Stub's Scenario clause, and each Mock's Scenarios 
   let out = []
   let state = (state : String?) => state.unwrap_or("-")
   for mock in snapshot.mocks {
-    out.push("\{mock.name}: has Scenario Stubs: \{mock.has_scenarios()}")
+    out.push("\{mock.name}: has Scenario Stubs: \{mock.scenarios.length() > 0}")
     for scenario in mock.scenarios {
       out.push(
         "  Scenario \{scenario.name}: \{scenario.states.iter().collect().join(", ")}",
       )
     }
     for stub in mock.stubs {
-      guard stub.serves is Ordinary(ordinary) else {
+      guard stub.serves is Http(ordinary) else {
         fail("\{stub.id} is not an ordinary Stub")
       }
       let clause = match ordinary.scenario {
@@ -501,18 +495,17 @@ test "the snapshot holds each Stub's Scenario clause, and each Mock's Scenarios 
 
 ///|
 test "a Mock's noMatch is an object with a status from 200 to 599" {
-  // Both ends and the value just past each (the boundary ledger's row
-  // L61). Sources: the Schema's $defs/status, which noMatch's status
-  // takes (minimum 200, maximum 599); docs/migrating-from-mockoon.md,
-  // "What smock does not do" ("A response's status is from 200 to 599").
-  // Mock `h`, at 600, gets the words that `e`, at 199, gets.
+  // Both ends and the value just past each. Sources: the Schema's
+  // $defs/status, which noMatch's status takes (minimum 200, maximum 599);
+  // docs/migrating-from-mockoon.md, "What smock does not do" ("A response's
+  // status is from 200 to 599"). Mock `h`, at 600, gets the words that `e`,
+  // at 199, gets.
   //
   // Its problems `must be an object` and
   // `must be an integer from <a> to <b>` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138 and M142). The maintainer confirmed their
-  // words as the code has them on 2026-12-11 (the fifty-seventh round of
-  // #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     problems([
       (
@@ -543,10 +536,8 @@ test "a Mock's noMatch is an object with a status from 200 to 599" {
 ///|
 test "a Mock's noMatch.headers follow the rules of a Stub's response headers, and Content-Type and Smock-Near-Miss are set by smock too" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's row M138). The maintainer confirmed its words as the
-  // code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   inspect(
     problems([
       (
@@ -637,6 +628,21 @@ test "a body-file path that would leave the body-file subdirectory is a diagnost
 }
 
 ///|
+test "a body file with template on must be UTF-8, and one with template off need not be" {
+  let response = (i : Int32, template : Bool) => {
+    "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \"template\": \{template}, \"bodyFile\": \"logo.png\" } }"
+  }
+  inspect(
+    stub_problems([false, true].mapi(response), body_files=[
+      ("logo.png", b"\x89PNG"),
+    ]),
+    content=(
+      #|a.json: /stubs/1/response/bodyFile: template: the body file is not UTF-8, so it cannot be a template
+    ),
+  )
+}
+
+///|
 test "a response gives at most one of body, bodyFile, json and events" {
   let response = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \{fields} } }"
@@ -670,10 +676,8 @@ test "a response's template is true or false, in response and in each of respons
   // false" pins them for `journal`.
   //
   // Its problems `must be true or false` take a form that many fields
-  // share (docs/definition-files.md, "Checking a definitions directory";
-  // the use-case ledger's row M141). The maintainer confirmed its words as
-  // the code has them on 2026-12-11 (the fifty-seventh round of #275's
-  // answers, point 14, #334).
+  // share (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed its words as the code has them on 2026-12-11 (#334).
   let response = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \"response\": { \"status\": 200, \{fields} } }"
   }
@@ -712,13 +716,13 @@ test "the snapshot holds a Stub's response as its only response, of weight 1, wh
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     for i, weighted in ordinary.responses {
       let response = weighted.response
       out.push(
-        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, template \{response.body is Template(_)}",
+        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, template \{response.content is Templated({ body: Value(_), .. })}",
       )
     }
   }
@@ -750,17 +754,17 @@ test "the snapshot holds a Stub's responses in the order written, each with its 
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
   let out = []
   for stub in snapshot.mocks[0].stubs {
-    guard stub.serves is Ordinary(ordinary) else {
+    guard stub.serves is Http(ordinary) else {
       fail("\{stub.id} is not an ordinary Stub")
     }
     for i, weighted in ordinary.responses {
       let response = weighted.response
-      let headers = match response.headers {
-        Written(fields) => fields.length()
-        Templated(fields) => fields.length()
+      let headers = match response.content {
+        Written({ headers, .. }) => headers.length()
+        Templated({ headers, .. }) => headers.length()
       }
       out.push(
-        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, headers \{headers}, template \{response.body is Template(_)}",
+        "\{stub.id} \{i}: weight \{weighted.weight}, status \{response.status}, headers \{headers}, template \{response.content is Templated({ body: Value(_), .. })}",
       )
     }
   }
@@ -804,27 +808,30 @@ test "the snapshot holds what a response sends as one kind, and its header value
     body_files: [("t.txt", b"${method}")],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []
   for i, weighted in ordinary.responses {
-    let response = weighted.response
-    let headers = match response.headers {
-      Written(fields) =>
+    let content = weighted.response.content
+    let headers = match content {
+      Written({ headers: fields, .. }) =>
         "headers as written: [\{fields.iter().map(f => "\{f.0}: \{f.1}").collect().join(", ")}]"
-      Templated(fields) =>
+      Templated({ headers: fields, .. }) =>
         "headers as templates: [\{fields.iter().map(f => f.0).collect().join(", ")}]"
     }
-    let body = match response.body {
-      Bytes(bytes) => "bytes [\{@utf8.decode_lossy(bytes)}]"
-      Events(events) => "\{events.length()} events"
-      Template(Text(_)) => "a text template"
-      Template(Json(_)) => "a JSON template"
-      Template(Events(events)) => "\{events.length()} event templates"
-      Llm({ declaration, strings: Written(strings), .. }) =>
+    let body = match content {
+      Written({ body: Bytes(bytes), .. }) =>
+        "bytes [\{@utf8.decode_lossy(bytes)}]"
+      Written({ body: Events(events), .. }) => "\{events.length()} events"
+      Written({ body: Llm({ declaration, .. }, strings), .. }) =>
         "an LLM reply for \{declaration.api.name()}, text [\{strings.text}]"
-      Llm({ declaration, strings: Templated(_), .. }) =>
+      Templated({ body: Bytes(_), .. }) => "bytes that are not a template"
+      Templated({ body: Value(Text(_)), .. }) => "a text template"
+      Templated({ body: Value(Json(_)), .. }) => "a JSON template"
+      Templated({ body: Events(events), .. }) =>
+        "\{events.length()} event templates"
+      Templated({ body: Llm({ declaration, .. }, _), .. }) =>
         "an LLM reply for \{declaration.api.name()}, its strings as templates"
     }
     out.push("\{i}: \{body}; \{headers}")
@@ -854,7 +861,7 @@ test "a response serves byte ranges when its status is 200, its body comes from 
   // ranges when its status is 200, its body is a body file and `template`
   // is off, and its headers give neither `Content-Range` nor
   // `Accept-Ranges`; a Stub that gives status 206, or either field itself,
-  // is left alone. The doc comment of Response's `serves_ranges` says the
+  // is left alone. The doc comment of HttpResponse's `serves_ranges` says the
   // same. Each response below differs from the first in one of these, and
   // a field name counts in any case (RFC 9110, section 5.1).
   let file =
@@ -879,7 +886,7 @@ test "a response serves byte ranges when its status is 200, its body comes from 
     body_files: [("v.bin", b"0123456789")],
   }
   guard @definitions.load(set) is Ok(snapshot) else { fail("not loaded") }
-  guard snapshot.mocks[0].stubs[0].serves is Ordinary(ordinary) else {
+  guard snapshot.mocks[0].stubs[0].serves is Http(ordinary) else {
     fail("not an ordinary Stub")
   }
   let out = []
@@ -908,10 +915,8 @@ test "a Stub gives exactly one of response and responses, 1 to 100 responses, ea
   // Its problems `must be an object`, `must be an array`,
   // `must be an integer from <a> to <b>` and `needs "<name>"` take forms
   // that many fields share (docs/definition-files.md, "Checking a
-  // definitions directory"; the use-case ledger's rows M138, M139, M142
-  // and M143). The maintainer confirmed their words as the code has them
-  // on 2026-12-11 (the fifty-seventh round of #275's answers, point 14,
-  // #334).
+  // definitions directory"). The maintainer confirmed their words as the code
+  // has them on 2026-12-11 (#334).
   let stub = (i : Int32, fields : String) => {
     "{ \"id\": \"s\{i}\", \"mock\": \"m\", \{fields} }"
   }
@@ -920,9 +925,9 @@ test "a Stub gives exactly one of response and responses, 1 to 100 responses, ea
   }
   // A weight is "an integer from 1 to 1,000,000"
   // (docs/definition-files/responses.md, "Several responses"; the Schema's
-  // $defs/weightedResponse, minimum 1 and maximum 1000000): the boundary
-  // ledger's row L16b. Stub 5's weights 1000000.0 and 1, both ends, get no
-  // problem; 0 and 1000001, just past them, get one each.
+  // $defs/weightedResponse, minimum 1 and maximum 1000000). Stub 5's weights
+  // 1000000.0 and 1, both ends, get no problem; 0 and 1000001, just past
+  // them, get one each.
   inspect(
     stub_problems(
       [
@@ -1019,10 +1024,9 @@ test "events are read as the Schema defines them: data, and optionally a delay i
 test "a malformed event is a diagnostic at its JSON Pointer" {
   // Its problems `must be an object`, `must be an array` and
   // `must be an integer from <a> to <b>` take forms that many fields share
-  // (docs/definition-files.md, "Checking a definitions directory"; the
-  // use-case ledger's rows M138, M139 and M142). The maintainer confirmed
-  // their words as the code has them on 2026-12-11 (the fifty-seventh
-  // round of #275's answers, point 14, #334).
+  // (docs/definition-files.md, "Checking a definitions directory"). The
+  // maintainer confirmed their words as the code has them on 2026-12-11
+  // (#334).
   inspect(
     stub_problems(
       [

@@ -53,7 +53,7 @@ fn greeter_with_set(set : String) -> Array[(String, String)] {
 
 ///|
 /// What answered `outcome`: the Stub, from a file or Ephemeral, or none,
-/// then the plan's gRPC part on the same line, or its HTTP status for a
+/// then how its gRPC answer ends on the same line, or its HTTP status for a
 /// plan without one.
 fn answered_call(outcome : @engine.Outcome) -> String {
   let stub = match outcome.matched {
@@ -61,34 +61,26 @@ fn answered_call(outcome : @engine.Outcome) -> String {
     Some(Ephemeral(id)) => "ephemeral \{id}"
     None => "none"
   }
-  let part = match outcome.plan.grpc {
-    Some(_) => grpc_part(outcome).replace_all(old="\n", new="; ")
-    None => "HTTP \{outcome.plan.status}"
+  let part = match outcome.plan.body {
+    Grpc(_) => grpc_part(outcome).replace_all(old="\n", new="; ")
+    Bytes(_) | Events(_) => "HTTP \{outcome.plan.status}"
   }
   "\{stub}: \{part}"
 }
 
 ///|
-/// A call to SayHello for `name`, decoded as `{"name":<name>}`, with
+/// A call to SayHello for `name`, with the message `{"name":<name>}`, with
 /// `session` when it is given.
 fn Harness::say_hello(
   self : Harness,
   name : String,
   session? : String,
 ) -> @engine.Outcome {
-  let path = "/helloworld.Greeter/SayHello"
-  self.engine.handle(
-    {
-      meth: "POST",
-      target: path,
-      version: "HTTP/2",
-      headers: [("content-type", "application/grpc")],
-      body: @utf8.encode("{\"name\":\"\{name}\"}"),
-    },
-    grpc={ path, octets: 2 + name.length(), },
-    session~,
-    now=self.now,
-    rand=self.rand,
+  self.call(
+    "/helloworld.Greeter/SayHello",
+    "{\"name\":\"\{name}\"}",
+    octets=2 + name.length(),
+    session?,
   )
 }
 
@@ -174,19 +166,11 @@ test "an HTTP request never tries an Ephemeral gRPC Stub, nor counts it for its 
   let routed = h.send("POST", "/helloworld.Greeter/SayHello", headers=[
     ("x-route", "http"),
   ])
-  let path = "/helloworld.Greeter/SayHello"
-  let call = h.engine.handle(
-    {
-      meth: "POST",
-      target: path,
-      version: "HTTP/2",
-      headers: [("x-route", "http")],
-      body: b"{\"name\":\"Ann\"}",
-    },
-    grpc={ path, octets: 5, },
-    session=None,
-    now=h.now,
-    rand=h.rand,
+  let call = h.call(
+    "/helloworld.Greeter/SayHello",
+    "{\"name\":\"Ann\"}",
+    octets=5,
+    headers=[("x-route", "http")],
   )
   inspect(
     [
@@ -306,20 +290,12 @@ test "an Ephemeral gRPC Stub is checked against its Mock's set as a file Stub is
       #|  "response": { "json": { "count": 3 } } }
     ),
   )
-  let path = "/catalog.Catalog/CountItems"
-  let call = h.engine.handle(
-    {
-      meth: "POST",
-      target: path,
-      version: "HTTP/2",
-      headers: [],
-      body: b"{\"shelf\":\"\",\"inStock\":true}",
-    },
+  let call = h.call(
+    "/catalog.Catalog/CountItems",
+    "{\"shelf\":\"\",\"inStock\":true}",
+    octets=2,
     authority="catalog.svc",
-    grpc={ path, octets: 2, },
-    session=None,
-    now=h.now,
-    rand=h.rand,
+    headers=[],
   )
   inspect(
     "\{count}: \{answered_call(call)}",
@@ -407,23 +383,9 @@ test "an Ephemeral gRPC Stub answers only a call whose :path is its exact path, 
     path in [
       "/helloworld.Greeter/SayHello", "/helloworld.Greeter/SayHello?x=1", "/helloworld.Greeter/Say%48ello",
     ] {
-    let outcome = h.engine.handle(
-      {
-        meth: "POST",
-        target: path,
-        version: "HTTP/2",
-        headers: [],
-        body: b"{\"name\":\"Tom\"}",
-      },
-      grpc={ path, octets: 5, },
-      session=None,
-      now=h.now,
-      rand=h.rand,
-    )
-    let part = match outcome.plan.grpc {
-      Some(part) => part.message.unwrap_or(part.status.name())
-      None => "none"
-    }
+    let outcome = h.call(path, "{\"name\":\"Tom\"}", octets=5, headers=[])
+    let answer = call_answer(outcome)
+    let part = answer.message.unwrap_or(answer.status.name())
     lines.push("\{path}: \{matched_id(outcome).unwrap_or("none")}, \{part}")
   }
   inspect(
@@ -450,14 +412,8 @@ test "a call goes to the Stubs rather than to a built-in service when its Mock h
     body_files=ephemeral_body_files(),
   )
   let goes = (authority : String, path : String, session : String?) => {
-    let request : @engine.Request = {
-      meth: "POST",
-      target: path,
-      version: "HTTP/2",
-      headers: [],
-      body: b"",
-    }
-    guard h.engine.mock_for_call(request, authority~) is Some(mock) else {
+    let call : @engine.Call = { path, metadata: [], message: b"", octets: 0, }
+    guard h.engine.find_call(call, authority~).mock is Some(mock) else {
       return "no Mock"
     }
     let to = if h.engine.has_grpc_stub(mock, path, session~) {

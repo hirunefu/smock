@@ -238,10 +238,8 @@ test "the messages that have arrived whole are counted as each one's last octet 
 
 ///|
 /// The seed of the property that a message framed and read back by the
-/// deframer gives the message. The tests run with it on every push, in
-/// mutation runs and in kill confirmations, so a failure reproduces. Each
-/// week, `scripts/random-seeds.py` writes a random seed here in a working
-/// copy and prints it (CONTRIBUTING.md, "Seeds").
+/// deframer gives the message. Every run of the tests uses it, so a failure
+/// reproduces.
 const FRAMING_SEED : UInt64 = 10444929829213460537
 
 ///|

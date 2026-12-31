@@ -416,13 +416,12 @@ test "a Chat stream stops at the first event past the bound: text that ends exac
   // A stream checks the bound before each piece and before each tool call,
   // and stops at the first of these checks after the event that passed the
   // bound, and the client gets the size bound's message
-  // (docs/definition-files/llm-responses.md, The size bound, as the
-  // fiftieth round of #275's answers had it reworded, point 9): here no
-  // event comes between the two; the stream's events come in the
-  // order of its Streams: the opening chunk, a chunk per piece of the text,
-  // then each tool call's opening chunk and the pieces of its arguments.
-  // The text is one piece, whose last byte reaches the bound exactly, or
-  // passes it by one (#336, cut-off streams).
+  // (docs/definition-files/llm-responses.md, The size bound): here no event
+  // comes between the two; the stream's events come in the order of its
+  // Streams: the opening chunk, a chunk per piece of the text, then each tool
+  // call's opening chunk and the pieces of its arguments. The text is one
+  // piece, whose last byte reaches the bound exactly, or passes it by one
+  // (#336, cut-off streams).
   let streamed : Json? = Some({ "stream": true })
   let call = @llm.ToolCall(name="get_weather", arguments={ "city": "Paris" })
   let reply_of = (text : String) => {
@@ -518,9 +517,8 @@ test "a Responses stream stops at the first event past the bound, at each event 
   // before each `.done` event, and counts the closing event before it
   // writes it; it stops at the first of these checks after the event that
   // passed the bound, and the client gets the size bound's message
-  // (docs/definition-files/llm-responses.md, The size bound, as the
-  // fiftieth round of #275's answers had it reworded, point 9): here no
-  // event comes between the two. The events come in the order of
+  // (docs/definition-files/llm-responses.md, The size bound): here no event
+  // comes between the two. The events come in the order of
   // docs/definition-files/llm-apis.md, The Responses stream: the two
   // opening events, the message item added and its part, a delta per
   // piece, the text done, the part done and the item done; then each
@@ -669,12 +667,10 @@ test "a Messages stream stops at the first event past the bound before a tool ca
   // and stops at the first of these checks after the event that passed the
   // bound; the few events in between are written too, such as those that
   // open a tool call; the client gets the size bound's message
-  // (docs/definition-files/llm-responses.md, The size bound, as the
-  // maintainer's fiftieth round of #275's answers had it reworded, point
-  // 9). The events come in the order of
-  // docs/definition-files/llm-apis.md, Messages streams: `message_start`,
-  // the text block (`content_block_start`, a `text_delta` per piece,
-  // `content_block_stop`), then each tool call's `tool_use` block
+  // (docs/definition-files/llm-responses.md, The size bound). The events come
+  // in the order of docs/definition-files/llm-apis.md, Messages streams:
+  // `message_start`, the text block (`content_block_start`, a `text_delta`
+  // per piece, `content_block_stop`), then each tool call's `tool_use` block
   // (`content_block_start`, the empty `partial_json`, a delta per piece of
   // its arguments, `content_block_stop`), as in the event flow and the
   // tool-use stream of Anthropic's Streaming messages

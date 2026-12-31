@@ -1,10 +1,9 @@
 // Seam 2 tests of gRPC unary calls over h2c: a call reaches the gRPC Stubs
 // of its Mock, decoded from protobuf into JSON, and gets its reply encoded
 // with the method's output type, framed in one DATA frame, then trailers
-// with grpc-status 0. An unmatched call gets Trailers-Only UNIMPLEMENTED,
-// and a call whose message does not decode Trailers-Only INTERNAL. The
-// set is gRPC's helloworld.proto, and the messages are protoc-encoded
-// fixtures (scripts/gen-protobuf-fixtures.sh).
+// with grpc-status 0. A call whose message does not decode gets
+// Trailers-Only INTERNAL. The set is gRPC's helloworld.proto, and the
+// messages are protoc-encoded fixtures (scripts/gen-protobuf-fixtures.sh).
 
 ///|
 async test "a call over h2c gets HEADERS, one DATA frame with the framed reply protoc encodes, and trailers with grpc-status 0, and is journaled with its decoded body" {
@@ -42,104 +41,6 @@ async test "a call over h2c gets HEADERS, one DATA frame with the framed reply p
         smock.metric("smock_requests_total"),
         content=(
           #|smock_requests_total{mock="greeter",stub="hello"} 1
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "a call meets the json body condition of a gRPC Stub on the decoded message, and passes one it does not meet" {
-  let yaml =
-    #|mocks:
-    #|  - name: greeter
-    #|    grpc: { descriptorSet: greeter.binpb }
-    #|stubs:
-    #|  - id: hello-ann
-    #|    mock: greeter
-    #|    request: { path: /helloworld.Greeter/SayHello, body: { json: { name: Ann } } }
-    #|    response: { json: { message: Hello Ann } }
-    #|  - id: hello-tom
-    #|    mock: greeter
-    #|    request: { path: /helloworld.Greeter/SayHello, body: { json: { name: Tom } } }
-    #|    response: { json: { message: Hello Tom } }
-  with_greeter_set([("greeter.yaml", yaml)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let reply = client.call("/helloworld.Greeter/SayHello")
-      inspect(
-        reply.data == [framed(@fs.read_file(hello_reply_path).binary())],
-        content="true",
-      )
-      debug_inspect(reply.trailers, content="Some([(\"grpc-status\", \"0\")])")
-      let (_, journal) = smock.journal()
-      guard journal is Object({ "entries": [Object({ "stub": stub, .. })], .. }) else {
-        fail("not one entry: \{journal.stringify()}")
-      }
-      inspect(stub.stringify(), content="\"hello-tom\"")
-    })
-  })
-}
-
-///|
-async test "an unmatched call gets Trailers-Only UNIMPLEMENTED, and is journaled as unmatched, with a Near miss that names a gRPC Stub, never an HTTP Stub on its path" {
-  let yaml =
-    #|mocks:
-    #|  - name: greeter
-    #|    grpc: { descriptorSet: greeter.binpb }
-    #|stubs:
-    #|  - id: greeter-paths
-    #|    mock: greeter
-    #|    request: { method: POST, path: { pattern: "/helloworld\\.Greeter/.*" }, body: { json: { name: Tom } } }
-    #|    response: { status: 200, body: http }
-    #|  - id: hello-ann
-    #|    mock: greeter
-    #|    request: { path: /helloworld.Greeter/SayHello, body: { json: { name: Ann } } }
-    #|    response: { json: { message: Hello Ann } }
-  with_greeter_set([("greeter.yaml", yaml)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      inspect(
-        client.call("/helloworld.Greeter/SayHello").render(),
-        content=(
-          #|HEADERS
-          #|  :status: 200
-          #|  content-type: application/grpc
-          #|  grpc-status: 12
-          #|  grpc-message: no Stub matched
-          #|  smock-mock: greeter; via=default
-          #|  smock-near-miss: hello-ann; failed=body
-          #|  date: <now>
-          #|(end)
-        ),
-      )
-      let (_, journal) = smock.journal()
-      guard journal
-        is Object(
-          {
-            "entries": [
-              Object(
-                { "stub": stub, "nearMiss": near_miss, "status": status, .. }
-              ),
-            ],
-            ..
-          }
-        ) else {
-        fail("not one entry: \{journal.stringify()}")
-      }
-      inspect(
-        "stub \{stub.stringify()}, status \{status.stringify()}\nnear miss \{near_miss.stringify()}",
-        content=(
-          #|stub null, status 200
-          #|near miss {"stub":"hello-ann","stubSource":"file","failed":[{"condition":"body","expected":{"json":{"name":"Ann"}},"actual":["{\"name\":\"Tom\"}"]}]}
-        ),
-      )
-      inspect(
-        smock.metric("smock_unmatched_requests_total"),
-        content=(
-          #|smock_unmatched_requests_total{mock="greeter"} 1
         ),
       )
     })

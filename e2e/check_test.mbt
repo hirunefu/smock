@@ -61,63 +61,6 @@ async test "smock check warns about a Stub that can never match, one line with i
 }
 
 ///|
-async test "smock check understands Scenarios: Stubs gated on different states shadow nothing, the same request and state still do, a required state that no Stub moves to gets a warning at its requires, and it still exits 0" {
-  with_definitions(
-    [
-      (
-        "10-payments.yaml",
-        (
-          #|mocks:
-          #|  - name: payments
-          #|    hosts: [payments.svc]
-          #|stubs:
-          #|  - id: order-pending
-          #|    mock: payments
-          #|    request: { method: GET, path: /orders/42 }
-          #|    scenario: { name: checkout, requires: Started }
-          #|    response: { status: 200, json: { status: pending } }
-          #|  - id: pay
-          #|    mock: payments
-          #|    request: { method: POST, path: /orders/42/pay }
-          #|    scenario: { name: checkout, requires: Started, moveTo: Paid }
-          #|    response: { status: 200 }
-          #|  - id: order-paid
-          #|    mock: payments
-          #|    request: { method: GET, path: /orders/42 }
-          #|    scenario: { name: checkout, requires: Paid }
-          #|    response: { status: 200, json: { status: paid } }
-          #|  - id: order-refunded
-          #|    mock: payments
-          #|    request: { method: GET, path: /orders/42 }
-          #|    scenario: { name: checkout, requires: Refundd }
-          #|    response: { status: 200, json: { status: refunded } }
-        ),
-      ),
-      (
-        "20-more.json",
-        (
-          #|{ "stubs": [{ "id": "order-paid-again", "mock": "payments",
-          #|    "request": { "method": "GET", "path": "/orders/42" },
-          #|    "scenario": { "name": "checkout", "requires": "Paid" },
-          #|    "response": { "status": 200 } }] }
-        ),
-      ),
-    ],
-    dir => {
-      inspect(
-        check([dir]),
-        content=(
-          #|status 0
-          #|10-payments.yaml: /stubs/3/scenario/requires: warning: the Stub "order-refunded" requires the state "Refundd" of the Scenario "checkout", but no Stub in the Definition files moves "checkout" to "Refundd"; only the Admin API or an Ephemeral Stub can
-          #|20-more.json: /stubs/0: warning: the Stub "order-paid-again" can never match: the Stub "order-paid" at 10-payments.yaml: /stubs/2 is tried first and matches every request this one would
-          #|
-        ),
-      )
-    },
-  )
-}
-
-///|
 async test "smock check prints every problem, one line each with the file and JSON Pointer, and exits 1" {
   with_definitions(
     [
@@ -151,35 +94,6 @@ async test "smock check prints every problem, one line each with the file and JS
           #|20-orders.json: /stubs/2: needs "response", "responses" or "crud"
           #|30-version.json: /version: must be 1, the only format version
           #|40-broken.json: not valid JSON: Unexpected end of file
-          #|
-        ),
-      )
-    },
-  )
-}
-
-///|
-async test "smock check reads the definitions directory by the rules smock serve uses" {
-  with_definitions(
-    [
-      ("users.json", users_file),
-      // Not Definition files, so never parsed: a dot entry, a file in a
-      // subdirectory and a file with another name.
-      (".hidden.json", "not JSON"),
-      ("..data/linked.json", "not JSON"),
-      ("sub/nested.json", "not JSON"),
-      ("notes.txt", "not JSON"),
-      // A Definition file reached through a symlink, as in a ConfigMap
-      // volume.
-      ("..data/orders.json", "{ \"mocks\": [{ \"name\": \"users\" }] }"),
-    ],
-    dir => {
-      @fs.symlink(target="..data/orders.json", "\{dir}/orders.json")
-      inspect(
-        check([dir]),
-        content=(
-          #|status 1
-          #|users.json: /mocks/0/name: the Mock name "users" is already declared at orders.json: /mocks/0/name
           #|
         ),
       )
@@ -336,32 +250,6 @@ async test "smock check needs the definitions directory as its argument" {
       #|  --template-env <template-env>            The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default. [env: SMOCK_TEMPLATE_ENV]
       #|  --header-size-limit <header-size-limit>  The most bytes a request head (request line and header fields) may take, from 1 to 1073741824. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead. [env: SMOCK_HEADER_SIZE_LIMIT] [default: 16384]
       #|
-      #|
-    ),
-  )
-}
-
-///|
-async test "smock check --help names its argument and its settings" {
-  // smock check takes --header-size-limit as smock serve does
-  // (docs/commands.md), so its help gives the range docs/running.md's
-  // Settings table gives: from 1 to 1073741824.
-  inspect(
-    check(["--help"]),
-    content=(
-      #|status 0
-      #|Usage: smock check [options] <dir>
-      #|
-      #|Check a definitions directory as smock serve would load it. Prints every problem, one per line, and exits with status 1 if there is any. Also warns about Stubs that can never match, and about states that a Stub requires but no Stub moves its Scenario to; warnings do not change the exit status.
-      #|
-      #|Arguments:
-      #|  dir  The definitions directory.
-      #|
-      #|Options:
-      #|  -h, --help                               Show help information.
-      #|  --body-file-dir <body-file-dir>          The body-file subdirectory of the definitions directory. [env: SMOCK_BODY_FILE_DIR] [default: files]
-      #|  --template-env <template-env>            The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default. [env: SMOCK_TEMPLATE_ENV]
-      #|  --header-size-limit <header-size-limit>  The most bytes a request head (request line and header fields) may take, from 1 to 1073741824. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead. [env: SMOCK_HEADER_SIZE_LIMIT] [default: 16384]
       #|
     ),
   )

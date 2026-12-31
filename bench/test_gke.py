@@ -748,7 +748,7 @@ class SameNodePlan(Helper):
     binaries on one node (scripts/gke-bench.sh --variant): HTTP keep-alive
     alone, at the lowest rates of bench/plan-autopilot.json's ladders and,
     under 50m and 250m, at half the lowest, under its profiles and with its
-    window, so that each sample compares with a pre-merge run's steps."""
+    window, so that each sample compares with a run of that plan."""
 
     def test_it_measures_http_keep_alive_at_and_below_the_lowest_steps_of_the_autopilot_plans_ladders(self):
         plan = json.loads((BENCH / "plan-same-node.json").read_text())

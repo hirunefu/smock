@@ -1,6 +1,6 @@
 // Seam 2 tests of `--template-env`: `smock serve`, `smock check` and
 // `smock render` read the environment variables it lists, each from its own
-// environment, and refuse names it may not list.
+// environment.
 
 ///|
 /// A Stub that writes the variable `REGION`, with `local` when it is unset,
@@ -138,46 +138,6 @@ async test "smock render reads the variables it lists from its own environment, 
         #|{"region":"local"}
         #|status 1: region.yaml: /stubs/0/response/json/region: template: column 3: env.REGION: the environment variable "REGION" is not listed in --template-env
         #|
-      ),
-    )
-  })
-}
-
-///|
-async test "a name --template-env may not list is a usage error on serve, check and render" {
-  with_definitions(region_files, dir => {
-    let runs = [
-      (["serve", "--template-env", "SMOCK_ADMIN_TOKEN"], Map([])),
-      (["serve"], { "SMOCK_TEMPLATE_ENV": "REGION,1ZONE" }),
-      (["check", "--template-env", "SMOCK_ADMIN_TOKEN", dir], Map([])),
-      (["check", dir], { "SMOCK_TEMPLATE_ENV": "API-BASE" }),
-      (
-        [
-          "render",
-          "--dir",
-          dir,
-          "--request",
-          "\{dir}/samples/region.json",
-          "--template-env",
-          "REGION,SMOCK_DIR",
-          "region",
-        ],
-        Map([]),
-      ),
-    ]
-    let out = []
-    for run in runs {
-      let (status, _, stderr) = smock_output(run.0, env=run.1)
-      out.push("status \{status}: \{stderr.trim_end(chars="\n")}")
-    }
-    inspect(
-      out.join("\n"),
-      content=(
-        #|status 2: smock serve: invalid value "SMOCK_ADMIN_TOKEN" for --template-env (SMOCK_TEMPLATE_ENV): "SMOCK_ADMIN_TOKEN" starts with SMOCK_: smock's own variables cannot be listed
-        #|status 2: smock serve: invalid value "REGION,1ZONE" for --template-env (SMOCK_TEMPLATE_ENV): "1ZONE" is not an environment variable name: letters, digits and _, starting with a letter or _
-        #|status 2: smock check: invalid value "SMOCK_ADMIN_TOKEN" for --template-env (SMOCK_TEMPLATE_ENV): "SMOCK_ADMIN_TOKEN" starts with SMOCK_: smock's own variables cannot be listed
-        #|status 2: smock check: invalid value "API-BASE" for --template-env (SMOCK_TEMPLATE_ENV): "API-BASE" is not an environment variable name: letters, digits and _, starting with a letter or _
-        #|status 2: smock render: invalid value "REGION,SMOCK_DIR" for --template-env (SMOCK_TEMPLATE_ENV): "SMOCK_DIR" starts with SMOCK_: smock's own variables cannot be listed
       ),
     )
   })

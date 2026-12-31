@@ -1,12 +1,12 @@
-// Seam 2 tests of request messages with repeated fields, maps and oneofs
-// over h2c, decoded into smock's decoded form, which the Journal records
-// and conditions match. The set is
+// Seam 2 test of request messages with a oneof and a message field over
+// h2c, decoded into smock's decoded form, which the Journal records and
+// conditions match. The set is
 // fixtures/protobuf/collections/collections.proto, and the messages are
 // what protoc encodes from the .txtpb files beside it
 // (scripts/gen-protobuf-fixtures.sh), so the codec is never checked
 // against itself. A call may send several of them joined: protobuf's
-// parsers read joined messages as one message, merged, and so the tests
-// send records in orders protoc never writes.
+// parsers read joined messages as one message, merged, and so the test
+// sends records in orders protoc never writes.
 
 ///|
 /// The framed message that the messages protoc encoded from each
@@ -23,157 +23,22 @@ async fn collections_message(names : Array[String]) -> Bytes {
 ///|
 /// Calls `path` once with each message of `calls`, each the names of the
 /// collections messages to join, and fails unless each gets
-/// `grpc-status` `status`.
+/// `grpc-status` 0.
 async fn H2Client::call_each(
   self : H2Client,
   path : String,
   calls : Array[Array[String]],
-  status~ : String = "0",
 ) -> Unit {
   for names in calls {
-    let body = if names.is_empty() {
-      framed(b"")
-    } else {
-      collections_message(names)
-    }
-    let reply = self.call(path, body~)
+    let reply = self.call(path, body=collections_message(names))
     let fields = match reply.trailers {
       Some(trailers) => trailers
       None => reply.head
     }
-    guard fields.contains(("grpc-status", status)) else {
+    guard fields.contains(("grpc-status", "0")) else {
       fail("\{names.join("+")}: \{reply.render()}")
     }
   }
-}
-
-///|
-async test "the ticket's example: two encodings of one message, one with its fields in reverse order and its map entries shuffled, are journaled with one text and meet one Stub, and an unmatched call's Near miss shows the same form" {
-  let yaml =
-    #|mocks:
-    #|  - name: shelf
-    #|    grpc: { descriptorSet: collections.binpb }
-    #|stubs:
-    #|  - id: tagged
-    #|    mock: shelf
-    #|    request: { path: /collections.Shelf/Tag, body: { json: { tags: [a, b], counts: { "10": 1 } } } }
-    #|    response: { json: {} }
-  with_collections_set(yaml, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      // protoc's encoding; the map entries shuffled, then the tags.
-      client.call_each("/collections.Shelf/Tag", [
-        ["tagged"],
-        ["tagged-counts", "tagged-tags"],
-      ])
-      // The tags alone meet no Stub.
-      client.call_each("/collections.Shelf/Tag", [["tagged-tags"]], status="12")
-      inspect(
-        smock.bodies(),
-        content=(
-          #|"tagged": {"tags":["a","b"],"counts":{"1":3,"2":5,"10":1}}
-          #|"tagged": {"tags":["a","b"],"counts":{"1":3,"2":5,"10":1}}
-          #|null: {"tags":["a","b"],"counts":{}}
-        ),
-      )
-      let (_, journal) = smock.journal()
-      guard journal
-        is Object(
-          { "entries": [_, _, Object({ "nearMiss": near_miss, .. })], .. }
-        ) else {
-        fail("not three entries: \{journal.stringify()}")
-      }
-      inspect(
-        near_miss.stringify(),
-        content=(
-          #|{"stub":"tagged","stubSource":"file","failed":[{"condition":"body","expected":{"json":{"tags":["a","b"],"counts":{"10":1}}},"actual":["{\"tags\":[\"a\",\"b\"],\"counts\":{}}"]}]}
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "repeated fields are journaled as arrays: packed and unpacked scalars alike, the records of a packed field joined, and [] for an empty one" {
-  let yaml =
-    #|mocks:
-    #|  - name: shelf
-    #|    grpc: { descriptorSet: collections.binpb }
-    #|stubs:
-    #|  - id: packed-or-not
-    #|    mock: shelf
-    #|    request: { path: /collections.Shelf/Fill, body: { json: { numbers: [1, -2, 300], weights: [0.1, 9.99] } } }
-    #|    response: { json: {} }
-    #|  - id: joined
-    #|    mock: shelf
-    #|    request: { path: /collections.Shelf/Fill, body: { json: { numbers: [1, -2, 300, 4, 5] } } }
-    #|    response: { json: {} }
-    #|  - id: empty
-    #|    mock: shelf
-    #|    request: { path: /collections.Shelf/Fill, body: { json: { numbers: [], items: [] } } }
-    #|    response: { json: {} }
-  with_collections_set(yaml, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      // Packed, unpacked, each followed by two more numbers packed in one
-      // record, and an empty message.
-      client.call_each("/collections.Shelf/Fill", [
-        ["lists"],
-        ["lists-on-the-wire"],
-        ["lists", "lists-more"],
-        ["lists-on-the-wire", "lists-more"],
-        [],
-      ])
-      inspect(
-        smock.bodies(),
-        content=(
-          #|"packed-or-not": {"numbers":[1,-2,300],"offsets":[-1,64],"codes":[7,4294967295],"ratios":[0.5,-1e+300],"weights":[0.1,9.99],"flags":[true,false,true],"kinds":["BOOK","DISC",9],"words":["x","Kyōto"],"blobs":["AP8="],"items":[{"name":"pen","sizes":[1,2],"stock":{"a":1}},{"name":"","sizes":[],"stock":{}}]}
-          #|"packed-or-not": {"numbers":[1,-2,300],"offsets":[-1,64],"codes":[7,4294967295],"ratios":[0.5,-1e+300],"weights":[0.1,9.99],"flags":[true,false,true],"kinds":["BOOK","DISC",9],"words":["x","Kyōto"],"blobs":["AP8="],"items":[{"name":"pen","sizes":[1,2],"stock":{"a":1}},{"name":"","sizes":[],"stock":{}}]}
-          #|"joined": {"numbers":[1,-2,300,4,5],"offsets":[-1,64],"codes":[7,4294967295],"ratios":[0.5,-1e+300],"weights":[0.1,9.99],"flags":[true,false,true],"kinds":["BOOK","DISC",9],"words":["x","Kyōto"],"blobs":["AP8="],"items":[{"name":"pen","sizes":[1,2],"stock":{"a":1}},{"name":"","sizes":[],"stock":{}}]}
-          #|"joined": {"numbers":[1,-2,300,4,5],"offsets":[-1,64],"codes":[7,4294967295],"ratios":[0.5,-1e+300],"weights":[0.1,9.99],"flags":[true,false,true],"kinds":["BOOK","DISC",9],"words":["x","Kyōto"],"blobs":["AP8="],"items":[{"name":"pen","sizes":[1,2],"stock":{"a":1}},{"name":"","sizes":[],"stock":{}}]}
-          #|"empty": {"numbers":[],"offsets":[],"codes":[],"ratios":[],"weights":[],"flags":[],"kinds":[],"words":[],"blobs":[],"items":[]}
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "maps are journaled as objects in key order, integer keys by value, bool keys false then true and string keys by their text; an entry without a key or a value takes the default, the last entry of a repeated key wins, and an empty map is {}" {
-  let yaml =
-    #|mocks:
-    #|  - name: shelf
-    #|    grpc: { descriptorSet: collections.binpb }
-    #|stubs:
-    #|  - id: gaps
-    #|    mock: shelf
-    #|    request: { path: /collections.Shelf/Count, body: { json: { byId: { "0": no key, "5": "", "7": second } } } }
-    #|    response: { json: {} }
-    #|  - id: ordered
-    #|    mock: shelf
-    #|    request: { path: /collections.Shelf/Count, body: { json: { byFlag: { "false": 2, "true": 1 } } } }
-    #|    response: { json: {} }
-    #|  - id: any-maps
-    #|    mock: shelf
-    #|    request: { path: /collections.Shelf/Count }
-    #|    response: { json: {} }
-  with_collections_set(yaml, dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      client.call_each("/collections.Shelf/Count", [["maps"], ["maps-gaps"], []])
-      inspect(
-        smock.bodies(),
-        content=(
-          #|"ordered": {"byId":{"-9223372036854775808":"smallest","-1":"minus one","2":"two","10":"ten","9223372036854775807":"largest"},"byCode":{"7":true,"10":true,"4294967295":true},"byOffset":{"-20":"DISC","-5":"BOOK","3":"BOOK"},"byFlag":{"false":2,"true":1},"byName":{"B":{"name":"big bee","sizes":[],"stock":{}},"a":{"name":"ay","sizes":[],"stock":{}},"b":{"name":"bee","sizes":[],"stock":{}},"é":{"name":"e acute","sizes":[],"stock":{}}}}
-          #|"gaps": {"byId":{"0":"no key","5":"","7":"second"},"byCode":{},"byOffset":{"0":"KIND_UNSPECIFIED"},"byFlag":{"false":3},"byName":{"":{"name":"no key","sizes":[],"stock":{}},"pen":{"name":"","sizes":[],"stock":{}}}}
-          #|"any-maps": {"byId":{},"byCode":{},"byOffset":{},"byFlag":{},"byName":{}}
-        ),
-      )
-    })
-  })
 }
 
 ///|

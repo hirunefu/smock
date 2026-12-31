@@ -183,40 +183,29 @@ fn data_key(key : String) -> String {
 }
 
 ///|
-/// `request`, the conditions of the gRPC Stub `stub` at `pointer`, with its
-/// `json` body condition read. When `input`, the input type of its method,
-/// a type of `set`, is served, the condition is checked against it and
-/// normalised, as this file's header says, each problem reported at the
-/// JSON Pointer of the value at fault; when it is not, which is reported
-/// at the Stub's path, the condition is read as any `json` condition is.
-/// A condition with a problem is left out.
-fn File::grpc_conditions(
+/// Reads the `json` condition `json`, at `pointer`, of a gRPC Stub on a
+/// method of `set` whose input type is `input`: checked against it, and
+/// normalised to match a call's message as smock prints it. `None` as
+/// `input` is a type that is not served, which is reported apart: the
+/// condition is then read as any `json` condition. It has none when it is
+/// malformed, and each problem is reported.
+fn File::read_grpc_condition(
   self : File,
   pointer : String,
-  stub : Map[String, Json],
-  request : Conditions,
+  json : Json,
   set : @protobuf.DescriptorSet,
   input : @protobuf.MessageDescriptor?,
-) -> Conditions {
-  guard stub.get("request") is Some(Object(written)) &&
-    written.get("body") is Some(Object(body)) &&
-    body.get("json") is Some(json) else {
-    return request
+) -> JsonCondition? {
+  guard input is Some(input) else {
+    return self.read_json_condition(pointer, json)
   }
-  let at = child_pointer(child_pointer(pointer, "body"), "json")
-  let condition = match input {
-    Some(input) => {
-      let check : ConditionCheck = { file: self, set, reads: true, }
-      check
-      .grpc_condition(at, Whole(input), json)
-      .map(normalised => JsonCondition::{
-        value: deep_copy(normalised.json),
-        expected: normalised.expected,
-      })
-    }
-    None => self.read_json_condition(at, json)
-  }
-  { ..request, body: condition.map(condition => Json(condition)), }
+  let check : ConditionCheck = { file: self, set, reads: true, }
+  check
+  .grpc_condition(pointer, Whole(input), json)
+  .map(normalised => JsonCondition::{
+    value: deep_copy(normalised.json),
+    expected: normalised.expected,
+  })
 }
 
 ///|
@@ -279,42 +268,7 @@ fn ConditionCheck::grpc_condition(
         .map(pattern => { json, expected: Pattern(pattern), })
     }
     if operator_key(members) is Some(first) {
-      // A condition's operator is read, as the only key of its object; a
-      // sample request's is not, and is its first key that reads as one.
-      let (key, operand) = if self.reads {
-        guard self.file.read_operator(pointer, members, InJson) is Some(read) else {
-          return None
-        }
-        read
-      } else {
-        first
-      }
-      let at = child_pointer(pointer, key)
-      if key == "$exists" {
-        guard self.reads else { return Some(literal(json)) }
-        return self.file
-          .read_exists(at, operand)
-          .map(present => { json, expected: Exists(present), })
-      }
-      let operand_place = match place {
-        Of(message, field) if key is ("$includes" | "$last") &&
-          field.label is Repeated &&
-          map_fields(self.set, field) is None => Element(message, field)
-        _ => place
-      }
-      return self
-        .grpc_condition(at, operand_place, operand)
-        .map(operand => {
-          let json = Json::object(Map([(key, operand.json)]))
-          let expected : Expected = match key {
-            "$not" => Not(operand.expected)
-            "$includes" => Includes(operand.expected)
-            "$last" => Last(operand.expected)
-            // A sample request's, which is not read.
-            _ => Scalar(json)
-          }
-          { json, expected, }
-        })
+      return self.operator_condition(pointer, place, json, members, first)
     }
   }
   match place {
@@ -333,50 +287,7 @@ fn ConditionCheck::grpc_condition(
       } noraise {
         printed => self.form_condition(pointer, message, printed)
       }
-    Of(message, field) =>
-      match map_fields(self.set, field) {
-        Some((key_field, value_field)) => {
-          guard json is Object(entries) else {
-            self.file.error(
-              pointer,
-              "must be an object: the field \{field.name} of \{message.full_name} is a map",
-            )
-            return None
-          }
-          self.map_condition(
-            pointer, message, field, key_field, value_field, entries,
-          )
-        }
-        None if field.label is Repeated => {
-          guard json is Array(items) else {
-            self.file.error(
-              pointer,
-              "must be an array: the \{field_text(field, message)} is repeated",
-            )
-            return None
-          }
-          let out = []
-          for i, item in items {
-            if self.grpc_condition(
-                child_pointer(pointer, i.to_string()),
-                Element(message, field),
-                item,
-              )
-              is Some(item) {
-              out.push(item)
-            }
-          }
-          guard out.length() == items.length() else { return None }
-          Some(array(out))
-        }
-        None =>
-          self.value_condition(
-            pointer,
-            field,
-            json,
-            "the \{field_text(field, message)} has the type \{type_text(field)}",
-          )
-      }
+    Of(message, field) => self.field_condition(pointer, message, field, json)
     Element(message, field) =>
       self.value_condition(
         pointer,
@@ -391,21 +302,139 @@ fn ConditionCheck::grpc_condition(
         json,
         "the values of the map field \{field.name} of \{message.full_name} have the type \{type_text(value_field)}",
       )
-    Data =>
-      match json {
-        Object(members) => self.data_object(pointer, members)
-        Array(items) => self.data_array(pointer, items)
-        _ =>
-          try @protobuf.printed_json_value(json) catch {
-            error => {
-              self.file.printed_error(
-                pointer, error, "it is a value of a google.protobuf.Value",
-              )
-              None
-            }
-          } noraise {
-            value => Some(literal(value))
-          }
+    Data => self.data_condition(pointer, json)
+  }
+}
+
+///|
+/// `json`, the operator object at `pointer`, whose members are `members`
+/// and whose first operator is `first`, checked and normalised at `place`,
+/// as `ConditionCheck::grpc_condition` says.
+fn ConditionCheck::operator_condition(
+  self : ConditionCheck,
+  pointer : String,
+  place : Place,
+  json : Json,
+  members : Map[String, Json],
+  first : (String, Json),
+) -> Normalised? {
+  // A condition's operator is read, as the only key of its object; a
+  // sample request's is not, and is its first key that reads as one.
+  let (key, operand) = if self.reads {
+    guard self.file.read_operator(pointer, members, InJson)
+      is Some((_, key, operand)) else {
+      return None
+    }
+    (key, operand)
+  } else {
+    first
+  }
+  let at = child_pointer(pointer, key)
+  let element = match place {
+    Of(message, field) if field.label is Repeated &&
+      map_fields(self.set, field) is None => Element(message, field)
+    _ => place
+  }
+  let (operand_place, expected) : (Place, (Expected) -> Expected) = match
+    json_operators.get(key) {
+    Some(Exists) => {
+      guard self.reads else { return Some(literal(json)) }
+      return self.file
+        .read_exists(at, operand)
+        .map(present => { json, expected: Exists(present), })
+    }
+    Some(Not) => (place, inner => Not(inner))
+    Some(Includes) => (element, inner => Includes(inner))
+    Some(Last) => (element, inner => Last(inner))
+    // Only in a sample request's message, which is not read.
+    None => (place, inner => inner)
+  }
+  self
+  .grpc_condition(at, operand_place, operand)
+  .map(operand => {
+    let json = Json::object(Map([(key, operand.json)]))
+    guard self.reads else { literal(json) }
+    { json, expected: expected(operand.expected), }
+  })
+}
+
+///|
+/// `json`, the value at `pointer` of the field `field` of `message`, checked
+/// and normalised: a map's entries, a repeated field's elements, or a
+/// singular field's value.
+fn ConditionCheck::field_condition(
+  self : ConditionCheck,
+  pointer : String,
+  message : @protobuf.MessageDescriptor,
+  field : @protobuf.FieldDescriptor,
+  json : Json,
+) -> Normalised? {
+  match map_fields(self.set, field) {
+    Some((key_field, value_field)) => {
+      guard json is Object(entries) else {
+        self.file.error(
+          pointer,
+          "must be an object: the field \{field.name} of \{message.full_name} is a map",
+        )
+        return None
+      }
+      self.map_condition(
+        pointer, message, field, key_field, value_field, entries,
+      )
+    }
+    None if field.label is Repeated => {
+      guard json is Array(items) else {
+        self.file.error(
+          pointer,
+          "must be an array: the \{field_text(field, message)} is repeated",
+        )
+        return None
+      }
+      let out = []
+      for i, item in items {
+        if self.grpc_condition(
+            child_pointer(pointer, i.to_string()),
+            Element(message, field),
+            item,
+          )
+          is Some(item) {
+          out.push(item)
+        }
+      }
+      guard out.length() == items.length() else { return None }
+      Some(array(out))
+    }
+    None =>
+      self.value_condition(
+        pointer,
+        field,
+        json,
+        "the \{field_text(field, message)} has the type \{type_text(field)}",
+      )
+  }
+}
+
+///|
+/// `json`, the value at `pointer` that a google.protobuf.Value holds,
+/// checked and normalised, as `Place::Data` says.
+fn ConditionCheck::data_condition(
+  self : ConditionCheck,
+  pointer : String,
+  json : Json,
+) -> Normalised? {
+  match json {
+    Object(members) => self.data_object(pointer, members)
+    Array(items) => self.data_array(pointer, items)
+    _ =>
+      try @protobuf.printed_json_value(json) catch {
+        error => {
+          self.file.printed_error(
+            pointer, error, "it is a value of a google.protobuf.Value",
+          )
+          None
+        }
+      } noraise {
+        value => Some(literal(value))
       }
   }
 }
@@ -541,6 +570,20 @@ fn ConditionCheck::any_condition(
     )
     return None
   }
+  self.held_condition(pointer, held, members, type_url)
+}
+
+///|
+/// `members`, the object at `pointer` that is a condition on an Any that
+/// holds a `held`, as its `@type`, `type_url`, says, checked and normalised
+/// against that type.
+fn ConditionCheck::held_condition(
+  self : ConditionCheck,
+  pointer : String,
+  held : @protobuf.MessageDescriptor,
+  members : Map[String, Json],
+  type_url : Json,
+) -> Normalised? {
   let out = [("@type", "@type", literal(type_url))]
   if held.json_form() is Fields {
     let fields : Map[String, Json] = Map([])

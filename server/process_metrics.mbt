@@ -100,74 +100,36 @@ async fn ProcessMetrics::register(
   )
   .labels([])
   .set(started_at.to_double() / 1000.0)
-  let cpu = if read_text(files.stat).bind(@usage.cpu_seconds) is Some(_) {
-    Some(
-      metrics
-      .counter(
-        "process_cpu_seconds_total",
-        help="CPU time the smock process has used, user and system, in seconds, to the hundredth of a second (utime and stime of /proc/self/stat).",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
-  let resident = if read_text(files.status).bind(@usage.resident_bytes)
-    is Some(_) {
-    Some(
-      metrics
-      .gauge(
-        "process_resident_memory_bytes",
-        help="The smock process's resident set size, in bytes (VmRSS of /proc/self/status).",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
-  let scheduling_delay = if read_text(files.schedstat).bind(
-      @usage.scheduling_delay_seconds,
-    )
-    is Some(_) {
-    Some(
-      metrics
-      .counter(
-        "smock_process_scheduling_delay_seconds_total",
-        help="How long smock's main thread, which serves every request, was ready to run but waited for a CPU, in seconds, to the nanosecond (run_delay of /proc/self/schedstat); with a CPU limit, the time the CFS quota held it back included.",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
-  let involuntary_switches = if read_text(files.status).bind(
-      @usage.involuntary_context_switches,
-    )
-    is Some(_) {
-    Some(
-      metrics
-      .counter(
-        "smock_process_involuntary_context_switches_total",
-        help="Times the kernel took the CPU from smock's main thread, which serves every request, while it could still run (nonvoluntary_ctxt_switches of /proc/self/status); with a CPU limit, the times the CFS quota held it back included.",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
-  let steal = if read_text(files.system_stat).bind(@usage.cpu_steal_seconds)
-    is Some(_) {
-    Some(
-      metrics
-      .counter(
-        "smock_node_cpu_steal_seconds_total",
-        help="CPU time the hypervisor gave to something else while the CPUs of the machine smock runs on, all of them together, had something to run, in seconds, to the hundredth of a second (steal of the cpu line of /proc/stat): the machine's, not smock's, and 0 on bare metal.",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
+  let cpu = counter_if(
+    metrics,
+    read_text(files.stat).bind(@usage.cpu_seconds) is Some(_),
+    "process_cpu_seconds_total",
+    help="CPU time the smock process has used, user and system, in seconds, to the hundredth of a second (utime and stime of /proc/self/stat).",
+  )
+  let resident = gauge_if(
+    metrics,
+    read_text(files.status).bind(@usage.resident_bytes) is Some(_),
+    "process_resident_memory_bytes",
+    help="The smock process's resident set size, in bytes (VmRSS of /proc/self/status).",
+  )
+  let scheduling_delay = counter_if(
+    metrics,
+    read_text(files.schedstat).bind(@usage.scheduling_delay_seconds) is Some(_),
+    "smock_process_scheduling_delay_seconds_total",
+    help="How long smock's main thread, which serves every request, was ready to run but waited for a CPU, in seconds, to the nanosecond (run_delay of /proc/self/schedstat); with a CPU limit, the time the CFS quota held it back included.",
+  )
+  let involuntary_switches = counter_if(
+    metrics,
+    read_text(files.status).bind(@usage.involuntary_context_switches) is Some(_),
+    "smock_process_involuntary_context_switches_total",
+    help="Times the kernel took the CPU from smock's main thread, which serves every request, while it could still run (nonvoluntary_ctxt_switches of /proc/self/status); with a CPU limit, the times the CFS quota held it back included.",
+  )
+  let steal = counter_if(
+    metrics,
+    read_text(files.system_stat).bind(@usage.cpu_steal_seconds) is Some(_),
+    "smock_node_cpu_steal_seconds_total",
+    help="CPU time the hypervisor gave to something else while the CPUs of the machine smock runs on, all of them together, had something to run, in seconds, to the hundredth of a second (steal of the cpu line of /proc/stat): the machine's, not smock's, and 0 on bare metal.",
+  )
   let cgroup = match files.cgroup_dir {
     Some(dir) => Some(register_cgroup(metrics, dir))
     None => None
@@ -193,18 +155,12 @@ async fn register_cgroup(
   dir : String,
 ) -> CgroupMetrics {
   let stat = read_text("\{dir}/cpu.stat").map(@usage.CpuStat::parse)
-  let usage = if stat is Some({ usage_usec: Some(_), .. }) {
-    Some(
-      metrics
-      .counter(
-        "smock_cgroup_cpu_usage_seconds_total",
-        help="CPU time smock's cgroup has used, in seconds, to the microsecond (usage_usec of its cpu.stat): smock's, and that of any other process in the cgroup.",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
+  let usage = counter_if(
+    metrics,
+    stat is Some({ usage_usec: Some(_), .. }),
+    "smock_cgroup_cpu_usage_seconds_total",
+    help="CPU time smock's cgroup has used, in seconds, to the microsecond (usage_usec of its cpu.stat): smock's, and that of any other process in the cgroup.",
+  )
   let cfs = stat
     is Some(
       {
@@ -214,56 +170,57 @@ async fn register_cgroup(
         ..
       }
     )
-  let periods = if cfs {
-    Some(
-      metrics
-      .counter(
-        "smock_cgroup_cpu_periods_total",
-        help="CFS periods that have elapsed while smock's cgroup had something to run, under its CPU quota (nr_periods of its cpu.stat). A CPU limit in Kubernetes has periods of 100 ms.",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
-  let throttled_periods = if cfs {
-    Some(
-      metrics
-      .counter(
-        "smock_cgroup_cpu_throttled_periods_total",
-        help="CFS periods in which smock's cgroup used up its CPU quota and was held back until the next one (nr_throttled of its cpu.stat).",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
-  let throttled = if cfs {
-    Some(
-      metrics
-      .counter(
-        "smock_cgroup_cpu_throttled_seconds_total",
-        help="How long the CPU quota held smock's cgroup back, in seconds (throttled_usec of its cpu.stat).",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
-  let memory_peak = if read_text("\{dir}/memory.peak").bind(@usage.memory_peak)
-    is Some(_) {
-    Some(
-      metrics
-      .gauge(
-        "smock_cgroup_memory_peak_bytes",
-        help="The most memory smock's cgroup has used since it was made, in bytes (its memory.peak): all that its memory.max limits, socket buffers and page cache included.",
-      )
-      .labels([]),
-    )
-  } else {
-    None
-  }
+  let periods = counter_if(
+    metrics,
+    cfs,
+    "smock_cgroup_cpu_periods_total",
+    help="CFS periods that have elapsed while smock's cgroup had something to run, under its CPU quota (nr_periods of its cpu.stat). A CPU limit in Kubernetes has periods of 100 ms.",
+  )
+  let throttled_periods = counter_if(
+    metrics,
+    cfs,
+    "smock_cgroup_cpu_throttled_periods_total",
+    help="CFS periods in which smock's cgroup used up its CPU quota and was held back until the next one (nr_throttled of its cpu.stat).",
+  )
+  let throttled = counter_if(
+    metrics,
+    cfs,
+    "smock_cgroup_cpu_throttled_seconds_total",
+    help="How long the CPU quota held smock's cgroup back, in seconds (throttled_usec of its cpu.stat).",
+  )
+  let memory_peak = gauge_if(
+    metrics,
+    read_text("\{dir}/memory.peak").bind(@usage.memory_peak) is Some(_),
+    "smock_cgroup_memory_peak_bytes",
+    help="The most memory smock's cgroup has used since it was made, in bytes (its memory.peak): all that its memory.max limits, socket buffers and page cache included.",
+  )
   { dir, usage, periods, throttled_periods, throttled, memory_peak, }
+}
+
+///|
+/// Registers the counter `name` in `metrics`, when smock can read what it
+/// counts now: when it is `readable`.
+fn counter_if(
+  metrics : @metrics.Registry,
+  readable : Bool,
+  name : String,
+  help~ : String,
+) -> @metrics.CounterSeries? {
+  guard readable else { return None }
+  Some(metrics.counter(name, help~).labels([]))
+}
+
+///|
+/// Registers the gauge `name` in `metrics`, on the condition of
+/// `counter_if`.
+fn gauge_if(
+  metrics : @metrics.Registry,
+  readable : Bool,
+  name : String,
+  help~ : String,
+) -> @metrics.GaugeSeries? {
+  guard readable else { return None }
+  Some(metrics.gauge(name, help~).labels([]))
 }
 
 ///|

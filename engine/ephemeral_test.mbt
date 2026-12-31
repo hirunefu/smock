@@ -80,6 +80,7 @@ fn Harness::brief(
   let body = match outcome.plan.body {
     Bytes(body) => @utf8.decode_lossy(body)
     Events(_) => "(events)"
+    Grpc(_) => "(gRPC)"
   }
   "\{outcome.plan.status} \{body} (\{matched_id(outcome).unwrap_or("no Stub")})"
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the release benchmark on GKE Autopilot, end to end, before an
-# integration branch is merged into main (docs/merging-into-main.md):
+# Runs the release benchmark on GKE Autopilot, end to end, before a release
+# (docs/releasing.md):
 #
 # 1. checks, reading only: the tools, the project, the APIs it needs, the
 #    quotas of the region that the run's nodes draw on (vCPUs, boot disks,
@@ -1822,7 +1822,7 @@ else
     say "compare two samples with: python3 bench/compare.py $out/samples/1-${variants[0]} $out/samples/1-${variants[1]}"
   else
     say "results: $out (summary.md, summary.json, conditions.json, raw/)"
-    say "compare them with the previous pre-merge run's: python3 bench/compare.py <previous> $out"
+    say "compare them with the previous release's: python3 bench/compare.py <previous> $out"
   fi
 fi
 if [ ${#problems[@]} -gt 0 ]; then

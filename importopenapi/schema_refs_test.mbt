@@ -730,14 +730,13 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // end of its chain of `$ref`s, only the `$ref`s that lead to `false` are
   // followed, on the same terms, and no problem of it is reported, a
   // `$dynamicRef` beside one of them included" (References and bundling;
-  // the maintainer's fifty-fifth round of #275's answers, point 33, #480):
-  // `oneOf` and `anyOf` skip `false`, "as written or named by a `$ref`"
-  // (Composed schemas). So in 3.1 and 3.2, a branch whose $ref names Never,
-  // beside a `$dynamicRef` of its own or through DN, which has one beside
-  // its $ref, gives no problem, and the next branch is taken. In `allOf`
-  // the same schemas are merged, and there each `$dynamicRef` "is an error"
-  // at its place (Identifiers; the test of $dynamicRef above pins it), so
-  // nothing is written. In 3.0, the keywords beside a $ref are ignored
+  // #480): `oneOf` and `anyOf` skip `false`, "as written or named by a
+  // `$ref`" (Composed schemas). So in 3.1 and 3.2, a branch whose $ref names
+  // Never, beside a `$dynamicRef` of its own or through DN, which has one
+  // beside its $ref, gives no problem, and the next branch is taken. In
+  // `allOf` the same schemas are merged, and there each `$dynamicRef` "is an
+  // error" at its place (Identifiers; the test of $dynamicRef above pins it),
+  // so nothing is written. In 3.0, the keywords beside a $ref are ignored
   // (Keywords beside a $ref): no branch gives a problem, and in `allOf`
   // Never leaves no value, which "as the whole body [...] gives an empty
   // body" (Samples from schemas).
@@ -785,15 +784,14 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // The item goes on: "But when one of the `$ref`s that lead to that schema
   // or to `false` lies under a `$id` inside a document, or in 3.1 and 3.2
   // beside one, the branch is taken, and its problems are reported, the
-  // `$id` among them, as below" (points 33, 46 and 53 of the same round,
-  // #480). Below, "a `$id` inside a document is an error, at the `$id`,
-  // when a `$ref` lies under it or beside it" (References and bundling),
-  // and an error means nothing is written (Problems and exit codes). So in
-  // 3.1 and 3.2: a `$id` beside the branch's $ref to Never, or beside FI's,
-  // or above the branch, in the schema that holds the `oneOf`, is an error;
-  // beside a `$dynamicRef` too, whose error then comes first, by the order
-  // sentence of Sampler::branch_target's doc comment (quoted further down
-  // in this test; confirmed in point 31 of the same round).
+  // `$id` among them, as below" (#480). Below, "a `$id` inside a document is
+  // an error, at the `$id`, when a `$ref` lies under it or beside it"
+  // (References and bundling), and an error means nothing is written
+  // (Problems and exit codes). So in 3.1 and 3.2: a `$id` beside the branch's
+  // $ref to Never, or beside FI's, or above the branch, in the schema that
+  // holds the `oneOf`, is an error; beside a `$dynamicRef` too, whose error
+  // then comes first, by the order sentence of Sampler::branch_target's doc
+  // comment (quoted further down in this test).
   // In 3.0, a `$id` and a `$dynamicRef` beside a $ref are ignored with the
   // other fields there (Keywords beside a $ref), so the first three
   // branches are `false`, skipped with no problem, and the next one is
@@ -856,11 +854,10 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // with no problem. In 3.0, M's and FI's `$id`s, beside their $refs, are
   // ignored, and so is the allOf beside the branch's $ref (Keywords beside
   // a $ref): those branches are skipped, and the next one is taken.
-  // Composed schemas points to the sentence for both kinds (point 53): "A
-  // `$id` above or beside a `$ref` that leads to that schema can make the
-  // branch taken all the same", and `oneOf` and `anyOf` skip `false`
-  // "unless a `$id` above or beside a `$ref` that leads to it makes them
-  // take it".
+  // Composed schemas points to the sentence for both kinds: "A `$id` above or
+  // beside a `$ref` that leads to that schema can make the branch taken all
+  // the same", and `oneOf` and `anyOf` skip `false` "unless a `$id` above or
+  // beside a `$ref` that leads to it makes them take it".
   let along_ids =
     #|{
     #|  "Null": { "type": "null" },
@@ -921,20 +918,19 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // The `$ref`s that lead to that schema are not its own: "its `$ref` is
   // not followed, so nothing that `$ref` names is read" (Composed schemas),
   // and "a `$ref` under or beside a `$id`" is "no error any more in the
-  // schema at which a branch's chain now stops" (CHANGELOG, point 32 of the
-  // same round). So in 3.1 and 3.2, a branch whose $ref names Y5, only null
-  // by its own `type`, with a `$id` beside its $ref to Str, is skipped with
-  // no problem, and so is the same schema written as the branch, "a `oneOf`
-  // or `anyOf` branch that is only null by its own keywords" (References
-  // and bundling's list of parts that are not read): the next branch is
-  // taken. An `anyOf` branch whose $ref names Y6, only null by its own
-  // `type`, whose $ref to Str lies under H6's `$id`, is skipped too: the
-  // one $ref that leads to Y6, the branch's, lies under no `$id`. In 3.0,
-  // the keywords beside a $ref are ignored, the `$id` and the `type` among
-  // them (Keywords beside a $ref), so the first two branches are Str, which
-  // gives "string" (Samples from schemas), and Y6 is Str too: its $ref lies
-  // under H6's `$id`, which is "an error, at the `$id`" (References and
-  // bundling), so nothing is written.
+  // schema at which a branch's chain now stops" (CHANGELOG). So in 3.1 and
+  // 3.2, a branch whose $ref names Y5, only null by its own `type`, with a
+  // `$id` beside its $ref to Str, is skipped with no problem, and so is the
+  // same schema written as the branch, "a `oneOf` or `anyOf` branch that is
+  // only null by its own keywords" (References and bundling's list of parts
+  // that are not read): the next branch is taken. An `anyOf` branch whose
+  // $ref names Y6, only null by its own `type`, whose $ref to Str lies under
+  // H6's `$id`, is skipped too: the one $ref that leads to Y6, the branch's,
+  // lies under no `$id`. In 3.0, the keywords beside a $ref are ignored, the
+  // `$id` and the `type` among them (Keywords beside a $ref), so the first
+  // two branches are Str, which gives "string" (Samples from schemas), and Y6
+  // is Str too: its $ref lies under H6's `$id`, which is "an error, at the
+  // `$id`" (References and bundling), so nothing is written.
   let own_ids =
     #|{
     #|  "Str": { "type": "string" },
@@ -974,15 +970,15 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   )
   // "Inside a document" leaves out a `$id` at the root of a document: "So
   // is a `$id` at the root of a document, the one given or another file"
-  // ignored (Identifiers; points 46 and 53). So in rounds, as the CLI
-  // converts, with a `$id` at the root of the root document and of each
-  // other file: a branch whose $ref names S in o2.json, whose $ref names
-  // N, `false`, or T, whose $ref names Z, which is only null, and a branch
-  // whose $ref names o3.json or o3n.json, whose root holds a `$id` beside a
-  // $ref to the root document's Never or Null, are skipped once the file
-  // is read, and the next branch is taken: true, in every version. In
-  // o4.json, the same schemas lie under the `$id` of `x`, inside the
-  // document, which is an error at it, so nothing is written.
+  // ignored (Identifiers). So in rounds, as the CLI converts, with a `$id` at
+  // the root of the root document and of each other file: a branch whose $ref
+  // names S in o2.json, whose $ref names N, `false`, or T, whose $ref names
+  // Z, which is only null, and a branch whose $ref names o3.json or o3n.json,
+  // whose root holds a `$id` beside a $ref to the root document's Never or
+  // Null, are skipped once the file is read, and the next branch is taken:
+  // true, in every version. In o4.json, the same schemas lie under the `$id`
+  // of `x`, inside the document, which is an error at it, so nothing is
+  // written.
   let identified_at = fn(openapi : String, branch : String) {
     (
       $|openapi: \{openapi}
@@ -1157,8 +1153,7 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // ... counts as only null too" (Composed schemas). X's `type: "null"`
   // comes before Str's `type: string`, and the first `type` wins. A branch
   // that is only null by its own keywords is skipped as only null before
-  // its $ref is followed (the maintainer's fifty-fifth round of #275's
-  // answers, point 9), so the `false` that its $ref names is not read, and
+  // its $ref is followed, so the `false` that its $ref names is not read, and
   // when every branch is only null, the sample is null (Composed schemas).
   let along =
     #|{
@@ -1188,9 +1183,9 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // A schema along the chain at which the keywords read so far are only
   // null, as Y's `type: "null"` makes them here, is decided as that schema
   // would be written in place as the branch, which is skipped before its
-  // $ref is followed (point 9). So the chain ends there: its $ref is not
-  // followed, and other.json, a file under --ref-dir that it names and
-  // that is not given, is not asked for (Composed schemas).
+  // $ref is followed. So the chain ends there: its $ref is not followed, and
+  // other.json, a file under --ref-dir that it names and that is not given,
+  // is not asked for (Composed schemas).
   let file =
     #|{
     #|  "Y": { "type": "null", "$ref": "other.json#/S" }
@@ -1210,8 +1205,7 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   )
   // In rounds, as the CLI converts: "its `$ref` is not followed, so
   // nothing that `$ref` names is read, a file included, once the files
-  // along the chain are read" (Composed schemas; the maintainer's
-  // fifty-fifth round of #275's answers, point 48, #480). Until then, "the
+  // along the chain are read" (Composed schemas; #480). Until then, "the
   // branch is read as if it were taken" (References and bundling). Here
   // the branch's chain passes through a.json, whose W names the root's Y,
   // which is only null and whose $ref names c.json, and an allOf beside
@@ -1364,18 +1358,16 @@ test "oneOf and anyOf skip a branch whose $ref names a schema that is only null 
   // or at a $id above that $ref or beside it, comes after the errors of the
   // `$dynamicRef`s beside the chain's $refs, the branch's included, unless
   // it was reported already or is a document-level problem, as a file that
-  // cannot be read is" (Sampler::branch_target's doc comment, as the
-  // maintainer's fifty-fifth round of #275's answers had it say,
-  // 2026-12-06, point 24, #480: the `$dynamicRef` error first, then the
-  // error where the chain stops). Each is an error at its own place:
-  // `$dynamicRef` (Identifiers; its place is pinned by the test of
-  // $dynamicRef above), "a reference to a part the document does not
-  // have", at the $ref, and a $id "when a $ref lies under it or beside it",
-  // at the $id (References and bundling); so nothing is written (Problems
-  // and exit codes). Here the chain stops at a $ref that names nothing,
-  // the branch's own or D's, each beside a `$dynamicRef`; and at a $ref
-  // under a $id, beside it in the branch or above it in U, after the
-  // branch's `$dynamicRef`. None of these errors was reported before, and
+  // cannot be read is" (Sampler::branch_target's doc comment; #480: the
+  // `$dynamicRef` error first, then the error where the chain stops). Each is
+  // an error at its own place: `$dynamicRef` (Identifiers; its place is
+  // pinned by the test of $dynamicRef above), "a reference to a part the
+  // document does not have", at the $ref, and a $id "when a $ref lies under
+  // it or beside it", at the $id (References and bundling); so nothing is
+  // written (Problems and exit codes). Here the chain stops at a $ref that
+  // names nothing, the branch's own or D's, each beside a `$dynamicRef`; and
+  // at a $ref under a $id, beside it in the branch or above it in U, after
+  // the branch's `$dynamicRef`. None of these errors was reported before, and
   // none is document-level. No user document promises this order.
   let stops =
     #|{

@@ -147,10 +147,8 @@ let starts : Array[Bytes] = [
 
 ///|
 /// The seed of the property that random garbage is parsed the same way
-/// however it is split. The tests run with it on every push, in mutation
-/// runs and in kill confirmations, so a failure reproduces. Each week,
-/// `scripts/random-seeds.py` writes a random seed here in a working copy and
-/// prints it (CONTRIBUTING.md, "Seeds").
+/// however it is split. Every run of the tests uses it, so a failure
+/// reproduces.
 const GARBAGE_SEED : UInt64 = 3347435453365427818
 
 ///|

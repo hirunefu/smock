@@ -6,10 +6,8 @@
 
 ///|
 /// The seed of the property that responses read as RFC 9112 defines them
-/// give the status, fields and body they were written with. The tests run
-/// with it on every push, in mutation runs and in kill confirmations, so a
-/// failure reproduces. Each week, `scripts/random-seeds.py` writes a random
-/// seed here in a working copy and prints it (CONTRIBUTING.md, "Seeds").
+/// give the status, fields and body they were written with. Every run of the
+/// tests uses it, so a failure reproduces.
 const RESPONSE_SEED : UInt64 = 14307300340560152372
 
 ///|

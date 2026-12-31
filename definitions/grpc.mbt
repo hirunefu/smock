@@ -2,100 +2,15 @@
 // Descriptor set, as `/helloworld.Greeter/SayHello` names `SayHello` of the
 // service `helloworld.Greeter`. It is an ordinary Stub that carries its
 // method. HTTP requests never match it, and it is shadowed only by gRPC
-// Stubs. It is checked against its method's types when the files load,
-// the fields that make no sense on it, and those the branch cannot serve
-// yet, are refused, and its static replies are encoded with its output
-// type.
+// Stubs. It is checked against its method's types when the files load, and
+// the fields that make no sense on it are refused. Its replies are in
+// grpc_reply.mbt, and its `json` condition in grpc_conditions.mbt.
 
 ///|
-/// The Descriptor sets that the Mocks of the parsed files name, each decoded
-/// once, so that a Stub of a Mock declared in any file, earlier or later,
-/// knows its Mock's set before it is read.
-priv struct DeclaredSets {
-  /// Each set that a Mock names and that is in the body-file subdirectory,
-  /// by its path there: decoded, or the error that stopped it. A set that
-  /// several Mocks name is decoded once.
-  by_path : Map[String, DecodedSet]
-  /// The set of each Mock whose set decodes, by the Mock's name. When two
-  /// Mocks have one name, which is a problem, the first one's.
-  by_mock : Map[String, @protobuf.DescriptorSet]
-}
-
-///|
-/// A body file read as a Descriptor set.
-priv enum DecodedSet {
-  Decoded(@protobuf.DescriptorSet)
-  /// It does not decode, or is not a self-contained set, for these
-  /// reasons.
-  NotASet(@protobuf.DescriptorSetError)
-}
-
-///|
-/// No Descriptor sets, for Stubs read without the Definition files' Mocks,
-/// such as an Ephemeral Stub.
-let no_declared_sets : DeclaredSets = { by_path: Map([]), by_mock: Map([]), }
-
-///|
-/// The Descriptor sets that the Mocks of `files` name, from `body_files`.
-/// A Mock whose `grpc.descriptorSet` is not a path to a body file names
-/// none here: `File::read_mock` reports why.
-fn declared_sets(
-  files : Array[(String, Result[Map[String, Json], Diagnostic])],
-  body_files : Map[String, Bytes],
-) -> DeclaredSets {
-  let sets = { by_path: Map([]), by_mock: Map([]), }
-  for file in files {
-    guard file.1 is Ok(top) && top.get("mocks") is Some(Array(mocks)) else {
-      continue
-    }
-    for mock in mocks {
-      guard mock is Object(mock) &&
-        mock.get("name") is Some(String(name)) &&
-        mock.get("grpc") is Some(Object(grpc)) &&
-        grpc.get("descriptorSet") is Some(String(path)) &&
-        is_inside(path) &&
-        body_files.get(path) is Some(bytes) else {
-        continue
-      }
-      let decoded = match sets.by_path.get(path) {
-        Some(decoded) => decoded
-        None => {
-          let decoded = decode_set(bytes)
-          sets.by_path[path] = decoded
-          decoded
-        }
-      }
-      if decoded is Decoded(set) && !sets.by_mock.contains(name) {
-        sets.by_mock[name] = set
-      }
-    }
-  }
-  sets
-}
-
-///|
-/// `bytes` read as a Descriptor set, or the error that stops it.
-fn decode_set(bytes : Bytes) -> DecodedSet {
-  Decoded(@protobuf.read_descriptor_set(bytes)) catch {
-    err => NotASet(err)
-  }
-}
-
-///|
-/// Whether `path`, relative to the body-file subdirectory, stays inside it:
-/// its names are not empty, and none starts with `.`, as smock skips such
-/// files.
-fn is_inside(path : String) -> Bool {
-  path.split("/").all(name => !name.is_empty() && !name.has_prefix("."))
-}
-
-///|
-/// The method a Stub's exact path names in a Descriptor set, with its name
-/// as the path gives it.
+/// The method a Stub's exact path names in a Descriptor set.
 priv struct NamedMethod {
-  /// The path without its leading `/`, such as
-  /// `helloworld.Greeter/SayHello`.
-  name : String
+  /// The path, such as `/helloworld.Greeter/SayHello`.
+  path : String
   /// The method, as the set declares it.
   rpc : @protobuf.MethodDescriptor
   /// The set.
@@ -106,39 +21,76 @@ priv struct NamedMethod {
 /// The method that `stub`, a Stub as written, names in its Mock's set, if
 /// it is a gRPC Stub: its `mock` names a Mock with a set, and its exact
 /// `request.path` names a method of it: `/`, a service's full name, `/`
-/// and the name of one of its methods. A CRUD Stub is never one: it has no
-/// request path.
+/// and the name of one of its methods.
 fn File::grpc_method_of(self : File, stub : Map[String, Json]) -> NamedMethod? {
-  guard !stub.contains("crud") &&
-    stub.get("mock") is Some(String(mock)) &&
+  guard stub.get("mock") is Some(String(mock)) &&
     self.sets.by_mock.get(mock) is Some(set) &&
     stub.get("request") is Some(Object(request)) &&
     request.get("path") is Some(String(path)) &&
     set.find_method(path) is Some(rpc) else {
     return None
   }
-  Some({ name: path[1:].to_owned(), rpc, set, })
+  Some({ path, rpc, set, })
 }
 
 ///|
-/// The types of a gRPC Stub's method that gRPC Stubs serve, as
-/// `File::check_grpc_stub` finds them.
-priv struct ServedTypes {
-  /// The input type, when it is served: the Stub's `json` condition is
-  /// checked against it.
-  input : @protobuf.MessageDescriptor?
-  /// The output type, when it is served: the Stub's static replies are
-  /// encoded with it.
-  output : @protobuf.MessageDescriptor?
+/// Reads a gRPC Stub.
+priv struct GrpcReader {
+  named : NamedMethod
+  /// Its responses are finished once the output type of its method is known
+  /// to be served.
+  ordinary : OrdinaryReader[(@protobuf.MessageDescriptor?) -> GrpcResponse]
+  /// Its `json` condition and the JSON Pointer of it, read once the input
+  /// type of its method is known to be served.
+  mut json_condition : (String, Json)?
+}
+
+///|
+fn GrpcReader::new(stub : WrittenStub, named : NamedMethod) -> GrpcReader {
+  {
+    named,
+    ordinary: OrdinaryReader::new(stub, (at, json) => {
+      stub.read_grpc_response(at, json, named.set)
+    }),
+    json_condition: None,
+  }
+}
+
+///|
+impl KindReader for GrpcReader with fn read(self, key, value, at) {
+  guard key == "request" else { return self.ordinary.read(key, value, at) }
+  let file = self.ordinary.stub.file
+  self.ordinary.request = file.read_conditions(at, value, (at, json) => {
+    self.json_condition = Some((at, json))
+    None
+  })
+  true
+}
+
+///|
+impl KindReader for GrpcReader with fn serves(self) {
+  let { named: { rpc, set, .. } as named, ordinary, json_condition, } = self
+  let { file, pointer, members, .. } = ordinary.stub
+  let served = file.check_grpc_stub(pointer, members, named)
+  // Its exact conditions on binary metadata are matched as a call's values
+  // reach the Stubs, without their padding.
+  let request = unpadded_conditions(ordinary.request)
+  ordinary.request = match json_condition {
+    Some((at, json)) => {
+      let condition = file.read_grpc_condition(at, json, set, served.input)
+      { ..request, body: condition.map(condition => Json(condition)), }
+    }
+    None => request
+  }
+  Grpc(ordinary.serves(finish => finish(served.output)), rpc~)
 }
 
 ///|
 /// Checks the gRPC Stub `stub`, at `pointer`, against `named`, the method
 /// its exact path names. Its fields must make sense on a gRPC Stub, as
-/// `File::refuse_fields` says. The method must be unary. Its input type
-/// must be served, as `File::check_input` says, and its output type, as
-/// `File::check_output` says. Returns each of them that is served, and
-/// neither for a streaming method.
+/// `File::refuse_fields` says. The method must be unary, and its input type
+/// and its output type must be served, as `File::check_reaching` says.
+/// Returns each of them that is served, and neither for a streaming method.
 fn File::check_grpc_stub(
   self : File,
   pointer : String,
@@ -157,19 +109,19 @@ fn File::check_grpc_stub(
   if streaming is Some(streaming) {
     self.error(
       path,
-      "the method \{named.name} is \{streaming}, and smock serves only unary methods: streaming methods are planned for R3",
+      "the method \{named.path[1:]} is \{streaming}, and smock serves only unary methods: streaming methods are planned for R3",
     )
     return { input: None, output: None, }
   }
   let input = named.set.input_of(rpc)
   let output = named.set.output_of(rpc)
   {
-    input: if self.check_input(path, named.set, input) {
+    input: if self.check_reaching(path, "input", named.set, input) {
       Some(input)
     } else {
       None
     },
-    output: if self.check_output(path, named.set, output) {
+    output: if self.check_reaching(path, "output", named.set, output) {
       Some(output)
     } else {
       None
@@ -178,269 +130,14 @@ fn File::check_grpc_stub(
 }
 
 ///|
-/// The reply message of `json`, a gRPC Stub's response at `pointer`,
-/// encoded with `output`, a type of `set`: its `json`, read as ProtoJSON,
-/// or an empty message without one. `None` for a templated response, whose
-/// message is encoded once rendered, and for a reply that is not a message
-/// of the type, which is reported at the JSON Pointer of the value at
-/// fault.
-fn File::encode_reply(
-  self : File,
-  pointer : String,
-  json : Json,
-  set : @protobuf.DescriptorSet,
-  output : @protobuf.MessageDescriptor,
-) -> EncodedMessage? {
-  guard json is Object(response) else { return None }
-  if response.get("template") is Some(True) {
-    return None
-  }
-  let message = match response.get("json") {
-    Some(json) =>
-      set.encode_json(output, json) catch {
-        EncodeError(pointer=at, message~) => {
-          self.error(child_pointer(pointer, "json") + at, message)
-          return None
-        }
-      }
-    None => b""
-  }
-  Some({ output, message, })
-}
-
-///|
-/// Reports at `pointer`, a gRPC Stub's path, what gRPC Stubs do not serve
-/// of `output`, the output type of its method, a message of `set`, and of
-/// each type it reaches, as `File::check_reaching` says.
-/// Returns whether every type it reaches is served.
-fn File::check_output(
-  self : File,
-  pointer : String,
-  set : @protobuf.DescriptorSet,
-  output : @protobuf.MessageDescriptor,
-) -> Bool {
-  self.check_reaching(pointer, "output", set, output)
-}
-
-///|
-/// Reports at `pointer` what gRPC Stubs do not serve of `top`, a message of
-/// `set` that a gRPC Stub sends as its `side` type, such as `output` or
-/// `detail`, and of each type it reaches through its fields and the
-/// extensions that extend it, each once, a map's values included: what
-/// `File::check_reached` and `File::check_field` refuse. Every other field
-/// is served, groups and the well-known types included, as
-/// `File::check_input` words its problems. Returns whether every type it
-/// reaches is served.
-fn File::check_reaching(
-  self : File,
-  pointer : String,
-  side : String,
-  set : @protobuf.DescriptorSet,
-  top : @protobuf.MessageDescriptor,
-) -> Bool {
-  let mut served = true
-  let seen : Set[String] = Set([top.full_name])
-  let pending = [top]
-  while pending.pop() is Some(message) {
-    if !self.check_reached(pointer, side, top, message) {
-      served = false
-      continue
-    }
-    let reached_types = []
-    for field in fields_and_extensions(message) {
-      if !self.check_field(pointer, side, top, field, set, seen) {
-        served = false
-        continue
-      }
-      // A map field reaches the type of its values.
-      let value = match set.message_of(field) {
-        Some(entry) if entry.map_entry =>
-          entry.find_field_by_number(2).unwrap_or(field)
-        _ => field
-      }
-      if set.message_of(value) is Some(type_) && !seen.contains(type_.full_name) {
-        seen.add(type_.full_name)
-        reached_types.push(type_)
-      }
-    }
-    // The types this one reaches are checked next, in the order of its
-    // fields.
-    for i = reached_types.length() - 1; i >= 0; i = i - 1 {
-      pending.push(reached_types[i])
-    }
-  }
-  served
-}
-
-///|
-/// Reports at `pointer`, a gRPC Stub's path or a detail's `@type`, why
-/// `message`, `top`, the `side` type of the Stub, such as the input type of
-/// its method or the type of a detail, or a message type it reaches, is
-/// not served, and returns whether it is, as far as the type itself goes:
-/// a type of an editions file, or one that an extension declared in an
-/// editions file extends, comes in a later spec; and a MessageSet is not
-/// served, since its extensions use another wire form. Its fields and the
-/// extensions that extend it are checked by the caller.
-fn File::check_reached(
-  self : File,
-  pointer : String,
-  side : String,
-  top : @protobuf.MessageDescriptor,
-  message : @protobuf.MessageDescriptor,
-) -> Bool {
-  let reached = message.full_name != top.full_name
-  let it = if reached {
-    "\{message.full_name}, a type it reaches,"
-  } else {
-    "it"
-  }
-  if message.syntax is Editions {
-    let defines = if reached {
-      "\{message.full_name}, a type it reaches"
-    } else {
-      "it"
-    }
-    self.error(
-      pointer,
-      "the \{side} type \{top.full_name} is not served yet: \{message.file_name}, which defines \{defines}, is an editions file, and editions come in a later spec",
-    )
-    return false
-  }
-  if message.message_set_wire_format {
-    self.error(
-      pointer,
-      "the \{side} type \{top.full_name} is not served: \{it} is a MessageSet, whose extensions use another wire form, and smock serves no MessageSet types",
-    )
-    return false
-  }
-  for extension in message.extended_by() {
-    if extension.syntax is Editions {
-      let of = if reached {
-        "\{message.full_name}, a type it reaches,"
-      } else {
-        "it,"
-      }
-      self.error(
-        pointer,
-        "the \{side} type \{top.full_name} is not served yet: \{extension.file_name}, which declares \{extension.full_name}, an extension of \{of} is an editions file, and editions come in a later spec",
-      )
-      return false
-    }
-  }
-  true
-}
-
-///|
-/// Reports at `pointer`, a gRPC Stub's path or a detail's `@type`, why
-/// `field`, a field of `top`, the `side` type of the Stub, or of a message
-/// type of `set` it reaches, or an extension that extends one, is not
-/// served, and returns whether it is, as far as its kind goes: an enum of
-/// an editions file, a map's values included, comes in a later spec. An
-/// enum is reported once, as `seen`, the full names of the types reached
-/// so far, says.
-fn File::check_field(
-  self : File,
-  pointer : String,
-  side : String,
-  top : @protobuf.MessageDescriptor,
-  field : @protobuf.FieldDescriptor,
-  set : @protobuf.DescriptorSet,
-  seen : Set[String],
-) -> Bool {
-  // A map field reaches the type of its values.
-  let value = match set.message_of(field) {
-    Some(entry) if entry.map_entry =>
-      entry.find_field_by_number(2).unwrap_or(field)
-    _ => field
-  }
-  guard set.enum_of(value) is Some(type_) && type_.syntax is Editions else {
-    return true
-  }
-  if !seen.contains(type_.full_name) {
-    seen.add(type_.full_name)
-    self.error(
-      pointer,
-      "the \{side} type \{top.full_name} is not served yet: \{type_.file_name}, which defines \{type_.full_name}, a type it reaches, is an editions file, and editions come in a later spec",
-    )
-  }
-  false
-}
-
-///|
-/// Reports at `pointer`, a gRPC Stub's path, what gRPC Stubs do not serve
-/// of `input`, the input type of its method, a message of `set`, and of
-/// each type it reaches through its fields and the extensions that extend
-/// it, a map's values included, each once: what `File::check_reached` and
-/// `File::check_field` refuse. Every other field or extension is served,
-/// singular or repeated, a map or in a oneof: one of any scalar type, of an
-/// enum, or of a message or a group, which is checked in turn, the
-/// well-known types included. Returns whether every type it reaches is
-/// served.
-fn File::check_input(
-  self : File,
-  pointer : String,
-  set : @protobuf.DescriptorSet,
-  input : @protobuf.MessageDescriptor,
-) -> Bool {
-  let mut served = true
-  let seen : Set[String] = Set([input.full_name])
-  let pending = [input]
-  while pending.pop() is Some(message) {
-    if !self.check_reached(pointer, "input", input, message) {
-      served = false
-      continue
-    }
-    let reached_types = []
-    for field in fields_and_extensions(message) {
-      if !self.check_field(pointer, "input", input, field, set, seen) {
-        served = false
-        continue
-      }
-      // A map's values are checked as the field's own values are.
-      let value = match set.message_of(field) {
-        Some(entry) if field.label is Repeated && entry.map_entry =>
-          entry.find_field_by_number(2).unwrap_or(field)
-        _ => field
-      }
-      if set.message_of(value) is Some(type_) && !seen.contains(type_.full_name) {
-        seen.add(type_.full_name)
-        reached_types.push(type_)
-      }
-    }
-    // The types this one reaches are checked next, in the order of its
-    // fields.
-    for i = reached_types.length() - 1; i >= 0; i = i - 1 {
-      pending.push(reached_types[i])
-    }
-  }
-  served
-}
-
-///|
-/// The fields of `message`, then the extensions of its set that extend it,
-/// which a message of the type may hold as it holds its fields.
-fn fields_and_extensions(
-  message : @protobuf.MessageDescriptor,
-) -> Array[@protobuf.FieldDescriptor] {
-  let all = []
-  for field in message.fields {
-    all.push(field)
-  }
-  for extension in message.extended_by() {
-    all.push(extension)
-  }
-  all
-}
-
-///|
 /// Reports each member of the gRPC Stub `stub`, at `pointer`, that a gRPC
 /// Stub cannot give. It may give `id`, `mock`, `priority`, `scenario`,
 /// `variables`, `dataWrites`, `fault`, `request.method` when it is `POST`,
 /// `request.path`, `request.headers`, a `json` body condition, and
 /// `headers`, `json`, `grpc`, `template` and `weight` in a reply. `query`,
-/// `cookies`, every other body condition, another method, and a reply's
-/// `status`, `body`, `bodyFile`, `events` and `llm` make no sense on a gRPC
-/// Stub (`File::refuse_reply`). A member that no Stub has is reported as
+/// `cookies`, every other body condition of `body_kinds`, another method,
+/// and a reply's `status` and every other body (`File::refuse_reply`) make
+/// no sense on a gRPC Stub. A member that no Stub has is reported as
 /// unknown where it is read, and a method that is not an HTTP token as
 /// such.
 fn File::refuse_fields(
@@ -459,12 +156,6 @@ fn File::refuse_fields(
               self.error(
                 field, "must be POST on a gRPC Stub, or left out: a gRPC call is always a POST",
               )
-            ("query", _) =>
-              self.no_sense(field, "a gRPC call's path has no query")
-            ("cookies", _) =>
-              self.no_sense(
-                field, "a gRPC call sends metadata, which headers conditions match, not cookies",
-              )
             ("body", String(_)) =>
               self.error(
                 field,
@@ -472,11 +163,14 @@ fn File::refuse_fields(
               )
             ("body", Object(body)) =>
               for kind, _ in body {
-                if kind is ("pattern" | "form" | "xml") {
+                if kind != "json" && body_kinds.contains(kind) {
                   self.no_sense(child_pointer(field, kind), matched_as_json)
                 }
               }
-            _ => ()
+            _ =>
+              if request_members.get(name) is Some(Some(why)) {
+                self.no_sense(field, why)
+              }
           }
         }
       ("response", Object(response)) => self.refuse_reply(at, response)
@@ -497,34 +191,15 @@ let matched_as_json : String = "a call's message is matched as JSON, with a json
 
 ///|
 /// Reports each member of `response`, a reply of a gRPC Stub at `pointer`,
-/// that it cannot give: `status`, `body`, `bodyFile`, `events` and `llm`,
-/// which make no sense on a gRPC Stub. It may give `headers`, its initial
-/// metadata, `json`, `grpc`, `template` and `weight`.
+/// that it cannot give, as `response_members` says.
 fn File::refuse_reply(
   self : File,
   pointer : String,
   response : Map[String, Json],
 ) -> Unit {
   for name, _ in response {
-    let field = child_pointer(pointer, name)
-    match name {
-      "status" =>
-        self.no_sense(
-          field, "a gRPC reply's HTTP status is always 200, and grpc.status gives its gRPC status",
-        )
-      "body" | "bodyFile" =>
-        self.no_sense(
-          field, "its reply message is json, which smock encodes with the method's output type",
-        )
-      "events" =>
-        self.no_sense(
-          field, "a unary call gets one reply message, not an event stream",
-        )
-      "llm" =>
-        self.no_sense(
-          field, "an LLM reply is written in an LLM API's HTTP wire form",
-        )
-      _ => ()
+    if response_members.get(name) is Some(Some(why)) {
+      self.no_sense(child_pointer(pointer, name), why)
     }
   }
 }

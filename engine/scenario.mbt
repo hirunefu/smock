@@ -1,7 +1,7 @@
 // Scenario state: the current state of each Scenario, per Mock and per
 // Session. A Stub's scenario clause can require a state for the Stub to
 // match, and move the Scenario to another state when the Stub is chosen.
-// The state moves in `Engine::handle`, at the match decision, which is
+// The state moves in `Engine::handle`, once a Stub is chosen, which is
 // synchronous and single-threaded, so checking a state and moving it needs
 // no lock (ADR 0003). A reload that swaps in new definitions keeps each
 // state that is still a known state of its Mock, Session and Scenario, and
@@ -48,6 +48,11 @@ priv struct ScenarioStates {
 fn ScenarioStates::new() -> ScenarioStates {
   { by_mock: Map([]), }
 }
+
+///|
+/// The states that a request which no Scenario clause is asked about is
+/// given: none.
+let no_scenario_states : ScenarioStates = ScenarioStates::new()
 
 ///|
 /// The states of the Scenarios of `mock` for `session` that are not in
@@ -117,18 +122,24 @@ fn current_state(states : Map[String, String]?, name : String) -> String {
 }
 
 ///|
-/// Whether a Stub with the Scenario clause `clause` can match in the current
-/// states, `states`: it has no clause, its clause has no `requires`, or the
-/// Scenario is in the state it requires.
-fn scenario_allows(
-  clause : @definitions.ScenarioClause?,
-  states : Map[String, String]?,
-) -> Bool {
-  match clause {
-    Some({ requires: Some(required), name, .. }) =>
-      current_state(states, name) == required
-    _ => true
+/// Moves the Scenario that the clause of `stub`, which `incoming` matched,
+/// names, as the clause says. Returns the move, or `None` for a Stub without
+/// a clause.
+fn ScenarioStates::move_by(
+  self : ScenarioStates,
+  stub : @definitions.Stub,
+  incoming : Incoming,
+) -> ScenarioMove? {
+  guard stub.scenario() is Some(clause) else { return None }
+  let from = incoming.scenario_state(clause.name)
+  let to = match clause.move_to {
+    Some(to) => to
+    None => from
   }
+  if to != from {
+    self.set(stub.mock, incoming.session, clause.name, to)
+  }
+  Some({ name: clause.name, from, to, })
 }
 
 ///|

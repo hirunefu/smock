@@ -134,10 +134,9 @@ test "a response answers with one media type: application/json, with any paramet
   )
   // `application/+json`, a key whose subtype is the suffix `+json` alone,
   // is a `+json` type of the guide's "else the first `+json` type" (What is
-  // generated, Bodies): the maintainer answered so on 2026-12-05 (the
-  // fifty-fourth round of #275's answers, point 28, #473). So after
-  // `text/plain` it is the media type the response answers with, and, as a
-  // JSON media type (`*/*+json`), it gives `json`.
+  // generated, Bodies): the maintainer answered so on 2026-12-05 (#473). So
+  // after `text/plain` it is the media type the response answers with, and,
+  // as a JSON media type (`*/*+json`), it gives `json`.
   inspect(
     responses_of(
       (
@@ -297,18 +296,16 @@ test "a JSON media type gives json; under a range, a value that is not a string 
   // "A key with no `/` is a range only when it is `*`: any other, such as
   // `text`, is a media type like the rest, so the key is written as the
   // Content-Type and a string gives `body`" (What is generated, Bodies).
-  // The maintainer confirmed this as the code has it on 2026-12-11 (the
-  // fifty-seventh round of #275's answers, point 8, #335). So under `*`,
-  // a range, the number 2 gives `json` and no Content-Type; under `text`,
-  // the string "a" gives `body`, with the Content-Type `text`.
+  // The maintainer confirmed this as the code has it on 2026-12-11 (#335). So
+  // under `*`, a range, the number 2 gives `json` and no Content-Type; under
+  // `text`, the string "a" gives `body`, with the Content-Type `text`.
   //
   // "Here, and in telling a range or a JSON media type below, media types
   // are compared case-insensitively, without their parameters and without
   // the spaces and tabs around them" (What is generated, Bodies, "One media
   // type"). The maintainer confirmed this as the code has it on 2026-12-17
-  // (the sixty-third round of #275's answers, point 5, #335). So ` * `,
-  // with a space on each side, is the range `*` too: the number 3 gives
-  // `json` and no Content-Type.
+  // (#335). So ` * `, with a space on each side, is the range `*` too: the
+  // number 3 gives `json` and no Content-Type.
   inspect(
     responses_of(
       (
@@ -423,10 +420,8 @@ test "204, 205 and 304 responses, and responses to HEAD, get no body and no Cont
 ///|
 test "a Media Type Object that is not an object, or a schema that is neither an object nor a boolean, is an error at its pointer; the other media types are not read" {
   // Its problems `must be an object` take a form that many fields share
-  // (docs/importing-openapi.md, "Problems and exit codes"; the use-case
-  // ledger's row M154). The maintainer confirmed their words as the code
-  // has them on 2026-12-11 (the fifty-seventh round of #275's answers,
-  // point 14, #335).
+  // (docs/importing-openapi.md, "Problems and exit codes"). The maintainer
+  // confirmed their words as the code has them on 2026-12-11 (#335).
   inspect(
     responses_of(
       (

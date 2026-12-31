@@ -8,33 +8,14 @@
 // back from responses, the Journal, the metrics, the logs and the status.
 
 ///|
-/// The binary that `SMOCK_E2E_BINARY` names in the tests' environment, such
-/// as a build with coverage in a target directory of its own, or `None`
-/// when it is unset or empty.
-let given_binary : String? = match @env.get_env_var("SMOCK_E2E_BINARY") {
-  None | Some("") => None
-  path => path
-}
-
-///|
-/// The binary under test: the one `SMOCK_E2E_BINARY` names, or else the
-/// native debug build of `cmd/smock`. Tests run with the module root as
-/// their working directory, where a relative path starts.
-let binary : String = given_binary.unwrap_or(
-  "_build/native/debug/build/smock/smock/cmd/smock/smock.exe",
-)
+/// The binary under test: the native debug build of `cmd/smock`. Tests run
+/// with the module root as their working directory.
+let binary : String = "_build/native/debug/build/smock/smock/cmd/smock/smock.exe"
 
 ///|
 /// Builds the binary once per test process, so the tests always run the
-/// code they are built from. A binary that `SMOCK_E2E_BINARY` names is run
-/// as it is, and the native debug build is neither built nor run.
+/// code they are built from.
 let build : @async.Lazy[Unit] = @async.Lazy(() => {
-  if given_binary is Some(path) {
-    if !@fs.exists(path) {
-      fail("SMOCK_E2E_BINARY names \{path}, which does not exist")
-    }
-    return
-  }
   let (status, output) = @process.collect_output_merged("moon", [
     "build", "--target", "native", "cmd/smock",
   ])
@@ -44,127 +25,10 @@ let build : @async.Lazy[Unit] = @async.Lazy(() => {
 })
 
 ///|
-/// The environment variable that makes smock write its coverage counters
-/// to stdout as it exits, when it is set and not empty (`cmd/smock`).
-let coverage_variable : String = "SMOCK_COVERAGE_DUMP"
-
-///|
-/// Where the harness keeps the coverage counters of every smock it starts,
-/// when the tests run with `SMOCK_COVERAGE_DUMP` set and not empty: the
-/// directory it names. The harness then gives the variable to every smock,
-/// takes the counters out of what each writes to stdout, and keeps them
-/// there as runtime logs that the coverage reader reads (`keep_counters`).
-/// `None` when the tests collect no coverage.
-let coverage_logs : String? = match @env.get_env_var(coverage_variable) {
-  None | Some("") => None
-  dir => dir
-}
-
-///|
-/// The first and the last line of the coverage counters that smock writes
-/// to stdout as it exits, as core's coverage runtime (`@coverage.end`)
-/// prints them, around a JSON object of the counts.
-let counters_begin : String = "----- BEGIN MOONBIT COVERAGE -----"
-
-///|
-let counters_end : String = "----- END MOONBIT COVERAGE -----"
-
-///|
-/// The environment variable that says which mutant is on in a schema build
-/// of smock (`scripts/mutation/schema.py`). No other build reads it.
-let mutant_variable : String = "SMOCK_MUTANT"
-
-///|
-/// `env`, the environment of a smock process, with what the harness gives
-/// every smock it starts: `SMOCK_COVERAGE_DUMP`, when the tests collect
-/// coverage or `dump` asks for the counters, and `SMOCK_MUTANT`, when
-/// `mutant`, its value in the tests' own environment, is not empty.
-fn smock_variables(
-  env : Map[String, String],
-  dump~ : Bool,
-  mutant~ : String? = @env.get_env_var(mutant_variable),
-) -> Map[String, String] {
-  let out = Map::from_iter(env.iter())
-  if dump || coverage_logs is Some(_) {
-    out[coverage_variable] = "1"
-  }
-  if mutant is Some(number) && number != "" {
-    out[mutant_variable] = number
-  }
-  out
-}
-
-///|
-/// When the test process started, in milliseconds since the epoch, which
-/// tells the logs of one run from those of another (`keep_counters`).
-let run_started : UInt64 = @env.now()
-
-///|
-/// How many sets of coverage counters this test process has kept.
-let counters_kept : Ref[Int32] = Ref(0)
-
-///|
-/// Keeps `counters`, the lines of one smock's coverage counters from the
-/// first to the last, each with its newline, as a runtime log in the
-/// directory `coverage_logs` names, which it creates if needed:
-/// `moonbit_coverage_e2e_<when the run started>_<n>.txt`, the form of the
-/// logs that `moon test --enable-coverage` writes. Keeps nothing when the
-/// tests collect no coverage.
-async fn keep_counters(counters : String) -> Unit {
-  guard coverage_logs is Some(dir) else { return }
-  // Numbered before the first await, so that no other test takes the same
-  // number meanwhile.
-  counters_kept.val += 1
-  let name = "moonbit_coverage_e2e_\{run_started}_\{counters_kept.val}.txt"
-  @fs.mkdir(dir, recursive=true, allow_exist=true)
-  write(dir, name, counters)
-}
-
-///|
-/// Splits `stdout`, all that smock wrote to stdout, into what it wrote
-/// besides its coverage counters, and the counters, from their first line
-/// to their last, or `None` when it wrote none. The counters come after all
-/// else smock writes there, so they begin at the last line that reads as
-/// their first. No line of smock's own reads so: its problems, warnings and
-/// summaries are one line each, with a line break written as an escape,
-/// and its other lines are JSON or fixed text, such as its help. Taking the
-/// last such line is a guard against one that would, such as a name written
-/// with its line breaks, as `smock import-openapi`'s summary line once
-/// wrote its output's. Taken from the first such line, the counters would
-/// hold smock's own text, so the coverage reader would refuse them. What
-/// the test reads would end at that line. Counters cut short, with no last
-/// line, are left out, and not returned.
-fn split_counters(stdout : String) -> (String, String?) {
-  let begin = match stdout.rev_find("\n\{counters_begin}\n") {
-    Some(at) => Some(at + 1)
-    None if stdout.has_prefix("\{counters_begin}\n") => Some(0)
-    None => None
-  }
-  guard begin is Some(begin) else { return (stdout, None) }
-  guard stdout[begin:].find("\n\{counters_end}\n") is Some(at) else {
-    return (stdout[:begin].to_owned(), None)
-  }
-  let end = begin + at + 1 + counters_end.length() + 1
-  ("\{stdout[:begin]}\{stdout[end:]}", Some(stdout[begin:end].to_owned()))
-}
-
-///|
-/// The milliseconds that `given`, the value of `SMOCK_E2E_PATIENCE_MS` in
-/// the tests' environment, stands for: 20,000 when it is unset or empty.
-fn patience(given : String?) -> Int32 {
-  guard given is Some(text) && text != "" else { return 20_000 }
-  let ms = @string.parse_int(text) catch { _ => 0 }
-  guard ms > 0 else {
-    abort("SMOCK_E2E_PATIENCE_MS is \{text}, not a number of milliseconds")
-  }
-  ms
-}
-
-///|
 /// How long a test waits for what smock has to do, such as to start
 /// listening or to exit, before it fails. A wait for a reload has its own
 /// bound (`reload_patience_ms`).
-let patience_ms : Int32 = patience(@env.get_env_var("SMOCK_E2E_PATIENCE_MS"))
+let patience_ms : Int32 = 20_000
 
 ///|
 /// Creates a temporary definitions directory holding `files`, given as
@@ -570,21 +434,17 @@ struct Stopped {
 /// arguments and becomes smock by exec, such as `systemd-run --scope ...
 /// --`, so that the signal still reaches smock. With `close_stdout`, the
 /// reading end of smock's stdout is closed once smock listens, so that every
-/// write smock makes there after that fails. When the tests collect
-/// coverage, smock's coverage counters are kept (`keep_counters`) and left
-/// out of the lines of its stdout. With `dump`, smock is asked for them in
-/// any case, and they stay in those lines.
+/// write smock makes there after that fails.
 async fn with_smock(
   args : Array[String],
   env~ : Map[String, String] = Map([]),
   cwd~ : String = ".",
   under~ : Array[String] = [],
   close_stdout~ : Bool = false,
-  dump~ : Bool = false,
   f : async (Smock) -> Unit,
 ) -> Stopped {
   @async.with_task_group(group => {
-    let serving = Serving::start(group, args, env~, cwd~, under~, dump~)
+    let serving = Serving::start(group, args, env~, cwd~, under~)
     guard serving.listening_on(["plain", "tls", "admin"]) is Some(ports) else {
       fail("smock exited before listening:\n\{serving.log().join("\n")}")
     }
@@ -646,15 +506,13 @@ fn logs_to_stdout(args : Array[String], env : Map[String, String]) -> Bool {
 /// its environment, in the working directory `cwd`, under the command
 /// `under` when given (see `with_smock`), and reads the lines of its stderr
 /// and of its stdout as they come. Its log lines come from stderr, or from
-/// stdout when a test sets the mockoon log format. Its coverage counters
-/// are kept and left out, or stay with `dump`, as `with_smock` says.
+/// stdout when a test sets the mockoon log format.
 async fn[X] Serving::start(
   group : @async.TaskGroup[X],
   args : Array[String],
   env~ : Map[String, String] = Map([]),
   cwd~ : String = ".",
   under~ : Array[String] = [],
-  dump~ : Bool = false,
 ) -> Serving {
   build.wait()
   let (stderr, stderr_end) = @process.read_from_process()
@@ -665,7 +523,7 @@ async fn[X] Serving::start(
     group,
     command[0],
     command[1:],
-    extra_env=smock_variables(smock_env(env), dump~),
+    extra_env=smock_env(env),
     inherit_env=false,
     stdout=stdout_end,
     stderr=stderr_end,
@@ -674,33 +532,15 @@ async fn[X] Serving::start(
   )
   let logs_to_stdout = logs_to_stdout(args, env)
   let lines : @async.Queue[String?] = @async.Queue(kind=Unbounded)
-  // The lines of smock's coverage counters read so far, from the first.
-  let counters = []
   // Reads the lines of `output` into `into` until smock closes it, and, if
-  // it carries the log, passes each on to `lines`. If it carries coverage
-  // counters, as stdout does when smock is asked for them, they are kept
-  // (`keep_counters`), and go into `into` only with `dump`.
+  // it carries the log, passes each on to `lines`.
   let read_lines = (
     output : @process.ReadFromProcess,
     into : Array[String],
     log : Bool,
-    carries_counters : Bool,
   ) => {
     for ;; {
       let line = output.read_until("\n")
-      if line is Some(line) &&
-        carries_counters &&
-        (line == counters_begin || !counters.is_empty()) {
-        counters.push(line)
-        if line == counters_end {
-          keep_counters(counters.iter().map(line => "\{line}\n").join(""))
-          counters.clear()
-        }
-        if dump {
-          into.push(line)
-        }
-        continue
-      }
       if line is Some(line) {
         into.push(line)
       }
@@ -717,17 +557,12 @@ async fn[X] Serving::start(
   let stdout_reader = group.spawn(() => {
     // Reading may stop with the reading end left open (`stall_stdout`).
     defer (if !stdout_stalled.val { stdout.close() })
-    read_lines(
-      stdout,
-      stdout_lines,
-      logs_to_stdout,
-      dump || coverage_logs is Some(_),
-    )
+    read_lines(stdout, stdout_lines, logs_to_stdout)
   })
   let logs = []
   let reader = group.spawn(() => {
     defer stderr.close()
-    read_lines(stderr, logs, !logs_to_stdout, false)
+    read_lines(stderr, logs, !logs_to_stdout)
   })
   {
     process,
@@ -924,19 +759,15 @@ async fn smock_stdout(args : Array[String]) -> (Int32, String) {
 /// directory `cwd` (by default the test's own), until it exits by itself,
 /// and returns its exit status and what it wrote to stdout and to stderr.
 /// `under`, when given, is a command that runs smock as its last arguments,
-/// as for `with_smock`. When the tests collect coverage, its coverage
-/// counters are kept (`keep_counters`) and left out of its stdout. With
-/// `dump`, smock is asked for them in any case, and they stay in its stdout.
+/// as for `with_smock`.
 async fn smock_output(
   args : Array[String],
   env~ : Map[String, String] = Map([]),
   cwd~ : String = ".",
   under~ : Array[String] = [],
-  dump~ : Bool = false,
 ) -> (Int32, String, String) {
   build.wait()
   let command = [..under, @fs.realpath(binary), ..args]
-  let env = smock_variables(env, dump~)
   let result = @async.with_timeout_opt(patience_ms, () => {
     @process.collect_output(
       command[0],
@@ -949,15 +780,7 @@ async fn smock_output(
   guard result is Some((status, stdout, stderr)) else {
     fail("smock \{args.join(" ")} did not exit in time")
   }
-  let stdout = stdout.text()
-  guard dump || coverage_logs is Some(_) else {
-    return (status, stdout, stderr.text())
-  }
-  let (rest, counters) = split_counters(stdout)
-  if counters is Some(counters) {
-    keep_counters(counters)
-  }
-  (status, if dump { stdout } else { rest }, stderr.text())
+  (status, stdout.text(), stderr.text())
 }
 
 ///|
@@ -1517,9 +1340,8 @@ async fn until_end(conn : Conn, since : Int64) -> (Int64, Int64, String) {
 /// Mock `m` with Stubs that answer `GET /slow` after a fixed delay of
 /// 1500 ms, `GET /fast` at once, `/reset` by resetting the connection,
 /// `GET /close` by closing the connection, `GET /partial` with half its
-/// body, `GET /coin` by closing the connection half of the time, as the
-/// process generator decides, and `GET /flaky` by resetting the connection
-/// half of the time, as the Stub's own generator, seeded, decides.
+/// body, and `GET /coin` by closing the connection half of the time, as the
+/// process generator decides.
 let faults : String =
   #|{ "mocks": [{ "name": "m" }],
   #|  "stubs": [
@@ -1540,11 +1362,7 @@ let faults : String =
   #|      "fault": { "connection": { "kind": "partial", "probability": 1 } } },
   #|    { "id": "coin", "mock": "m", "request": { "path": "/coin" },
   #|      "response": { "status": 200, "body": "heads" },
-  #|      "fault": { "connection": { "kind": "close", "probability": 0.5 } } },
-  #|    { "id": "flaky", "mock": "m", "request": { "path": "/flaky" },
-  #|      "response": { "status": 200, "body": "answered" },
-  #|      "fault": { "connection": { "kind": "reset", "probability": 0.5 },
-  #|        "seed": 2026 } } ] }
+  #|      "fault": { "connection": { "kind": "close", "probability": 0.5 } } } ] }
 
 ///|
 /// Every byte smock sends on `conn` until it closes the connection with a
@@ -2042,8 +1860,7 @@ async fn resident_set(pid : Int32) -> Double {
 
 ///|
 /// Mock `media` with `GET /video.mp4`, which answers 200 from the body file
-/// `video.mp4`, and `GET /cut.mp4`, which answers the same with a partial
-/// Fault.
+/// `video.mp4`.
 let media_definitions : String =
   #|mocks:
   #|  - name: media
@@ -2055,14 +1872,6 @@ let media_definitions : String =
   #|      status: 200
   #|      headers: { Content-Type: video/mp4 }
   #|      bodyFile: video.mp4
-  #|  - id: cut-video
-  #|    mock: media
-  #|    request: { method: GET, path: /cut.mp4 }
-  #|    response:
-  #|      status: 200
-  #|      headers: { Content-Type: video/mp4 }
-  #|      bodyFile: video.mp4
-  #|    fault: { connection: { kind: partial } }
 
 ///|
 /// The definitions directory of `media_definitions`, with the 26 letters
@@ -2212,8 +2021,8 @@ async fn render_output(
 }
 
 ///|
-/// The body of the rendering `smock render` prints, without the replica
-/// and the warnings, as one line of JSON.
+/// The `stub`, `mock`, `response` and `failed` of the rendering that
+/// `smock render` prints, as one line of JSON.
 fn rendered(json : Json) -> String {
   guard json is Object(members) else { return "not an object" }
   let out : Map[String, Json] = Map([])
@@ -2233,27 +2042,14 @@ async fn Smock::render(
   sample? : String,
   body? : String,
   query~ : String = "",
-  token~ : String? = Some(test_token),
 ) -> AdminResponse {
   let body = match (sample, body) {
     (Some(file), _) => Some(@fs.read_file(file).text())
     (None, body) => body
   }
   let path = "/v1/stubs/\{@percent.encode(id)}/render\{query}"
-  let response = self.admin("POST", path, body?, token~)
+  let response = self.admin("POST", path, body?)
   response
-}
-
-///|
-/// What `rendering` says of data: the writes the Stub would make, the
-/// response and the template error, as one line of JSON.
-fn writes_response_and_error(rendering : Json) -> String {
-  guard rendering is Object(members) else { return "not an object" }
-  let out : Map[String, Json] = Map([])
-  for key in ["dataWrites", "response", "templateError"] {
-    out[key] = members.get(key).unwrap_or(Json::string("absent"))
-  }
-  Json::object(out).stringify()
 }
 
 ///|

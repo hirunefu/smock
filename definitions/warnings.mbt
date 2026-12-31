@@ -71,13 +71,7 @@ pub fn Snapshot::warnings(self : Snapshot) -> Array[Warning] {
       }
       if mock.descriptor_set is Some(set) &&
         stub.serves
-        is Ordinary(
-          {
-            grpc_method: None,
-            request: { path: Some(Has(Exact(path))), .. },
-            ..
-          }
-        ) &&
+        is Http({ request: { path: Some(Has(Exact(path))), .. }, .. }) &&
         has_method_form(path) &&
         set.find_method(path) is None {
         out.push({
@@ -86,17 +80,14 @@ pub fn Snapshot::warnings(self : Snapshot) -> Array[Warning] {
           message: "the Stub \{stub.id.escape()} is an HTTP Stub that gRPC calls never reach: its path has the form of a gRPC method, /package.Service/Method, but the Mock's Descriptor set has no method \{path[1:]}",
         })
       }
-      if stub.serves
-        is Ordinary({ grpc_method: Some(_), responses, total_weight, .. }) {
+      if stub.serves is Grpc({ responses, total_weight, .. }, ..) {
         for j, weighted in responses {
           let at = match total_weight {
             Some(_) => "\{pointer}/responses/\{j}"
             None => "\{pointer}/response"
           }
-          guard metadata_blocks(weighted.response) is Some(blocks) else {
-            continue
-          }
-          for block in blocks {
+          guard weighted.response.content is Written(reply) else { continue }
+          for block in metadata_blocks(reply) {
             if block.size > grpc_client_metadata_size {
               out.push({
                 file,
@@ -190,28 +181,33 @@ fn moves_of(stubs : ReadOnlyArray[Stub]) -> Map[String, Set[String]] {
 /// never do, since gRPC calls match only gRPC Stubs, and HTTP requests
 /// only HTTP Stubs.
 fn shadows(t : Stub, s : Stub) -> Bool {
-  if t.is_grpc() != s.is_grpc() {
-    return false
-  }
   match (t.serves, s.serves) {
-    (Ordinary(t), Ordinary(s)) =>
-      in_states_of(t, s) && request_shadows(t.request, s.request)
-    (Crud(t), Ordinary(s)) =>
+    (Http(t), Http(s)) => t.shadows(s)
+    (Grpc(t, ..), Grpc(s, ..)) => t.shadows(s)
+    (Grpc(_, ..), _) | (_, Grpc(_, ..)) => false
+    (Crud(t), Http(s)) =>
       s.request.meth is Some(meth) &&
       s.request.path is Some(Has(Exact(path))) &&
       t.operation(meth, path) is Some(_)
     (Crud(t), Crud(s)) => t.path == s.path
-    (Ordinary(t), Crud(_)) =>
+    (Http(t), Crud(_)) =>
       t.scenario is (None | Some({ requires: None, .. })) &&
       t.request == no_conditions()
   }
 }
 
 ///|
+/// Whether the ordinary Stub `t` shadows the ordinary Stub `s` of its kind,
+/// as `shadows` says.
+fn[R] Ordinary::shadows(t : Ordinary[R], s : Ordinary[R]) -> Bool {
+  in_states_of(t, s) && request_shadows(t.request, s.request)
+}
+
+///|
 /// Whether the ordinary Stub `t` matches in every state that the ordinary
 /// Stub `s` can match in: `t` has no `requires`, or `s` names the same
 /// Scenario with the same `requires`.
-fn in_states_of(t : Ordinary, s : Ordinary) -> Bool {
+fn[R] in_states_of(t : Ordinary[R], s : Ordinary[R]) -> Bool {
   match t.scenario {
     None | Some({ requires: None, .. }) => true
     Some({ name, requires, .. }) =>
@@ -247,18 +243,21 @@ fn in_states_of(t : Ordinary, s : Ordinary) -> Bool {
 /// negation excluding each other: what cannot be proven this way is not
 /// reported.
 fn request_shadows(t : Conditions, s : Conditions) -> Bool {
-  let meth = match t.meth {
+  // Taken apart in full, without `..`: a condition of `t` that is not looked
+  // for in `s` makes a false warning.
+  let { meth, path, query, headers, cookies, body, } = t
+  let meth = match meth {
     None => true
     Some(meth) => s.meth == Some(meth)
   }
-  let path = match (t.path, s.path) {
+  let path = match (path, s.path) {
     (None, _) => true
     (Some(Has(Exact(t_path))), Some(Has(Exact(s_path)))) => t_path == s_path
     (Some(Has(Pattern(pattern))), Some(Has(Exact(s_path)))) =>
       pattern.matches(@utf8.encode(s_path))
     (Some(_), _) => false
   }
-  let body = match (t.body, s.body) {
+  let body = match (body, s.body) {
     (None, _) => true
     (Some(Form(t_fields)), Some(Form(s_fields))) =>
       t_fields.iter().all(condition => s_fields.contains(condition))
@@ -268,8 +267,8 @@ fn request_shadows(t : Conditions, s : Conditions) -> Bool {
   }
   meth &&
   path &&
-  t.query.iter().all(condition => s.query.contains(condition)) &&
-  t.headers.iter().all(condition => s.headers.contains(condition)) &&
-  t.cookies.iter().all(condition => s.cookies.contains(condition)) &&
+  query.iter().all(condition => s.query.contains(condition)) &&
+  headers.iter().all(condition => s.headers.contains(condition)) &&
+  cookies.iter().all(condition => s.cookies.contains(condition)) &&
   body
 }

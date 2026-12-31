@@ -235,13 +235,16 @@ fn Harness::catalog(
   ) catch {
     error => return "refused: \{error.message()}"
   }
-  let reply = match rendering.body {
-    Bytes(bytes) => @utf8.decode_lossy(bytes)
-    Events(_) => "events"
-  }
-  let status = match rendering.grpc {
-    Some(part) => part.status.name()
-    None => "no gRPC part"
+  guard rendering.to_json()
+    is {
+      "response": {
+        "body": { "data": String(reply), .. },
+        "grpc": { "status": String(status), .. },
+        ..
+      },
+      ..
+    } else {
+    return "no gRPC answer"
   }
   let failed = rendering.failed.map(failed => {
     guard failed.to_json() is { "condition": String(condition), .. } else {
@@ -439,8 +442,7 @@ test "a sample's body that is not a message of the input type is refused, with e
   // is read "as it reads a call's" (rendering-and-journal.md, "The sample's
   // message"), so the sample is refused. The maintainer chose on 2026-12-24
   // that this holds the refusal alone, not its words, which change when the
-  // encoder refuses such a value before the decoder does, #551 (the
-  // sixty-ninth round of #275's answers, point 4, #333).
+  // encoder refuses such a value before the decoder does, #551 (#333).
   let calls = harness(
     [
       (
@@ -641,10 +643,9 @@ test "a gRPC Stub that cannot serve its content renders the INTERNAL a call gets
   // most 1024 levels of objects and arrays. One of 1025 gets the same
   // INTERNAL, its templateError at the reply's whole `json`
   // (grpc/messages.md, The reply), in the words the maintainer chose on
-  // 2026-12-24 (the sixty-eighth round of #275's answers, point 5, #333).
-  // One of 1024 is read: its templateError is at the value at fault, the
-  // array that `message`, a string, cannot be. No reply so deep fits its
-  // type, since messages nest at most 100 deep.
+  // 2026-12-24 (#333). One of 1024 is read: its templateError is at the value
+  // at fault, the array that `message`, a string, cannot be. No reply so deep
+  // fits its type, since messages nest at most 100 deep.
   let deep = (levels : Int32) => {
     // The reply is an object, one level, that holds `levels - 1` arrays,
     // one in the other.
@@ -710,7 +711,7 @@ test "rendered details are shown as JSON when they fit their types, and a detail
 }
 
 ///|
-test "binary metadata in the sample loses its padding, as a call's does, so it meets the Stub's conditions and templates read it unpadded" {
+test "binary metadata in the sample loses its padding, as a call's does, so it meets the Stub's conditions, exact, in $not or a pattern, and templates read it unpadded" {
   let h = harness(
     [("greeter.yaml", render_greeter)],
     body_files=details_body_files(),
@@ -728,4 +729,72 @@ test "binary metadata in the sample loses its padding, as a call's does, so it m
     fail("no response")
   }
   json_inspect([body, failed], content=["{\"message\":\"AAE\"}", []])
+  // Each comma-separated element of a call's value loses the `=` that end
+  // it, and each of a condition's, inside `$not` too; "A pattern sees the
+  // unpadded value" (definition-files/grpc.md, "gRPC Stub conditions"). Each
+  // field line is one value (grpc/metadata-and-status.md, "Request
+  // metadata"), so two of them are not the one a proxy joins, and smock does
+  // not decode a value (the same section).
+  let h = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: details.binpb }
+          #|stubs:
+          #|  - id: joined
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { list-bin: "AAA=,BBB=" } }
+          #|    response: { json: { message: joined } }
+          #|  - id: unpadded
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { tag-bin: { pattern: "[A-Za-z0-9+/]+" } } }
+          #|    response: { json: { message: unpadded } }
+          #|  - id: not
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello, headers: { skip-bin: { $not: "AAE=" } } }
+          #|    response: { json: { message: not } }
+        ),
+      ),
+    ],
+    body_files=details_body_files(),
+  )
+  let met = (id : String, name : String, values : Json) => {
+    let sample : Json = {
+      "path": "/helloworld.Greeter/SayHello",
+      "headers": Json::object(Map([(name, values)])),
+    }
+    guard @json.parse(h.render(id, sample)) is { "failed": failed, .. } else {
+      return "no rendering"
+    }
+    "\{id}, \{values.stringify()}: \{failed.stringify()}"
+  }
+  inspect(
+    [
+      met("joined", "list-bin", "AAA=,BBB="),
+      met("joined", "list-bin", "AAA,BBB"),
+      met("joined", "list-bin", "AAA,BBB=="),
+      met("joined", "list-bin", ["AAA=", "BBB="]),
+      met("unpadded", "tag-bin", "AA=="),
+      met("unpadded", "tag-bin", "+/8"),
+      met("not", "skip-bin", "AAE="),
+      met("not", "skip-bin", "AAE"),
+      met("not", "skip-bin", "AAAA"),
+      met("not", "skip-bin", "not base64!="),
+    ].join("\n"),
+    content=(
+      #|joined, "AAA=,BBB=": []
+      #|joined, "AAA,BBB": []
+      #|joined, "AAA,BBB==": []
+      #|joined, ["AAA=","BBB="]: [{"condition":"header:list-bin","expected":"AAA,BBB","actual":["AAA","BBB"]}]
+      #|unpadded, "AA==": []
+      #|unpadded, "+/8": []
+      #|not, "AAE=": [{"condition":"header:skip-bin","expected":{"$not":"AAE"},"actual":["AAE"]}]
+      #|not, "AAE": [{"condition":"header:skip-bin","expected":{"$not":"AAE"},"actual":["AAE"]}]
+      #|not, "AAAA": []
+      #|not, "not base64!=": []
+    ),
+  )
 }

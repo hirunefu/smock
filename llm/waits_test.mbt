@@ -173,11 +173,9 @@ test "handing a Responses stream its waits sets the closing event's completed_at
       completed_at(text, reply => fixed_waits(reply, 1000, 0), now=-5000),
       // A time before 1970 that is not a whole second rounds toward zero,
       // to the second after it (docs/definition-files/llm-responses.md,
-      // Ids, seeds and time, as the maintainer's fiftieth round of #275's
-      // answers had it written, point 10): received at
-      // 1969-12-31T23:59:58.500Z, -1.5 s, with no wait, the closing event
-      // keeps the time received, -1 s; with a wait of 1 s, -0.5 s
-      // completes at 0 s.
+      // Ids, seeds and time): received at 1969-12-31T23:59:58.500Z, -1.5 s,
+      // with no wait, the closing event keeps the time received, -1 s; with a
+      // wait of 1 s, -0.5 s completes at 0 s.
       completed_at(text, reply => fixed_waits(reply, 0, 0), now=-1500),
       completed_at(text, reply => fixed_waits(reply, 1000, 0), now=-1500),
     ].join("\n"),
@@ -196,10 +194,7 @@ test "a second call of complete keeps the completed_at the first gave when its o
   // Reply::complete's doc comment (llm/llm.mbt): "It is called once for a
   // reply. A second call would keep the `completed_at` that the first gave
   // when its own waits end within the second the request was received in,
-  // and would otherwise set it from its own waits." The maintainer's
-  // fiftieth round of #275's answers, point 11, had it say the first
-  // sentence; the round's implementation added the second, and its
-  // separate context checked it against the code. The request is received
+  // and would otherwise set it from its own waits." The request is received
   // at 1791815405.123 s, and the first call's wait of 2,000 ms before the
   // first piece completes the stream at 1791815407. A second call with no
   // wait, with waits of 0 or with 876 ms ends within 1791815405, so

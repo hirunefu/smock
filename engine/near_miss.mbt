@@ -64,16 +64,47 @@ pub(all) enum Condition {
 /// `path`, `query:<name>`, `header:<name>`, `cookie:<name>`, `body`,
 /// `form:<name>`, `xml:<path>` or `scenario:<name>`.
 pub fn Condition::to_string(self : Condition) -> String {
+  match self.parts() {
+    (kind, Some(name)) => "\{kind}:\{name}"
+    (kind, None) => kind
+  }
+}
+
+///|
+/// The two parts of the condition's name: its kind, and the name or the path
+/// it is about, if it has one. The second can be any text, so the
+/// `Smock-Near-Miss` header escapes it.
+fn Condition::parts(self : Condition) -> (String, String?) {
   match self {
-    Method => "method"
-    Path => "path"
-    Query(name) => "query:\{name}"
-    Header(name) => "header:\{name}"
-    Cookie(name) => "cookie:\{name}"
-    Body => "body"
-    Form(name) => "form:\{name}"
-    Xml(path) => "xml:\{path}"
-    Scenario(name) => "scenario:\{name}"
+    Method => ("method", None)
+    Path => ("path", None)
+    Query(name) => ("query", Some(name))
+    Header(name) => ("header", Some(name))
+    Cookie(name) => ("cookie", Some(name))
+    Body => ("body", None)
+    Form(name) => ("form", Some(name))
+    Xml(path) => ("xml", Some(path))
+    Scenario(name) => ("scenario", Some(name))
+  }
+}
+
+///|
+/// What of the request's body a failed condition's actual values are: the
+/// Journal's body limit bounds them.
+priv enum FromBody {
+  /// The whole body, as text.
+  Whole
+  /// Values taken from it.
+  Values
+  Nothing
+}
+
+///|
+fn Condition::from_body(self : Condition) -> FromBody {
+  match self {
+    Body => Whole
+    Form(_) | Xml(_) => Values
+    Method | Path | Query(_) | Header(_) | Cookie(_) | Scenario(_) => Nothing
   }
 }
 
@@ -155,14 +186,9 @@ pub impl ToJson for Expected with fn to_json(self) {
 fn NearMiss::header_value(self : NearMiss) -> String {
   let failed = self.failed
     .map(failed => {
-      match failed.condition {
-        Query(name) => "query:\{header_safe(name)}"
-        Header(name) => "header:\{header_safe(name)}"
-        Cookie(name) => "cookie:\{header_safe(name)}"
-        Form(name) => "form:\{header_safe(name)}"
-        Xml(path) => "xml:\{header_safe(path)}"
-        Scenario(name) => "scenario:\{header_safe(name)}"
-        condition => condition.to_string()
+      match failed.condition.parts() {
+        (kind, Some(name)) => "\{kind}:\{header_safe(name)}"
+        (kind, None) => kind
       }
     })
     .join(",")
@@ -197,28 +223,29 @@ priv enum Failed {
 }
 
 ///|
-/// The Near miss of a request to `mock` that no Stub matched, in the
-/// current states, `states`: among its candidates, in matching order, the
-/// one with the fewest failed conditions, the earlier one on a tie. The
-/// candidates are those of `ephemeral`, the Ephemeral Stubs of the Mock
-/// and the request's Session, that answer what the request is, `answers`,
-/// then the Mock's Stubs from Definition files: its HTTP Stubs for an HTTP
-/// request, and for a gRPC call every gRPC Stub, so that a call to a
-/// method that no Stub is on has a Near miss too. There is none without
-/// candidates.
+/// The Near miss of a request to `mock` that no Stub matched: among its
+/// candidates, in matching order, the one with the fewest failed
+/// conditions, the earlier one on a tie. The candidates are those of
+/// `ephemeral`, the Ephemeral Stubs of the Mock and the request's Session,
+/// that answer what the request is, then the Mock's Stubs from Definition
+/// files: its HTTP Stubs for an HTTP request, and for a gRPC call every gRPC
+/// Stub, so that a call to a method that no Stub is on has a Near miss too.
+/// There is none without candidates.
 fn Incoming::near_miss(
   self : Incoming,
   ephemeral : Array[EphemeralStub]?,
   mock : @definitions.Mock,
-  answers : Answers,
-  states : Map[String, String]?,
 ) -> NearMiss? {
+  let answers : Answers = match self.kind {
+    HttpRequest => HttpRequests
+    GrpcCall(_) => GrpcCalls
+  }
   let mut best : (@definitions.Stub, StubSource, Array[Failed])? = None
   if ephemeral is Some(list) {
     for i in 0..<list.length() {
       let e = list[i]
       if e.answers == answers {
-        best = self.nearer(best, e.stub, Ephemeral, states)
+        best = self.nearer(best, e.stub, Ephemeral)
       }
     }
   }
@@ -226,43 +253,50 @@ fn Incoming::near_miss(
     let stubs = mock.stubs
     for i in 0..<stubs.length() {
       if stubs[i].is_grpc() {
-        best = self.nearer(best, stubs[i], File, states)
+        best = self.nearer(best, stubs[i], File)
       }
     }
   } else {
     let stubs = mock.http_stubs
     for i in 0..<stubs.length() {
-      best = self.nearer(best, stubs[i], File, states)
+      best = self.nearer(best, stubs[i], File)
     }
   }
-  best.map(best => {
-    let (stub, stub_source, failed) = best
-    {
-      stub: stub.id,
-      stub_source,
-      failed: failed.map(failed => self.explain(failed)),
-    }
-  })
+  guard best is Some((stub, stub_source, failed)) else { return None }
+  Some({ stub: stub.id, stub_source, failed: self.explain_all(failed), })
+}
+
+///|
+/// What each of `failed`, the conditions of a Stub that the request fails,
+/// expects and what the request has.
+fn Incoming::explain_all(
+  self : Incoming,
+  failed : Array[Failed],
+) -> Array[FailedCondition] {
+  let explained = Array(capacity=failed.length())
+  for i in 0..<failed.length() {
+    explained.push(self.explain(failed[i]))
+  }
+  explained
 }
 
 ///|
 /// The nearer of `best`, the nearest candidate so far with its source and
 /// the conditions it fails, and `stub`, the next candidate, from `source`,
-/// none of which the request meets in the current states, `states`: `stub`
-/// when it fails fewer conditions, so that the earlier one stays on a tie.
+/// none of which the request matches: `stub` when it fails fewer conditions,
+/// so that the earlier one stays on a tie.
 fn Incoming::nearer(
   self : Incoming,
   best : (@definitions.Stub, StubSource, Array[Failed])?,
   stub : @definitions.Stub,
   source : StubSource,
-  states : Map[String, String]?,
 ) -> (@definitions.Stub, StubSource, Array[Failed])? {
   let failed = match stub.serves {
-    Ordinary(ordinary) => {
-      let failed = self.failed(ordinary.request)
+    Http({ request, scenario, .. }) | Grpc({ request, scenario, .. }, ..) => {
+      let failed = self.failed(request)
       // The state a Stub requires counts after its request conditions.
-      if ordinary.scenario is Some({ name, requires: Some(required), .. }) {
-        let current = current_state(states, name)
+      if scenario is Some({ name, requires: Some(required), .. }) {
+        let current = self.scenario_state(name)
         if current != required {
           failed.push(Failed::Scenario(name~, required~, current~))
         }
@@ -287,29 +321,30 @@ fn Incoming::failed(
   self : Incoming,
   conditions : @definitions.Conditions,
 ) -> Array[Failed] {
+  let { meth, path, query, headers, cookies, body, } = conditions
   let out = []
-  if conditions.meth is Some(meth) && meth != self.request.meth {
+  if meth is Some(meth) && meth != self.request.meth {
     out.push(Failed::Method(meth))
   }
-  if conditions.path is Some(path) && !path.meets(self.path) {
+  if path is Some(path) && !path.meets(self.path) {
     out.push(Failed::Path(path))
   }
-  for condition in conditions.query {
+  for condition in query {
     if !self.query_meets(condition) {
       out.push(Failed::Query(condition.0, condition.1))
     }
   }
-  for condition in conditions.headers {
+  for condition in headers {
     if !self.header_meets(condition) {
       out.push(Failed::Header(condition.0, condition.1))
     }
   }
-  for condition in conditions.cookies {
+  for condition in cookies {
     if !self.cookie_meets(condition) {
       out.push(Failed::Cookie(condition.0, condition.1))
     }
   }
-  match conditions.body {
+  match body {
     Some(Form(fields)) if fields.length() > 0 =>
       for condition in fields {
         if !self.form_meets(condition) {

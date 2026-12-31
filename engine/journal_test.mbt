@@ -111,8 +111,7 @@ test "a committed entry records the request, its Session, Host and Mock, the Stu
   // durationMs is "How long the response took, ..., or 0 when the clock
   // reads an earlier time at the last byte than when the request was
   // read" (openapi/admin.json, JournalEntry), the sentence that the
-  // maintainer chose in the sixty-fifth round of #275's answers (point 6,
-  // #333), on 2026-12-20.
+  // maintainer chose on 2026-12-20 (#333).
   let _ = h.record("GET", "/users/1", session="test-b", duration_ms=-1)
   guard h.query(Some("test-b"))
     is { "entries": [{ "durationMs": Number(duration, ..), .. }], .. } else {
@@ -315,9 +314,8 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
     ),
   )
   // A negative bound "counts as 0" (JournalSettings' doc comment of
-  // max_entries, as the maintainer decided on 2026-12-24, the sixty-eighth
-  // round of #275's answers, point 6, #333): the Journal holds no entry,
-  // and evicts each one it is given.
+  // max_entries, as the maintainer decided on 2026-12-24, #333): the Journal
+  // holds no entry, and evicts each one it is given.
   let none = []
   for max_entries in [0, -1, @int.MIN_VALUE] {
     let h = harness(
@@ -625,12 +623,11 @@ test "when the byte bound is reached, the oldest entries are evicted; an entry o
   )
   // An entry that takes the bound exactly is kept: the Journal evicts at
   // once only an entry that takes more than the bound (grpc/unmatched-and-
-  // refused-calls.md, "The values a message may print"), its entries take
-  // at most the bound (JournalSettings' max_bytes), and the boundary
-  // ledger's L55 asks for an entry that takes the bound exactly, kept. Each
-  // GET /users/1 counts 320 bytes, 256 and two for each of the 32 code units
-  // of GET, /users/1, HTTP/1.1, the Mock users and the Stub get-user; the
-  // second evicts the first.
+  // refused-calls.md, "The values a message may print"), and its entries take
+  // at most the bound (JournalSettings' max_bytes). Each GET /users/1 counts
+  // 320 bytes, 256 and two for each of the 32 code units of GET, /users/1,
+  // HTTP/1.1, the Mock users and the Stub get-user; the second evicts the
+  // first.
   let exact = harness(
     [("users.json", journal_users)],
     journal=@engine.JournalSettings(max_bytes=320),
@@ -777,8 +774,7 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
   )
   // A body of exactly the body limit is kept whole: an entry keeps at most
   // that much of a body (admin-api.md, The Journal: "keeps at most 4 KiB of
-  // each body (--journal-body-limit)"; running.md, Settings), and the
-  // boundary ledger's L54 asks for a body of exactly the limit, kept whole.
+  // each body (--journal-body-limit)"; running.md, Settings).
   let _ = default.record(
     "POST",
     "/users",
@@ -841,8 +837,7 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
   // three bytes fewer than the limit" (admin-api.md, The Journal): five
   // 0x80 bytes, which are not UTF-8, under the limit of 4 keep one byte,
   // 0x80, shown in base64. The maintainer confirmed this cut as the code
-  // has it on 2026-12-17 (the fifty-eighth round of #275's answers, point
-  // 2, #333).
+  // has it on 2026-12-17 (#333).
   let not_utf8 = h.engine.handle(
     {
       meth: "POST",
@@ -1099,9 +1094,9 @@ test "a query or a filter that does not have the shape of the Admin API document
   // "The problems come in the order in which `json` writes the members
   // they are about" (JournalQuery::from_json's doc comment, and
   // JournalFilter::from_json's, which reads `filter`), the sentence that
-  // the maintainer chose on 2026-12-17 (the fifty-eighth round of #275's
-  // answers, point 22, #333): /filter/query before /filter/body,
-  // /filter/since before /filter/until, and /filter/mock before /limit.
+  // the maintainer chose on 2026-12-17 (#333): /filter/query before
+  // /filter/body, /filter/since before /filter/until, and /filter/mock before
+  // /limit.
   inspect(
     out.join("\n"),
     content=(
@@ -1807,6 +1802,82 @@ test "an entry of an HTTP/2 request shows its version, the Host its authority gi
         "status": 200,
         "fault": Json::null(),
         "templateError": Json::null(),
+      },
+    ],
+    "more": false,
+    "evicted": 0,
+  })
+}
+
+///|
+test "a query, a verification and the unmatched requests count a Session's HTTP/2 requests like its HTTP/1.1 ones" {
+  // docs/http2.md, The Journal: "Journal queries, verification and the
+  // unmatched requests count both".
+  let h = harness([("orders.json", unmatched_orders)])
+  let send_http2 = (meth : String, authority : String, session : String) => {
+    let outcome = h.engine.handle(
+      { meth, target: "/orders/7", version: "HTTP/2", headers: [], body: b"", },
+      authority~,
+      session=Some(session),
+      now=h.now,
+      rand=h.rand,
+    )
+    if outcome.journal is Some(entry) {
+      h.engine.commit(entry)
+    }
+  }
+  send_http2("GET", "orders.example.com", "s")
+  send_http2("POST", "orders.example.com", "s")
+  send_http2("GET", "nowhere.example.com", "s")
+  let _ = h.record(
+    "GET",
+    "/orders/7",
+    headers=[("Host", "orders.example.com")],
+    session="s",
+  )
+  send_http2("GET", "orders.example.com", "other")
+  let answered = "{ \"mock\": \"orders\", \"method\": \"GET\", \"path\": \"/orders/7\" }"
+  let versions = h.engine.unmatched(session=Some("s")).entries.map(entry => {
+    entry.request.version
+  })
+  inspect(
+    [
+      h.verdicts(Some("s"), ["\"exactly\": 2"], filter=answered),
+      h.listed(Some("s"), query="{ \"filter\": { \"method\": \"GET\" } }"),
+      "unmatched: \{versions.join(", ")}",
+    ].join("\n"),
+    content=(
+      #|"exactly": 2 -> {"ok":true,"count":2,"evicted":0,"reason":null}
+      #|GET /orders/7 (s)
+      #|GET /orders/7 (s)
+      #|GET /orders/7 (s)
+      #|more: false, evicted: 0
+      #|unmatched: HTTP/2, HTTP/2
+    ),
+  )
+  json_inspect(h.unmatched(Some("s")), content={
+    "entries": [
+      {
+        "request": "POST /orders/7",
+        "host": "orders.example.com",
+        "mock": "orders",
+        "stub": Json::null(),
+        "nearMiss": {
+          "stub": "get-order",
+          "stubSource": "file",
+          "failed": [
+            { "condition": "method", "expected": "GET", "actual": ["POST"] },
+          ],
+        },
+        "status": 404,
+      },
+      {
+        "request": "GET /orders/7",
+        "host": "nowhere.example.com",
+        "mock": Json::null(),
+        "stub": Json::null(),
+        "nearMiss": Json::null(),
+        "status": 404,
       },
     ],
     "more": false,

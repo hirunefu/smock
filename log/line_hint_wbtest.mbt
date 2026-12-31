@@ -10,15 +10,13 @@ fn line_hint_hex(length : Int64) -> String {
 
 ///|
 test "a line's size hint is its length up to the largest Int32, and the largest Int32 past it, so that it never wraps below 0" {
-  // Source: line_hint's doc comment, which the maintainer's fiftieth round
-  // of #275's answers (2026-12-02, point 3) asked for: the hint is the
-  // length while an Int32 holds it, and the largest Int32, 0x7fffffff,
-  // past it, so that it never wraps below 0, where core's StringBuilder
-  // aborts. The longest lengths its callers make: a prefix of 0x7fffffff
-  // code units and the room of the Server started line, 96; a prefix and a
-  // target of 0x7fffffff each and the room of the Transaction recorded
-  // line, 192; and a prefix, a message and a Stub ID of 0x7fffffff each and
-  // the room of the error line, 160.
+  // Source: line_hint's doc comment: the hint is the length while an Int32
+  // holds it, and the largest Int32, 0x7fffffff, past it, so that it never
+  // wraps below 0, where core's StringBuilder aborts. The longest lengths its
+  // callers make: a prefix of 0x7fffffff code units and the room of the
+  // Server started line, 96; a prefix and a target of 0x7fffffff each and the
+  // room of the Transaction recorded line, 192; and a prefix, a message and a
+  // Stub ID of 0x7fffffff each and the room of the error line, 160.
   inspect(
     [
       // An Int32 holds the length: the hint is the length.

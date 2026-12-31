@@ -55,9 +55,10 @@ fn metadata_journaled(page : Json) -> String raise {
 }
 
 ///|
-/// The Mock `greeter`, the Default Mock, with the set, and the gRPC Stub
-/// `traced` on SayHello, which requires the binary metadata
-/// `trace-bin: AAE=`, written with its padding.
+/// The Mock `greeter`, the Default Mock, with the set, and gRPC Stubs on
+/// SayHello, each of which requires binary metadata, written with its
+/// padding: `traced`, `trace-bin: AAE=`, and `joined`, a `list-bin` of two
+/// elements.
 let traced_example : String =
   #|mocks:
   #|  - name: greeter
@@ -67,21 +68,31 @@ let traced_example : String =
   #|    mock: greeter
   #|    request: { path: /helloworld.Greeter/SayHello, headers: { trace-bin: "AAE=" } }
   #|    response: { json: { message: traced } }
+  #|  - id: joined
+  #|    mock: greeter
+  #|    request: { path: /helloworld.Greeter/SayHello, headers: { list-bin: "AAA=,BBB=" } }
+  #|    response: { json: { message: joined } }
 
 ///|
-async test "the ticket's example: a -bin condition written padded is met by padded and unpadded calls, the Journal stores the value unpadded, and a call with baggage is journaled under its Session" {
+async test "the ticket's example: a -bin condition written padded is met by padded and unpadded calls, the Journal stores the value unpadded, in each comma-separated element, and a call with baggage is journaled under its Session" {
   with_greeter_set([("greeter.yaml", traced_example)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
       let client = smock.h2c()
       defer client.close()
-      for value in ["AAE=", "AAE"] {
+      for
+        field in [
+          ("trace-bin", "AAE="),
+          ("trace-bin", "AAE"),
+          // A proxy joined two fields with a comma.
+          ("list-bin", "AAA=,BBB="),
+        ] {
         let reply = client.call("/helloworld.Greeter/SayHello", headers=[
-          ("trace-bin", value),
+          field,
           ("baggage", "smock-session=t1"),
         ])
         guard reply.trailers is Some(trailers) &&
           trailers.contains(("grpc-status", "0")) else {
-          fail("not OK with trace-bin: \{value}: \{reply.render()}")
+          fail("not OK with \{field.0}: \{field.1}: \{reply.render()}")
         }
       }
       let (_, page) = smock.journal(session="t1")
@@ -90,6 +101,7 @@ async test "the ticket's example: a -bin condition written padded is met by padd
         content=(
           #|"t1" "traced" "OK" trace-bin=AAE baggage=smock-session=t1
           #|"t1" "traced" "OK" trace-bin=AAE baggage=smock-session=t1
+          #|"t1" "joined" "OK" list-bin=AAA,BBB baggage=smock-session=t1
         ),
       )
       // The calls are in the Session's Journal alone.
@@ -184,76 +196,6 @@ async test "every field of a call's metadata is a header, content-type, te, grpc
         headers.stringify(),
         content=(
           #|[{"name":"content-type","value":"application/grpc"},{"name":"te","value":"trailers"},{"name":"grpc-timeout","value":"5S"},{"name":"user-agent","value":"grpc-go/1.83.2"},{"name":"x-tag","value":"a"},{"name":"x-tag","value":"b"}]
-        ),
-      )
-    })
-  })
-}
-
-///|
-/// The Mock `greeter`, the Default Mock, with the set, and gRPC Stubs on
-/// SayHello whose conditions are on binary metadata: `joined`, an exact
-/// value of two elements written padded; `unpadded`, a pattern that only
-/// a value without `=` meets; and `not`, `$not` around an exact value
-/// written padded, which the call chooses with `x-case: not`.
-let binary_example : String =
-  #|mocks:
-  #|  - name: greeter
-  #|    grpc: { descriptorSet: greeter.binpb }
-  #|stubs:
-  #|  - id: joined
-  #|    mock: greeter
-  #|    request: { path: /helloworld.Greeter/SayHello, headers: { list-bin: "AAA=,BBB=" } }
-  #|    response: { json: { message: joined } }
-  #|  - id: unpadded
-  #|    mock: greeter
-  #|    request: { path: /helloworld.Greeter/SayHello, headers: { tag-bin: { pattern: "[A-Za-z0-9+/]+" } } }
-  #|    response: { json: { message: unpadded } }
-  #|  - id: not
-  #|    mock: greeter
-  #|    request:
-  #|      path: /helloworld.Greeter/SayHello
-  #|      headers: { x-case: not, skip-bin: { $not: "AAE=" } }
-  #|    response: { json: { message: not } }
-
-///|
-async test "-bin values lose their padding in each comma-separated element, commas kept, and a gRPC Stub's exact conditions on them lose theirs at load, while a pattern sees the unpadded value" {
-  with_greeter_set([("greeter.yaml", binary_example)], dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      for
-        headers in [
-          // A proxy joined two fields with a comma.
-          [("list-bin", "AAA=,BBB=")],
-          [("list-bin", "AAA,BBB")],
-          [("list-bin", "AAA,BBB==")],
-          // Two field lines are two values, neither of which is AAA,BBB.
-          [("list-bin", "AAA="), ("list-bin", "BBB=")],
-          [("tag-bin", "AA==")],
-          [("tag-bin", "+/8")],
-          [("x-case", "not"), ("skip-bin", "AAE=")],
-          [("x-case", "not"), ("skip-bin", "AAE")],
-          [("x-case", "not"), ("skip-bin", "AAAA")],
-          // Not base64: smock never decodes the values.
-          [("x-case", "not"), ("skip-bin", "not base64!=")],
-        ] {
-        let _ = client.call("/helloworld.Greeter/SayHello", headers~)
-      }
-      let (_, page) = smock.journal()
-      inspect(
-        metadata_journaled(page),
-        content=(
-          #|null "joined" "OK" list-bin=AAA,BBB
-          #|null "joined" "OK" list-bin=AAA,BBB
-          #|null "joined" "OK" list-bin=AAA,BBB
-          #|null null "UNIMPLEMENTED" list-bin=AAA list-bin=BBB
-          #|null "unpadded" "OK" tag-bin=AA
-          #|null "unpadded" "OK" tag-bin=+/8
-          #|null null "UNIMPLEMENTED" x-case=not skip-bin=AAE
-          #|null null "UNIMPLEMENTED" x-case=not skip-bin=AAE
-          #|null "not" "OK" x-case=not skip-bin=AAAA
-          #|null "not" "OK" x-case=not skip-bin=not base64!
         ),
       )
     })

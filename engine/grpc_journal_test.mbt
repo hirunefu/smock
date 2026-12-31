@@ -1,5 +1,5 @@
 // Seam 1 tests of a gRPC call's status in the Journal: the plan of a call
-// carries its gRPC part, whose status the entry records as `grpcStatus`,
+// carries its answer, whose status the entry records as `grpcStatus`,
 // and the entry's final-status method sets the status the call really got
 // before the entry is committed. An HTTP request's plan and entry have
 // none. The set is gRPC's helloworld.proto (greeter_set_test.mbt), and the
@@ -78,7 +78,7 @@ test "the final-status method sets the gRPC status a call really got, and keeps 
     body_files=greeter_body_files(),
   )
   // A template that fails: smock answers in its own way, INTERNAL, which
-  // the plan's gRPC part carries and the entry records, with the HTTP
+  // the plan's answer carries and the entry records, with the HTTP
   // status 200.
   let failed = h.call(
     "/helloworld.Greeter/SayHello",

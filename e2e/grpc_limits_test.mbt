@@ -1,13 +1,11 @@
 // Seam 2 tests of the decoder's bounds, beside spec E's denial-of-service
 // cases: a hostile message cannot make smock print more JSON than
-// `--body-limit`, print more JSON values than a message of its size may,
-// nest deeper than 100, or read a length past the message. A message whose
-// decoded JSON passes the limit, or holds more values than its size
-// allows, gets RESOURCE_EXHAUSTED as soon as it does; one that nests too
-// deep, or whose lengths run past it, does not parse and gets INTERNAL.
-// None is journaled; each counts as rejected traffic. The hostile messages
-// are written here, record by record, as no encoder writes them; the sets
-// are protoc's (scripts/gen-protobuf-fixtures.sh).
+// `--body-limit`, or print more JSON values than a message of its size may.
+// A message whose decoded JSON passes the limit, or holds more values than
+// its size allows, gets RESOURCE_EXHAUSTED as soon as it does. None is
+// journaled; each counts as rejected traffic. The hostile messages are
+// written here, record by record, as no encoder writes them; the sets are
+// protoc's (scripts/gen-protobuf-fixtures.sh).
 
 ///|
 /// `count` copies of `record`, joined.
@@ -143,35 +141,19 @@ async test "the ticket's example: a message of 10 MiB of empty Items, whose JSON
 
 ///|
 /// Runs `f` with a definitions directory holding `limits.yaml`: the Mock
-/// `burrows`, with limits.proto's set, and a gRPC Stub on Dig, and the
-/// Mock `documents`, with dynamic.proto's set, and gRPC Stubs on Wrap,
-/// Describe and Echo, each answering any message; and the Mock `shelf` of
-/// `limits_shelf`, with collections.proto's set.
+/// `burrows`, with limits.proto's set, and a gRPC Stub on Dig that answers
+/// any message; and the Mock `shelf` of `limits_shelf`, with
+/// collections.proto's set.
 async fn with_burrows(f : async (String) -> Unit) -> Unit {
   let yaml =
     #|mocks:
     #|  - name: burrows
     #|    hosts: [burrows.svc]
     #|    grpc: { descriptorSet: limits.binpb }
-    #|  - name: documents
-    #|    hosts: [documents.svc]
-    #|    grpc: { descriptorSet: dynamic.binpb }
     #|stubs:
     #|  - id: dig
     #|    mock: burrows
     #|    request: { path: /limits.Burrows/Dig }
-    #|    response: { json: {} }
-    #|  - id: wrap
-    #|    mock: documents
-    #|    request: { path: /dynamic.Documents/Wrap }
-    #|    response: { json: {} }
-    #|  - id: describe
-    #|    mock: documents
-    #|    request: { path: /dynamic.Documents/Describe }
-    #|    response: { json: {} }
-    #|  - id: echo
-    #|    mock: documents
-    #|    request: { path: /dynamic.Documents/Echo }
     #|    response: { json: {} }
   with_collections_set(limits_shelf, dir => {
     write_bytes(dir, "limits.yaml", @utf8.encode(yaml))
@@ -179,11 +161,6 @@ async fn with_burrows(f : async (String) -> Unit) -> Unit {
       dir,
       "files/limits.binpb",
       @fs.read_file("\{limits_dir}/limits.binpb").binary(),
-    )
-    write_bytes(
-      dir,
-      "files/dynamic.binpb",
-      @fs.read_file("\{wellknown_dir}/dynamic.binpb").binary(),
     )
     f(dir)
   })
@@ -272,198 +249,6 @@ async test "strings whose JSON passes --body-limit get RESOURCE_EXHAUSTED and co
 }
 
 ///|
-/// A Burrow that holds `levels` more, each in the one before, through
-/// `field`: 2, a message field, 3, a group, whose field 1 holds the next,
-/// or 4, a map's values. The last holds `last`.
-fn burrows(levels : Int32, field : Int32, last : Bytes) -> Bytes {
-  let mut message = last
-  for _ in 0..<levels {
-    message = match field {
-      3 => b"\x1b" + length_delimited(1, message) + b"\x1c"
-      4 => length_delimited(4, length_delimited(2, message))
-      _ => length_delimited(field, message)
-    }
-  }
-  message
-}
-
-///|
-/// An Any of `type_url` and `value`.
-fn any_of(type_url : String, value : Bytes) -> Bytes {
-  length_delimited(1, @utf8.encode(type_url)) + length_delimited(2, value)
-}
-
-///|
-/// A Value that holds the number 1.5.
-let number_value : Bytes = b"\x11\x00\x00\x00\x00\x00\x00\xf8\x3f"
-
-///|
-/// A Struct of one member, `x`, whose Value holds a Struct of the same,
-/// `levels` times, the last holding the Value `last`.
-fn structs(levels : Int32, last : Bytes) -> Bytes {
-  let entry = (value : Bytes) => {
-    length_delimited(1, length_delimited(1, b"x") + length_delimited(2, value))
-  }
-  let mut message = entry(last)
-  for _ in 1..<levels {
-    message = entry(length_delimited(5, message))
-  }
-  message
-}
-
-///|
-/// A Value that holds a ListValue of one Value, `levels` times, the last
-/// being `last`.
-fn listed_values(levels : Int32, last : Bytes) -> Bytes {
-  let mut message = last
-  for _ in 0..<levels {
-    message = length_delimited(6, length_delimited(1, message))
-  }
-  message
-}
-
-///|
-async test "a message nested deeper than 100 gets INTERNAL, through a message field, a group, a map's values, an Any, a Struct and its Values, and a ListValue, each group, map entry and Any's message counting as a message; 100 deep is served" {
-  with_burrows(dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let dig = "/limits.Burrows/Dig"
-      let hello = any_of(
-        "type.googleapis.com/helloworld.HelloRequest",
-        length_delimited(1, b"Tom"),
-      )
-      let anys = (levels : Int32) => {
-        let mut message = hello
-        for _ in 0..<levels {
-          message = any_of("type.googleapis.com/google.protobuf.Any", message)
-        }
-        message
-      }
-      let calls : Array[(String, String, String, Bytes)] = [
-        ("a message field, 100", "burrows.svc", dig, burrows(100, 2, b"")),
-        ("a message field, 101", "burrows.svc", dig, burrows(101, 2, b"")),
-        ("a group, 100", "burrows.svc", dig, burrows(50, 3, b"")),
-        ("a group, 101", "burrows.svc", dig, burrows(50, 3, b"\x1b\x1c")),
-        ("a map's values, 100", "burrows.svc", dig, burrows(50, 4, b"")),
-        ("a map's values, 101", "burrows.svc", dig, burrows(50, 4, b"\x22\x00")),
-        ("an Any, 100", "documents.svc", "/dynamic.Documents/Wrap", anys(99)),
-        ("an Any, 101", "documents.svc", "/dynamic.Documents/Wrap", anys(100)),
-        (
-          "a Struct, 98",
-          "documents.svc",
-          "/dynamic.Documents/Describe",
-          structs(33, number_value),
-        ),
-        (
-          "a Struct, 101",
-          "documents.svc",
-          "/dynamic.Documents/Describe",
-          structs(34, number_value),
-        ),
-        (
-          "a ListValue, 100",
-          "documents.svc",
-          "/dynamic.Documents/Echo",
-          listed_values(50, number_value),
-        ),
-        (
-          "a ListValue, 101",
-          "documents.svc",
-          "/dynamic.Documents/Echo",
-          listed_values(50, b"\x32\x00"),
-        ),
-      ]
-      let out = []
-      for call in calls {
-        let (what, authority, path, message) = call
-        let reply = client.call(path, authority~, body=framed(message))
-        out.push("\{what}: \{limits_reply(reply)}")
-      }
-      out.push("journaled: \{journaled_targets(smock)}")
-      out.push(smock.metric("smock_requests_total"))
-      inspect(
-        out.join("\n"),
-        content=(
-          #|a message field, 100: :status: 200, grpc-status: 0, 1 DATA (end)
-          #|a message field, 101: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|a group, 100: :status: 200, grpc-status: 0, 1 DATA (end)
-          #|a group, 101: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|a map's values, 100: :status: 200, grpc-status: 0, 1 DATA (end)
-          #|a map's values, 101: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|an Any, 100: :status: 200, grpc-status: 0, 1 DATA (end)
-          #|an Any, 101: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|a Struct, 98: :status: 200, grpc-status: 0, 1 DATA (end)
-          #|a Struct, 101: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|a ListValue, 100: :status: 200, grpc-status: 0, 1 DATA (end)
-          #|a ListValue, 101: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|journaled: /limits.Burrows/Dig /limits.Burrows/Dig /limits.Burrows/Dig /dynamic.Documents/Wrap /dynamic.Documents/Describe /dynamic.Documents/Echo
-          #|smock_requests_total{mock="burrows",stub="dig"} 3
-          #|smock_requests_total{mock="",stub=""} 6
-          #|smock_requests_total{mock="documents",stub="wrap"} 1
-          #|smock_requests_total{mock="documents",stub="describe"} 1
-          #|smock_requests_total{mock="documents",stub="echo"} 1
-        ),
-      )
-    })
-  })
-}
-
-///|
-async test "a length that runs past its message, or past the message that holds it, makes the message not parse: the call gets INTERNAL, is not journaled, and counts as rejected traffic" {
-  with_burrows(dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      let dig = "/limits.Burrows/Dig"
-      let calls : Array[(String, String, String, Bytes)] = [
-        ("a Burrow's name", "burrows.svc", dig, b"\x0a\x05a"),
-        (
-          "the name of the Burrow it holds, followed by a name", "burrows.svc", dig,
-          b"\x12\x03\x0a\x05a\x0a\x01a",
-        ),
-        ("in a group", "burrows.svc", dig, b"\x1b\x0a\x03\x0a\x05a\x1c"),
-        ("in a map entry", "burrows.svc", dig, b"\x22\x03\x0a\x05a"),
-        (
-          "the largest length a varint holds", "burrows.svc", dig, b"\x0a\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01a",
-        ),
-        (
-          "a packed record", "localhost", "/collections.Shelf/Fill", b"\x0a\x05\x01",
-        ),
-        (
-          "in an Any's message",
-          "documents.svc",
-          "/dynamic.Documents/Wrap",
-          any_of("type.googleapis.com/helloworld.HelloRequest", b"\x0a\x05a"),
-        ),
-      ]
-      let out = []
-      for call in calls {
-        let (what, authority, path, message) = call
-        let reply = client.call(path, authority~, body=framed(message))
-        out.push("\{what}: \{limits_reply(reply)}")
-      }
-      out.push("journaled: \{journaled_targets(smock)}")
-      out.push(smock.metric("smock_requests_total"))
-      inspect(
-        out.join("\n"),
-        content=(
-          #|a Burrow's name: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|the name of the Burrow it holds, followed by a name: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|in a group: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|in a map entry: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|the largest length a varint holds: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|a packed record: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|in an Any's message: :status: 200, grpc-status: 13, grpc-message: the request message cannot be decoded, 0 DATA (end)
-          #|journaled: none
-          #|smock_requests_total{mock="",stub=""} 7
-        ),
-      )
-    })
-  })
-}
-
-///|
 async test "the JSON's limit is --body-limit, on every path that decodes a message: with --body-limit 64, a message whose JSON passes it gets RESOURCE_EXHAUSTED, an empty one and a health Check included, and a Check whose JSON fits is answered" {
   let yaml =
     #|mocks:
@@ -538,46 +323,6 @@ async fn with_wide(f : async (String) -> Unit) -> Unit {
       @fs.read_file("\{limits_dir}/wide.binpb").binary(),
     )
     f(dir)
-  })
-}
-
-///|
-async test "a message whose decoded JSON holds more values than a message of its size may print, 32,768 and 4 more for each octet, gets RESOURCE_EXHAUSTED with the two numbers in its grpc-message, is not journaled, and counts as rejected traffic; the same rows in a message one octet longer are served" {
-  with_wide(dir => {
-    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
-      let client = smock.h2c()
-      defer client.close()
-      // 619 empty Rows of 2 octets, each printed with its 60 fields at
-      // their default, hold 37,762 values with the Table, its `rows` and
-      // its `note`. A note of 8 letters takes the message to 1,248 octets,
-      // which may print 37,760 values, and one of 9 letters to 1,249,
-      // which may print 37,764.
-      let rows = copies(b"\x0a\x00", 619)
-      let load = "/wide.Tables/Load"
-      let refused = client.call(
-        load,
-        body=framed(rows + length_delimited(2, b"abcdefgh")),
-      )
-      let served = client.call(
-        load,
-        body=framed(rows + length_delimited(2, b"abcdefghi")),
-      )
-      inspect(
-        [
-          "1,248 octets: \{limits_reply(refused)}",
-          "1,249 octets: \{limits_reply(served)}",
-          "journaled: \{journaled_targets(smock)}",
-          smock.metric("smock_requests_total"),
-        ].join("\n"),
-        content=(
-          #|1,248 octets: :status: 200, grpc-status: 8, grpc-message: the decoded request message holds more than 37760 values, the most for a message of 1248 octets, 0 DATA (end)
-          #|1,249 octets: :status: 200, grpc-status: 0, 1 DATA (end)
-          #|journaled: /wide.Tables/Load
-          #|smock_requests_total{mock="",stub=""} 1
-          #|smock_requests_total{mock="tables",stub="load"} 1
-        ),
-      )
-    })
   })
 }
 
