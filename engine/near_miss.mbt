@@ -111,8 +111,9 @@ fn Condition::from_body(self : Condition) -> FromBody {
 ///|
 /// The value a condition expects, as the Stub gives it, operators included.
 /// Its texts and values are the Stub's own, which every Journal entry that
-/// shows them shares, so an entry does not count them. None can be changed,
-/// and the JSON form is made anew each time.
+/// shows them shares, so an entry counts none of them but the state that a
+/// Scenario must be in. None can be changed, and the JSON form is made anew
+/// each time.
 #derive(Debug)
 pub(all) enum Expected {
   /// Exactly this text.
