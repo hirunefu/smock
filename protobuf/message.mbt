@@ -1,9 +1,9 @@
 // Messages decoded from their descriptors into smock's decoded form, the
 // JSON text the engine, the Journal and templates see. The decoder serves
 // every field of the types of proto3 and proto2 files, groups and
-// extensions included, and no type of an editions file and no MessageSet;
-// well_known.mbt prints the well-known types. encode.mbt encodes messages
-// from JSON.
+// extensions included, but no message type of an editions file and no
+// MessageSet; well_known.mbt prints the well-known types. encode.mbt
+// encodes messages from JSON.
 
 ///|
 /// The index in `fields` of the message's field numbered `number`, or -1,
@@ -171,10 +171,12 @@ let no_runs : Array[BytesView] = []
 /// entry counting as a message and a message value that an entry leaves out
 /// as none, when a well-known type has a value that ProtoJSON cannot print,
 /// such as a Timestamp out of range, a Value that holds nothing or NaN, or
-/// an Any whose type the set lacks, when a message it prints is a type of
-/// an editions file or a MessageSet, and when a message it prints is or has
-/// a field that it does not decode yet: one declared in an editions file.
-/// Raises `TooLarge` when the JSON, or what it holds to print it, passes
+/// an Any whose type the set lacks, and when a message it prints is of a
+/// type that it does not decode: a message type of an editions file, a
+/// MessageSet, or a type that an extension declared in an editions file
+/// extends, whether the message holds that extension or not. It takes an
+/// enum of an editions file for an open one, though its features may close
+/// it. Raises `TooLarge` when the JSON, or what it holds to print it, passes
 /// `limit`, and `TooManyValues` when the JSON would hold more values than a
 /// message of the size of `input` may print.
 pub fn decode_json(
@@ -1176,7 +1178,8 @@ fn DescriptorSet::print_number(
 /// The enum type of `field`, a field of a message of this set, when it is
 /// a closed enum, as the enums of proto2 files are: protobuf's parsers keep
 /// a number it does not define as an unknown field. `None` for an open
-/// enum and for any other type.
+/// enum, for an enum of an editions file, whose features smock does not
+/// read, and for any other type.
 fn DescriptorSet::closed_enum_of(
   self : DescriptorSet,
   field : FieldDescriptor,

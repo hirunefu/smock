@@ -437,12 +437,11 @@ test "a sample's body that is not a message of the input type is refused, with e
   // An Any may hold a type that no field of the method's input reaches:
   // here shop.Order, "A type that an extension declared in an editions file
   // extends", which is not served (messages.md, "What is not served"). A
-  // call whose message holds "a value of such a type, which smock does not
+  // call whose message holds "a message of such a type, which smock does not
   // decode" never reaches a Stub (the same section), and a sample's message
   // is read "as it reads a call's" (rendering-and-journal.md, "The sample's
   // message"), so the sample is refused. The maintainer chose on 2026-12-24
-  // that this holds the refusal alone, not its words, which change when the
-  // encoder refuses such a value before the decoder does, #551 (#333).
+  // that this holds the refusal alone, not its words (#333).
   let calls = harness(
     [
       (

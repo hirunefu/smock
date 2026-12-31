@@ -328,6 +328,11 @@ fn parse_directive(
           as_at,
           "\{name.escape()} cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word",
         )
+      String(name) if literal_word(name) is Some(_) =>
+        return problem(
+          as_at,
+          "\{name.escape()} cannot be a loop variable: in an expression it is a literal",
+        )
       String(name) => name
       _ => return problem(as_at, "\"as\" must be a string")
     }

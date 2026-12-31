@@ -120,6 +120,19 @@ priv suberror Syntax {
 let reserved : Array[String] = ["for", "if", "else", "end", "each", "params"]
 
 ///|
+/// The literal that `word` is in an expression, if it is one: `true`,
+/// `false` or `null`. A loop variable cannot take such a word, since no
+/// expression could read it.
+fn literal_word(word : String) -> Json? {
+  match word {
+    "true" => Some(Json::boolean(true))
+    "false" => Some(Json::boolean(false))
+    "null" => Some(Json::null())
+    _ => None
+  }
+}
+
+///|
 /// The names of request fields, `env`, `vars`, `data` and `loop`, which a
 /// loop variable cannot take.
 let root_names : Array[String] = [
@@ -415,11 +428,8 @@ fn Parser::number(self : Parser) -> Json raise Syntax {
 /// a call.
 fn Parser::named(self : Parser, start : Int32) -> Expr raise Syntax {
   let first = self.name()
-  match first {
-    "true" => return Literal(Json::boolean(true))
-    "false" => return Literal(Json::boolean(false))
-    "null" => return Literal(Json::null())
-    _ => ()
+  if literal_word(first) is Some(json) {
+    return Literal(json)
   }
   if reserved.contains(first) {
     raise Syntax(start, "\{first} is reserved")

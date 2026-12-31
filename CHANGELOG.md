@@ -19,6 +19,13 @@ of each GitHub release include its section
   `--session-header` and `--session-member`
   ([Settings](docs/running.md#settings),
   [smock#564](https://github.com/hirunefu/smock/issues/564)).
+- A loop variable named `true`, `false` or `null`, as in `as: "true"`, now
+  fails to load. An expression reads these words as literals, so `${true}`
+  in such a loop gave `true` and not the element. Give the loop variable
+  another name, such as `item`, and read the element as `${item}`
+  ([Structured
+  templates](docs/definition-files/templates.md#structured-templates),
+  [smock#553](https://github.com/hirunefu/smock/issues/553)).
 
 ### Removed
 
@@ -105,6 +112,18 @@ of each GitHub release include its section
   as OpenSSL has it. The answer waited until the client sent something else,
   or until smock had something else to send
   ([HTTPS](docs/running.md#https)).
+- A literal argument of the template helper `number` that is not a number,
+  nor a string that is a JSON number, such as `number('abc')` or
+  `number(true)`, is now an error when the files are loaded, as it is for
+  the other helpers that take a number. Such a call loaded, and failed each
+  time it was rendered. A file that worked can stop loading too: one with
+  such a call in a branch of `$if` that no request takes, or with such a
+  literal after `??`, as in `number(query.n ?? 'none')`, which worked while
+  the request gave `n`. Write a number in place of the literal, as in
+  `number(query.n ?? 0)`, or the text after the call, as in
+  `number(query.n) ?? 'none'`
+  ([Conversions](docs/definition-files/template-helpers.md#conversions),
+  [smock#552](https://github.com/hirunefu/smock/issues/552)).
 
 ## [0.5.1] - 2026-12-28
 

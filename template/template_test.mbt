@@ -94,6 +94,40 @@ test "a structured template keeps the types of single values, loops and branches
 }
 
 ///|
+test "a loop variable cannot be named true, false or null, which an expression reads as literals; the literals work inside a loop, and a name may start with one" {
+  // templates.md, Structured templates: "The name in `as` cannot be ...
+  // `true`, `false` or `null`, which are literals." No document states the
+  // words of the message. (#553)
+  let each = (name : String, body : String) => {
+    rendered_json(
+      "{ \"$each\": \"range(1, 2)\", \"as\": \"\{name}\", \"do\": \{body} }",
+    )
+  }
+  inspect(
+    [
+      each("true", "\"${true}\""),
+      each("false", "\"${loop.index}\""),
+      each("n", "{ \"$each\": \"range(1, 2)\", \"as\": \"null\", \"do\": 1 }"),
+      each(
+        "n", "[true, \"${false}\", \"${query.missing ?? null}\", { \"$if\": \"n != true\", \"then\": \"${n}\" }]",
+      ),
+      each("true-1", "\"${true-1}\""),
+      each("nullable", "\"${nullable}\""),
+      each("False", "\"${False}\""),
+    ].join("\n"),
+    content=(
+      #|problem at /response/json/as: template: "true" cannot be a loop variable: in an expression it is a literal
+      #|problem at /response/json/as: template: "false" cannot be a loop variable: in an expression it is a literal
+      #|problem at /response/json/do/as: template: "null" cannot be a loop variable: in an expression it is a literal
+      #|[[true,false,null,1],[true,false,null,2]]
+      #|[1,2]
+      #|[1,2]
+      #|[1,2]
+    ),
+  )
+}
+
+///|
 test "a value as written parses nothing: what looks like a template is its text, and it renders to itself" {
   let context = @template.Context::as_written()
   let text = (source : String) => {

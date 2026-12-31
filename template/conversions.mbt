@@ -4,7 +4,8 @@
 ///|
 /// A conversion.
 priv enum ConversionHelper {
-  /// `number(x)`, which takes any expression.
+  /// `number(x)`, which takes any expression that gives a number, or a string
+  /// that is one.
   Number
   /// `range(a, b)`, whose bounds are any expressions that give integers.
   Range
@@ -20,7 +21,9 @@ priv enum ConversionHelper {
 fn conversion_helper(site : CallSite) -> Helper? raise Syntax {
   let helper : ConversionHelper = match site.name {
     "number" => {
-      site.count(1)
+      // A value of the wrong kind at render has words of its own, in
+      // `convert`.
+      site.takes([Numeric], least=1, most=1)
       Number
     }
     "range" => {

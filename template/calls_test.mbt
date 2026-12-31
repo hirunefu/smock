@@ -169,6 +169,46 @@ test "a bound of range may be any expression giving an integer, checked when ren
 }
 
 ///|
+test "a literal argument of number() that is not a number, nor a string that is one, is a load error, in a fallback too; the same literals elsewhere are not" {
+  // template-helpers.md, How helpers read their arguments: "A literal of the
+  // wrong kind ... is an error when the files are loaded, and so is a literal
+  // alternative of a fallback", and "A numeric argument is a number, or a
+  // string that is a JSON number, as `number(x)` reads it." The column is the
+  // argument's first character (templates.md, Errors when loading). (#552)
+  inspect(
+    [
+      rendered("${number('abc')}"),
+      rendered("${number('')}"),
+      rendered("${number(true)}"),
+      rendered("${number(null)}"),
+      rendered("${number(query.missing ?? ' 2')}"),
+      rendered_json(
+        "{ \"$if\": \"query.missing\", \"then\": \"${number('abc')}\", \"else\": 0 }",
+      ),
+      // Literals that are numbers, and a wrong kind that the request gives.
+      rendered(
+        "${number(7)} ${number('12.50')} ${number(query.missing ?? '-1e2')}",
+      ),
+      rendered("${number(query.lang)}"),
+      rendered(
+        "${number(query.missing) ?? 'abc'} ${true} ${query.missing ?? null} ${json('abc')} ${raw(true)} ${concat('abc', true)}",
+      ),
+    ].join("\n"),
+    content=(
+      #|problem at /response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not "abc"
+      #|problem at /response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not ""
+      #|problem at /response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not true
+      #|problem at /response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not null
+      #|problem at /response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not " 2"
+      #|problem at /response/json/then: template: column 10: number(): argument 1 must be a number, or a string that is one, not "abc"
+      #|7 12.5 -100
+      #|error at /response/body: number(): "ja" is not a JSON number
+      #|abc true null "abc" true abctrue
+    ),
+  )
+}
+
+///|
 /// A request whose body is `n` bytes of `x`.
 fn of_size(n : Int32) -> @template.Input {
   { ..request, body: @utf8.encode("x".repeat(n)), }

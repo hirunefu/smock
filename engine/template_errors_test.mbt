@@ -134,6 +134,20 @@ test "a text template that does not parse is reported with the file, the JSON Po
       #|m.yaml: /stubs/1/response/body: template: column 3: range() takes 2 arguments, not 3
     ),
   )
+  // number() of a literal that is no number, alone and as the alternative
+  // of a fallback, as the other helpers that take a number report it:
+  // template-helpers.md, How helpers read their arguments. (#552)
+  inspect(
+    template_problems(
+      ["${number('abc')}", "${number(query.n ?? true)}", "${number('7')}"]
+      .mapi((i, body) => templated(i, "body: \{Json::string(body).stringify()}"))
+      .join(""),
+    ),
+    content=(
+      #|m.yaml: /stubs/0/response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not "abc"
+      #|m.yaml: /stubs/1/response/body: template: column 10: number(): argument 1 must be a number, or a string that is one, not true
+    ),
+  )
   // A call of a fake helper that smock does not have, whose name after the
   // dot is one letter, is an unknown helper as `${fake.phone()}` is above:
   // templates.md, Errors when loading, checks "every name, loop variable
@@ -556,7 +570,10 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // says: "For an unknown name or helper, or a reference or a call that is
   // wrong as a whole, ..., it is the first character of the reference or
   // the call".
-  // No document states the words of 14 of the texts below. templates.md and
+  // `j2` gives a literal as the name in `as`, which templates.md refuses
+  // there too: "or `true`, `false` or `null`, which are literals" (#553). No
+  // document states the words of its text.
+  // Nor does one state the words of 14 more texts below. templates.md and
   // template-helpers.md give the condition of each, such as "Other keys
   // that start with `$` are reserved" and, for `k`, "The name in `as` is
   // ASCII letters, digits, `_` and `-`, starting with a letter or `_`"
@@ -597,6 +614,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
         #|        h: { $each: body.items, as: body, do: 1 }
         #|        i: { $each: body.items, as: loop, do: 1 }
         #|        j: { $each: body.items, as: for, do: 1 }
+        #|        j2: { $each: body.items, as: "true", do: 1 }
         #|        k: { $each: body.items, as: "a b", do: 1 }
         #|        l: { $each: 7, as: i, do: 1 }
         #|        m: { $each: body.items, as: i, do: "${i.x} ${j.x}" }
@@ -654,6 +672,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
       #|m.yaml: /stubs/0/response/json/h/as: template: "body" cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word
       #|m.yaml: /stubs/0/response/json/i/as: template: "loop" cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word
       #|m.yaml: /stubs/0/response/json/j/as: template: "for" cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word
+      #|m.yaml: /stubs/0/response/json/j2/as: template: "true" cannot be a loop variable: in an expression it is a literal
       #|m.yaml: /stubs/0/response/json/k/as: template: a loop variable is a name of letters, digits, _ and -, starting with a letter or _
       #|m.yaml: /stubs/0/response/json/l/$each: template: "$each" must be a string
       #|m.yaml: /stubs/0/response/json/m/do: template: column 10: unknown name "j": not a request field, a loop variable or a helper

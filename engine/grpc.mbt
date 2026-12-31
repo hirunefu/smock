@@ -121,10 +121,11 @@ fn CalledMethod::find(
 /// the method's input type: what the Stubs see as the body of a call.
 ///
 /// Raises `DecodeError` when the message does not parse, when it holds a
-/// value smock cannot print, or when it is or holds a value of a type of an
-/// editions file or a MessageSet; `TooLarge` when its JSON takes more than
-/// `limit` octets as it is printed; and `TooManyValues` when the JSON holds
-/// more values than a message of its size may print.
+/// value smock cannot print, or when it is or holds a message of a type that
+/// smock does not decode, such as one of an editions file; `TooLarge` when
+/// its JSON takes more than `limit` octets as it is printed; and
+/// `TooManyValues` when the JSON holds more values than a message of its
+/// size may print.
 fn CalledMethod::decode_message(
   self : CalledMethod,
   message : BytesView,

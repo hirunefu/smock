@@ -80,11 +80,15 @@ let no_oneofs : FixedArray[Int32] = []
 /// this set does not define, a map field whose entry type lacks its key or
 /// its value, given a value other than `null`, and messages nested deeper
 /// than 100, a map entry counting as a message. It also raises for a type
-/// it does not encode: a type of an editions file, not yet, and a
+/// it does not encode: a message type of an editions file, not yet, and a
 /// MessageSet, at the value of that type, or at the `@type` of an Any that
-/// holds one. A type named `google.protobuf.Value` that has no member for
-/// the kind of a JSON value, which only a set that gives it another shape
-/// than protobuf's has, refuses that value as a value of the wrong type.
+/// holds one; and, at its key, for an extension declared in an editions
+/// file. Without such an extension it encodes a message of the type that
+/// the extension extends, which `decode_json` refuses. It takes an enum of
+/// an editions file for an open one, though its features may close it. A
+/// type named `google.protobuf.Value` that has no member for the kind of a
+/// JSON value, which only a set that gives it another shape than protobuf's
+/// has, refuses that value as a value of the wrong type.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,
@@ -878,7 +882,9 @@ fn DescriptorSet::scalar_bits(
         _ => {
           let bits = integer_bits(json, signed=true, wide=false)
           // Any number of an open enum, as a proto3 enum is, but only a
-          // number that a closed enum, as a proto2 enum is, defines.
+          // number that a closed enum, as a proto2 enum is, defines. An
+          // enum of an editions file is taken for an open one: smock does
+          // not read the feature that may close it.
           if type_.syntax is Proto2 && !type_.defines(bits) {
             raise Unfit
           }
