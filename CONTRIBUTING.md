@@ -196,7 +196,6 @@ scripts/check-moonhttp-pin.sh    # the build resolves the moonhttp that moon.mod
 scripts/check-notice.sh          # NOTICE names the toolchain and every module the build resolves
 scripts/check-openapi.sh         # the Admin API document is valid OpenAPI 3.1 (needs uvx or pipx)
 scripts/test-openssl-asan.sh     # the OpenSSL bindings under AddressSanitizer and LeakSanitizer
-python3 scripts/check-e2e-helpers.py   # no e2e test file uses what another defines
 python3 scripts/check-doc-links.py     # the documents' links into the repository
 python3 bench/gen_definitions.py --check       # the benchmark's definitions are what their generator writes
 python3 scripts/gen-unicode-data.py --check    # so is unicode/data.mbt (downloads from unicode.org)
@@ -297,9 +296,10 @@ All e2e tests run in one process, on one event loop, ten at a time. So:
   no `smock`, goes in a package of its own, as `schema` does.
 - **Time from before the request is sent**, not after an await, which can
   come late.
-- **What several files share lives in a harness file**, whose name ends in
-  `harness_test.mbt`. A test file holds only its own tests and what no
-  other file uses. `scripts/check-e2e-helpers.py` checks it.
+- **A helper that several test files use belongs in a harness file**, whose
+  name ends in `harness_test.mbt`. Move it there when the file that holds
+  it goes, or when more files come to use it. Nothing checks it: the
+  compiler names a helper that is missing.
 
 A timing test that fails once in ten runs passes most single runs of CI.
 After a change to one, run the e2e tests many times on CI's runners, with
