@@ -74,7 +74,8 @@ fn[R] File::read_responses(
 ///|
 /// The members of a response that are read in one way whatever the kind of
 /// its Stub: why each makes no sense on a gRPC Stub, or `None` when it makes
-/// sense there (`File::refuse_reply`).
+/// sense there (`File::refuse_reply`). A body goes in `response_bodies`,
+/// where `File::check_one_body` looks for a second one.
 let response_members : Map[String, String?] = {
   "status": Some(
     "a gRPC reply's HTTP status is always 200, and grpc.status gives its gRPC status",
