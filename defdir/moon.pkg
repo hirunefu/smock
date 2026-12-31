@@ -4,6 +4,7 @@ import {
   "smock/smock/watch",
   "moonbitlang/async",
   "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
   "moonbitlang/core/encoding/utf8",
 }
 

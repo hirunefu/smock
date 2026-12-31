@@ -395,12 +395,7 @@ async fn DirReader::read_body_file(
     guard file.kind() is Regular else {
       return unreadable("not a regular file")
     }
-    // `smock serve` compares the problems of a read with those of the one
-    // before, so these words leave out the error, which names `file.fd()`.
-    let real = open_real_path(file, failure=_ => {
-      "smock cannot tell where it is: it may have been removed since it was opened"
-    })
-    match real {
+    match open_real_path(file, failure=lookup_failure) {
       Ok(real) if self.stays_inside(relative, real~, inside~, base~) =>
         Some(file.read_all().binary())
       Ok(_) => None
@@ -436,17 +431,36 @@ async fn DirReader::read_file(
 }
 
 ///|
+/// Why `open_real_path` cannot tell where a body file is, from the error of
+/// its lookup. `smock serve` compares the problems of a read with those of
+/// the one before, so this gives the system's reason without the path that
+/// was looked up, which names the number of the open file.
+fn lookup_failure(err : Error) -> String {
+  let reason = match err {
+    @os_error.OSError(_) as err if err.is_ENOENT() =>
+      "it may have been removed since it was opened"
+    @os_error.OSError(errno, ..) =>
+      @os_error.OSError(errno, context=open_files).to_string()
+    err => err.to_string()
+  }
+  "smock cannot tell where it is: \{reason}"
+}
+
+///|
+/// Where Linux links each number of a file that smock has open to the file.
+let open_files = "/proc/self/fd"
+
+///|
 /// The real path of `file`, which is open, whatever is now at the path it
 /// was opened by, or why it cannot be told. Linux links
 /// `/proc/self/fd/<n>` to the file that is open as `n`. The link of a file
 /// that has been removed since leads nowhere, and `failure` words that
-/// error. Without `/proc`, no path is given rather than one that may be
-/// another file's.
+/// error, or any other of the lookup. Without `/proc`, no path is given
+/// rather than one that may be another file's.
 pub async fn open_real_path(
   file : @fs.File,
   failure~ : (Error) -> String,
 ) -> Result[String, String] noraise {
-  let open_files = "/proc/self/fd"
   try @fs.realpath("\{open_files}/\{file.fd()}") catch {
     err => {
       let has_open_files = @fs.exists(open_files) catch { _ => false }
