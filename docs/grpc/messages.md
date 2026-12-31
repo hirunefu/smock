@@ -717,4 +717,7 @@ expression gives. There:
   encodes it but does not decode it, so a call whose message holds one gets
   INTERNAL, and no call meets a `json` condition on one.
 - A message of a type of an editions file, or a MessageSet, is neither
-  encoded nor decoded.
+  encoded nor decoded. A static reply or detail that holds one is a problem
+  when the files load, and a templated one gets INTERNAL `template failed`.
+  A call whose message holds one gets INTERNAL, and no call meets a `json`
+  condition on one.
