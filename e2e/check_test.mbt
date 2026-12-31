@@ -173,6 +173,44 @@ async test "a body file or directory that a symlink leads outside the body-file 
 }
 
 ///|
+async test "smock check without /proc reports a body file that it could otherwise read, since it cannot tell where the file it opened is, says of any other what it says with /proc, and passes a definitions directory without body files" {
+  // docs/definition-files.md: "On a system without `/proc`, a body file
+  // that smock could otherwise read is a problem." Its reason is `smock
+  // cannot tell where it is without /proc/self/fd`. A symlink that leads
+  // outside `files` is the problem it always is, and one whose target is
+  // missing is skipped. A Definition file needs no `/proc`.
+  let files = [
+    ("users.json", users_file),
+    ("files/a.json", "{}"),
+    ("secret.txt", "not a body file"),
+  ]
+  with_definitions(files, dir => {
+    @fs.symlink(target="missing.json", "\{dir}/files/gone.json")
+    @fs.symlink(target="../secret.txt", "\{dir}/files/leak.txt")
+    let under = in_namespaces("mount -t tmpfs tmpfs /proc")
+    if unavailable_under(under) is Some(reason) {
+      println(
+        "skipped \"smock check: body files without /proc\" (e2e/check_test.mbt): it hides /proc in a mount namespace, but \{reason}",
+      )
+      return
+    }
+    let with_body_files = check([dir], under~)
+    @fs.rmdir("\{dir}/files", recursive=true)
+    inspect(
+      [with_body_files, check([dir], under~)].join("---\n"),
+      content=(
+        #|status 1
+        #|files/a.json: cannot be read: smock cannot tell where it is without /proc/self/fd
+        #|files/leak.txt: leads outside the body-file subdirectory files, which body files must stay inside
+        #|---
+        #|status 0
+        #|
+      ),
+    )
+  })
+}
+
+///|
 async test "smock check names the definitions directory as given when the directory itself cannot be read" {
   let files = [("defs/users.json", users_file), ("users.json", users_file)]
   with_definitions(files, dir => {

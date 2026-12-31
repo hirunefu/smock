@@ -1,8 +1,8 @@
-// What the Journal keeps of an entry once the bound evicts it or a reset
-// removes it: nothing but the counts. Nothing outside the engine can see
-// whether a removed entry is still reachable, so this test looks at the
-// Journal's ring buffer itself, through views of it taken before each
-// step.
+// What the Journal keeps that nothing outside the engine can see. Of an
+// entry that the bound evicts or a reset removes, it keeps nothing but the
+// counts: a test looks at the Journal's ring buffer itself, through views
+// of it taken before each step. Of what a Stub expects, its entries share
+// the Stub's own copy: a test compares them by physical equality.
 
 ///|
 /// How many of `removed` the views `views` of the Journal's buffer still
@@ -118,6 +118,106 @@ test "the Journal keeps nothing of an entry once the bound evicts it or a reset 
       #|a reset of Session s1: 4 removed, 0 still held, the same size: true
       #|a reset of Mock orders: 4 removed, 0 still held, the same size: true
       #|the whole reset: 5 removed, 0 still held, the same size: true
+    ),
+  )
+}
+
+///|
+/// Whether two Near misses hold the same text or value for what a condition
+/// expects, by physical equality, and not two copies of it.
+fn same_expected(a : Expected, b : Expected) -> Bool {
+  match (a, b) {
+    (Exact(a), Exact(b)) => physical_equal(a, b)
+    (ExactBody(a), ExactBody(b)) => physical_equal(a, b)
+    (Pattern(a), Pattern(b)) => physical_equal(a, b)
+    (Json(a), Json(b)) => physical_equal(a, b)
+    (Not(a), Not(b)) => same_expected(a, b)
+    (CrudPath(a), CrudPath(b)) => physical_equal(a, b)
+    (CrudMethods(a), CrudMethods(b)) => physical_equal(a, b)
+    _ => false
+  }
+}
+
+///|
+test "the entries of two requests share what the Stub expects and the names of its conditions, whatever the condition" {
+  // Source: "What the Near miss's conditions are about and expect is the
+  // Stub's own, which the entries share" (JournalSettings' max_bytes), so
+  // an entry holds no copy that it does not count.
+  let files =
+    #|{ "mocks": [{ "name": "text", "hosts": ["text.svc"] }, { "name": "json", "hosts": ["json.svc"] },
+    #|            { "name": "pattern", "hosts": ["pattern.svc"] }, { "name": "form", "hosts": ["form.svc"] },
+    #|            { "name": "xml", "hosts": ["xml.svc"] },
+    #|            { "name": "crud", "hosts": ["crud.svc"] }],
+    #|  "data": [{ "mock": "crud", "name": "orders", "key": "id", "json": [] }],
+    #|  "stubs": [
+    #|    { "id": "text", "mock": "text", "request": { "method": "PUT", "path": { "pattern": "/a+" },
+    #|      "query": { "q": "1" }, "headers": { "X-Key": { "$not": { "pattern": "v.*" } } },
+    #|      "cookies": { "c": "2" }, "body": "the text" },
+    #|      "scenario": { "name": "power", "requires": "On" }, "response": { "status": 200 } },
+    #|    { "id": "json", "mock": "json", "request": { "body": { "json": { "a": [1, { "b": "c" }] } } },
+    #|      "response": { "status": 200 } },
+    #|    { "id": "pattern", "mock": "pattern", "request": { "body": { "pattern": "[0-9]+" } },
+    #|      "response": { "status": 200 } },
+    #|    { "id": "form", "mock": "form", "request": { "body": { "form": { "f": "3" } } },
+    #|      "response": { "status": 200 } },
+    #|    { "id": "xml", "mock": "xml", "request": { "body": { "xml": { "/a/@b": "4" } } },
+    #|      "response": { "status": 200 } },
+    #|    { "id": "crud", "mock": "crud", "crud": { "path": "/orders", "bucket": "orders" } } ] }
+  let set : @definitions.DefinitionSet = {
+    files: [("files.json", @utf8.encode(files))],
+    body_files: [],
+  }
+  let snapshot = match @definitions.load(set) {
+    Ok(snapshot) => snapshot
+    Err(problems) => fail(problems.map(p => p.to_string()).join("\n"))
+  }
+  let engine = Engine(snapshot)
+  let rand = @prng.Generator(1)
+  let near_miss = (mock : String) => {
+    let request : Request = {
+      meth: "HEAD",
+      target: "http://\{mock}.svc/",
+      version: "HTTP/1.1",
+      headers: [("X-Key", "v1")],
+      body: b"another",
+    }
+    let outcome = engine.handle(request, session=None, now=0, rand~)
+    guard outcome.journal is Some(entry) else { abort("no entry") }
+    engine.commit(entry)
+    let entries = engine.journal.entries
+    entries[entries.length() - 1].near_miss.unwrap()
+  }
+  let out = []
+  for mock in ["text", "json", "pattern", "form", "xml", "crud"] {
+    let first = near_miss(mock).failed
+    let second = near_miss(mock).failed
+    for i, a in first {
+      let b = second[i]
+      let name = match (a.condition.parts().1, b.condition.parts().1) {
+        (Some(a), Some(b)) => physical_equal(a, b)
+        (a, b) => a is None && b is None
+      }
+      out.push(
+        "\{mock}: \{a.condition.to_string()}: name \{name}, expected \{same_expected(a.expected, b.expected)}",
+      )
+    }
+  }
+  inspect(
+    out.join("\n"),
+    content=(
+      #|text: method: name true, expected true
+      #|text: path: name true, expected true
+      #|text: query:q: name true, expected true
+      #|text: header:x-key: name true, expected true
+      #|text: cookie:c: name true, expected true
+      #|text: body: name true, expected true
+      #|text: scenario:power: name true, expected true
+      #|json: body: name true, expected true
+      #|pattern: body: name true, expected true
+      #|form: form:f: name true, expected true
+      #|xml: xml:/a/@b: name true, expected true
+      #|crud: method: name true, expected true
+      #|crud: path: name true, expected true
     ),
   )
 }

@@ -229,6 +229,156 @@ test "templates read the method, the decoded path and its segments, the query, t
 }
 
 ///|
+/// Two Mocks, `api`, whose Host is `api.example.com`, and the Default Mock
+/// `other`, each with one Stub that answers every request with `host`.
+fn host_echo() -> Harness {
+  let stub = (mock : String) => {
+    (
+      "\{mock}.yaml",
+      (
+        $|stubs:
+        $|  - id: \{mock}
+        $|    mock: \{mock}
+        $|    response: { status: 200, template: true, body: "\{mock} ${host ?? '(none)'}" }
+      ),
+    )
+  }
+  harness([
+    (
+      "mocks.yaml",
+      (
+        #|mocks:
+        #|  - { name: api, hosts: [api.example.com] }
+        #|  - { name: other, default: true }
+      ),
+    ),
+    stub("api"),
+    stub("other"),
+  ])
+}
+
+///|
+test "host is the Host that picks the Mock, as the client sent it: :authority, else an absolute-form target's authority without user information, else the Host field" {
+  let h = host_echo()
+  let body = (outcome : @engine.Outcome) => {
+    guard outcome.plan.body is Bytes(body) else { abort("a body of bytes") }
+    @utf8.decode_lossy(body)
+  }
+  let http1 = (target : String, host : String?) => {
+    let headers = match host {
+      Some(host) => [("Host", host)]
+      None => []
+    }
+    body(h.send("GET", target, headers~))
+  }
+  let http2 = (authority : String?, host : String?) => {
+    body(h.send_http2("/", authority?, host?))
+  }
+  inspect(
+    [
+      "HTTP/1.1",
+      http1("/", Some("Api.Example.com:8080")),
+      http1("/", Some("API.example.com.")),
+      http1("/", Some("Unlisted.example.com:80")),
+      http1("http://user:pw@Api.Example.com:81/x?q=1", Some("b.example.com")),
+      http1("/", None),
+      // Neither names a Host: the Default Mock answers, as without one.
+      http1("/", Some("")),
+      http1("/", Some(":8080")),
+      "HTTP/2",
+      http2(Some("Api.Example.com:8443"), None),
+      http2(Some("Api.Example.com:8443"), Some("api.example.com")),
+      http2(None, Some("Api.Example.com")),
+      http2(None, None),
+    ].join("\n"),
+    content=(
+      #|HTTP/1.1
+      #|api Api.Example.com:8080
+      #|api API.example.com.
+      #|other Unlisted.example.com:80
+      #|api Api.Example.com:81
+      #|other (none)
+      #|other (none)
+      #|other (none)
+      #|HTTP/2
+      #|api Api.Example.com:8443
+      #|api Api.Example.com:8443
+      #|api Api.Example.com
+      #|other (none)
+    ),
+  )
+}
+
+///|
+test "host works in every template of a Stub: a header, json, a Variable and a data write; without a Host and without ?? it is a render error" {
+  let h = harness([
+    (
+      "m.yaml",
+      (
+        #|mocks:
+        #|  - name: m
+        #|data:
+        #|  - { mock: m, name: seen, json: [] }
+        #|stubs:
+        #|  - id: s
+        #|    mock: m
+        #|    variables: { last: "${host}" }
+        #|    dataWrites:
+        #|      - { op: append, bucket: seen, value: { from: "${host}" } }
+        #|    response:
+        #|      status: 200
+        #|      template: true
+        #|      headers: { Location: "http://${host}/orders/1" }
+        #|      json: { host: "${host}", last: "${vars.last}", seen: "${data.seen}" }
+      ),
+    ),
+  ])
+  inspect(
+    [
+      response(h.send("GET", "/", headers=[("Host", "Api.Example.com:8080")])),
+      response(h.send("GET", "/")),
+    ].join("\n"),
+    content=(
+      #|200
+      #|Location: http://Api.Example.com:8080/orders/1
+      #|Content-Type: application/json
+      #|Smock-Mock: m; via=default
+      #|{"host":"Api.Example.com:8080","last":"Api.Example.com:8080","seen":[{"from":"Api.Example.com:8080"}]}
+      #|500
+      #|Content-Type: application/json
+      #|Smock-Mock: m; via=default
+      #|{"error":"template failed","stub":"s","at":"/variables/last","message":"host is missing"}
+    ),
+  )
+}
+
+///|
+test "a rendering takes host from the sample's Host header" {
+  let h = host_echo()
+  let rendered = (headers : Json) => {
+    let rendering = render_with(
+      h,
+      "api",
+      { "headers": headers },
+      now=fixed_now,
+      seed=1,
+    )
+    guard @json.parse(rendering)
+      is { "response": { "body": { "data": String(body), .. }, .. }, .. } else {
+      fail("the rendering has no body in text")
+    }
+    body
+  }
+  inspect(
+    [rendered({ "Host": "Api.Example.com:8080" }), rendered({})].join("\n"),
+    content=(
+      #|api Api.Example.com:8080
+      #|api (none)
+    ),
+  )
+}
+
+///|
 /// A Stub that echoes the request's cookies, as the cookie root's ticket
 /// shows it.
 let cookie_echo : String =

@@ -285,3 +285,87 @@ async test "a directory that a symlink in the body-file subdirectory leads outsi
     ),
   )
 }
+
+///|
+async test "a body file has the bytes of the file that its path leads to; a symlink to a file outside the body-file subdirectory is a problem, whether the file may be read or not; and a named pipe is no body file and is not opened" {
+  // Sources: read's doc comment, "Symlinks are followed while they stay
+  // inside it: a file or a directory that one leads outside is a problem",
+  // and docs/definition-files.md, "Definition files", which says the same.
+  // The problem of such a file is the same without the permission to read
+  // it: smock looks at where the path leads before it opens the file. For
+  // root, who may read the file all the same, only that coverage is lost.
+  // Body files are "the regular files under" the subdirectory
+  // (`DirReader::read_body_files`), so a named pipe is none, and opening
+  // one would wait for its writer: the read would not end.
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  write(dir, "files/users/1.json", "Alice")
+  @fs.symlink(target="users/1.json", "\{dir}/files/alias.json")
+  write(dir, "secret.txt", "not a body file")
+  @fs.symlink(target="../secret.txt", "\{dir}/files/leak.txt")
+  write(dir, "closed.txt", "not a body file")
+  @fs.chmod("\{dir}/closed.txt", 0o000)
+  @fs.symlink(target="../closed.txt", "\{dir}/files/closed.txt")
+  let status = @process.run("mkfifo", ["\{dir}/files/pipe"])
+  guard status == 0 else { fail("mkfifo exited with \{status}") }
+  let (set, problems) = @defdir.read(dir, body_file_dir="files")
+  let body_files = set.body_files.map(file => {
+    "\{file.0}: \{@utf8.decode_lossy(file.1)}"
+  })
+  inspect(
+    (
+      $|\{body_files.join("\n")}
+      $|problems:
+      $|\{problems.map(problem => problem.to_string()).join("\n")}
+    ),
+    content=(
+      #|alias.json: Alice
+      #|users/1.json: Alice
+      #|problems:
+      #|files/closed.txt: leads outside the body-file subdirectory files, which body files must stay inside
+      #|files/leak.txt: leads outside the body-file subdirectory files, which body files must stay inside
+    ),
+  )
+}
+
+///|
+async test "open_real_path gives where an open file is, also once another file is at the path it was opened by, and the reason that `failure` gives once the file is removed" {
+  // Source: open_real_path's doc comment, "The real path of `file`, which
+  // is open, whatever is now at the path it was opened by, or why it
+  // cannot be told", and "The link of a file that has been removed since
+  // leads nowhere, and `failure` words that error".
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  let real = @fs.realpath(dir)
+  write(dir, "a.json", "Alice")
+  @fs.symlink(target="a.json", "\{dir}/link.json")
+  let file = @fs.open("\{dir}/link.json", mode=ReadOnly)
+  defer file.close()
+  let place = () => {
+    let place = @defdir.open_real_path(file, failure=_ => "it is gone")
+    match place {
+      Ok(path) => path.replace(old=real, new="<dir>")
+      Err(reason) => "none: \{reason}"
+    }
+  }
+  let opened = place()
+  @fs.rename("\{dir}/a.json", "\{dir}/moved.json")
+  write(dir, "a.json", "Bob")
+  let replaced = place()
+  @fs.remove("\{dir}/moved.json")
+  let removed = place()
+  inspect(
+    (
+      $|opened by link.json: \{opened}
+      $|moved, and another file at a.json: \{replaced}
+      $|removed: \{removed}
+      $|its bytes: \{file.read_all().text()}
+    ),
+    content=(
+      #|opened by link.json: <dir>/a.json
+      #|moved, and another file at a.json: <dir>/moved.json
+      #|removed: none: it is gone
+      #|its bytes: Alice
+    ),
+  )
+}

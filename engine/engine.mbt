@@ -549,7 +549,7 @@ pub fn Engine::handle(
     request,
     HttpRequest,
     host,
-    self.mock_listing(host),
+    self.mock_listing(host.name),
     session,
     body_size=request.body.length(),
     now~,
@@ -558,15 +558,15 @@ pub fn Engine::handle(
 }
 
 ///|
-/// Decides the answer to `request`, of the kind `kind`, whose Host,
-/// normalised, is `host`, which the Mock `listing` lists, if one does. Its
-/// body took `body_size` octets as received, which the Journal entry
-/// records. The rest is as `handle` takes it.
+/// Decides the answer to `request`, of the kind `kind`, whose Host is
+/// `host`, which the Mock `listing` lists, if one does. Its body took
+/// `body_size` octets as received, which the Journal entry records. The rest
+/// is as `handle` takes it.
 fn Engine::answer(
   self : Engine,
   request : Request,
   kind : Kind,
-  host : String?,
+  host : RequestHost,
   listing : @definitions.Mock?,
   session : String?,
   body_size~ : Int32,
@@ -579,6 +579,7 @@ fn Engine::answer(
   let incoming = Incoming::new(
     request,
     kind~,
+    host?=host.sent,
     mock?,
     session?,
     scenarios=self.scenarios,
@@ -606,7 +607,7 @@ fn Engine::answer(
     _ => None
   }
   let decision = match mock {
-    None => Decision(no_mock(host, self.snapshot, incoming))
+    None => Decision(no_mock(host.name, self.snapshot, incoming))
     Some(mock) =>
       match stub {
         None => Decision(no_stub(mock, near_miss, incoming))
@@ -623,7 +624,7 @@ fn Engine::answer(
     mock,
     request,
     session~,
-    host~,
+    host=host.name,
     resolution~,
     matched~,
     scenario~,
@@ -816,16 +817,29 @@ pub fn header_safe(text : String) -> String {
 }
 
 ///|
-/// The Host, normalised, of a request to `target` with the header fields
-/// `headers`: `authority` when given, else the authority of an absolute-form
-/// target, or else the `Host` header field. A request has none without any
-/// of them, or when the one that gives it is empty.
+/// The Host of a request, in two forms, which are both `None` when it has
+/// none. It is a value type, so handing it on builds nothing.
+#valtype
+priv struct RequestHost {
+  /// As the client sent it, such as `Api.Example.com:8080`: what templates
+  /// read as `host`.
+  sent : String?
+  /// Normalised, as it is compared with the Hosts of the Mocks.
+  name : String?
+}
+
+///|
+/// The Host of a request to `target` with the header fields `headers`:
+/// `authority` when given, else the authority of an absolute-form target, or
+/// else the `Host` header field. A request has none without any of them, or
+/// when the one that gives it leaves no name once normalised, as an empty
+/// one does.
 fn host_of(
   target : String,
   headers : Array[(String, String)],
   authority : String?,
-) -> String? {
-  let raw = match authority {
+) -> RequestHost {
+  let sent = match authority {
     Some(authority) => authority
     None =>
       match authority_of(target) {
@@ -842,9 +856,9 @@ fn host_of(
         }
       }
   }
-  match @definitions.normalize_host(raw) {
-    "" => None
-    host => Some(host)
+  match @definitions.normalize_host(sent) {
+    "" => { sent: None, name: None, }
+    name => { sent: Some(sent), name: Some(name), }
   }
 }
 

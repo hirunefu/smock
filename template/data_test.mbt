@@ -25,6 +25,7 @@ let shop_data : Map[String, Json] = {
 /// A request with no body.
 let orders_request : @template.Input = {
   meth: "GET",
+  host: None,
   path: "/orders",
   query: [],
   headers: [],

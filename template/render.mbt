@@ -17,6 +17,9 @@ pub(all) suberror RenderError {
 /// holds a lone surrogate.
 pub(all) struct Input {
   meth : String
+  /// The Host the request was sent to, as the client sent it, such as
+  /// `Api.Example.com:8080`, or `None` when it has none.
+  host : String?
   /// The percent-decoded path without the query, as conditions compare it.
   path : String
   /// The decoded query parameters as (name, value) pairs, in order.
@@ -136,7 +139,7 @@ pub fn Context::new(
 pub fn Context::as_written() -> Context {
   {
     ..Context::new(
-      { meth: "", path: "", query: [], headers: [], body: b"", },
+      { meth: "", host: None, path: "", query: [], headers: [], body: b"", },
       now=0L,
       rand=helper_generator(0),
     ),
@@ -366,6 +369,7 @@ fn Context::reference(
   let request = self.input
   match root {
     Method => Some(Json::string(request.meth))
+    Host => request.host.map(Json::string)
     BodyText => Some(Json::string(@utf8.decode_lossy(request.body)))
     Env(value) => value
     Variable(name) =>

@@ -349,7 +349,9 @@ HEADERS](grpc/unmatched-and-refused-calls.md#calls-answered-from-their-headers))
   with OPTIONS is the asterisk form.
 - `:authority` is the Host, which chooses the Mock, as the Host header does
   over HTTP/1.1. Without `:authority`, the `host` field gives the Host. A
-  request with neither has no Host, and the Default Mock answers it.
+  request with neither has no Host, and the Default Mock answers it. In a
+  template, [`host`](definition-files/templates.md#the-host) gives the Host
+  as the client sent it.
 - The header fields are the regular fields, in the order sent, with their
   names in lower case, as HTTP/2 sends them. Header conditions and
   `header.NAME` compare names in any case, so they match as over HTTP/1.1.
@@ -358,9 +360,9 @@ HEADERS](grpc/unmatched-and-refused-calls.md#calls-answered-from-their-headers))
   is not checked.
 - No `host` field is added for `:authority`. `header.host` and a `host`
   header condition see only a `host` field the client sent, so tell Hosts
-  apart with each Mock's `hosts`. A template that inserts `header.host`
-  needs a `??` fallback: without one, a request with no `host` field gets
-  500, or INTERNAL for a gRPC call ([Missing values and render
+  apart with each Mock's `hosts`. In a template, use `host`. A template that
+  inserts `header.host` needs a `??` fallback, or a request with no `host`
+  field gets 500, or INTERNAL for a gRPC call ([Missing values and render
   errors](definition-files/templates.md#missing-values-and-render-errors)).
 - Several `cookie` fields are joined into one with `; `, in their order, at
   the place of the first, as RFC 9113 requires. So cookie conditions,
@@ -843,11 +845,13 @@ ends the connection: smock sends no frame after it. In
 [the drain](#the-drain), the connection ends once no stream is in progress
 after the second GOAWAY. smock then reads what the client still sends and
 discards it, until the client closes the connection, or for one second at
-most, and then closes. The second runs from when the last of the frames
-smock sends, such as that GOAWAY, is written. What smock discards gets no
-answer, and is neither counted nor logged. A client that asks to
-renegotiate TLS 1.2 meanwhile ends the wait: smock then closes the
-connection at once ([Connection errors](#connection-errors)).
+most, and then closes, on the TLS port after a `close_notify` alert, which
+has [the write timeout](running.md#the-write-timeout) as any write does.
+The second runs from when the last of the frames smock sends, such as that
+GOAWAY, is written. What smock discards gets no answer, and is neither
+counted nor logged. A client that asks to renegotiate TLS 1.2 meanwhile
+ends the wait: smock then closes the connection at once
+([Connection errors](#connection-errors)).
 
 Closing a connection with unread input would make the kernel send a reset,
 which can discard the GOAWAY before the client reads it. So a client that

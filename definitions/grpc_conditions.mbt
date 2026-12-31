@@ -203,7 +203,7 @@ fn File::read_grpc_condition(
   check
   .grpc_condition(pointer, Whole(input), json)
   .map(normalised => JsonCondition::{
-    value: deep_copy(normalised.json),
+    value: { json: deep_copy(normalised.json), },
     expected: normalised.expected,
   })
 }

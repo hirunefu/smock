@@ -193,6 +193,7 @@ test "a format is a string literal" {
 /// A request whose body holds dates, and values that are not dates.
 let dated : @template.Input = {
   meth: "GET",
+  host: None,
   path: "/",
   query: [("day", "2026-01-31"), ("ts", "1769853600000")],
   headers: [],

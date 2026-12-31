@@ -4,7 +4,9 @@
 // the watchdog the deadline of each read, the HTTP/2 one
 // (`MockPorts::serve_http2`) the earliest deadline of its streams and of
 // the connection, with what to do when it comes, and the writes of both go
-// through a `WatchedStream`, which gives each write the write timeout.
+// through a `WatchedStream`, which gives each write the write timeout. A
+// connection of the TLS port has a second `Watchdog` around its loop, for
+// its handshake and its close_notify (`MockPorts::serve_tls`).
 
 ///|
 /// The timeouts of one connection's waits on its client: each read has the

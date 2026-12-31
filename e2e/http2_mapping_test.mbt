@@ -232,6 +232,48 @@ async test "h2c: :method and :path reach the Stubs as over HTTP/1.1, the Host co
 }
 
 ///|
+/// A Mock with a Host, whose Stub answers with the Host the request was sent
+/// to.
+let sent_to : String =
+  #|{ "mocks": [{ "name": "orders", "hosts": ["orders.example.com"] }],
+  #|  "stubs": [{ "id": "sent-to", "mock": "orders", "request": { "path": "/sent-to" },
+  #|    "response": { "status": 200, "template": true, "body": "sent to ${host}" } }] }
+
+///|
+async test "h2c: host in a template gives the Host as the client sent it, the same over HTTP/1.1 and over HTTP/2, for a client that sends :authority and no host field" {
+  with_definitions([("orders.json", sent_to)], dir => {
+    let _ = with_smock(["--dir", dir, "--port", "0"], smock => {
+      let http1 = smock.request("GET", "/sent-to", headers=[
+        ("Host", "Orders.Example.com:8080"),
+      ])
+      let client = smock.h2c()
+      defer client.close()
+      let h2 = client.request(
+        "GET",
+        "/sent-to",
+        authority="Orders.Example.com:8080",
+      )
+      inspect(
+        [http1, h2.render()].join("\n---\n"),
+        content=(
+          #|HTTP/1.1 200 OK
+          #|Date: <now>
+          #|Content-Length: 31
+          #|
+          #|sent to Orders.Example.com:8080
+          #|---
+          #|200
+          #|date: <now>
+          #|content-length: 31
+          #|
+          #|sent to Orders.Example.com:8080
+        ),
+      )
+    })
+  })
+}
+
+///|
 async test "h2c: OPTIONS * is the asterisk form and reaches the Stub an HTTP/1.1 OPTIONS * reaches" {
   with_definitions([("mocks.json", echo_hosts)], dir => {
     let _ = with_smock(["--dir", dir, "--port", "0"], smock => {

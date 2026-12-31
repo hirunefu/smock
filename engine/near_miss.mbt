@@ -110,14 +110,20 @@ fn Condition::from_body(self : Condition) -> FromBody {
 
 ///|
 /// The value a condition expects, as the Stub gives it, operators included.
+/// Its texts and values are the Stub's own, which every Journal entry that
+/// shows them shares, so an entry counts none of them but the state that a
+/// Scenario must be in. None can be changed, and the JSON form is made anew
+/// each time.
 #derive(Debug)
 pub(all) enum Expected {
   /// Exactly this text.
   Exact(String)
+  /// A body of exactly these bytes, which the JSON form shows as text.
+  ExactBody(Bytes)
   /// A pattern, as the Stub writes it, that must match the whole value.
   Pattern(String)
   /// A `json` condition: the body parses as JSON and contains this value.
-  Json(Json)
+  Json(@definitions.JsonConditionValue)
   /// `$not`: the condition inside does not hold.
   Not(Expected)
   /// `$exists`: the name is present when true, absent when false.
@@ -165,8 +171,9 @@ pub impl ToJson for FailedCondition with fn to_json(self) {
 pub impl ToJson for Expected with fn to_json(self) {
   match self {
     Exact(text) => Json::string(text)
+    ExactBody(bytes) => Json::string(@utf8.decode_lossy(bytes))
     Pattern(source) => { "pattern": Json::string(source) }
-    Json(value) => { "json": value }
+    Json(value) => { "json": ToJson::to_json(value) }
     Not(expected) => { "$not": ToJson::to_json(expected) }
     Exists(present) => { "$exists": Json::boolean(present) }
     Form => { "form": {} }
@@ -432,9 +439,9 @@ fn Incoming::explain(self : Incoming, failed : Failed) -> FailedCondition {
       {
         condition: Body,
         expected: match body {
-          Exact(bytes) => Exact(@utf8.decode_lossy(bytes))
+          Exact(bytes) => ExactBody(bytes)
           Pattern(pattern) => Pattern(pattern.source)
-          Json(condition) => Json(condition.to_json())
+          Json(condition) => Json(condition.value)
           // Only a condition with no field or path fails as the body; any
           // other fails field by field, or path by path.
           Form(_) => Form

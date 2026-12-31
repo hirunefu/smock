@@ -1145,14 +1145,16 @@ fn startup_entry(logs : Array[String], msg : String) -> String {
 }
 
 ///|
-/// Runs `smock check <args>` with only `env` as its environment until it
-/// exits, and renders its exit status, then what it wrote to stdout and,
-/// if anything, to stderr.
+/// Runs `smock check <args>` with only `env` as its environment, under the
+/// command `under` when given (see `smock_output`), until it exits, and
+/// renders its exit status, then what it wrote to stdout and, if anything,
+/// to stderr.
 async fn check(
   args : Array[String],
   env~ : Map[String, String] = Map([]),
+  under~ : Array[String] = [],
 ) -> String {
-  exit_report(smock_output(["check", ..args], env~))
+  exit_report(smock_output(["check", ..args], env~, under~))
 }
 
 ///|

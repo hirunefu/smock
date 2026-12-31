@@ -8,8 +8,24 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Added
+
+- `host` in a template gives the Host that the request was sent to, as the
+  client sent it, such as `Api.Example.com:8080`. It gives the same text
+  over HTTP/1.1, over HTTP/2 and for a gRPC call, also when the client
+  sends `:authority` and no `host` field, where `header.host` is missing.
+  Without a Host it is missing too, so `??` applies
+  ([The Host](docs/definition-files/templates.md#the-host),
+  [smock#536](https://github.com/hirunefu/smock/issues/536)).
+
 ### Changed
 
+- A loop variable named `host`, as in `as: host`, now fails to load, since
+  `host` is the template root of the request's Host. Give the loop variable
+  another name, such as `h`, and read the element as `${h}`. No other valid
+  file changes meaning ([Structured
+  templates](docs/definition-files/templates.md#structured-templates),
+  [smock#536](https://github.com/hirunefu/smock/issues/536)).
 - `smock --` prints the usage and exits with status 0, as `smock` alone
   does. It printed nothing ([Commands](docs/commands.md#commands),
   [smock#451](https://github.com/hirunefu/smock/issues/451)).
@@ -26,6 +42,12 @@ of each GitHub release include its section
   ([Structured
   templates](docs/definition-files/templates.md#structured-templates),
   [smock#553](https://github.com/hirunefu/smock/issues/553)).
+- Every `actual` value of a Journal entry's Near miss counts 32 bytes toward
+  `--journal-max-bytes` besides its text, whatever its condition: also the
+  value of a query parameter, a header field or a cookie. Only the values of
+  form fields and XML paths did, so the same bound may hold somewhat fewer
+  entries of unmatched requests
+  ([The Journal](docs/admin-api.md#the-journal)).
 
 ### Removed
 
@@ -112,18 +134,40 @@ of each GitHub release include its section
   as OpenSSL has it. The answer waited until the client sent something else,
   or until smock had something else to send
   ([HTTPS](docs/running.md#https)).
+- `--write-timeout-ms` also bounds the `close_notify` alert with which smock
+  ends a TLS connection, as after an idle timeout. When the client's buffers
+  were full at that moment, the connection stayed open until the client
+  read, or until the drain timeout cut it. It now closes without the alert
+  once the write timeout has passed
+  ([The write timeout](docs/running.md#the-write-timeout),
+  [smock#132](https://github.com/hirunefu/smock/issues/132)).
 - A literal argument of the template helper `number` that is not a number,
   nor a string that is a JSON number, such as `number('abc')` or
   `number(true)`, is now an error when the files are loaded, as it is for
   the other helpers that take a number. Such a call loaded, and failed each
   time it was rendered. A file that worked can stop loading too: one with
-  such a call in a branch of `$if` that no request takes, or with such a
-  literal after `??`, as in `number(query.n ?? 'none')`, which worked while
-  the request gave `n`. Write a number in place of the literal, as in
+  such a call where no request renders it, as in a branch of `$if` that none
+  takes or after a `??` that none needs, or with such a literal after `??`,
+  as in `number(query.n ?? 'none')`, which worked while the request gave
+  `n`. Write a number in place of the literal, as in
   `number(query.n ?? 0)`, or the text after the call, as in
   `number(query.n) ?? 'none'`
   ([Conversions](docs/definition-files/template-helpers.md#conversions),
   [smock#552](https://github.com/hirunefu/smock/issues/552)).
+- The Journal entries of unmatched requests share what the Stub expects of
+  the body. Each held a copy of its own of an exact or a `json` body
+  condition, and of each path of an `xml` condition that failed, which
+  `--journal-max-bytes` did not count
+  ([The Journal](docs/admin-api.md#the-journal)).
+- `smock import-openapi` checks the referenced file that it has open, and
+  reads that one. It checked what was at the path, then opened the path to
+  read it. It needs Linux's `/proc` for this: without it, a reference to
+  another file is an error ([References to other
+  files](docs/openapi/references-and-yaml.md#references-to-other-files)).
+- smock checks the body file that it has open, and reads that one, as
+  `smock import-openapi` does with a referenced file. It needs Linux's
+  `/proc` for this too: without it, a body file is a problem when the
+  files load ([Definition files](docs/definition-files.md)).
 
 ## [0.5.1] - 2026-12-28
 

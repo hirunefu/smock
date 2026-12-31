@@ -16,6 +16,7 @@ let stored : Map[String, Json] = {
 /// A request with the body `{"user":"bob"}` and the cookie `id=7`.
 let with_body : @template.Input = {
   meth: "POST",
+  host: None,
   path: "/",
   query: [],
   headers: [("Cookie", "id=7")],

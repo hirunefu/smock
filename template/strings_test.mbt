@@ -8,6 +8,7 @@
 /// values, for the string helpers.
 let texts : @template.Input = {
   meth: "GET",
+  host: None,
   path: "/",
   query: [
     ("n", "42"),

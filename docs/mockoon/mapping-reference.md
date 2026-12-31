@@ -124,6 +124,8 @@ fixed value. Leaving the member out changes the body's shape.
 | `{{bodyRaw 'items'}}` | `body.items` as the value of `$each` or `$if`, or `${body.items}` alone in a `json` string, which keeps its type. |
 | `{{cookie 'session'}}`, `{{cookie 'session' 'none'}}` | `${cookie.session ?? ''}`, `${cookie.session ?? 'none'}`, the value as the client sent it. Mockoon strips one pair of quotes and percent-decodes it, so for `session="a%20b"` it gives `a b`, and smock `"a%20b"`, as for [cookie rules](worked-example.md#paths-and-request-conditions). |
 | `{{method}}` | `${method}` |
+| `{{hostname}}` | `${split(host, ':')[0]}`, the Host without its port, when it is a name or an IPv4 address: an IPv6 address has colons of its own. `${host}` keeps the port that the client sent. |
+| `{{baseUrl}}` | `http://${host}`, with the scheme and any `endpointPrefix` written out. The port is the one the client sent, where Mockoon gives the environment's. |
 | `{{faker 'string.uuid'}}`, `{{uuid}}`, `{{guid}}` | `${fake.uuid()}` |
 | `{{int 1 100}}`, `{{faker 'number.int' min=1 max=100}}` | `${fake.int(1, 100)}` |
 | `{{float 1 100}}`, `{{faker 'number.float' min=1 max=100 fractionDigits=2}}` | `${fake.decimal(1, 100, 2)}`, with a set number of decimals. |

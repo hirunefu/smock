@@ -196,6 +196,11 @@ async fn converted(
 /// `limit` of them, and its real path; or why it cannot be read. It must be
 /// a regular file within `inside`, the real path of the directory that
 /// references are followed in, once symlinks are resolved.
+///
+/// The file that is open decides, and is what is read, since another file
+/// may come to `path` at any time. What is at `path` is looked at before,
+/// because opening a FIFO waits for its writer, and so that a file outside
+/// `inside` is refused as that, whether it may be opened or not.
 async fn read_referenced(
   path : String,
   inside : Result[String, String],
@@ -211,14 +216,38 @@ async fn read_referenced(
     err => return Err(Other(@server.read_failure(err)))
   }
   guard kind is Regular else { return Err(NotRegularFile) }
-  let real = @fs.realpath(path) catch {
+  if within(real_path(path), inside) is Err(reason) {
+    return Err(reason)
+  }
+  let file = @fs.open(path, mode=ReadOnly) catch {
     err => return Err(Other(@server.read_failure(err)))
   }
-  guard @settings.is_under(real, inside) else { return Err(SymlinkOutside) }
-  let bytes = read_at_most(path, limit) catch {
+  defer file.close()
+  guard file.kind() is Regular else { return Err(NotRegularFile) }
+  let open_path = @defdir.open_real_path(file, failure=@server.read_failure)
+  let real = match within(open_path, inside) {
+    Ok(real) => real
+    Err(reason) => return Err(reason)
+  }
+  let bytes = read_at_most(file, limit) catch {
     err => return Err(Other(@server.read_failure(err)))
   }
   Ok((bytes, real))
+}
+
+///|
+/// The real path `real` of a file that a reference names, when it lies
+/// under the directory whose real path is `inside`, or why the file is not
+/// read. `real` may be why there is no such path.
+fn within(
+  real : Result[String, String],
+  inside : String,
+) -> Result[String, @importopenapi.Unreadable] {
+  match real {
+    Ok(real) if @settings.is_under(real, inside) => Ok(real)
+    Ok(_) => Err(SymlinkOutside)
+    Err(reason) => Err(Other(reason))
+  }
 }
 
 ///|
@@ -316,7 +345,11 @@ async fn read_document(path : String, limit~ : Int32) -> Result[Bytes, String] {
   if is_directory(path) {
     return Err("is a directory")
   }
-  try read_at_most(path, limit) catch {
+  try {
+    let file = @fs.open(path, mode=ReadOnly)
+    defer file.close()
+    read_at_most(file, limit)
+  } catch {
     err => Err(@server.read_failure(err))
   } noraise {
     bytes => Ok(bytes)
@@ -324,12 +357,10 @@ async fn read_document(path : String, limit~ : Int32) -> Result[Bytes, String] {
 }
 
 ///|
-/// The first `limit` bytes of the file at `path`, or all of it when it is
-/// shorter, so that a document larger than the converter reads is never
-/// read whole.
-async fn read_at_most(path : String, limit : Int32) -> Bytes {
-  let file = @fs.open(path, mode=ReadOnly)
-  defer file.close()
+/// The first `limit` bytes of `file`, which has just been opened, or all of
+/// it when it is shorter, so that a document larger than the converter
+/// reads is never read whole.
+async fn read_at_most(file : @fs.File, limit : Int32) -> Bytes {
   let buffer = @buffer.Buffer()
   while buffer.length() < limit {
     let max_len = (limit - buffer.length()).min(1024 * 1024)

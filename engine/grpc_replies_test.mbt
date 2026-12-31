@@ -48,3 +48,58 @@ test "the plan of a reply, as written or templated, carries its message encoded 
   debug_inspect(status_details(templated), content="None")
   inspect(is_own(templated), content="false")
 }
+
+///|
+test "a gRPC Stub's template reads the call's Host as host, from :authority or else the host field; without a Host and without ?? the call gets INTERNAL" {
+  let h = harness(
+    [
+      (
+        "greeter.yaml",
+        (
+          #|mocks:
+          #|  - name: greeter
+          #|    grpc: { descriptorSet: greeter.binpb }
+          #|stubs:
+          #|  - id: hello
+          #|    mock: greeter
+          #|    request: { path: /helloworld.Greeter/SayHello }
+          #|    response:
+          #|      template: true
+          #|      json: { message: "Hello ${host}" }
+          #|      grpc: { trailers: { x-host: "${host}" } }
+        ),
+      ),
+    ],
+    body_files=greeter_body_files(),
+  )
+  let path = "/helloworld.Greeter/SayHello"
+  let shown = (outcome : @engine.Outcome) => {
+    "\{grpc_part(outcome)}\n\{h.reply(path, outcome)}"
+  }
+  let content_type = ("content-type", "application/grpc")
+  inspect(
+    [
+      shown(h.call(path, "{}", octets=5, authority="Greeter.svc:50051")),
+      shown(
+        h.call(path, "{}", octets=5, headers=[
+          content_type,
+          ("host", "Field.svc"),
+        ]),
+      ),
+      shown(h.call(path, "{}", octets=5)),
+    ].join("\n---\n"),
+    content=(
+      #|OK
+      #|x-host: Greeter.svc:50051
+      #|{"message":"Hello Greeter.svc:50051"}
+      #|---
+      #|OK
+      #|x-host: Field.svc
+      #|{"message":"Hello Field.svc"}
+      #|---
+      #|INTERNAL
+      #|grpc-message: template failed
+      #|
+    ),
+  )
+}

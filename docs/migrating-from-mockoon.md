@@ -28,6 +28,7 @@ environment that has a counterpart:
   buckets and CRUD Stubs, Variables, `responses`, the template roots
   `cookie` and `env`, the helpers for text, encodings, JWTs, dates and
   arithmetic, `find`, byte ranges and `smock import-openapi` came in 0.3.0.
+  The template root `host` needs a release later than 0.5.1.
   An older smock fails to load a Definition file that uses one of those
   fields, roots or helpers, and `smock check` names each, as in `/data: is
   not a known field` or `unknown helper "add"`.
@@ -488,9 +489,9 @@ requests, as below.
 sample request, and which of the Stub's conditions the sample fails. The
 sample is JSON,
 `{method, path, query, headers, body, session, vars, data}`, every
-member optional, with the path and the query values decoded and the
-cookies in `headers.Cookie`, and `--seed` makes the fake data
-repeatable:
+member optional, with the path and the query values decoded, the Host in
+`headers.Host` and the cookies in `headers.Cookie`, and `--seed` makes the
+fake data repeatable:
 
 ```sh
 echo '{"method":"GET","path":"/api/v1/users/42","query":{"lang":"ja"}}' >sample.json

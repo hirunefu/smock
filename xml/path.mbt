@@ -25,6 +25,12 @@ pub impl Show for Path with fn output(self, logger) {
 }
 
 ///|
+/// The path as it is written: its own text, not a copy.
+pub impl Show for Path with fn to_string(self) {
+  self.source
+}
+
+///|
 /// Shows the path as it is written.
 pub impl Debug for Path with fn to_repr(self) {
   Repr::ctor("Path", [(None, Repr::string(self.source))])

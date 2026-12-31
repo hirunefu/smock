@@ -6,6 +6,7 @@
 /// A request for `/users/42?lang=ja&tag=a&tag=b`, with a JSON body.
 let request : @template.Input = {
   meth: "POST",
+  host: None,
   path: "/users/42",
   query: [("lang", "ja"), ("tag", "a"), ("tag", "b")],
   headers: [("X-Request-Id", "req-7"), ("Content-Type", "application/json")],
@@ -518,6 +519,47 @@ test "$each over cookie.NAME walks every value of the cookie in order, from ever
     ),
     content=(
       #|{"session":"\"s1\"","themes":["0=dark","1=dim","2=light"],"none":[],"fallback":[]}
+    ),
+  )
+}
+
+///|
+test "host is the Host as the client sent it, in text and in json, and missing without one, so ?? applies; it has no parts to name, and cannot be a loop variable" {
+  let sent : @template.Input = {
+    ..request,
+    host: Some("Api.Example.com:8080"),
+  }
+  // The `host` field is another value: `host` never reads it.
+  let without : @template.Input = {
+    ..request,
+    headers: [("Host", "field.example.com")],
+  }
+  let json =
+    #|{ "host": "${host ?? null}", "url": "https://${host ?? 'none'}/",
+    #|  "same": { "$if": "host == 'Api.Example.com:8080'", "then": true, "else": false } }
+  inspect(
+    [
+      rendered("${host} ${lowercase(host)} ${split(host, ':')[0]}", input=sent),
+      rendered("${host}", input=without),
+      rendered("${host ?? 'no Host'} ${header.host}", input=without),
+      rendered_json(json, input=sent),
+      rendered_json(json, input=without),
+      rendered("${host.name}", input=sent),
+      rendered("${host[0]}", input=sent),
+      rendered_json(
+        "{ \"$each\": \"range(1, 2)\", \"as\": \"host\", \"do\": \"${host}\" }",
+        input=sent,
+      ),
+    ].join("\n"),
+    content=(
+      #|Api.Example.com:8080 api.example.com:8080 Api.Example.com
+      #|error at /response/body: host is missing
+      #|no Host field.example.com
+      #|{"host":"Api.Example.com:8080","url":"https://Api.Example.com:8080/","same":true}
+      #|{"host":null,"url":"https://none/","same":false}
+      #|problem at /response/body: template: column 3: host.name: host has no parts to name
+      #|problem at /response/body: template: column 3: host[0]: host has no parts to name
+      #|problem at /response/json/as: template: "host" cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word
     ),
   )
 }

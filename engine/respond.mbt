@@ -133,6 +133,7 @@ fn first_context(
 fn template_input(incoming : Incoming) -> @template.Input {
   {
     meth: incoming.request.meth,
+    host: incoming.host,
     path: incoming.path,
     query: incoming.query_parameters(),
     headers: incoming.request.headers,

@@ -8,6 +8,7 @@
 /// of JSON value, for find.
 let shelves : @template.Input = {
   meth: "POST",
+  host: None,
   path: "/orders/1004/pay",
   query: [("sku", "42"), ("name", "pen"), ("price", "12.5")],
   headers: [],
@@ -46,6 +47,7 @@ test "find gives the first element that is an object whose member is a string eq
 /// prices written in different ways.
 let orders : @template.Input = {
   meth: "POST",
+  host: None,
   path: "/orders/1004/pay",
   query: [("id", "1004"), ("price", "12.5")],
   headers: [],
@@ -186,6 +188,7 @@ test "same_number finds 0 kept as 0.00 and -0 kept as -0.00 the same, numbers by
 /// A request whose body holds flags of every kind of JSON value.
 let flags : @template.Input = {
   meth: "GET",
+  host: None,
   path: "/",
   query: [("on", "true")],
   headers: [],

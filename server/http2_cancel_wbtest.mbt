@@ -31,8 +31,8 @@ fn mockoon_ports() -> MockPorts raise {
 ///|
 async test "an HTTP/2 connection whose task is cancelled as its TLS handshake or its preface check ends stops at once, in the mockoon log format too" {
   // The drain or a cut can cancel a connection's task just as its TLS
-  // handshake, run under with_timeout_opt, or its preface check, run in a
-  // task group, ends: here the work inside each cancels the task. Both
+  // handshake or its preface check ends: here the work inside a timeout, for
+  // the one, and inside a task group, for the other, cancels the task. Both
   // still return normally, to a task that is cancelled, which goes on into
   // serve_http2. That returns at once, rather than enter a task group,
   // which would be cancelled before its body ran, and on which the

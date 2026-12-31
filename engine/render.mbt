@@ -479,7 +479,12 @@ pub fn Engine::render(
       )
     None => (sample.to_request(), HttpRequest)
   }
-  let incoming = Incoming::new(request, kind~, session?=sample.session)
+  let incoming = Incoming::new(
+    request,
+    kind~,
+    host?=host_of(request.target, request.headers, None).sent,
+    session?=sample.session,
+  )
   check_operation(stub, incoming)
   let decision = decide(
     stub,

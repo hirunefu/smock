@@ -65,6 +65,7 @@ With `template` off, nothing is parsed or rendered: `${` is plain text and
 ## Contents
 
 - [Inserting values](#inserting-values)
+  - [The Host](#the-host)
 - [Structured templates](#structured-templates)
 - [Template helpers](template-helpers.md)
 - [Escaping and line breaks](#escaping-and-line-breaks)
@@ -104,6 +105,7 @@ number or an operator, before a step's `.` or `[`, or after a `.`.
 | Name | Value |
 |---|---|
 | `method` | The request method, such as `GET`. |
+| `host` | The Host the request was sent to, as the client sent it, such as `Api.Example.com:8080` ([below](#the-host)). |
 | `path` | The percent-decoded path without the query, as conditions compare it. |
 | `path[n]` | Segment `n` of that path, counted from 0 after the leading `/`: for `/users/42`, `path[0]` is `users` and `path[1]` is `42`. |
 | `query.NAME` | The first decoded value of the query parameter. |
@@ -147,6 +149,23 @@ A helper call can be followed by steps into what it gives, as `body` can:
 what is not an object or an array, or past its end, gives a missing value,
 so `??` applies: `${range(1, 3)[5] ?? 'none'}` gives `none`.
 
+### The Host
+
+`host` is the [Host that chooses the
+Mock](../definition-files.md#hosts-and-the-default-mock), in the case and
+with the port that the client sent. So a Stub can give a client a URL at the
+address it used, as in `Location: http://${host}/orders/1`:
+
+- Over HTTP/1.1, it is the authority of an absolute-form target, without
+  user information, or else the `Host` field. Over HTTP/2, and for a gRPC
+  call, it is `:authority`, or else the `host` field. So a client gets the
+  same text over both.
+- It is missing when the request has no Host, so `??` gives a fallback. A
+  Host that leaves no name once normalised, such as an empty `Host` field
+  or `:8080`, counts as none.
+- It is a string with no parts to name: `${host.name}` is an error when
+  loading.
+
 ## Structured templates
 
 In `json`:
@@ -159,9 +178,9 @@ In `json`:
   every value of a query parameter, a header or a cookie (none when it is
   absent), or `range(a, b)`. The name in `as` is ASCII letters, digits, `_`
   and `-`, starting with a letter or `_`. The name in `as` cannot be a
-  request field (`method`, `path`, `query`, `header`, `cookie`, `body` or
-  `bodyText`), `env`, `vars`, `data`, `loop`, a reserved word, or `true`,
-  `false` or `null`, which are literals.
+  request field (`method`, `host`, `path`, `query`, `header`, `cookie`,
+  `body` or `bodyText`), `env`, `vars`, `data`, `loop`, a reserved word, or
+  `true`, `false` or `null`, which are literals.
 - `{ "$if": cond, "then": template, "else": template }` gives `then` or
   `else`. Without `else`, a false condition leaves the member or the array
   element out; at the root of `json`, `else` is required. A condition is
@@ -220,19 +239,21 @@ Text templates have no loops and no conditionals.
 ## Missing values and render errors
 
 A reference is missing when it names nothing: an absent query parameter,
-header or cookie, a path segment past the end, a body path that leads nowhere, or
-`body` when the body is not JSON. A missing value in `${…}` or in `$each` is
-an error unless `??` gives a fallback (`${query.lang ?? 'en'}`,
-`${body.note ?? null}`); a loop over an absent query parameter, header or
-cookie runs zero times, and in `$if` a missing value is never an error: it is
-false, and it equals no literal (so `query.x != 'a'` holds when `x` is
-absent). A call with a missing argument is missing too, and so are a JWT
-helper's call on what is not a token and a `find` that finds no element.
+header or cookie, `host` when the request has no Host, a path segment past
+the end, a body path that leads nowhere, or `body` when the body is not
+JSON. A missing value in `${…}` or in `$each` is an error unless `??` gives
+a fallback (`${query.lang ?? 'en'}`, `${body.note ?? null}`); a loop over an
+absent query parameter, header or cookie runs zero times, and in `$if` a
+missing value is never an error: it is false, and it equals no literal (so
+`query.x != 'a'` holds when `x` is absent). A call with a missing argument
+is missing too, and so are a JWT helper's call on what is not a token and a
+`find` that finds no element.
 
 Over [HTTP/2](../http2.md#what-a-stub-sees), no `host` field is added for
 `:authority`, so a template that inserts `header.host` needs a `??`
 fallback: without one, a request with no `host` field gets the 500 below,
-or INTERNAL for a gRPC call.
+or INTERNAL for a gRPC call. [`host`](#the-host) gives the Host over both
+HTTP/1.1 and HTTP/2.
 
 Type errors are errors as well: a loop over what is not an array,
 `number(x)` of text that is not a JSON number, a `range` bound that is not
@@ -382,9 +403,10 @@ These are checked when the files are loaded:
 
 `smock render` and the Admin render operation render a Stub for a sample
 request, templates included, and show the time and the seed they used. A
-sample's cookies come from its `headers.Cookie`, and its form fields from
-its body when its `headers.Content-Type` says the body is a form. `--time`
-(the Admin API's `time`) is the time of the request; `--seed` (`seed`) gives
+sample's `host` comes from its `headers.Host`, its cookies from its
+`headers.Cookie`, and its form fields from its body when its
+`headers.Content-Type` says the body is a form. `--time` (the Admin API's
+`time`) is the time of the request; `--seed` (`seed`) gives
 the output the request takes from its Stub's source as the first output of a
 generator seeded with it, so a rendering with seed `S` shows what the first
 matched request of a Stub with `fault.seed: S` gets. Without a seed they use

@@ -7,6 +7,7 @@
 /// A request whose query and body hold texts to encode and decode.
 let encoded : @template.Input = {
   meth: "GET",
+  host: None,
   path: "/",
   query: [("q", "a b&c=d/é"), ("t", "Zm9vYmFy")],
   headers: [],

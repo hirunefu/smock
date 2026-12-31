@@ -19,9 +19,11 @@ pub struct JournalSettings {
   /// (the request line, the header fields, the Session, Host, Mock and
   /// Stub names, the Scenario move, the names of the Variables and Data
   /// buckets written, why a template or a data write failed, the CRUD
-  /// operation and its key, and the Near miss), 32 for each value its Near
-  /// miss keeps from a form or an XML body, and the bytes of its truncated
-  /// body.
+  /// operation and its key, and the Near miss), 32 for each actual value of
+  /// its Near miss, and the bytes of its truncated body. What the Near
+  /// miss's conditions are about and expect is the Stub's own, which the
+  /// entries share: it counts nothing, except the name and the required
+  /// state of a Scenario.
   max_bytes : Int32
   /// The most bytes of a request body an entry keeps, and of the values its
   /// Near miss keeps from a form or an XML body, in total, each value
@@ -353,22 +355,21 @@ fn JournalEntry::counted(self : JournalEntry) -> Int32 {
 }
 
 ///|
-/// The bytes a Near miss counts in its entry: its text, and what each value
-/// it keeps from a form or an XML body costs besides.
+/// The bytes a Near miss counts in its entry: its text, and what each actual
+/// value costs besides, whatever its condition. A condition's name and what
+/// it expects count nothing: they are the Stub's own (`Expected`).
 fn NearMiss::counted(self : NearMiss) -> Int32 {
   let { stub, stub_source: _, failed, } = self
   let mut text = stub.length()
   let mut values = 0
   for failure in failed {
     let { condition, expected, actual, } = failure
+    values += actual.length()
     for value in actual {
       text += value.length()
     }
-    if condition.from_body() is Values {
-      values += actual.length()
-    }
-    // A Scenario condition also shows the Scenario and the state the Stub
-    // requires; the state it is in is its actual value.
+    // Only a Scenario condition counts the Stub's text too, the Scenario and
+    // the state required; the state it is in is its actual value.
     if (condition, expected) is (Scenario(name), Exact(state)) {
       text += name.length() + state.length()
     }
@@ -377,9 +378,9 @@ fn NearMiss::counted(self : NearMiss) -> Int32 {
 }
 
 ///|
-/// What each value taken from a form or an XML body costs an entry, besides
-/// its text: towards the values it keeps, and towards the Journal's byte
-/// bound. So even empty values add up.
+/// What each actual value of a Near miss costs its entry, besides its text:
+/// towards the Journal's byte bound, and, when it is taken from a form or an
+/// XML body, towards the values the entry keeps. So even empty values add up.
 let value_overhead : Int32 = 32
 
 ///|

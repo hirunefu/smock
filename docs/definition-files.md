@@ -33,6 +33,10 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
   in memory on its own: with `files/latest` pointing at `releases/3`,
   `files/releases/3/x.json` is both `latest/x.json` and
   `releases/3/x.json`.
+- To read a body file, smock opens it once, checks where the file it has
+  open is, and reads that file. It finds this in Linux's `/proc`. On a
+  system without `/proc`, a body file that smock could otherwise read is a
+  problem.
 
 This document and the documents under `definition-files/` describe the
 format: how Stubs match requests (method, path, query parameters, headers,
@@ -204,9 +208,11 @@ mocks:
 - No `host` field is added for `:authority`: `header.host` and a `host`
   header condition see only a `host` field the client sent. An HTTP/2
   client that gives its Host by `:authority` alone sends none, so tell
-  Hosts apart with each Mock's `hosts`. A template that inserts
-  `header.host` needs a `??` fallback: without one, such a request gets
-  500, or INTERNAL for a gRPC call ([Missing values and render
+  Hosts apart with each Mock's `hosts`. In a template,
+  [`host`](definition-files/templates.md#the-host) gives the Host over
+  HTTP/1.1 and HTTP/2 alike. A template that inserts `header.host` needs a
+  `??` fallback: without one, such a request gets 500, or INTERNAL for a
+  gRPC call ([Missing values and render
   errors](definition-files/templates.md#missing-values-and-render-errors)).
 - Hosts are exact names, with no wildcards. They are compared
   case-insensitively, without the port and without a trailing dot, so

@@ -145,8 +145,8 @@ pub struct FoundCall {
   /// else the Default Mock. `None` when neither answers. It is the engine's
   /// own, not a copy: do not change what it holds.
   mock : @definitions.Mock?
-  /// The call's Host, normalised, if it has one.
-  priv host : String?
+  /// The call's Host.
+  priv host : RequestHost
   /// The Mock that lists the Host, if one does.
   priv listing : @definitions.Mock?
   /// The method the call is made to, as `CalledMethod::find` gives it.
@@ -162,7 +162,7 @@ pub fn Engine::find_call(
   authority? : String,
 ) -> FoundCall {
   let host = host_of(call.path, call.metadata, authority)
-  let listing = self.mock_listing(host)
+  let listing = self.mock_listing(host.name)
   let mock = self.mock_answering(listing)
   { call, mock, host, listing, called: CalledMethod::find(mock, call.path), }
 }

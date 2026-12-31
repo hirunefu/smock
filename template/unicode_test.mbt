@@ -8,6 +8,7 @@
 /// text without case, and the other kinds of JSON values.
 let spaced : @template.Input = {
   meth: "GET",
+  host: None,
   path: "/",
   query: [
     ("n", "42"),
