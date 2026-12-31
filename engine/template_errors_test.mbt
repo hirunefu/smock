@@ -570,6 +570,8 @@ test "a structured template that does not parse is reported at the JSON Pointer 
   // says: "For an unknown name or helper, or a reference or a call that is
   // wrong as a whole, ..., it is the first character of the reference or
   // the call".
+  // `j2` gives a literal as the name in `as`, which templates.md refuses
+  // there too: "or `true`, `false` or `null`, which are literals" (#553).
   // No document states the words of 14 of the texts below. templates.md and
   // template-helpers.md give the condition of each, such as "Other keys
   // that start with `$` are reserved" and, for `k`, "The name in `as` is
@@ -611,6 +613,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
         #|        h: { $each: body.items, as: body, do: 1 }
         #|        i: { $each: body.items, as: loop, do: 1 }
         #|        j: { $each: body.items, as: for, do: 1 }
+        #|        j2: { $each: body.items, as: "true", do: 1 }
         #|        k: { $each: body.items, as: "a b", do: 1 }
         #|        l: { $each: 7, as: i, do: 1 }
         #|        m: { $each: body.items, as: i, do: "${i.x} ${j.x}" }
@@ -668,6 +671,7 @@ test "a structured template that does not parse is reported at the JSON Pointer 
       #|m.yaml: /stubs/0/response/json/h/as: template: "body" cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word
       #|m.yaml: /stubs/0/response/json/i/as: template: "loop" cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word
       #|m.yaml: /stubs/0/response/json/j/as: template: "for" cannot be a loop variable: it is a request field, env, vars, data, loop or a reserved word
+      #|m.yaml: /stubs/0/response/json/j2/as: template: "true" cannot be a loop variable: in an expression it is a literal
       #|m.yaml: /stubs/0/response/json/k/as: template: a loop variable is a name of letters, digits, _ and -, starting with a letter or _
       #|m.yaml: /stubs/0/response/json/l/$each: template: "$each" must be a string
       #|m.yaml: /stubs/0/response/json/m/do: template: column 10: unknown name "j": not a request field, a loop variable or a helper

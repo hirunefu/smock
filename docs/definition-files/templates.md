@@ -160,7 +160,8 @@ In `json`:
   absent), or `range(a, b)`. The name in `as` is ASCII letters, digits, `_`
   and `-`, starting with a letter or `_`. The name in `as` cannot be a
   request field (`method`, `path`, `query`, `header`, `cookie`, `body` or
-  `bodyText`), `env`, `vars`, `data`, `loop` or a reserved word.
+  `bodyText`), `env`, `vars`, `data`, `loop`, a reserved word, or `true`,
+  `false` or `null`, which are literals.
 - `{ "$if": cond, "then": template, "else": template }` gives `then` or
   `else`. Without `else`, a false condition leaves the member or the array
   element out; at the root of `json`, `else` is required. A condition is

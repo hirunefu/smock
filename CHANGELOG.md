@@ -19,6 +19,13 @@ of each GitHub release include its section
   `--session-header` and `--session-member`
   ([Settings](docs/running.md#settings),
   [smock#564](https://github.com/hirunefu/smock/issues/564)).
+- A loop variable named `true`, `false` or `null`, as in `as: "true"`, now
+  fails to load. An expression reads these words as literals, so `${true}`
+  in such a loop gave `true` and not the element. Give the loop variable
+  another name, such as `item`, and read the element as `${item}`
+  ([Structured
+  templates](docs/definition-files/templates.md#structured-templates),
+  [smock#553](https://github.com/hirunefu/smock/issues/553)).
 
 ### Removed
 
