@@ -373,7 +373,10 @@ the same Schemas again.
   tests with the latest stable toolchain, and opens an issue when that
   fails. It builds the modules smock imports with the rest, moonhttp
   among them, so a toolchain release that breaks moonhttp shows there
-  first. The maintainer moves the pin by hand.
+  first. The maintainer moves the pin by hand, and with it the toolchain
+  that NOTICE names, which `scripts/check-notice.sh` compares with the
+  pin. A version that an example or a test fixture names stays as it is:
+  nothing compares it.
 - **The MoonBit modules** imported in `moon.mod`. The maintainer moves
   them by hand, and checks NOTICE as
   [Every release after](#every-release-after) says. moonhttp moves only

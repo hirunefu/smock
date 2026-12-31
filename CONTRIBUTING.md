@@ -233,10 +233,15 @@ scripts/coverage.sh                   # the coverage of the in-process tests, wi
 moon bench -p smock/smock/engine --release   # match index lookups: 100 vs 10,000 Stubs
 ```
 
-Most of the scripts that check something have a test of their own,
-`scripts/test-<name>.sh`: run it when you change the script. When you
-change a workflow that has a check, `scripts/check-<name>-workflow.sh`, run
-that too. These need `yq` and `jq`.
+Some of the scripts have a test of their own, `scripts/test-<name>.sh`: run
+it when you change the script. When you change `release.yml`, run
+`scripts/check-release-workflow.sh`, which needs `yq` and `jq`.
+
+A workflow gets no check of its own, and a check of the repository's form
+(how its files are written, not what smock does) gets no test, except on
+the path of a release, since a release cannot be taken back: `release.yml`,
+its gates, the SBOM and NOTICE. A test that another such check still has
+stays until its script next changes, and goes with that change.
 
 ### Lists of known cases
 
