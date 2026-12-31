@@ -164,6 +164,12 @@ cannot copy a secret such as `../../.npmrc` into a committed file:
   the file itself is the symlink, or a directory on its path is. A
   symlink that stays inside is followed.
 
+smock opens each file once, checks where the file it has open is, and reads
+that file, whatever comes to its path meanwhile. It finds this in Linux's
+`/proc`. On a system without `/proc`, a reference to another file is an
+error, with the reason `smock cannot tell where it is without
+/proc/self/fd`.
+
 When the parts a document shares sit in a directory beside it, give a
 `--ref-dir` that holds both:
 
@@ -187,9 +193,10 @@ problems](../importing-openapi.md#problems-and-exit-codes):
 api/openapi.yaml: /paths/~1pets/get/responses/200/$ref: api/responses/ok.yaml cannot be read: no such file
 ```
 
-The reasons are `no such file`, `not a regular file`, `a symlink leads it
-outside --ref-dir`, or the system's own, such as `permission denied`. A
-file that is not valid YAML or JSON is an error in it, once.
+On a system with `/proc`, the reasons are `no such file`, `not a regular
+file`, `a symlink leads it outside --ref-dir`, or the system's own, such as
+`permission denied`. A file that is not valid YAML or JSON is an error in
+it, once.
 
 No path reaches the generated file, so the same documents give the same
 bytes whatever `--ref-dir` and the paths given.

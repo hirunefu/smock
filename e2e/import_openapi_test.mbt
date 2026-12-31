@@ -1542,6 +1542,86 @@ async test "smock import-openapi reports a referenced file that it has no permis
 }
 
 ///|
+async test "smock import-openapi reports a referenced file that a symlink leads outside --ref-dir as that also when it has no permission to read the file" {
+  // docs/openapi/references-and-yaml.md, References to other files: "a
+  // file that a symlink leads outside `--ref-dir`" is an error, and its
+  // reason is `a symlink leads it outside --ref-dir`, whatever the file.
+  with_definitions(
+    [
+      (
+        "api/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: secret.yaml } }",
+      ),
+      ("secret.yaml", "get: { responses: { 200: { description: secret } } }"),
+    ],
+    dir => {
+      @fs.mkdir("\{dir}/defs")
+      @fs.symlink(target="../secret.yaml", "\{dir}/api/secret.yaml")
+      // For root, who may read the file all the same, the report is the
+      // same: only the coverage is lost.
+      @fs.chmod("\{dir}/secret.yaml", 0o000)
+      inspect(
+        import_openapi(
+          ["api/openapi.yaml", "--mock", "m", "--output", "defs/m.yaml"],
+          cwd=dir,
+        ),
+        content=(
+          #|status 1
+          #|api/openapi.yaml: /paths/~1a/$ref: api/secret.yaml cannot be read: a symlink leads it outside --ref-dir
+          #|nothing written: 1 errors
+          #|
+        ),
+      )
+      inspect(listing("\{dir}/defs"), content="")
+    },
+  )
+}
+
+///|
+async test "smock import-openapi without /proc reports each referenced file, since it cannot tell where the file it opened is, and imports a document that names no other file" {
+  // docs/openapi/references-and-yaml.md, References to other files: "On a
+  // system without `/proc`, a reference to another file is an error, with
+  // the reason `smock cannot tell where it is without /proc/self/fd`."
+  with_definitions(
+    [
+      ("api/openapi.yaml", "openapi: 3.1.0\npaths: { /a: { $ref: a.yaml } }"),
+      ("api/a.yaml", "get: { responses: { 200: { description: A } } }"),
+      ("api/alone.json", one_operation),
+    ],
+    dir => {
+      @fs.mkdir("\{dir}/defs")
+      let under = in_namespaces("mount -t tmpfs tmpfs /proc")
+      if unavailable_under(under) is Some(reason) {
+        println(
+          "skipped \"import-openapi: references without /proc\" (e2e/import_openapi_test.mbt): it hides /proc in a mount namespace, but \{reason}",
+        )
+        return
+      }
+      let reports = []
+      for document in ["api/openapi.yaml", "api/alone.json"] {
+        let report = import_openapi(
+          [document, "--mock", "m", "--output", "defs/m.yaml"],
+          cwd=dir,
+          under~,
+        )
+        reports.push(report)
+      }
+      inspect(
+        reports.join(""),
+        content=(
+          #|status 1
+          #|api/openapi.yaml: /paths/~1a/$ref: api/a.yaml cannot be read: smock cannot tell where it is without /proc/self/fd
+          #|nothing written: 1 errors
+          #|status 0
+          #|wrote defs/m.yaml: 1 Stubs from 1 operations, 0 warnings
+          #|
+        ),
+      )
+      inspect(listing("\{dir}/defs"), content="m.yaml")
+    },
+  )
+}
+
+///|
 /// Makes the symlinks `hop0` to `hop5` in the directory `parent`. Each leads
 /// four directories further down than the one before, by 804 bytes. So each
 /// path given to the system is short, and the real path of what `hop5`

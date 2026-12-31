@@ -145,6 +145,12 @@ of each GitHub release include its section
   the body. Each held a copy of its own of an exact or a `json` body
   condition, which `--journal-max-bytes` did not count
   ([The Journal](docs/admin-api.md#the-journal)).
+- `smock import-openapi` opens a file that a reference names once, and
+  checks the file that it has open. It checked what was at the path, then
+  opened the path again to read it. It now needs `/proc` to follow a
+  reference to another file: on a system without it, such a reference is an
+  error ([References to other
+  files](docs/openapi/references-and-yaml.md#references-to-other-files)).
 
 ## [0.5.1] - 2026-12-28
 
