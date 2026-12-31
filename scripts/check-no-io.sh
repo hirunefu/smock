@@ -1,8 +1,9 @@
 #!/bin/sh
-# Checks that the code which decides a response stays free of I/O and builds
-# for wasm-gc (spec #1, "I/O-independent engine"). CI's tests on wasm-gc skip
-# any package that leaves out wasm-gc, so without this check such a package
-# could opt out, or read the environment, unnoticed.
+# Checks that the code which decides a response, and every other package that
+# is not named as one that may do I/O, stays free of I/O and builds for
+# wasm-gc (spec #1, "I/O-independent engine"). CI's tests on wasm-gc skip any
+# package that leaves out wasm-gc, so without this check such a package could
+# opt out, or read the environment, unnoticed.
 #
 # The protocol modules also stay independent of smock, so they can be
 # published on mooncakes on their own:
@@ -10,8 +11,10 @@
 # - their moon.mod imports no other module;
 # - their packages import only their own module and moonbitlang/core.
 #
-# The no-I/O packages of smock/smock import only the protocol modules,
-# moonbitlang/core and each other.
+# The packages of smock/smock, but for those that `io_packages` below names,
+# import only the protocol modules, moonbitlang/core and each other. So they
+# import no moonhttp either, as ADR 0005 and ADR 0007 require: what needs it
+# stays in server.
 #
 # Both, in every import block (test imports included):
 #
@@ -19,18 +22,16 @@
 # - declare no FFI (no extern functions, no native stubs);
 # - do not leave out wasm-gc in supported_targets, so CI tests them there.
 #
-# A new protocol module is added to `modules` below, and a new no-I/O package
-# of smock/smock to `packages`.
+# A new package of smock/smock is checked with no edit here. One that is meant
+# to do I/O is added to `io_packages`, and a new protocol module to `modules`.
 set -eu
 cd "$(dirname "$0")/.."
 
 modules="grpc http1 protobuf re2 xml yaml"
 
-# The packages of smock/smock that decide a response, the packages of
-# smock/smock they import, the OpenAPI import's converter, and the parsers
-# of server that do no I/O. The last import no moonhttp either, as ADR 0005
-# and ADR 0007 require: anything that needs it stays in server.
-packages="definitions engine template llm prng cookies log unicode importopenapi serverparsers"
+# The packages of smock/smock that may do I/O or bind C, and that build
+# natively alone. CONTRIBUTING.md, under Layout, says what each is.
+io_packages="cmd/smock server openssl defdir watch e2e schema protobuf-conformance yaml-test-suite"
 
 # Prints every quoted string inside the import blocks of a moon.mod or moon.pkg.
 imports() {
@@ -96,9 +97,20 @@ for module in $modules; do
   done
 done
 
-for package in $packages; do
-  pkg="$package/moon.pkg"
-  [ -f "$pkg" ] || { fail "$pkg is missing"; continue; }
+for package in $io_packages; do
+  [ -f "$package/moon.pkg" ] || fail "$package/moon.pkg is missing, but io_packages names $package"
+done
+
+# Every other package, also one that is not committed yet. The list is taken
+# on a line of its own, so that an error of git fails the check.
+manifests=$(git ls-files --cached --others --exclude-standard 'moon.pkg' '*/moon.pkg')
+packages=""
+for pkg in $manifests; do
+  [ -f "$pkg" ] || continue
+  package=$(dirname "$pkg")
+  case " $modules " in *" ${package%%/*} "*) continue ;; esac
+  case " $io_packages " in *" $package "*) continue ;; esac
+  packages="$packages $package"
 
   for dep in $(imports "$pkg"); do
     case $dep in
@@ -106,9 +118,8 @@ for package in $packages; do
     moonbitlang/core/*) ;;
     smock/grpc | smock/grpc/* | smock/http1 | smock/http1/* | smock/protobuf | smock/protobuf/* | smock/re2 | smock/re2/* | smock/xml | smock/xml/* | smock/yaml | smock/yaml/*) ;;
     smock/smock/*)
-      case " $packages " in
-      *" ${dep#smock/smock/} "*) ;;
-      *) fail "$pkg imports $dep, which is not a no-I/O package" ;;
+      case " $io_packages " in
+      *" ${dep#smock/smock/} "*) fail "$pkg imports $dep, which may do I/O" ;;
       esac
       ;;
     *) fail "$pkg imports $dep" ;;
@@ -124,6 +135,7 @@ for package in $packages; do
 done
 
 if [ "$failed" -ne 0 ]; then
+  echo "check-no-io: a package of smock/smock that is meant to do I/O belongs in io_packages, in scripts/check-no-io.sh" >&2
   exit 1
 fi
-echo "check-no-io: the protocol modules ($modules) are independent of smock and of I/O, and $packages do no I/O"
+echo "check-no-io: the protocol modules ($modules) are independent of smock and of I/O, and$packages do no I/O"

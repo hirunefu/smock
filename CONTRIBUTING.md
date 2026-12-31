@@ -117,9 +117,10 @@ These do I/O or bind C, and are native only:
   and the YAML test suite ([README](yaml-test-suite/README.md)) drive.
   smock's image holds neither.
 
-A package that does I/O or uses FFI declares `supported_targets = "native"`.
-Every other package also builds for `wasm-gc`, and CI tests it there. Most
-of them must stay so
+A package that does I/O or uses FFI declares `supported_targets = "native"`,
+and `scripts/check-no-io.sh` names it. That script checks that every other
+package, a new one included, does no I/O and builds for `wasm-gc`, and CI
+tests it there
 ([What each package may import](docs/architecture.md#what-each-package-may-import)).
 
 ### Other directories
@@ -190,7 +191,7 @@ moon test --target native -p smock/smock/e2e --build-only -j 1
 Checks of the sources:
 
 ```sh
-scripts/check-no-io.sh           # no I/O in the packages that must do none
+scripts/check-no-io.sh           # no I/O in any package that it does not name
 scripts/check-no-c.sh            # the C boundary of ADR 0001 (after moon check)
 scripts/check-moonhttp-pin.sh    # the build resolves the moonhttp that moon.mod names
 scripts/check-notice.sh          # NOTICE names the toolchain and every module the build resolves
