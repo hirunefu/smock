@@ -200,6 +200,25 @@ The two known issues of 0.5.0 are still open
   `/proc` for this too: without it, a body file is a problem when the
   files load ([Definition files](docs/definition-files.md)).
 
+### Security
+
+This release corrects three vulnerabilities, all of medium severity, in smock
+0.5.1 and earlier. The entries under Fixed say what changed, and each
+advisory says who is affected and what to do without the upgrade:
+
+- Requests that match no Stub could make the Journal take more memory than
+  `--journal-max-bytes` allows, also at its default. That bound did not count
+  what the entries copied from a Stub's exact, `json` or `xml` body condition
+  ([GHSA-m4mm-7682-2vhw](https://github.com/hirunefu/smock/security/advisories/GHSA-m4mm-7682-2vhw)).
+- When someone replaced a file while smock read it, `smock import-openapi`
+  could read one outside `--ref-dir`, and `smock serve`, `smock check` and
+  `smock render` one outside the body-file subdirectory
+  ([GHSA-x6p2-v5cw-75rj](https://github.com/hirunefu/smock/security/advisories/GHSA-x6p2-v5cw-75rj)).
+- A connection to the HTTPS port, which smock always opens, could stay open
+  past the idle and write timeouts, since neither bounded the `close_notify`
+  alert that ends it
+  ([GHSA-897h-fqfx-jgrp](https://github.com/hirunefu/smock/security/advisories/GHSA-897h-fqfx-jgrp)).
+
 ## [0.5.1] - 2026-12-28
 
 **Upgrading from 0.5.0.** This release corrects bugs, most of them in
