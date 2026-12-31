@@ -241,11 +241,18 @@ goes on a whole TLS record, up to 16 KiB, at a time. smock's own waits,
 such as a delay or the time between the events of an event stream, do not
 count.
 
-smock ends a TLS connection with a `close_notify` alert, also after a read
-or an idle timeout. The write timeout bounds that write too: when the
-client has not read enough by then for the alert to go out, the connection
-closes without it. smock sends no `close_notify` on a TLS connection the
-write timeout closes.
+On the TLS port, smock sends a `close_notify` alert before it closes a
+connection after a response, or after a read or an idle timeout. The write
+timeout bounds that write too: when the client has not read enough by then
+for the alert to go out, the connection closes without it. These
+connections get no `close_notify`:
+
+- one that the write timeout closes;
+- one still in its TLS handshake;
+- one that a [`reset` Fault](definition-files/faults.md#connection-faults)
+  resets;
+- an idle HTTP/1.1 connection that [the drain](#the-drain) closes, and any
+  connection still open when the drain timeout expires.
 
 Over HTTP/2, the write timeout also runs while a response body waits for
 the client to widen its flow-control windows. When the connection window

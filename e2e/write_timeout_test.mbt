@@ -209,8 +209,8 @@ async test "write timeout: smock's own waits do not count, so a delay Fault and 
 
 ///|
 async test "write timeout: on the TLS port, a client that stops reading once smock has written its whole response is closed after the idle timeout, the write timeout later at the latest, and can still read that response whole (#132)" {
-  // docs/running.md, The write timeout: smock ends a TLS connection with a
-  // close_notify alert, "also after a read or an idle timeout", and "the
+  // docs/running.md, The write timeout: smock sends a close_notify alert
+  // before it closes a connection "after a read or an idle timeout", and "the
   // write timeout bounds that write too". So the connection closes after the
   // idle timeout, or, when the sockets have no room left for the alert, the
   // write timeout after that. The kernel decides which. The bound below holds

@@ -160,8 +160,9 @@ async fn MockPorts::serve_tls(
     }
     // A reset sends no close_notify: the RST alone ends the connection. Nor
     // does a connection whose client takes nothing more, as after a write
-    // timed out. Any other has the write timeout for it, as for any write,
-    // and closes without it once that has passed.
+    // timed out, nor one that the drain closes or cuts, whose cancelled task
+    // never gets here. Any other has the write timeout for it, as for any
+    // write, and closes without it once that has passed.
     if writable {
       watchdog.writing(@async.now())
       stream.shutdown()
