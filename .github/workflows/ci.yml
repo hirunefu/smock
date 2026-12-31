@@ -67,16 +67,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/test-release-gates.sh
 
-      # What decides that a run may skip jobs: build-test.yml's plan on main
-      # (scripts/ci-plan.sh) and the weekly run's
-      # (scripts/latest-toolchain-plan.sh).
+      # What decides that a run on main may skip jobs: build-test.yml's plan
+      # (scripts/ci-plan.sh).
       - name: Test the plan that skips tests of a tree that already passed
         if: ${{ !cancelled() }}
         run: scripts/test-ci-plan.sh
-
-      - name: Test the plan of the weekly run with the latest MoonBit
-        if: ${{ !cancelled() }}
-        run: scripts/test-latest-toolchain-plan.sh
 
       # --- The scripts that build-test.yml runs --------------------------------
 
