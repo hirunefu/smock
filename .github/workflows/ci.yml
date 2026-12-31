@@ -245,12 +245,15 @@ jobs:
 
   # The coverage of every package's in-process tests (scripts/coverage.sh):
   # the table of the packages goes to the run's summary, and the uncovered
-  # points to the job's log. It is a report: no count fails the run, and keep
-  # does not wait for it. It runs on amd64, whose native builds are about six
-  # times faster than arm64's (#276), beside the other jobs, so that it adds
-  # nothing to the run's wall time.
+  # points to the job's log. It is a report: no count fails the job, the run
+  # passes also when the job fails (continue-on-error), and keep does not
+  # wait for it, so a broken report stops neither a merge nor a release. It
+  # runs on amd64, whose native builds are about six times faster than
+  # arm64's (#276), beside the other jobs, so that it adds nothing to the
+  # run's wall time.
   coverage:
     name: Coverage report
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

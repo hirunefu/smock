@@ -321,7 +321,8 @@ except on `main`. Its jobs run side by side:
 - `scripts`: the checks of the workflows, scripts, documents, generated
   files and the chart's rendering, which need no build of smock. A step
   that fails does not stop the steps after it.
-- `yaml-test-suite`, and `coverage`, which only reports.
+- `yaml-test-suite`, and `coverage`, which only reports: the run passes
+  also when that job fails.
 - The jobs of `build-test.yml`: `checks` (the checks of the sources, and
   the tests on wasm-gc); `test` (the native tests, on amd64 and arm64);
   `release-test`, on both (the engine's tests in a release build, where a
