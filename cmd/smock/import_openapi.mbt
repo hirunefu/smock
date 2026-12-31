@@ -224,7 +224,8 @@ async fn read_referenced(
   }
   defer file.close()
   guard file.kind() is Regular else { return Err(NotRegularFile) }
-  let real = match within(open_real_path(file), inside) {
+  let open_path = @defdir.open_real_path(file, failure=@server.read_failure)
+  let real = match within(open_path, inside) {
     Ok(real) => real
     Err(reason) => return Err(reason)
   }
@@ -246,22 +247,6 @@ fn within(
     Ok(real) if @settings.is_under(real, inside) => Ok(real)
     Ok(_) => Err(SymlinkOutside)
     Err(reason) => Err(Other(reason))
-  }
-}
-
-///|
-/// The real path of `file`, which is open, whatever is now at the path it
-/// was opened by, or why it cannot be told. Linux links
-/// `/proc/self/fd/<n>` to the file that is open as `n`. The link of a file
-/// that has been removed since leads nowhere: `no such file`. Without
-/// `/proc`, no path is given rather than one that may be another file's.
-async fn open_real_path(file : @fs.File) -> Result[String, String] {
-  let open_files = "/proc/self/fd"
-  let real = real_path("\{open_files}/\{file.fd()}")
-  if real is Err(_) && !exists(open_files) {
-    Err("smock cannot tell where it is without \{open_files}")
-  } else {
-    real
   }
 }
 

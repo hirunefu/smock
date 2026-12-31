@@ -285,3 +285,45 @@ async test "a directory that a symlink in the body-file subdirectory leads outsi
     ),
   )
 }
+
+///|
+async test "open_real_path gives where an open file is, also once another file is at the path it was opened by, and the reason that `failure` gives once the file is removed" {
+  // Source: open_real_path's doc comment, "The real path of `file`, which
+  // is open, whatever is now at the path it was opened by, or why it
+  // cannot be told", and "The link of a file that has been removed since
+  // leads nowhere, and `failure` words that error".
+  let dir = @fs.tmpdir(prefix="smock-read-")
+  defer @fs.rmdir(dir, recursive=true)
+  let real = @fs.realpath(dir)
+  write(dir, "a.json", "Alice")
+  @fs.symlink(target="a.json", "\{dir}/link.json")
+  let file = @fs.open("\{dir}/link.json", mode=ReadOnly)
+  defer file.close()
+  let place = () => {
+    let place = @defdir.open_real_path(file, failure=_ => "it is gone")
+    match place {
+      Ok(path) => path.replace(old=real, new="<dir>")
+      Err(reason) => "none: \{reason}"
+    }
+  }
+  let opened = place()
+  @fs.rename("\{dir}/a.json", "\{dir}/moved.json")
+  write(dir, "a.json", "Bob")
+  let replaced = place()
+  @fs.remove("\{dir}/moved.json")
+  let removed = place()
+  inspect(
+    (
+      $|opened by link.json: \{opened}
+      $|moved, and another file at a.json: \{replaced}
+      $|removed: \{removed}
+      $|its bytes: \{file.read_all().text()}
+    ),
+    content=(
+      #|opened by link.json: <dir>/a.json
+      #|moved, and another file at a.json: <dir>/moved.json
+      #|removed: none: it is gone
+      #|its bytes: Alice
+    ),
+  )
+}

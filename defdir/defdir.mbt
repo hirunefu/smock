@@ -384,3 +384,29 @@ async fn DirReader::read_file(
     bytes => Some(bytes)
   }
 }
+
+///|
+/// The real path of `file`, which is open, whatever is now at the path it
+/// was opened by, or why it cannot be told. Linux links
+/// `/proc/self/fd/<n>` to the file that is open as `n`. The link of a file
+/// that has been removed since leads nowhere, and `failure` words that
+/// error. Without `/proc`, no path is given rather than one that may be
+/// another file's.
+pub async fn open_real_path(
+  file : @fs.File,
+  failure~ : (Error) -> String,
+) -> Result[String, String] noraise {
+  let open_files = "/proc/self/fd"
+  try @fs.realpath("\{open_files}/\{file.fd()}") catch {
+    err => {
+      let has_open_files = @fs.exists(open_files) catch { _ => false }
+      if has_open_files {
+        Err(failure(err))
+      } else {
+        Err("smock cannot tell where it is without \{open_files}")
+      }
+    }
+  } noraise {
+    real => Ok(real)
+  }
+}
