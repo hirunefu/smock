@@ -206,3 +206,80 @@ async test "write timeout: smock's own waits do not count, so a delay Fault and 
   )
   inspect(log_entries(stopped.logs), content=startup_only)
 }
+
+///|
+async test "write timeout: on the TLS port, a client that stops reading once smock has written its whole response is closed after the idle timeout, the write timeout later at the latest, and can still read that response whole (#132)" {
+  // docs/running.md, The write timeout: smock ends a TLS connection with a
+  // close_notify alert, "also after a read or an idle timeout", and "the
+  // write timeout bounds that write too". So the connection closes after the
+  // idle timeout, or, when the sockets have no room left for the alert, the
+  // write timeout after that. The kernel decides which. The bound below holds
+  // for both, with as long again for a busy machine.
+  let idle = 1500L
+  let write = 1500L
+  with_definitions(big_files(), dir => {
+    with_certificates(certs => {
+      let stopped = with_smock(
+        [
+          "--dir",
+          dir,
+          "--port",
+          "0",
+          "--idle-timeout-ms",
+          "\{idle}",
+          "--write-timeout-ms",
+          "\{write}",
+          ..certs.args(),
+        ],
+        smock => {
+          let before = open_sockets(smock.pid)
+          let conn = smock.connect(over=Tls(certs))
+          defer conn.close()
+          conn.write("GET /big HTTP/1.1\r\nHost: localhost\r\n\r\n")
+          let head = read_head(conn)
+          // The client reads until smock has written the whole response,
+          // which is when smock counts the request (docs/admin-api.md). The
+          // sockets hold the rest of it, a few MiB.
+          let body = @buffer.Buffer(size_hint=big_size)
+          let chunk = 256 * 1024
+          while body.length() < big_size &&
+                !smock.metric("smock_requests_total").contains("stub=\"big\"") {
+            let bytes = @async.with_timeout_opt(patience_ms, () => {
+              conn.read_exactly(chunk)
+            })
+            guard bytes is Some(bytes) else {
+              fail("no more of the body in time")
+            }
+            body.write_bytes(bytes)
+          }
+          let since = @async.now()
+          let closed = wait_for(patience_ms, () => {
+            if open_sockets(smock.pid) <= before {
+              Some(@async.now() - since)
+            } else {
+              None
+            }
+          })
+          guard closed is Some(elapsed) else {
+            fail("smock kept the connection open")
+          }
+          let (_, _, rest) = received_until_end(conn, since)
+          body.write_bytes(rest)
+          inspect(
+            (
+              $|\{status_line(head)}
+              $|closed within twice the idle and the write timeout: \{elapsed < 2 * (idle + write)}
+              $|the whole body: \{body.to_bytes() == @utf8.encode(big_text)}
+            ),
+            content=(
+              #|HTTP/1.1 200 OK
+              #|closed within twice the idle and the write timeout: true
+              #|the whole body: true
+            ),
+          )
+        },
+      )
+      inspect(log_entries(stopped.logs), content=startup_only)
+    })
+  })
+}
