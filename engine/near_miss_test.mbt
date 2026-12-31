@@ -476,6 +476,63 @@ test "the Near miss shows a body that is not UTF-8 with U+FFFD in place of what 
 }
 
 ///|
+test "the Near miss of a body condition shows the text or the JSON as the Stub writes it, its members in order, in the outcome and in each query of the Journal, also for a body that is not UTF-8" {
+  // Source: "What the Stub expects is the condition as the Stub writes it,
+  // operators included", and "A body that is not valid UTF-8 is shown with
+  // U+FFFD in place of each sequence that is not" (matching.md, "When no
+  // Stub matches"). A `json` condition is under `json`, and an exact one is
+  // the text (openapi/admin.json, FailedCondition).
+  let h = stubs([
+    (
+      #|{ "id": "text", "mock": "m",
+      #|  "request": { "path": "/text", "body": "Zo\u00eb \"1\"\n\u0000\ud83d\ude00" },
+      #|  "response": { "status": 200 } }
+    ),
+    (
+      #|{ "id": "json", "mock": "m",
+      #|  "request": { "path": "/json", "body": { "json": {
+      #|    "z": [1.5, 12345678901234567890, 1e400, null, true],
+      #|    "a": { "pattern": "x+" }, "$$id": "\u00e9",
+      #|    "m": { "$not": { "b": 2, "a": { "$includes": {} } } } } } },
+      #|  "response": { "status": 200 } }
+    ),
+  ])
+  let shown = []
+  for path in ["/text", "/json"] {
+    let outcome = h.engine.handle(
+      {
+        meth: "POST",
+        target: path,
+        version: "HTTP/1.1",
+        headers: [],
+        body: b"Zo\xeb\xff",
+      },
+      session=None,
+      now=h.now,
+      rand=h.rand,
+    )
+    guard outcome.near_miss is Some(near_miss) else { fail("no Near miss") }
+    h.engine.commit(outcome.journal.unwrap())
+    let text = near_miss.to_json().stringify()
+    for _ in 0..<2 {
+      guard h.query(None) is { "entries": Array([.., last]), .. } &&
+        last is { "nearMiss": kept, .. } else {
+        fail("no entry")
+      }
+      assert_eq(kept.stringify(), text)
+    }
+    shown.push(text)
+  }
+  inspect(
+    shown.join("\n"),
+    content=(
+      #|{"stub":"text","stubSource":"file","failed":[{"condition":"body","expected":"Zoë \"1\"\n\u0000😀","actual":["Zo��"]}]}
+      #|{"stub":"json","stubSource":"file","failed":[{"condition":"body","expected":{"json":{"z":[1.5,12345678901234567890,1e400,null,true],"a":{"pattern":"x+"},"$$id":"é","m":{"$not":{"b":2,"a":{"$includes":{}}}}}},"actual":["Zo��"]}]}
+    ),
+  )
+}
+
+///|
 test "changing the expected JSON of a Near miss changes no later match: the snapshot stays as loaded" {
   let h = harness([
     (
