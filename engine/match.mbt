@@ -202,7 +202,11 @@ fn Incoming::meets(
       return false
     }
   }
-  match conditions.body {
+  // The last read names every field, so that a new condition is not forgotten
+  // here. Named before the first check, they would all be read for each Stub,
+  // most of which fail at the method or the path.
+  let { meth: _, path: _, query: _, headers: _, cookies: _, body, } = conditions
+  match body {
     Some(condition) => self.body_meets(condition)
     None => true
   }

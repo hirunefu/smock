@@ -1,23 +1,15 @@
 ///|
-/// The settings of `smock render`. The definitions directory, the
-/// body-file subdirectory, the environment variables templates may read and
-/// the header size limit are the `smock serve` settings of the same names,
-/// flags and variables, so that both load a directory the same way. The Stub ID is its argument,
-/// and the sample request, the time, the seed and the response are flags of
-/// its own, without variables: they belong to one rendering, not to a
-/// process.
+/// The settings of `smock render`. The definitions directory is the
+/// `smock serve` setting of the same name, flag and variable. The Stub ID is
+/// its argument, and the sample request, the time, the seed and the response
+/// are flags of its own, without variables: they belong to one rendering,
+/// not to a process.
 #derive(Debug)
 pub(all) struct RenderSettings {
   /// The definitions directory.
   dir : String
-  /// The body-file subdirectory of the definitions directory.
-  body_file_dir : String
-  /// The environment variables templates may read, as `--template-env`
-  /// lists them: each name once, in the order given.
-  template_env : Array[String]
-  /// `--header-size-limit`: the most octets each block of a static gRPC
-  /// reply's metadata may take.
-  header_size_limit : Int32
+  /// How the directory is loaded.
+  loading : LoadingSettings
   /// The ID of the Stub to render.
   stub : String
   /// The file that holds the sample request, as JSON.
@@ -134,12 +126,10 @@ pub fn RenderSettings::from_matches(
     parse_response_index,
     response_index_reason(),
   )
-  let loading = read_settings(loading_settings, matches)
+  let loading = LoadingSettings::from_matches(matches)
   {
     dir,
-    body_file_dir: loading.body_file_dir,
-    template_env: loading.template_env,
-    header_size_limit: loading.header_size_limit,
+    loading,
     stub: Given::argument(matches, "stub-id").text().unwrap_or(""),
     request_file,
     time,

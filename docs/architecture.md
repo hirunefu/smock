@@ -162,31 +162,26 @@ Four kinds of change have a list after the table:
 
 | To add | Code | Tests | Documents and contracts |
 |---|---|---|---|
-| A kind of response body | `definitions/body.mbt`: `BodyTemplate`, `File::read_body`, `BodyTemplate::render`, **`response_bodies`**, or a second body beside it, or one on a gRPC Stub, loads. When what it sends is neither bytes, events nor an LLM reply: `RenderedBody`, `Body` (`engine/engine.mbt`), `engine/http.mbt`, `server/http1_responses.mbt`, `server/http2_answers.mbt`. | `definitions/stub_fields_test.mbt`, `engine/responses_test.mbt`, `engine/render_test.mbt` | `responses.md`, `grpc.md` |
-| A member of a response | `definitions/response.mbt`: `ResponseFields`. `definitions/http.mbt`: `HttpResponse`, `read_http_response`. `definitions/grpc.mbt`: **`File::refuse_reply`**, or a gRPC Stub takes it and ignores it. `engine/http.mbt`: `plan`, with **`room`** for each header field it adds. A member of `grpc` goes in `definitions/grpc_reply.mbt` and `engine/grpc.mbt`. | `definitions/stub_fields_test.mbt`, `engine/responses_test.mbt` | `responses.md` or `grpc.md` |
+| A kind of response body | `definitions/body.mbt`: `BodyTemplate`, `response_bodies`, with why a gRPC Stub cannot give it, `File::read_body` and `BodyTemplate::render`. When what it sends is neither bytes, events nor an LLM reply: `RenderedBody`, `Body` (`engine/engine.mbt`), `engine/http.mbt`, `server/http1_responses.mbt`, `server/http2_answers.mbt`. | `definitions/stub_fields_test.mbt`, `engine/responses_test.mbt`, `engine/render_test.mbt` | `responses.md`, `grpc.md` |
+| A member of a response | `definitions/response.mbt`: `response_members`, with why a gRPC Stub cannot give it, or `None`, and `ResponseFields`. `definitions/http.mbt`: `HttpResponse`, `read_http_response`. `engine/http.mbt`: `plan`, with **`room`** for each header field it adds. A member of `grpc` goes in `definitions/grpc_reply.mbt` and `engine/grpc.mbt`. | `definitions/stub_fields_test.mbt`, `engine/responses_test.mbt` | `responses.md` or `grpc.md` |
 | A template helper | The file of its family, such as `template/strings.mbt`: the enum, its `name`, the list of helpers, the function that gives the value. A new family: `Helper` and `families` in `template/expr.mbt`, `Context::eval` in `template/render.mbt`. | The family's test in `template`, such as `strings_test.mbt` | `template-helpers.md`; `docs/mockoon/mapping-reference.md`, when Mockoon has it |
 | An LLM API | A new file in `llm` with its `Form`, its JSON body and its stream, such as `llm/chat.mbt`. `llm/api.mbt`: `Api`, `Api::form`, `apis`, or no Definition file can name it. | New files in `llm`, `engine/llm_golden_test.mbt`, `llm-sdks/` | `llm-apis.md`, `llm-errors.md` |
 | An Admin API operation | `openapi/admin.json` first. `engine`: a method of `Engine` in the file of its subject, such as `engine/data.mbt`; a new way to fail is a variant of `AdminError` (`engine/admin.mbt`), answered in `Admin::refused` (`server/ephemeral.mbt`). `server`: a handler in the file of its subject, and its row in `routes` (`server/admin.mbt`). | `engine/data_admin_test.mbt` and `e2e/data_admin_test.mbt`, or those of its subject; the e2e tests check each reply against the contract | `docs/admin-api.md` |
 | A metric | The struct of its subject in `server`, such as `Traffic`, `JournalMetrics`, `StateMetrics`, `ProcessMetrics` or `LogMetrics`: a field and its registration in `register`. A value that is read, not counted, also goes in `update`, which `refresh_metrics` (`server/admin.mbt`) calls before a scrape; one that the engine holds gets a field in `JournalStats` (`engine/journal.mbt`) or `StateStats` (`engine/state.mbt`) first. | `e2e/traffic_test.mbt`, `metrics_test.mbt`, `process_metrics_test.mbt` | `docs/admin-api.md` |
 | A kind of Stub | `definitions/stub.mbt`: `Serves`, `WrittenStub::kind` and **the message in `OrdinaryReader::serves`**, for a Stub of no kind. A new file in `definitions` with its type and its `KindReader`, and one in `engine` with its answer. Then where the compiler points: `match_index.mbt` and `warnings.mbt` in `definitions`; `match.mbt`, `near_miss.mbt`, `decide.mbt` and `render.mbt` in `engine`. | A new test file in both packages | A new document, listed in `docs/README.md` |
 | A CLI command | A new file in `settings` with its `Command` and `from_matches`. `cmd/smock/main.mbt`: `subcommands`, and the arm of its name, or the command prints the help. | A new settings test and a new e2e test | `docs/commands.md` |
-| A field of the Journal entry | `engine/journal.mbt`: `JournalEntry`, `Journal::entry`, `vacated`, `to_json`, and **`JournalEntry::counted`** when its size varies. A value that the decision gives comes through `Decision` (`engine/decide.mbt`). | `engine/journal_test.mbt`, `engine/journal_wbtest.mbt` | `openapi/admin.json`: `JournalEntry`; `docs/admin-api.md` |
+| A field of the Journal entry | `engine/journal.mbt`: `JournalEntry`, `Journal::entry`, `vacated`, `to_json` and `JournalEntry::counted`, which counts it when its size varies. A value that the decision gives comes through `Decision` (`engine/decide.mbt`). | `engine/journal_test.mbt`, `engine/journal_wbtest.mbt` | `openapi/admin.json`: `JournalEntry`; `docs/admin-api.md` |
 
 ### A request condition
 
-- `definitions/conditions.mbt`: `Conditions`, `no_conditions` and
+- `definitions/conditions.mbt`: `Conditions`, `no_conditions`,
+  `request_members`, with why it makes no sense on a gRPC Stub, or `None`, and
   `File::read_conditions`.
+- `definitions/warnings.mbt`: `request_shadows`.
 - `engine/match.mbt`: `Incoming::meets`.
-- `engine/near_miss.mbt`: `Condition`, `Condition::parts`, `Failed`,
-  `Incoming::explain` and **`Incoming::failed`**, or the Near miss leaves it
-  out.
-- `engine/journal.mbt`, when its values come from the body:
-  **`NearMiss::counted`, `needs_cut` and `cut`**, or an entry keeps more of
-  them than `--journal-body-limit`, or counts fewer bytes than it holds.
-- `definitions/warnings.mbt`: **`request_shadows`**, or `smock check` warns of
-  Stubs that do match.
-- `definitions/grpc.mbt`, when a gRPC call has no such thing:
-  **`File::refuse_fields`**.
+- `engine/near_miss.mbt`: `Condition`, `Condition::parts`,
+  `Condition::from_body`, `Failed`, `Incoming::failed` and
+  `Incoming::explain`.
 - Tests: `definitions/stub_fields_test.mbt` and `warnings_test.mbt`;
   `engine/conditions_test.mbt` and `near_miss_test.mbt`.
 - Documents and contracts: `matching.md` and, for gRPC Stubs, `grpc.md`;
@@ -194,15 +189,13 @@ Four kinds of change have a list after the table:
 
 ### An operator
 
-- `definitions/json_condition.mbt`: `Expected`, `json_operators`,
-  `read_json_operator`, `contains`, and `missing_meets` when a missing key can
-  meet it.
-- `definitions/conditions.mbt`, when it is also for values outside `json`:
-  `ValueCondition`, `ValueTest`, `value_operators` and
-  `read_value_condition`.
+- `definitions/json_condition.mbt`: `Expected`, `Operator`, `json_operators`,
+  `read_json_operator`, `contains` and `missing_meets`.
+- `definitions/conditions.mbt`: `read_value_condition`; when it is also for
+  values outside `json`, `ValueCondition`, `ValueTest` and `value_operators`
+  too.
 - `definitions/grpc_conditions.mbt`: `unpadded_condition` and
-  **`ConditionCheck::operator_condition`**, or it loads on a gRPC Stub and
-  never matches.
+  `ConditionCheck::operator_condition`.
 - `engine`, when it is also for values outside `json`: `near_miss.mbt`,
   `match.mbt`, `cookies.mbt` and `decide.mbt`.
 - Tests: `operators_test.mbt` and `json_operators_test.mbt`, in `definitions`
@@ -215,8 +208,10 @@ Four kinds of change have a list after the table:
   its row in `serve_settings`.
 - Where it is used: most often `Startup::new` or `Startup::mock_ports` in
   `server/server.mbt`.
-- When it changes how files load, its row is in `loading_settings` instead,
-  and it has **a field in `settings/check.mbt` and `settings/render.mbt`**.
+- When it changes how files load, it is a field of `LoadingSettings` and a row
+  of `loading_settings` (`settings/loading.mbt`) instead. It is used where the
+  files load: `load_definitions` (`cmd/smock/main.mbt`), and
+  `Startup::load_definitions` and `Startup::reloader` (`server/server.mbt`).
 - Tests: `settings/serve_values_test.mbt` or `serve_ranges_test.mbt`;
   `e2e/settings_test.mbt`, for the help.
 - Documents: `docs/running.md`; `docs/commands.md`, when `smock check` takes
@@ -224,15 +219,11 @@ Four kinds of change have a list after the table:
 
 ### A connection Fault
 
-- `definitions/faults.mbt`: `ConnectionKind`, `name`, `connection_kind` and
-  **the message in `read_connection_fault`**.
-- `engine/journal.mbt`, when it sends no status: **the status in
-  `Journal::entry`**.
-- `server`: `H1Connection::carry_out`, `send_answer` and
-  `MockoonLines::transaction_line`.
-- `server`, when it sends a part of the answer: **`queue`**
-  (`http2_answers.mbt`), **`open_events`** (`http2_events.mbt`) and
-  **`queue_reply`** (`grpc.mbt`).
+- `definitions/faults.mbt`: `ConnectionKind`, `name` and `connection_kinds`.
+- `engine/journal.mbt`: the status in `Journal::entry`.
+- `server`: `H1Connection::carry_out`, `MockoonLines::transaction_line` and
+  `send_answer`, which says what goes out over HTTP/2: the whole answer, a part
+  or nothing.
 - Tests: `definitions/fault_fields_test.mbt`, `engine/faults_test.mbt`;
   `e2e/faults_test.mbt`, `http2_faults_test.mbt` and `grpc_faults_test.mbt`.
 - Documents and contracts: `faults.md`; `openapi/admin.json`, the `fault` of a

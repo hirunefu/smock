@@ -198,6 +198,20 @@ fn no_conditions() -> Conditions {
 }
 
 ///|
+/// The members of `request`: why each makes no sense on a gRPC Stub, or
+/// `None` when it makes sense there (`File::refuse_fields`).
+let request_members : Map[String, String?] = {
+  "method": None,
+  "path": None,
+  "query": Some("a gRPC call's path has no query"),
+  "headers": None,
+  "cookies": Some(
+    "a gRPC call sends metadata, which headers conditions match, not cookies",
+  ),
+  "body": None,
+}
+
+///|
 /// Reads the request conditions of a Stub, the object at `pointer`.
 /// `read_json` reads the `json` condition of the body, the value at a JSON
 /// Pointer: `File::read_json_condition` does, but a gRPC Stub's is read
@@ -220,6 +234,11 @@ fn File::read_conditions(
   let mut body = None
   for key, value in request {
     let field = child_pointer(pointer, key)
+    // A member that the list does not have is not read.
+    guard request_members.contains(key) else {
+      self.unknown_field(field)
+      continue
+    }
     match key {
       "method" =>
         match value {
@@ -407,16 +426,18 @@ fn File::read_value_condition(
       .read_pattern(pointer, members)
       .map(pattern => Has(Pattern(pattern)))
   }
-  guard self.read_operator(pointer, members, InValue) is Some((key, operand)) else {
+  guard self.read_operator(pointer, members, InValue)
+    is Some((operator, key, operand)) else {
     return None
   }
   let at = child_pointer(pointer, key)
-  match key {
-    "$not" =>
+  match operator {
+    Not =>
       self
       .read_value_condition(at, operand)
       .map(condition => ValueCondition::Not(condition))
-    _ => self.read_exists(at, operand).map(present => Exists(present))
+    Exists => self.read_exists(at, operand).map(present => Exists(present))
+    Includes | Last => abort("only value_operators are read outside json")
   }
 }
 
@@ -436,7 +457,7 @@ priv enum OperatorPosition {
 /// The operators allowed in the position, in the order messages list them.
 fn OperatorPosition::operators(self : OperatorPosition) -> Array[String] {
   match self {
-    InJson => json_operators
+    InJson => json_operators.keys().collect()
     InValue => value_operators
   }
 }
@@ -469,9 +490,9 @@ fn is_operator_like(key : String) -> Bool {
 
 ///|
 /// Reads `members`, an operator object at `pointer` in `position`, and
-/// returns its operator and the operator's operand. An operator is the only
-/// key of its object, and it is one of those allowed in its position; each
-/// key that breaks this is reported, and then there is none. What is
+/// returns its operator, as (operator, key, operand). An operator is the
+/// only key of its object, and it is one of those allowed in its position;
+/// each key that breaks this is reported, and then there is none. What is
 /// reported does not depend on the order of the keys:
 ///
 /// - each key that starts with `$` and is no operator at all is not an
@@ -487,9 +508,9 @@ fn File::read_operator(
   pointer : String,
   members : Map[String, Json],
   position : OperatorPosition,
-) -> (String, Json)? {
+) -> (Operator, String, Json)? {
   let operators = position.operators()
-  let operator = json_operators.search_by(key => members.contains(key))
+  let operator = json_operators.keys().find_first(key => members.contains(key))
   let mut valid = true
   for key, _ in members {
     let at = child_pointer(pointer, key)
@@ -507,19 +528,16 @@ fn File::read_operator(
     } else if json_operators.contains(key) && !operators.contains(key) {
       self.error(at, "is allowed only in a json condition")
       valid = false
-    } else if operator is Some(i) && key != json_operators[i] {
+    } else if operator is Some(operator) && key != operator {
       self.error(
         at,
-        "is not allowed beside \{json_operators[i].escape()}: an operator is the only key of its object",
+        "is not allowed beside \{operator.escape()}: an operator is the only key of its object",
       )
       valid = false
     }
   }
   match operator {
-    Some(i) if valid => {
-      let key = json_operators[i]
-      members.get(key).map(operand => (key, operand))
-    }
+    Some(key) if valid => Some((json_operators[key], key, members[key]))
     _ => None
   }
 }

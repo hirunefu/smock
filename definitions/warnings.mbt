@@ -243,18 +243,21 @@ fn[R] in_states_of(t : Ordinary[R], s : Ordinary[R]) -> Bool {
 /// negation excluding each other: what cannot be proven this way is not
 /// reported.
 fn request_shadows(t : Conditions, s : Conditions) -> Bool {
-  let meth = match t.meth {
+  // Taken apart in full, without `..`: a condition of `t` that is not looked
+  // for in `s` makes a false warning.
+  let { meth, path, query, headers, cookies, body, } = t
+  let meth = match meth {
     None => true
     Some(meth) => s.meth == Some(meth)
   }
-  let path = match (t.path, s.path) {
+  let path = match (path, s.path) {
     (None, _) => true
     (Some(Has(Exact(t_path))), Some(Has(Exact(s_path)))) => t_path == s_path
     (Some(Has(Pattern(pattern))), Some(Has(Exact(s_path)))) =>
       pattern.matches(@utf8.encode(s_path))
     (Some(_), _) => false
   }
-  let body = match (t.body, s.body) {
+  let body = match (body, s.body) {
     (None, _) => true
     (Some(Form(t_fields)), Some(Form(s_fields))) =>
       t_fields.iter().all(condition => s_fields.contains(condition))
@@ -264,8 +267,8 @@ fn request_shadows(t : Conditions, s : Conditions) -> Bool {
   }
   meth &&
   path &&
-  t.query.iter().all(condition => s.query.contains(condition)) &&
-  t.headers.iter().all(condition => s.headers.contains(condition)) &&
-  t.cookies.iter().all(condition => s.cookies.contains(condition)) &&
+  query.iter().all(condition => s.query.contains(condition)) &&
+  headers.iter().all(condition => s.headers.contains(condition)) &&
+  cookies.iter().all(condition => s.cookies.contains(condition)) &&
   body
 }

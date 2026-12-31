@@ -114,7 +114,7 @@ async fn Startup::new(
   }
   // The environment variables templates may read are read once, here: every
   // load, reload and Ephemeral Stub uses these values.
-  let template_env = template_env(settings.template_env)
+  let template_env = template_env(settings.loading.template_env)
   let watch = watch_definitions(settings)
   let tls_watch = watch_certificates(settings)
   let rand = process_generator(settings, logger)
@@ -182,7 +182,7 @@ async fn watch_definitions(settings : @settings.ServeSettings) -> @watch.Watch? 
   guard settings.dir is Some(dir) else { return None }
   Some(
     @watch.Watch(stamp=stamp => {
-      @defdir.stamp(stamp, dir, body_file_dir=settings.body_file_dir)
+      @defdir.stamp(stamp, dir, body_file_dir=settings.loading.body_file_dir)
     }),
   )
 }
@@ -272,7 +272,7 @@ async fn Startup::run(
       journal=self.journal,
       env=self.template_env,
       state_max_bytes=self.state_max_bytes,
-      header_size_limit=settings.header_size_limit,
+      header_size_limit=settings.loading.header_size_limit,
       body_limit=settings.body_limit,
     )
     lifecycle.started(engine)
@@ -327,13 +327,15 @@ async fn Startup::run(
 /// Reads the definitions directory for the first time, or returns `None`
 /// when the definition set is invalid, with each of its problems logged.
 async fn Startup::load_definitions(self : Startup) -> @definitions.Snapshot? {
-  let { settings, .. } = self
+  // Every loading setting is named, so that a new one is not forgotten here.
+  // `new` has read the variables of `template_env`.
+  let { body_file_dir, template_env: _, header_size_limit, } = self.settings.loading
   match
     @defdir.load(
-      settings.dir,
-      body_file_dir=settings.body_file_dir,
+      self.settings.dir,
+      body_file_dir~,
       env=self.template_env,
-      header_size_limit=settings.header_size_limit,
+      header_size_limit~,
     ) {
     Ok(snapshot) => Some(snapshot)
     Err(diagnostics) => {
@@ -381,9 +383,12 @@ fn Startup::reloader(
   certificates : Certificates,
 ) -> Reloader {
   let { engine, mockoon, .. } = ports
+  // A reload takes every loading setting, as the first load does: these two
+  // from `engine`.
+  let { body_file_dir, template_env: _, header_size_limit: _, } = self.settings.loading
   {
     dir,
-    body_file_dir: self.settings.body_file_dir,
+    body_file_dir,
     engine,
     logger: self.logger,
     reloads: self.reloads,

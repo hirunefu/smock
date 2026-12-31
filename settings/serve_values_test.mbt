@@ -163,7 +163,7 @@ test "values: --body-file-dir, by its flag or SMOCK_BODY_FILE_DIR, takes a subdi
   // stays below it.
   inspect(
     [
-      serve_shows([], settings => "default: \{settings.body_file_dir}"),
+      serve_shows([], settings => "default: \{settings.loading.body_file_dir}"),
       each_by_flag_and_variable(
         "--body-file-dir",
         "SMOCK_BODY_FILE_DIR",
@@ -171,7 +171,7 @@ test "values: --body-file-dir, by its flag or SMOCK_BODY_FILE_DIR, takes a subdi
           "bodies", "bodies/v1", "../files", "/srv/files", "bodies/../../files",
           ".", "",
         ],
-        settings => settings.body_file_dir,
+        settings => settings.loading.body_file_dir,
       ),
     ].join("\n"),
     content=(

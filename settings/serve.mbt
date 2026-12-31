@@ -15,10 +15,11 @@ pub(all) enum LogFormat {
 /// flag wins over the variable, and the variable over the default. Settings
 /// never live in Definition files.
 ///
-/// A new setting is a field here and a row of `serve_settings`, or of
-/// `loading_settings` when smock check and smock render take it too. The row
-/// gives its name, its help, its default and how it is read into its field.
-/// `ServeSettings::unread` asks for the field too.
+/// A new setting is a field here and a row of `serve_settings`, or, when
+/// smock check and smock render take it too, a field of `LoadingSettings`
+/// and a row of `loading_settings`. The row gives its name, its help, its
+/// default and how it is read into its field. `unread` asks for the field
+/// too.
 #derive(Debug)
 pub(all) struct ServeSettings {
   /// The definitions directory, or `None` for no Definition files.
@@ -56,16 +57,8 @@ pub(all) struct ServeSettings {
   /// The member of the Session header whose value is the Session key.
   session_member : String
   log_format : LogFormat
-  /// The body-file subdirectory of the definitions directory.
-  body_file_dir : String
-  /// The environment variables templates may read, as `--template-env`
-  /// lists them: each name once, in the order given.
-  template_env : Array[String]
-  /// The most bytes a request head may take: its request line and header
-  /// fields. Over HTTP/2, the most octets of a header list, counted as RFC
-  /// 7541, section 4.1, counts it; twice it is moonhttp's bound, which
-  /// smock advertises as SETTINGS_MAX_HEADER_LIST_SIZE.
-  header_size_limit : Int32
+  /// How the definitions directory is loaded.
+  loading : LoadingSettings
   /// The most header fields a request may have. Over HTTP/2, they are the
   /// regular fields, with several `cookie` fields counted as one.
   header_count_limit : Int32
@@ -126,9 +119,7 @@ fn ServeSettings::unread() -> ServeSettings {
     session_header: "",
     session_member: "",
     log_format: Json,
-    body_file_dir: "",
-    template_env: [],
-    header_size_limit: 0,
+    loading: LoadingSettings::unread(),
     header_count_limit: 0,
     body_limit: 0,
     http2_max_concurrent_streams: 0,
@@ -159,7 +150,7 @@ pub(all) struct TlsFiles {
 ///|
 /// The settings of `smock serve`, in the order its help lists them and in
 /// which they are read: of several problems, the first is reported.
-let serve_settings : Array[Setting] = [
+let serve_settings : Array[Setting[ServeSettings]] = [
   {
     name: "dir",
     about: "The definitions directory. Without it, smock serves one empty Default Mock.",
@@ -260,7 +251,7 @@ let serve_settings : Array[Setting] = [
     default: Some("json"),
     read: (s, given) => { ..s, log_format: given.log_format(), },
   },
-  ..loading_settings,
+  ..loading_settings.map(row => row.in_serve()),
   {
     name: "header-count-limit",
     about: "The most header fields a request may have, from 1 to \{max_size}. More get 431.",
@@ -366,34 +357,6 @@ let serve_settings : Array[Setting] = [
 ]
 
 ///|
-/// The settings of smock serve that decide how the definitions directory is
-/// loaded, which smock check and smock render take too, so that all three
-/// load a directory the same way.
-let loading_settings : Array[Setting] = [
-  {
-    name: "body-file-dir",
-    about: "The body-file subdirectory of the definitions directory.",
-    default: Some("files"),
-    read: (s, given) => { ..s, body_file_dir: given.inner_path(), },
-  },
-  {
-    name: "template-env",
-    about: "The environment variables templates may read as env.NAME, separated by commas, such as REGION,API_BASE. Their values are read once, at startup. A listed value can show in responses, renderings and template error messages, so list only values that may be shown. A name is letters, digits and _, starting with a letter or _, and cannot start with SMOCK_. None by default.",
-    default: None,
-    read: (s, given) => { ..s, template_env: given.environment_names(), },
-  },
-  {
-    name: "header-size-limit",
-    about: "The most bytes a request head (request line and header fields) may take, from 1 to \{max_size}. Larger heads get 431. Over HTTP/2, a header list is counted as RFC 7541 counts it, each field with 32 octets more, and a larger one gets 431 on its stream; a header block over twice the limit closes the connection. It also bounds each block of a gRPC reply's metadata, its header block and its trailers, counted the same way: a static reply over it does not load, and a rendered one gets INTERNAL instead.",
-    default: Some("16384"),
-    read: (s, given) => {
-      ..s,
-      header_size_limit: given.int(min=1, max=max_size),
-    },
-  },
-]
-
-///|
 /// The Journal settings the engine has by default, which the Journal
 /// settings default to.
 let journal_defaults : @engine.JournalSettings = @engine.JournalSettings()
@@ -413,7 +376,7 @@ pub fn serve_command() -> @argparse.Command {
 pub fn ServeSettings::from_matches(
   matches : @argparse.Matches,
 ) -> ServeSettings raise InvalidSetting {
-  read_settings(serve_settings, matches)
+  read_settings(serve_settings, ServeSettings::unread(), matches)
 }
 
 ///|

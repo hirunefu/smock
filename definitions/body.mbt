@@ -79,12 +79,20 @@ pub fn SseEvent::SseEvent(
 }
 
 ///|
-/// The members of a response that give its body, at most one of them. The
-/// check for a second body, and the check that a gRPC Stub gives no body but
-/// `json`, know only the members listed here.
-let response_bodies : Array[String] = [
-  "body", "bodyFile", "json", "events", "llm",
-]
+/// Why a gRPC Stub gives no body as text.
+let replies_with_json : String = "its reply message is json, which smock encodes with the method's output type"
+
+///|
+/// The members of a response that give its body, at most one of them, in the
+/// order messages list them. Beside each is what `response_members` says,
+/// which has them too.
+let response_bodies : Map[String, String?] = {
+  "body": Some(replies_with_json),
+  "bodyFile": Some(replies_with_json),
+  "json": None,
+  "events": Some("a unary call gets one reply message, not an event stream"),
+  "llm": Some("an LLM reply is written in an LLM API's HTTP wire form"),
+}
 
 ///|
 /// Reads `value`, the member `key` of a response, at `at`, when it is one of

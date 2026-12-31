@@ -18,13 +18,13 @@ fn listed(
     "serve" => {
       let matches = @settings.serve_command().parse(argv~, env~)
       template_env(() => {
-        @settings.ServeSettings::from_matches(matches).template_env
+        @settings.ServeSettings::from_matches(matches).loading.template_env
       })
     }
     "check" => {
       let matches = @settings.check_command().parse(argv=[..argv, "defs"], env~)
       template_env(() => {
-        @settings.CheckSettings::from_matches(matches).template_env
+        @settings.CheckSettings::from_matches(matches).loading.template_env
       })
     }
     _ => {
@@ -33,7 +33,7 @@ fn listed(
         env~,
       )
       template_env(() => {
-        @settings.RenderSettings::from_matches(matches).template_env
+        @settings.RenderSettings::from_matches(matches).loading.template_env
       })
     }
   }

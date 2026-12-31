@@ -89,6 +89,26 @@ fn Condition::parts(self : Condition) -> (String, String?) {
 }
 
 ///|
+/// What of the request's body a failed condition's actual values are: the
+/// Journal's body limit bounds them.
+priv enum FromBody {
+  /// The whole body, as text.
+  Whole
+  /// Values taken from it.
+  Values
+  Nothing
+}
+
+///|
+fn Condition::from_body(self : Condition) -> FromBody {
+  match self {
+    Body => Whole
+    Form(_) | Xml(_) => Values
+    Method | Path | Query(_) | Header(_) | Cookie(_) | Scenario(_) => Nothing
+  }
+}
+
+///|
 /// The value a condition expects, as the Stub gives it, operators included.
 #derive(Debug)
 pub(all) enum Expected {
@@ -301,29 +321,30 @@ fn Incoming::failed(
   self : Incoming,
   conditions : @definitions.Conditions,
 ) -> Array[Failed] {
+  let { meth, path, query, headers, cookies, body, } = conditions
   let out = []
-  if conditions.meth is Some(meth) && meth != self.request.meth {
+  if meth is Some(meth) && meth != self.request.meth {
     out.push(Failed::Method(meth))
   }
-  if conditions.path is Some(path) && !path.meets(self.path) {
+  if path is Some(path) && !path.meets(self.path) {
     out.push(Failed::Path(path))
   }
-  for condition in conditions.query {
+  for condition in query {
     if !self.query_meets(condition) {
       out.push(Failed::Query(condition.0, condition.1))
     }
   }
-  for condition in conditions.headers {
+  for condition in headers {
     if !self.header_meets(condition) {
       out.push(Failed::Header(condition.0, condition.1))
     }
   }
-  for condition in conditions.cookies {
+  for condition in cookies {
     if !self.cookie_meets(condition) {
       out.push(Failed::Cookie(condition.0, condition.1))
     }
   }
-  match conditions.body {
+  match body {
     Some(Form(fields)) if fields.length() > 0 =>
       for condition in fields {
         if !self.form_meets(condition) {

@@ -85,9 +85,13 @@ pub fn ConnectionKind::name(self : ConnectionKind) -> String {
 }
 
 ///|
+/// The kinds of connection Fault, in the order messages list them.
+let connection_kinds : Array[ConnectionKind] = [Reset, Close, Partial]
+
+///|
 /// The kind with the name `name`, if any.
 fn connection_kind(name : String) -> ConnectionKind? {
-  [Reset, Close, Partial].iter().find_first(kind => kind.name() == name)
+  connection_kinds.iter().find_first(kind => kind.name() == name)
 }
 
 ///|
@@ -263,7 +267,10 @@ fn File::read_connection_fault(
         match value {
           String(name) if connection_kind(name) is Some(named) =>
             kind = Some(named)
-          _ => self.error(field, "must be \"reset\", \"close\" or \"partial\"")
+          _ => {
+            let names = connection_kinds.map(kind => kind.name())
+            self.error(field, "must be \{quoted_list(names, "or")}")
+          }
         }
       "probability" => probability = self.read_probability(field, value)
       _ => self.unknown_field(field)

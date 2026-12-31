@@ -222,7 +222,7 @@ fn Journal::entry(
   let plan = decision.plan
   let status = match plan.fault {
     Some(Close | Reset) => None
-    _ => Some(plan.status)
+    Some(Partial) | None => Some(plan.status)
   }
   let entry = {
     seq: 0L,
@@ -287,58 +287,89 @@ fn Journal::entry(
 /// The bytes the entry counts against the Journal's byte bound, as
 /// `JournalSettings::max_bytes` says.
 fn JournalEntry::counted(self : JournalEntry) -> Int32 {
-  let request = self.request
-  let mut text = request.meth.length() +
-    request.target.length() +
-    request.version.length() +
-    text_length(self.session) +
-    text_length(self.host) +
-    text_length(self.mock) +
-    text_length(self.stub)
-  for header in request.headers {
+  // Taken apart in full, without `..`, so that a new field is counted, or
+  // passed over by name as one of the fixed fields, which count 256 bytes in
+  // every entry.
+  let {
+    session,
+    host,
+    mock,
+    request: { meth, target, version, headers, body, },
+    stub,
+    scenario,
+    variables_written,
+    data_written,
+    data_error,
+    crud,
+    near_miss,
+    template_error,
+    seq: _,
+    received_at: _,
+    duration_ms: _,
+    via_default: _,
+    digest: _,
+    body_size: _,
+    body_truncated: _,
+    stub_source: _,
+    response_index: _,
+    status: _,
+    grpc_status: _,
+    fault: _,
+    size: _,
+  } = self
+  let mut text = meth.length() +
+    target.length() +
+    version.length() +
+    text_length(session) +
+    text_length(host) +
+    text_length(mock) +
+    text_length(stub)
+  for header in headers {
     text += header.0.length() + header.1.length()
   }
-  if self.scenario is Some(moved) {
-    text += moved.name.length() + moved.from.length() + moved.to.length()
+  if scenario is Some({ name, from, to, }) {
+    text += name.length() + from.length() + to.length()
   }
-  for i in 0..<self.variables_written.length() {
-    text += self.variables_written[i].length()
+  for i in 0..<variables_written.length() {
+    text += variables_written[i].length()
   }
-  for i in 0..<self.data_written.length() {
-    text += self.data_written[i].length()
+  for i in 0..<data_written.length() {
+    text += data_written[i].length()
   }
-  if self.data_error is Some(error) {
+  if data_error is Some(error) {
     text += error.at.length() + error.message.length()
   }
-  if self.template_error is Some(error) {
+  if template_error is Some(error) {
     text += error.at.length() + error.message.length()
   }
-  if self.crud is Some(call) {
+  if crud is Some(call) {
     text += call.op.name().length() + text_length(call.key)
   }
-  let near_miss = match self.near_miss {
+  let near_miss = match near_miss {
     Some(near_miss) => near_miss.counted()
     None => 0
   }
-  256 + 2 * text + request.body.length() + near_miss
+  256 + 2 * text + body.length() + near_miss
 }
 
 ///|
 /// The bytes a Near miss counts in its entry: its text, and what each value
 /// it keeps from a form or an XML body costs besides.
 fn NearMiss::counted(self : NearMiss) -> Int32 {
-  let mut text = self.stub.length()
+  let { stub, stub_source: _, failed, } = self
+  let mut text = stub.length()
   let mut values = 0
-  for failed in self.failed {
-    for value in failed.actual {
+  for failure in failed {
+    let { condition, expected, actual, } = failure
+    for value in actual {
       text += value.length()
     }
-    if failed.condition is (Form(_) | Xml(_)) {
-      values += failed.actual.length()
+    if condition.from_body() is Values {
+      values += actual.length()
     }
     // A Scenario condition also shows the Scenario and the state the Stub
     // requires; the state it is in is its actual value.
-    if failed is { condition: Scenario(name), expected: Exact(state), .. } {
+    if (condition, expected) is (Scenario(name), Exact(state)) {
       text += name.length() + state.length()
     }
   }
@@ -379,9 +410,9 @@ fn NearMiss::needs_cut(
   let mut kept = 0
   for i in 0..<self.failed.length() {
     let failed = self.failed[i]
-    match failed.condition {
-      Body => if truncated { return true }
-      Form(_) | Xml(_) =>
+    match failed.condition.from_body() {
+      Whole => if truncated { return true }
+      Values =>
         for j in 0..<failed.actual.length() {
           let length = utf8_length(failed.actual[j])
           if value_room(length, kept~, limit~) != length {
@@ -389,7 +420,7 @@ fn NearMiss::needs_cut(
           }
           kept += length + value_overhead
         }
-      _ => ()
+      Nothing => ()
     }
   }
   false
@@ -411,10 +442,10 @@ fn NearMiss::cut(
   let mut kept = 0
   for i in 0..<self.failed.length() {
     let failed_condition = self.failed[i]
-    match failed_condition.condition {
-      Body if truncated =>
+    match failed_condition.condition.from_body() {
+      Whole if truncated =>
         failed.push({ ..failed_condition, actual: [@utf8.decode_lossy(body)], })
-      Form(_) | Xml(_) => {
+      Values => {
         let actual = []
         for j in 0..<failed_condition.actual.length() {
           let value = failed_condition.actual[j]
@@ -428,7 +459,7 @@ fn NearMiss::cut(
         }
         failed.push({ ..failed_condition, actual, })
       }
-      _ => failed.push(failed_condition)
+      Whole | Nothing => failed.push(failed_condition)
     }
   }
   { ..self, failed, }

@@ -321,38 +321,40 @@ fn ConditionCheck::operator_condition(
   // A condition's operator is read, as the only key of its object; a
   // sample request's is not, and is its first key that reads as one.
   let (key, operand) = if self.reads {
-    guard self.file.read_operator(pointer, members, InJson) is Some(read) else {
+    guard self.file.read_operator(pointer, members, InJson)
+      is Some((_, key, operand)) else {
       return None
     }
-    read
+    (key, operand)
   } else {
     first
   }
   let at = child_pointer(pointer, key)
-  if key == "$exists" {
-    guard self.reads else { return Some(literal(json)) }
-    return self.file
-      .read_exists(at, operand)
-      .map(present => { json, expected: Exists(present), })
-  }
-  let operand_place = match place {
-    Of(message, field) if key is ("$includes" | "$last") &&
-      field.label is Repeated &&
+  let element = match place {
+    Of(message, field) if field.label is Repeated &&
       map_fields(self.set, field) is None => Element(message, field)
     _ => place
+  }
+  let (operand_place, expected) : (Place, (Expected) -> Expected) = match
+    json_operators.get(key) {
+    Some(Exists) => {
+      guard self.reads else { return Some(literal(json)) }
+      return self.file
+        .read_exists(at, operand)
+        .map(present => { json, expected: Exists(present), })
+    }
+    Some(Not) => (place, inner => Not(inner))
+    Some(Includes) => (element, inner => Includes(inner))
+    Some(Last) => (element, inner => Last(inner))
+    // Only in a sample request's message, which is not read.
+    None => (place, inner => inner)
   }
   self
   .grpc_condition(at, operand_place, operand)
   .map(operand => {
     let json = Json::object(Map([(key, operand.json)]))
-    let expected : Expected = match key {
-      "$not" => Not(operand.expected)
-      "$includes" => Includes(operand.expected)
-      "$last" => Last(operand.expected)
-      // A sample request's, which is not read.
-      _ => Scalar(json)
-    }
-    { json, expected, }
+    guard self.reads else { literal(json) }
+    { json, expected: expected(operand.expected), }
   })
 }
 

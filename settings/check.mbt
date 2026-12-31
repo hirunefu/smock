@@ -1,21 +1,12 @@
 ///|
 /// The settings of `smock check`. The definitions directory is its
-/// argument. The body-file subdirectory, the environment variables
-/// templates may read and the header size limit are the `smock serve`
-/// settings of the same names, flags and variables, so that both load a
-/// directory the same way.
+/// argument.
 #derive(Debug)
 pub(all) struct CheckSettings {
   /// The definitions directory.
   dir : String
-  /// The body-file subdirectory of the definitions directory.
-  body_file_dir : String
-  /// The environment variables templates may read, as `--template-env`
-  /// lists them: each name once, in the order given.
-  template_env : Array[String]
-  /// `--header-size-limit`: the most octets each block of a static gRPC
-  /// reply's metadata may take.
-  header_size_limit : Int32
+  /// How the directory is loaded.
+  loading : LoadingSettings
 }
 
 ///|
@@ -41,12 +32,8 @@ pub fn check_command() -> @argparse.Command {
 pub fn CheckSettings::from_matches(
   matches : @argparse.Matches,
 ) -> CheckSettings raise InvalidSetting {
-  let dir = Given::argument(matches, "dir").required()
-  let loading = read_settings(loading_settings, matches)
   {
-    dir,
-    body_file_dir: loading.body_file_dir,
-    template_env: loading.template_env,
-    header_size_limit: loading.header_size_limit,
+    dir: Given::argument(matches, "dir").required(),
+    loading: LoadingSettings::from_matches(matches),
   }
 }

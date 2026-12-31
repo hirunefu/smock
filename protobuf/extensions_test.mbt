@@ -238,6 +238,42 @@ test "a [full.name] key that names no extension of the set, or one that extends 
 }
 
 ///|
+test "a [full.name] key that names an extension of another type is not an extension of the message, though an extension of the message has its number" {
+  // The messages p.A and p.B, each with 100 to 199 for extensions, and an
+  // int32 numbered 100 that extends each.
+  let extended = (name : String) => {
+    message_proto(name, body=w => {
+      message_field(
+        w,
+        5,
+        nested(w => {
+          varint_field(w, 1, 100)
+          varint_field(w, 2, 200)
+        }),
+      )
+    })
+  }
+  let file = file_proto("p.proto", package_name="p", syntax="proto2", body=w => {
+    message_field(w, 4, extended("A"))
+    message_field(w, 4, extended("B"))
+    message_field(w, 7, field_proto("of_a", 100, 5, extendee=".p.A"))
+    message_field(w, 7, field_proto("of_b", 100, 5, extendee=".p.B"))
+  })
+  let set = @protobuf.read_descriptor_set(set_of([file]))
+  guard set.find_message("p.A") is Some(message) else { fail("no A") }
+  let encoded = (text : String) => {
+    @hex.encode(set.encode_json(message, @json.parse(text))) catch {
+      err => "error: \{err}"
+    }
+  }
+  inspect(encoded("{\"[p.of_a]\": 1}"), content="a00601")
+  inspect(
+    encoded("{\"[p.of_b]\": 1}"),
+    content="error: /[p.of_b]: is not an extension of p.A: p.of_b extends p.B",
+  )
+}
+
+///|
 /// A set of two files: `order.proto`, proto2, whose message `p.Order` has
 /// the string `note`, field 1, and declares 100 to 199 for extensions; and
 /// `extra.proto`, proto3, which declares the extensions `p.counts`, a

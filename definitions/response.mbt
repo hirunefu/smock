@@ -73,8 +73,19 @@ fn[R] File::read_responses(
 
 ///|
 /// The members of a response that are read in one way whatever the kind of
-/// its Stub. A gRPC Stub's has them too: those that make no sense on it are
-/// refused once its members are read (`File::refuse_reply`).
+/// its Stub: why each makes no sense on a gRPC Stub, or `None` when it makes
+/// sense there (`File::refuse_reply`).
+let response_members : Map[String, String?] = {
+  "status": Some(
+    "a gRPC reply's HTTP status is always 200, and grpc.status gives its gRPC status",
+  ),
+  "headers": None,
+  "template": None,
+}.merge(response_bodies)
+
+///|
+/// What the `response_members` of a response give. A gRPC Stub's has them
+/// too: those that make no sense on it are refused once they are read.
 priv struct ResponseFields {
   /// Whether `template` is on.
   templated : Bool
@@ -111,6 +122,11 @@ fn ResponseFields::read(
   value : Json,
   at : String,
 ) -> Unit {
+  // A member that the list does not have is not read.
+  guard response_members.contains(key) else {
+    file.unknown_field(at)
+    return
+  }
   match key {
     "status" => self.status = file.read_status(at, value)
     "headers" => self.headers.append(file.read_headers(at, value, self.rules))
@@ -134,12 +150,13 @@ fn File::check_one_body(
   pointer : String,
   response : Map[String, Json],
 ) -> Unit {
-  let bodies = response_bodies.filter(key => response.contains(key))
+  let names = response_bodies.keys().collect()
+  let bodies = names.filter(key => response.contains(key))
   if bodies.length() > 1 {
     let given = bodies.map(key => "\"\{key}\"").join(" and ")
     self.error(
       pointer,
-      "has \{given}; give at most one of \{quoted_list(response_bodies, "and")}",
+      "has \{given}; give at most one of \{quoted_list(names, "and")}",
     )
   }
 }
