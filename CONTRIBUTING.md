@@ -144,12 +144,15 @@ tests it there
 
 The MoonBit toolchain version is pinned in `.moonbit-version`, and CI and
 the release workflow install exactly that version.
-`scripts/install-moonbit.sh` installs it, in place of the toolchain in
-`~/.moon`. A weekly run also builds and tests with the latest stable
-MoonBit, and opens an issue when that fails
-(`.github/workflows/latest-toolchain.yml`). moonbitstack/moonhttp is
-pinned to one exact version too, and raised only on purpose
-([Upgrading moonhttp](docs/releasing.md#upgrading-moonhttp)).
+`scripts/install-moonbit.sh` installs it on Linux, amd64 or arm64, in
+place of the toolchain in `~/.moon`, and only when its archives have the
+SHA-256 in `.moonbit-version.sha256`
+([how the pin is moved](docs/releasing.md#what-dependabot-does-not-cover)).
+Put `~/.moon/bin` on your `PATH` yourself: the script does not. A weekly
+run also builds and tests with the latest stable MoonBit, and opens an
+issue when that fails (`.github/workflows/latest-toolchain.yml`).
+moonbitstack/moonhttp is pinned to one exact version too, and raised only
+on purpose ([Upgrading moonhttp](docs/releasing.md#upgrading-moonhttp)).
 
 A native build needs a C compiler, `python3` and OpenSSL 3 (on Debian and
 Ubuntu, `libssl-dev`). `moon` runs `prebuild.py` before every native build:

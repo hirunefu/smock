@@ -6,9 +6,9 @@
 # generator's image.
 version: 2
 updates:
-  # "/" covers the workflows in .github/workflows/. An action pinned by
-  # commit SHA stays pinned by SHA, and its "# v<version>" comment moves
-  # with it.
+  # "/" covers the workflows in .github/workflows/. Every action is pinned
+  # by commit SHA and stays so, and its "# v<version>" comment moves with
+  # it.
   - package-ecosystem: github-actions
     directories:
       - "/"
