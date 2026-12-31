@@ -69,7 +69,10 @@ priv struct TlsStream {
   /// connection's writer (`ReadOutput`), rather than send them itself.
   mut http2 : Bool
   /// How many octets of such records OpenSSL holds, which no write has taken
-  /// since.
+  /// since. The output bound counts them (`H2Writer::unwritten`): past it,
+  /// the connection reads no more until they are written, so OpenSSL holds
+  /// no more than what one read of the socket makes it write past the bound,
+  /// and the write timeout ends a connection that does not take them.
   mut left : Int32
   /// How many octets of such records the write in progress has taken.
   mut sending : Int32
@@ -200,7 +203,8 @@ async fn TlsStream::fill(self : TlsStream) -> Bool {
 
 ///|
 /// Ends the TLS connection with a close_notify alert, if the client is
-/// still there to receive it.
+/// still there to receive it. The write waits while the client takes
+/// nothing: the caller bounds it (`MockPorts::serve_tls`).
 async fn TlsStream::shutdown(self : TlsStream) -> Unit {
   self.tls.shutdown()
   self.try_flush()

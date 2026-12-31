@@ -845,11 +845,13 @@ ends the connection: smock sends no frame after it. In
 [the drain](#the-drain), the connection ends once no stream is in progress
 after the second GOAWAY. smock then reads what the client still sends and
 discards it, until the client closes the connection, or for one second at
-most, and then closes. The second runs from when the last of the frames
-smock sends, such as that GOAWAY, is written. What smock discards gets no
-answer, and is neither counted nor logged. A client that asks to
-renegotiate TLS 1.2 meanwhile ends the wait: smock then closes the
-connection at once ([Connection errors](#connection-errors)).
+most, and then closes, on the TLS port after a `close_notify` alert, which
+has [the write timeout](running.md#the-write-timeout) as any write does.
+The second runs from when the last of the frames smock sends, such as that
+GOAWAY, is written. What smock discards gets no answer, and is neither
+counted nor logged. A client that asks to renegotiate TLS 1.2 meanwhile
+ends the wait: smock then closes the connection at once
+([Connection errors](#connection-errors)).
 
 Closing a connection with unread input would make the kernel send a reset,
 which can discard the GOAWAY before the client reads it. So a client that

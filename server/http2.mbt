@@ -125,11 +125,11 @@ async fn[S : @io.Reader + @io.Writer + ReadOutput] MockPorts::serve_http2(
   // from when its loop starts.
   connection.idle = false
   // The drain or a cut can cancel this task just as the TLS handshake or
-  // the preface check ends, and with_timeout_opt and with_task_group still
-  // return normally once their work is done. A task group entered by a
-  // cancelled task is cancelled before its body runs, and `add_defer`
-  // below aborts the process on such a group. With no wait between this
-  // check and the body, a cancel after it finds the group running.
+  // the preface check ends, and both still return normally once their work
+  // is done. A task group entered by a cancelled task is cancelled before
+  // its body runs, and `add_defer` below aborts the process on such a
+  // group. With no wait between this check and the body, a cancel after it
+  // finds the group running.
   if @async.is_being_cancelled() {
     return false
   }
