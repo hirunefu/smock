@@ -8,6 +8,7 @@
 /// arrays of other kinds.
 let conversation : @template.Input = {
   meth: "POST",
+  host: None,
   path: "/v1/chat/completions",
   query: [("q", "Paris")],
   headers: [],

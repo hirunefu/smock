@@ -15,6 +15,7 @@ let env : @template.Env = @template.Env([
 /// A request with no fields that the tests below read.
 let plain_request : @template.Input = {
   meth: "GET",
+  host: None,
   path: "/",
   query: [],
   headers: [],

@@ -10,6 +10,9 @@ priv struct Incoming {
   request : Request
   /// Whether it is an HTTP request or a gRPC call.
   kind : Kind
+  /// The request's Host as the client sent it, which templates read, or
+  /// `None` without one.
+  host : String?
   /// The request's Session, or `None` without one.
   session : String?
   /// The percent-decoded path, without the query.
@@ -76,13 +79,14 @@ priv enum ParsedXml {
 }
 
 ///|
-/// `request`, of `session`, which `mock` answers, for which nothing is
-/// decoded yet. `scenarios` are the states that Scenario clauses compare. By
-/// default there is no Mock and there are no states, for a request that is
-/// only compared with request conditions, or rendered.
+/// `request`, sent to `host`, of `session`, which `mock` answers, for which
+/// nothing is decoded yet. `scenarios` are the states that Scenario clauses
+/// compare. By default there is no Mock and there are no states, for a
+/// request that is only compared with request conditions, or rendered.
 fn Incoming::new(
   request : Request,
   kind~ : Kind = HttpRequest,
+  host? : String,
   mock? : @definitions.Mock,
   session? : String,
   scenarios~ : ScenarioStates = no_scenario_states,
@@ -90,6 +94,7 @@ fn Incoming::new(
   {
     request,
     kind,
+    host,
     session,
     path: decoded_path(request.target),
     query: None,

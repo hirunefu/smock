@@ -230,6 +230,7 @@ test "toFixed rounds half away from zero and writes exactly the places asked for
 /// values, for the arithmetic helpers.
 let amounts : @template.Input = {
   meth: "POST",
+  host: None,
   path: "/",
   query: [
     ("page", "4"),

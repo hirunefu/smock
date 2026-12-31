@@ -4,8 +4,9 @@
 //     value   = ref | literal | call
 //     ref     = root steps
 //     steps   = { "." name | "[" integer "]" | "[" string "]" }
-//     root    = "method" | "path" | "query" | "header" | "cookie" | "body"
-//             | "bodyText" | "env" | "vars" | "data" | "loop" | loop variable
+//     root    = "method" | "host" | "path" | "query" | "header" | "cookie"
+//             | "body" | "bodyText" | "env" | "vars" | "data" | "loop"
+//             | loop variable
 //     call    = function "(" [ expr { "," expr } ] ")" steps
 //     cond    = [ "!" ] expr [ ( "==" | "!=" ) literal ]
 //     literal = string | number | "true" | "false" | "null"
@@ -38,6 +39,7 @@ priv enum Expr {
 /// What a reference starts from.
 priv enum Root {
   Method
+  Host
   Path
   Query
   Header
@@ -136,8 +138,8 @@ fn literal_word(word : String) -> Json? {
 /// The names of request fields, `env`, `vars`, `data` and `loop`, which a
 /// loop variable cannot take.
 let root_names : Array[String] = [
-  "method", "path", "query", "header", "cookie", "body", "bodyText", "env", "vars",
-  "data", "loop",
+  "method", "host", "path", "query", "header", "cookie", "body", "bodyText", "env",
+  "vars", "data", "loop",
 ]
 
 ///|
@@ -541,6 +543,7 @@ fn Parser::reference(
   }
   match root {
     "method" => alone(Method)
+    "host" => alone(Host)
     "bodyText" => alone(BodyText)
     "body" => Ref(Body, steps, text)
     "env" =>
