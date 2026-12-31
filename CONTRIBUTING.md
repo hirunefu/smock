@@ -234,14 +234,16 @@ moon bench -p smock/smock/engine --release   # match index lookups: 100 vs 10,00
 ```
 
 Some of the scripts have a test of their own, `scripts/test-<name>.sh`: run
-it when you change the script. When you change `release.yml`, run
-`scripts/check-release-workflow.sh`, which needs `yq` and `jq`.
+it when you change the script, unless the next paragraph has you delete it.
+When you change `release.yml`, run `scripts/check-release-workflow.sh`,
+which needs `yq` and `jq`.
 
 A workflow gets no check of its own, and a check of the repository's form
-(how its files are written, not what smock does) gets no test, except on
-the path of a release, since a release cannot be taken back: `release.yml`,
-its gates, the SBOM and NOTICE. A test that another such check still has
-stays until its script next changes, and goes with that change.
+(how its files are written, not what smock does) gets no test. The path of
+a release is the exception, since a release cannot be taken back:
+`release.yml`, its gates, the SBOM and NOTICE. Outside that path, some
+checks of the repository's form still have a test from before this rule:
+delete it when you next change the check.
 
 ### Lists of known cases
 
