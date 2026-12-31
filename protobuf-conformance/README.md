@@ -62,7 +62,7 @@ passes, and on a listed case that fails with another message.
 
 CI runs it on linux/amd64 (`.github/workflows/build-test.yml`, job
 `protobuf-conformance`), in every CI run and in each run of the weekly
-Latest MoonBit workflow that builds. protobuf publishes no runner, so `scripts/build-conformance-runner.sh`
+Latest MoonBit workflow. protobuf publishes no runner, so `scripts/build-conformance-runner.sh`
 builds it from protobuf's release 36.2, the release of the protoc that
 builds the fixtures, with the versions of Abseil and JsonCpp that the
 release names, each checked against its pinned SHA-256. CI caches the

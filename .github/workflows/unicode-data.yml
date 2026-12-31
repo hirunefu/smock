@@ -14,9 +14,6 @@
 # also when the last run here failed. For a pull request, GitHub compares
 # them with all that the pull request changes. Run it by hand from the
 # Actions tab to try it, or again after a network failure.
-#
-# scripts/check-unicode-data-workflow.sh checks when this workflow runs and
-# what it runs.
 name: Unicode data
 
 on:

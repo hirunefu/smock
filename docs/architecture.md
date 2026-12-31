@@ -101,9 +101,10 @@ neither `Engine::answer` nor the Journal.
 | `engine` | the packages above, the protocol modules |
 | `serverparsers`, `importopenapi` | the packages above but `engine`, the protocol modules |
 
-`scripts/check-no-io.sh` holds these packages and the protocol modules free of
-I/O: they import only each other and core, read no environment, bind no C, and
-build for `wasm-gc`. It does not check the direction. An import that makes a
+`scripts/check-no-io.sh` holds these packages, the protocol modules and every
+other package free of I/O, but for those it names, such as `server`: they
+import only each other and core, read no environment, bind no C, and build for
+`wasm-gc`. It does not check the direction. An import that makes a
 cycle does not compile, but only a review stops one that makes none, such as
 `engine` in `importopenapi`. The time and the random numbers come in as
 arguments (`now~`, `rand~`). `cmd/smock` and `server` run the engine;

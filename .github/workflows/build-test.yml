@@ -21,8 +21,8 @@
 # job run in every run, so main's binaries are built and checked from
 # main's commit, and ci.yml keeps them once every check has passed.
 #
-# scripts/check-ci-artifacts.sh checks the conditions under which the jobs
-# here run and the binaries are handed over and kept.
+# Nothing here sets a concurrency group: one would be shared with the
+# calling workflow.
 name: Build and test
 
 on:
@@ -104,7 +104,7 @@ jobs:
       - name: Check every target
         run: moon check --deny-warn --target all
 
-      - name: Check that the protocol modules and the packages that decide a response do no I/O
+      - name: Check that the protocol modules, and all but the named packages of smock, do no I/O
         run: scripts/check-no-io.sh
 
       # It also scans the modules the build resolves outside moonbitlang,
@@ -126,20 +126,10 @@ jobs:
       # moon skips every package whose supported_targets leave out wasm-gc,
       # which is how packages that do I/O are marked. Every other package,
       # including each new no-I/O package, is tested here with no change.
-      # scripts/check-no-io.sh keeps the packages that decide a response
-      # from leaving wasm-gc out.
+      # scripts/check-no-io.sh keeps every package but those it names from
+      # leaving wasm-gc out.
       - name: Test every no-I/O package on wasm-gc
         run: moon test --target wasm-gc
-
-      # What several e2e test files share lives in the harness files, so
-      # that removing a test file breaks no other. The check runs the
-      # compiler's front end on the harness files with each test file
-      # alone, and its test does the same on small modules.
-      - name: Check that no e2e test file uses what another test file defines
-        run: python3 scripts/check-e2e-helpers.py
-
-      - name: Test the check of the e2e test files
-        run: scripts/test-check-e2e-helpers.sh
 
   test:
     name: test (linux/${{ matrix.arch }})

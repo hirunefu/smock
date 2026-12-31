@@ -117,9 +117,10 @@ These do I/O or bind C, and are native only:
   and the YAML test suite ([README](yaml-test-suite/README.md)) drive.
   smock's image holds neither.
 
-A package that does I/O or uses FFI declares `supported_targets = "native"`.
-Every other package also builds for `wasm-gc`, and CI tests it there. Most
-of them must stay so
+A package that does I/O or uses FFI declares `supported_targets = "native"`,
+and `scripts/check-no-io.sh` names it. That script checks that every other
+package, a new one included, does no I/O and builds for `wasm-gc`, and CI
+tests it there
 ([What each package may import](docs/architecture.md#what-each-package-may-import)).
 
 ### Other directories
@@ -190,13 +191,12 @@ moon test --target native -p smock/smock/e2e --build-only -j 1
 Checks of the sources:
 
 ```sh
-scripts/check-no-io.sh           # no I/O in the packages that must do none
+scripts/check-no-io.sh           # no I/O in any package that it does not name
 scripts/check-no-c.sh            # the C boundary of ADR 0001 (after moon check)
 scripts/check-moonhttp-pin.sh    # the build resolves the moonhttp that moon.mod names
 scripts/check-notice.sh          # NOTICE names the toolchain and every module the build resolves
 scripts/check-openapi.sh         # the Admin API document is valid OpenAPI 3.1 (needs uvx or pipx)
 scripts/test-openssl-asan.sh     # the OpenSSL bindings under AddressSanitizer and LeakSanitizer
-python3 scripts/check-e2e-helpers.py   # no e2e test file uses what another defines
 python3 scripts/check-doc-links.py     # the documents' links into the repository
 python3 bench/gen_definitions.py --check       # the benchmark's definitions are what their generator writes
 python3 scripts/gen-unicode-data.py --check    # so is unicode/data.mbt (downloads from unicode.org)
@@ -233,11 +233,17 @@ scripts/coverage.sh                   # the coverage of the in-process tests, wi
 moon bench -p smock/smock/engine --release   # match index lookups: 100 vs 10,000 Stubs
 ```
 
-Most of the scripts that check something have a test of their own,
-`scripts/test-<name>.sh`: run it when you change the script. When you
-change a workflow, run its check, `scripts/check-<name>-workflow.sh`, or
-`scripts/check-ci-artifacts.sh` for `ci.yml` and `build-test.yml`. These
-need `yq` and `jq`.
+Some of the scripts have a test of their own, `scripts/test-<name>.sh`: run
+it when you change the script, unless the next paragraph has you delete it.
+When you change `release.yml`, run `scripts/check-release-workflow.sh`,
+which needs `yq` and `jq`.
+
+A workflow gets no check of its own, and a check of the repository's form
+(how its files are written, not what smock does) gets no test. The path of
+a release is the exception, since a release cannot be taken back:
+`release.yml`, its gates, the SBOM and NOTICE. Outside that path, some
+checks of the repository's form still have a test from before this rule:
+delete it when you next change the check.
 
 ### Lists of known cases
 
@@ -298,9 +304,10 @@ All e2e tests run in one process, on one event loop, ten at a time. So:
   no `smock`, goes in a package of its own, as `schema` does.
 - **Time from before the request is sent**, not after an await, which can
   come late.
-- **What several files share lives in a harness file**, whose name ends in
-  `harness_test.mbt`. A test file holds only its own tests and what no
-  other file uses. `scripts/check-e2e-helpers.py` checks it.
+- **A helper that several test files use belongs in a harness file**, whose
+  name ends in `harness_test.mbt`. Move it there when the file that holds
+  it goes, or when more files come to use it. Nothing checks it: the
+  compiler names a helper that is missing.
 
 A timing test that fails once in ten runs passes most single runs of CI.
 After a change to one, run the e2e tests many times on CI's runners, with
@@ -319,10 +326,11 @@ nor on a push to a `dependabot/**` branch, whose pull request runs it. A
 newer push to a branch or a pull request cancels the run of the older one,
 except on `main`. Its jobs run side by side:
 
-- `scripts`: the checks of the workflows, scripts, documents, generated
-  files and the chart's rendering, which need no build of smock. A step
-  that fails does not stop the steps after it.
-- `yaml-test-suite`, and `coverage`, which only reports.
+- `scripts`: the checks of the release workflow, scripts, documents,
+  generated files and the chart's rendering, which need no build of smock.
+  A step that fails does not stop the steps after it.
+- `yaml-test-suite`, and `coverage`, which only reports: the run passes
+  also when that job fails.
 - The jobs of `build-test.yml`: `checks` (the checks of the sources, and
   the tests on wasm-gc); `test` (the native tests, on amd64 and arm64);
   `release-test`, on both (the engine's tests in a release build, where a

@@ -18,7 +18,7 @@ binaries. It builds nothing: it takes the amd64 release binary that
 `smock-linux-amd64` only after this job, every other job of
 `build-test.yml` and every other job of `ci.yml` but `coverage` have
 passed. The weekly run with the latest toolchain (`latest-toolchain.yml`)
-does not run it. `scripts/check-ci-artifacts.sh` checks these rules.
+does not run it.
 
 ## What is here
 

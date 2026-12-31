@@ -37,9 +37,9 @@ jobs:
     with:
       toolchain: pinned
 
-  # The checks that need no build of smock: of the workflows, of the scripts
-  # that other jobs run, of the documents, of committed files that are
-  # generated, and of the Helm chart's rendering. Each step runs whatever
+  # The checks that need no build of smock: of the release workflow, of the
+  # scripts that other jobs run, of the documents, of committed files that
+  # are generated, and of the Helm chart's rendering. Each step runs whatever
   # the steps before it found, so one run shows every failure.
   scripts:
     name: Checks of the workflows, scripts, documents and chart
@@ -67,62 +67,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/test-release-gates.sh
 
-      # The benchmark itself runs only by hand (benchmark.yml); this checks
-      # its files. Its request mix and definitions are checked against smock
-      # by the tests in e2e/bench_test.mbt.
-      - name: Check the benchmark workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-benchmark-workflow.sh
-
-      # The e2e tests run again and again only by hand (e2e-repeat.yml).
-      # This checks when that workflow runs and how it runs the tests, and
-      # tests the script that repeats them, with a fake moon.
-      - name: Check the e2e repeat workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-e2e-repeat-workflow.sh
-
-      - name: Test the check of the e2e repeat workflow
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-e2e-repeat-workflow.sh
-
-      - name: Test the script that repeats the e2e tests
-        if: ${{ !cancelled() }}
-        run: scripts/test-repeat-e2e.sh
-
-      # The check of the Unicode data against its generator downloads the
-      # Unicode Character Database, so it runs in unicode-data.yml, when the
-      # table, the generator or that workflow changes and once a week, and
-      # not here; this checks when that workflow runs and what it runs.
-      - name: Check the Unicode data workflow
-        if: ${{ !cancelled() }}
-        run: scripts/check-unicode-data-workflow.sh
-
-      - name: Test the check of the Unicode data workflow
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-unicode-data-workflow.sh
-
-      # The GKE run of the benchmark of another architecture than its
-      # machine's takes the release binary that the job keep below keeps.
-      # This checks the conditions under which the jobs of build-test.yml
-      # run and the binaries are kept.
-      - name: Check that the release binaries are kept only when every check passed
-        if: ${{ !cancelled() }}
-        run: scripts/check-ci-artifacts.sh
-
-      - name: Test that check
-        if: ${{ !cancelled() }}
-        run: scripts/test-check-ci-artifacts.sh
-
-      # What decides that a run may skip jobs: build-test.yml's plan on main
-      # (scripts/ci-plan.sh) and the weekly run's
-      # (scripts/latest-toolchain-plan.sh).
+      # What decides that a run on main may skip jobs: build-test.yml's plan
+      # (scripts/ci-plan.sh).
       - name: Test the plan that skips tests of a tree that already passed
         if: ${{ !cancelled() }}
         run: scripts/test-ci-plan.sh
-
-      - name: Test the plan of the weekly run with the latest MoonBit
-        if: ${{ !cancelled() }}
-        run: scripts/test-latest-toolchain-plan.sh
 
       # --- The scripts that build-test.yml runs --------------------------------
 
@@ -257,12 +206,16 @@ jobs:
 
   # The coverage of every package's in-process tests (scripts/coverage.sh):
   # the table of the packages goes to the run's summary, and the uncovered
-  # points to the job's log. It is a report: no count fails the run, and keep
-  # does not wait for it. It runs on amd64, whose native builds are about six
-  # times faster than arm64's (#276), beside the other jobs, so that it adds
-  # nothing to the run's wall time.
+  # points to the job's log. It is a report: no count fails the job, the run
+  # passes also when the job fails (continue-on-error), and keep does not
+  # wait for it, so a report that fails stops neither a merge nor a release.
+  # A job at its time limit is cancelled, not failed, and may still stop
+  # them. It runs on amd64, whose native builds are about six times faster
+  # than arm64's (#276), beside the other jobs, so that it adds nothing to
+  # the run's wall time.
   coverage:
     name: Coverage report
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -287,7 +240,8 @@ jobs:
   # build it: the GKE benchmark of amd64 from an arm64 machine takes it
   # (scripts/gke-bench.sh --arch amd64 --smock). It runs after every other
   # job but coverage, and only when each of them passed, so a kept binary
-  # comes from a run whose every check passed. The job coverage only
+  # comes from a run whose every check passed: a new job joins its needs
+  # and its condition, and nothing checks that. The job coverage only
   # reports, and the tests it runs run in build-test.yml too. Where
   # build-test.yml skipped the tests of a tree that already passed (its job
   # plan), the same tree passed them in the merged branch's run. Each step
