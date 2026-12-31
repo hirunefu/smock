@@ -116,10 +116,12 @@ of each GitHub release include its section
   nor a string that is a JSON number, such as `number('abc')` or
   `number(true)`, is now an error when the files are loaded, as it is for
   the other helpers that take a number. Such a call loaded, and failed each
-  time it was rendered. The same holds for a literal after `??`, so a file
-  with `number(query.n ?? 'none')`, which worked while the request gave
-  `n`, no longer loads. Write a number there, as in `number(query.n ?? 0)`,
-  or the text after the call, as in `number(query.n) ?? 'none'`
+  time it was rendered. A file that worked can stop loading too: one with
+  such a call in a branch of `$if` that no request takes, or with such a
+  literal after `??`, as in `number(query.n ?? 'none')`, which worked while
+  the request gave `n`. Write a number in place of the literal, as in
+  `number(query.n ?? 0)`, or the text after the call, as in
+  `number(query.n) ?? 'none'`
   ([Conversions](docs/definition-files/template-helpers.md#conversions),
   [smock#552](https://github.com/hirunefu/smock/issues/552)).
 
