@@ -103,6 +103,11 @@ for package in $io_packages; do
   [ -f "$package/moon.pkg" ] || fail "$package/moon.pkg is missing, but io_packages names $package"
 done
 
+# From here on, a failure may mean that io_packages lacks a package, which the
+# hint at the end says.
+failed_before=$failed
+failed=0
+
 # Every other package, also one that is not committed yet. The list is taken
 # on a line of its own, so that an error of git fails the check.
 manifests=$(git ls-files --cached --others --exclude-standard 'moon.pkg' '*/moon.pkg')
@@ -138,6 +143,8 @@ done
 
 if [ "$failed" -ne 0 ]; then
   echo "check-no-io: a package of smock/smock that is meant to do I/O belongs in io_packages, in scripts/check-no-io.sh" >&2
+fi
+if [ "$failed" -ne 0 ] || [ "$failed_before" -ne 0 ]; then
   exit 1
 fi
 echo "check-no-io: the protocol modules ($modules) are independent of smock and of I/O, and$packages do no I/O"
