@@ -122,7 +122,8 @@ in UTF-8.
 smock decodes requests, and answers with replies, of every type of a
 proto3 or a proto2 file ([The reply](#the-reply),
 [proto2 types](#proto2-types)). The types of editions files and
-MessageSets are not served ([What is not served](#what-is-not-served)).
+MessageSets are not served, but for an enum inside an `Any`
+([What is not served](#what-is-not-served)).
 
 ## Well-known types
 
@@ -662,7 +663,8 @@ packs its repeated numbers, though the message it extends is proto2.
 
 ### What is not served
 
-Three kinds of type are not served:
+Three kinds of type are not served, except in part inside an `Any`, as the
+end of this section says:
 
 - A type of an editions file, such as a file with `edition = "2023"`, an
   enum included. Editions come in a later spec.
@@ -699,5 +701,16 @@ The check is per method, so a set whose editions files and MessageSets no
 Stub's method reaches loads quietly. A call to such a method never reaches a
 Stub: it gets UNIMPLEMENTED ([Unmatched
 calls](unmatched-and-refused-calls.md#unmatched-calls)), or INTERNAL when
-its message is, or holds, a value of such a type, which smock does not
-decode.
+its message is, or holds, a message of such a type, which smock does not
+decode. It decodes an enum of an editions file, so a value of one does not
+give INTERNAL.
+
+The check does not look into an [`Any`](#any), which may hold a message of
+any type of the set, nor at the type of an error detail whose `@type` an
+expression gives. There:
+
+- An enum of an editions file is served, in calls and in replies, as an
+  open enum. A closed one, with the feature `enum_type = CLOSED`, is served
+  so too: smock takes and prints a number that it does not define.
+- A message of a type of an editions file, or a MessageSet, is neither
+  encoded nor decoded.

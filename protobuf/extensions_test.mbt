@@ -357,10 +357,10 @@ test "an extension declared in an editions file is neither decoded nor encoded, 
   // fixtures/protobuf/extensions/edition.proto extends shop.Order with
   // shop.edition.counts and shop.edition.label.
   // The README, "Messages", gives the conditions: decode_json does not
-  // decode "types of editions files, extensions declared in one, and
-  // MessageSets", and encode_json does not encode "types and extensions of
-  // editions files, not yet". No document states the words of the two
-  // errors; the maintainer confirmed them as the code has them on
+  // decode "message types of editions files, extensions declared in one,
+  // and MessageSets", and encode_json does not encode "message types and
+  // extensions of editions files, not yet". No document states the words of
+  // the two errors; the maintainer confirmed them as the code has them on
   // 2026-12-26 (#331). The bug #551, which quotes both texts, is open: if its
   // answer changes one of them, the maintainer is asked about it again.
   inspect(

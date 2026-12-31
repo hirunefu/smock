@@ -221,7 +221,7 @@ test "a Parcel has protoc's bytes: proto2 fields written whenever set, at their 
 ///|
 test "a type of an editions file, and a MessageSet, are not encoded" {
   // The README, "Messages", gives the conditions: encode_json raises "for
-  // the types it does not encode: types and extensions of editions files,
+  // what it does not encode: message types and extensions of editions files,
   // not yet, and MessageSets". No document states the words of `smock does
   // not encode <name> yet: it is a type of an editions file` and `smock
   // does not encode <name>: it is a MessageSet, whose extensions use
@@ -237,10 +237,10 @@ test "a type of an editions file, and a MessageSet, are not encoded" {
   )
   // Nor is an Any that holds one. encode_json's doc comment: "an Any's
   // type is the type of this set that its `@type` names", and "It also
-  // raises for a type it does not encode: a type of an editions file, not
-  // yet, and a MessageSet, at the value of that type, or at the `@type` of
-  // an Any that holds one." The maintainer chose that JSON Pointer on
-  // 2026-12-20 (#331). The set holds the files of shipping.proto's set and of
+  // raises for a type it does not encode: a message type of an editions
+  // file, not yet, and a MessageSet, at the value of that type, or at the
+  // `@type` of an Any that holds one". The maintainer chose that JSON Pointer
+  // on 2026-12-20 (#331). The set holds the files of shipping.proto's set and of
   // dynamic.proto's, both protoc's, which share no file, so it holds
   // google.protobuf.Any beside labels.Label and shipping.Bag.
   let both = hex_set(shipping_set + dynamic_set)

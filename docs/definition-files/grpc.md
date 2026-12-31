@@ -297,7 +297,7 @@ Types of proto3 and proto2 files are served, proto2's required fields,
 closed enums, packing, groups and extensions included ([proto2
 types](../grpc/messages.md#proto2-types)). A condition or a reply gives an
 extension under its full name in brackets, such as `"[shop.priority]": 3`.
-Two kinds of type are never served by gRPC Stubs in this release, each a
+Two kinds of type are not served by gRPC Stubs in this release, each a
 problem at the Stub's `path`, per method, so a set may hold them for methods
 that no Stub uses:
 
@@ -310,7 +310,9 @@ that no Stub uses:
 
 smock then checks neither the Stub's `json` condition, nor its replies, nor
 its details against that type: their own problems show once the type is
-served.
+served. This check does not look into an `Any`, where an enum of an editions
+file is served ([What is not
+served](../grpc/messages.md#what-is-not-served)).
 
 Every other type is served on both sides, with fields of every type:
 scalars, enums, nested messages, `optional` fields, repeated fields, maps,
