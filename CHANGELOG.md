@@ -131,8 +131,8 @@ of each GitHub release include its section
 - `--write-timeout-ms` also bounds the `close_notify` alert with which smock
   ends a TLS connection, as after an idle timeout. When the client's buffers
   were full at that moment, the connection stayed open until the client
-  read, or until smock drained. It now closes without the alert once the
-  write timeout has passed
+  read, or until the drain timeout cut it. It now closes without the alert
+  once the write timeout has passed
   ([The write timeout](docs/running.md#the-write-timeout),
   [smock#132](https://github.com/hirunefu/smock/issues/132)).
 - A literal argument of the template helper `number` that is not a number,
