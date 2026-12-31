@@ -73,6 +73,9 @@ pub async fn digest(set : @definitions.DefinitionSet) -> String noraise {
 /// - The files under `body_file_dir`, a subdirectory of `dir`, are the body
 ///   files, named relative to it. Symlinks are followed while they stay
 ///   inside it: a file or a directory that one leads outside is a problem.
+///   smock opens each body file once, looks up where the file that is open
+///   is, and reads that file. It needs `/proc` for this: without it, each
+///   body file is a problem.
 /// - A file is a body file under each path that leads to it without passing
 ///   through a directory twice, and is read once for each. So a path that
 ///   leads back to a directory it passes through adds none, and a loop of
@@ -257,13 +260,10 @@ async fn DirReader::read_body_files(
   for name in self.visible_entries(relative) {
     let path = "\{relative}/\{name}"
     match self.kind(path) {
-      Some(Regular) => {
-        guard self.realpath(path) is Some(real) else { continue }
-        if self.stays_inside(path, real~, inside~, base~) &&
-          self.read_file(path, real~) is Some(bytes) {
+      Some(Regular) =>
+        if self.read_body_file(path, inside~, base~) is Some(bytes) {
           out.push((path[base.length() + 1:].to_owned(), bytes))
         }
-      }
       Some(Directory) =>
         self.read_body_files(path, out, base~, inside=Some(inside), ancestors~)
       _ => ()
@@ -363,16 +363,66 @@ async fn DirReader::kind(
 }
 
 ///|
-/// The bytes of the file at `relative`, or `None` when it cannot be read.
-/// While taking a stamp, notes its real path and times instead, and gives
-/// `None`. `real` is its real path, when that was resolved already.
+/// The bytes of the body file at `relative`, a regular file, or `None` when
+/// it is not read: its real path cannot be resolved, or it is a problem,
+/// such as one that `stays_inside` reports. While taking a stamp, notes its
+/// real path and times instead, and gives `None`.
+///
+/// The file that is open decides, and is what is read. The real path of
+/// `relative` is looked at before, so that a file outside `inside` is
+/// reported as that, whether it may be opened or not.
+async fn DirReader::read_body_file(
+  self : DirReader,
+  relative : String,
+  inside~ : String,
+  base~ : String,
+) -> Bytes? noraise {
+  guard self.realpath(relative) is Some(real) &&
+    self.stays_inside(relative, real~, inside~, base~) else {
+    return None
+  }
+  if self.stamp is Some(stamp) {
+    stamp.note_file(self.path(relative), real~)
+    return None
+  }
+  let unreadable = reason => {
+    self.problem(relative, "cannot be read: \{reason}")
+    None
+  }
+  try {
+    let file = @fs.open(self.path(relative), mode=ReadOnly)
+    defer file.close()
+    guard file.kind() is Regular else {
+      return unreadable("not a regular file")
+    }
+    // `smock serve` compares the problems of a read with those of the one
+    // before, so these words leave out the error, which names `file.fd()`.
+    let real = open_real_path(file, failure=_ => {
+      "smock cannot tell where it is: it may have been removed since it was opened"
+    })
+    match real {
+      Ok(real) if self.stays_inside(relative, real~, inside~, base~) =>
+        Some(file.read_all().binary())
+      Ok(_) => None
+      Err(reason) => unreadable(reason)
+    }
+  } catch {
+    err => unreadable("\{err}")
+  } noraise {
+    bytes => bytes
+  }
+}
+
+///|
+/// The bytes of the Definition file at `relative`, or `None` when it cannot
+/// be read. While taking a stamp, notes its real path and times instead,
+/// and gives `None`.
 async fn DirReader::read_file(
   self : DirReader,
   relative : String,
-  real? : String,
 ) -> Bytes? noraise {
   if self.stamp is Some(stamp) {
-    stamp.note_file(self.path(relative), real?)
+    stamp.note_file(self.path(relative))
     return None
   }
   try @fs.read_file(self.path(relative)).binary() catch {

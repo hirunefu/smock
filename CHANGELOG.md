@@ -164,6 +164,10 @@ of each GitHub release include its section
   read it. It needs Linux's `/proc` for this: without it, a reference to
   another file is an error ([References to other
   files](docs/openapi/references-and-yaml.md#references-to-other-files)).
+- smock checks the body file that it has open, and reads that one, as
+  `smock import-openapi` does with a referenced file. It needs Linux's
+  `/proc` for this too: without it, a body file is a problem when the
+  files load ([Definition files](docs/definition-files.md)).
 
 ## [0.5.1] - 2026-12-28
 

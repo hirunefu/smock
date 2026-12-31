@@ -33,6 +33,10 @@ in a definitions directory, such as `defs/`, that `smock serve --dir` and
   in memory on its own: with `files/latest` pointing at `releases/3`,
   `files/releases/3/x.json` is both `latest/x.json` and
   `releases/3/x.json`.
+- To read a body file, smock opens it once, checks where the file it has
+  open is, and reads that file. It finds this in Linux's `/proc`. On a
+  system without `/proc`, a body file that smock could otherwise read is a
+  problem.
 
 This document and the documents under `definition-files/` describe the
 format: how Stubs match requests (method, path, query parameters, headers,
