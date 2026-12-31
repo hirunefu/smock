@@ -105,7 +105,6 @@ fn File::read_body(
   at : String,
   templated~ : Bool,
 ) -> ((TemplateReader) -> BodyTemplate)? {
-  guard response_bodies.contains(key) else { return None }
   match key {
     "body" => {
       let text = self.string(at, value).unwrap_or("")
