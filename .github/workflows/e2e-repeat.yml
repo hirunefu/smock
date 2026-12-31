@@ -4,8 +4,8 @@
 # in ten runs passes most single runs of CI, so a change to one is shown to
 # hold by many runs here. It runs only when started by hand, from the
 # Actions tab or with `gh workflow run e2e-repeat.yml -f arch=amd64 -f
-# runs=30`, never on a schedule, on pull requests or on pushes
-# (scripts/check-e2e-repeat-workflow.sh checks that).
+# runs=30`, never on a schedule, on pull requests or on pushes: it ties up
+# a runner for as long as its runs take.
 name: Repeat the e2e tests
 
 on:

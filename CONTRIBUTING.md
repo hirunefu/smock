@@ -319,9 +319,9 @@ nor on a push to a `dependabot/**` branch, whose pull request runs it. A
 newer push to a branch or a pull request cancels the run of the older one,
 except on `main`. Its jobs run side by side:
 
-- `scripts`: the checks of the workflows, scripts, documents, generated
-  files and the chart's rendering, which need no build of smock. A step
-  that fails does not stop the steps after it.
+- `scripts`: the checks of the release workflow, scripts, documents,
+  generated files and the chart's rendering, which need no build of smock.
+  A step that fails does not stop the steps after it.
 - `yaml-test-suite`, and `coverage`, which only reports: the run passes
   also when that job fails.
 - The jobs of `build-test.yml`: `checks` (the checks of the sources, and

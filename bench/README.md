@@ -1324,10 +1324,8 @@ such as `bench/plan-autopilot.json` and `chart-default` for the
 [HTTP/2 cases](#http2-cases) on both architectures. The output
 of each architecture is a workflow artifact, `benchmark-linux-amd64` and
 `benchmark-linux-arm64`, and the run's page shows the summaries. It never
-runs on a schedule, on pull requests or on pushes:
-`scripts/check-benchmark-workflow.sh` checks in CI that it has no trigger
-but `workflow_dispatch`. GitHub's shared runners vary from run to run, so a
-single run is a rough measure.
+runs on a schedule, on pull requests or on pushes. GitHub's shared runners
+vary from run to run, so a single run is a rough measure.
 
 CI runs some of the harness's tests without a benchmark. On each push to a
 branch and each pull request, `.github/workflows/ci.yml` runs
