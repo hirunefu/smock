@@ -21,7 +21,9 @@ pub struct JournalSettings {
   /// buckets written, why a template or a data write failed, the CRUD
   /// operation and its key, and the Near miss), 32 for each value its Near
   /// miss keeps from a form or an XML body, and the bytes of its truncated
-  /// body.
+  /// body. What the Near miss's conditions are about and expect is the
+  /// Stub's own, which the entries share: it counts nothing, except the
+  /// name and the required state of a Scenario.
   max_bytes : Int32
   /// The most bytes of a request body an entry keeps, and of the values its
   /// Near miss keeps from a form or an XML body, in total, each value
@@ -354,7 +356,8 @@ fn JournalEntry::counted(self : JournalEntry) -> Int32 {
 
 ///|
 /// The bytes a Near miss counts in its entry: its text, and what each value
-/// it keeps from a form or an XML body costs besides.
+/// it keeps from a form or an XML body costs besides. A condition's name and
+/// what it expects count nothing: they are the Stub's own (`Expected`).
 fn NearMiss::counted(self : NearMiss) -> Int32 {
   let { stub, stub_source: _, failed, } = self
   let mut text = stub.length()
@@ -367,8 +370,8 @@ fn NearMiss::counted(self : NearMiss) -> Int32 {
     if condition.from_body() is Values {
       values += actual.length()
     }
-    // A Scenario condition also shows the Scenario and the state the Stub
-    // requires; the state it is in is its actual value.
+    // Only a Scenario condition counts the Stub's text too, the Scenario and
+    // the state required; the state it is in is its actual value.
     if (condition, expected) is (Scenario(name), Exact(state)) {
       text += name.length() + state.length()
     }

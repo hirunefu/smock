@@ -9,12 +9,21 @@
 /// its place is that field, as written, and never makes its object a
 /// pattern or an operator.
 /// `File::read_json_condition` reads one, and `File::read_grpc_condition` a
-/// gRPC Stub's. The value is the condition's own copy, as written, which
-/// nothing outside can change, so the snapshot stays as it was loaded.
+/// gRPC Stub's.
 pub struct JsonCondition {
-  priv value : Json
+  /// The value, as written.
+  value : JsonConditionValue
   /// The value, read into arrays, so that matching it walks no map.
   priv expected : Expected
+}
+
+///|
+/// The value of a `json` condition, as written: the condition's own copy,
+/// which nothing outside can change, so the snapshot stays as it was loaded.
+/// It is apart from the condition so that what only shows the value, such as
+/// a Journal entry, keeps no compiled pattern in memory.
+pub struct JsonConditionValue {
+  priv json : Json
 }
 
 ///|
@@ -170,9 +179,15 @@ fn same_value(a : Json, b : Json) -> Bool {
 }
 
 ///|
+/// The value, as a new copy each time.
+pub impl ToJson for JsonConditionValue with fn to_json(self) {
+  deep_copy(self.json)
+}
+
+///|
 /// The condition's value, as a copy of its own.
 pub impl ToJson for JsonCondition with fn to_json(self) {
-  deep_copy(self.value)
+  ToJson::to_json(self.value)
 }
 
 ///|
@@ -185,7 +200,13 @@ pub impl ToJson for JsonCondition with fn to_json(self) {
 /// compare the Stubs of one Mock, of one kind, and gRPC Stubs on one
 /// method, whose conditions are on one type.
 pub impl Eq for JsonCondition with fn equal(self, other) {
-  same_value(self.value, other.value)
+  same_value(self.value.json, other.value.json)
+}
+
+///|
+/// Shows the value as its JSON.
+pub impl Debug for JsonConditionValue with fn to_repr(self) {
+  Debug::to_repr(self.json)
 }
 
 ///|
@@ -221,7 +242,10 @@ fn File::read_json_condition(
 ) -> JsonCondition? {
   self
   .read_json_condition_value(pointer, json)
-  .map(expected => JsonCondition::{ value: deep_copy(json), expected, })
+  .map(expected => JsonCondition::{
+    value: { json: deep_copy(json), },
+    expected,
+  })
 }
 
 ///|
