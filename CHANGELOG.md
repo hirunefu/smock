@@ -142,9 +142,8 @@ of each GitHub release include its section
   ([Conversions](docs/definition-files/template-helpers.md#conversions),
   [smock#552](https://github.com/hirunefu/smock/issues/552)).
 - The Journal entries of unmatched requests share what the Stub expects of
-  the body, so an entry holds no text of the Stub that it does not count.
-  Each entry held a copy of its own of an exact or a `json` body condition,
-  and `--journal-max-bytes` did not count it
+  the body. Each held a copy of its own of an exact or a `json` body
+  condition, which `--journal-max-bytes` did not count
   ([The Journal](docs/admin-api.md#the-journal)).
 
 ## [0.5.1] - 2026-12-28
