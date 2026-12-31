@@ -128,6 +128,13 @@ of each GitHub release include its section
   as OpenSSL has it. The answer waited until the client sent something else,
   or until smock had something else to send
   ([HTTPS](docs/running.md#https)).
+- `--write-timeout-ms` also bounds the `close_notify` alert with which smock
+  ends a TLS connection, as after an idle timeout. When the client's buffers
+  were full at that moment, the connection stayed open until the client
+  read, or until smock drained. It now closes without the alert once the
+  write timeout has passed
+  ([The write timeout](docs/running.md#the-write-timeout),
+  [smock#132](https://github.com/hirunefu/smock/issues/132)).
 - A literal argument of the template helper `number` that is not a number,
   nor a string that is a JSON number, such as `number('abc')` or
   `number(true)`, is now an error when the files are loaded, as it is for

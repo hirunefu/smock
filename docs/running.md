@@ -240,7 +240,12 @@ socket's send buffer: about a third of it, on Linux. On the TLS port, it
 goes on a whole TLS record, up to 16 KiB, at a time. smock's own waits,
 such as a delay or the time between the events of an event stream, do not
 count.
-smock sends no `close_notify` on a TLS connection the write timeout closes.
+
+smock ends a TLS connection with a `close_notify` alert, also after a read
+or an idle timeout. The write timeout bounds that write too: when the
+client has not read enough by then for the alert to go out, the connection
+closes without it. smock sends no `close_notify` on a TLS connection the
+write timeout closes.
 
 Over HTTP/2, the write timeout also runs while a response body waits for
 the client to widen its flow-control windows. When the connection window

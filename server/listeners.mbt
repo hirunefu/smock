@@ -125,32 +125,46 @@ async fn[X] MockPorts::accept(
 ///|
 /// Serves `connection`, which the TLS port has accepted as `conn`: its
 /// handshake, with the certificate that `certificates` select, then the
-/// protocol that ALPN chose.
+/// protocol that ALPN chose, then its close_notify.
+///
+/// The connection's loop has a task group of its own, which a timeout ends
+/// (`Watchdog`). So the handshake before it and the close_notify after it
+/// have the group and the watchdog made here, which last as long as the
+/// connection.
 async fn MockPorts::serve_tls(
   self : MockPorts,
   conn : @socket.Tcp,
   connection : Connection,
   certificates : Certificates,
 ) -> Unit {
-  // A connection that is still in its handshake has sent no request bytes,
-  // so the idle timeout bounds the handshake too. It gets the certificate
-  // presented when its handshake starts: a later one is for later
-  // connections.
-  let stream = @async.with_timeout_opt(self.settings.idle_timeout_ms, () => {
-    TlsStream::accept(conn, name => certificates.select(name))
+  @async.with_task_group(group => {
+    let { idle_timeout_ms, write_timeout_ms, .. } = self.settings
+    let watchdog = Watchdog::new(group, write_timeout=write_timeout_ms)
+    // A connection that is still in its handshake has sent no request bytes,
+    // so the idle timeout bounds the handshake too. It gets the certificate
+    // presented when its handshake starts: a later one is for later
+    // connections.
+    let now = @async.now()
+    watchdog.reading(now + idle_timeout_ms.to_int64(), now)
+    guard TlsStream::accept(conn, name => certificates.select(name))
+      is Some(stream) else {
+      return
+    }
+    watchdog.stop_reading()
+    // ALPN chose the protocol: HTTP/2, whose loop reads the preface itself,
+    // or HTTP/1.1, which never looks for it.
+    let writable = if stream.is_http2() {
+      self.serve_http2(stream, connection, b"")
+    } else {
+      self.serve(stream, conn, connection, h2c=false)
+    }
+    // A reset sends no close_notify: the RST alone ends the connection. Nor
+    // does a connection whose client takes nothing more, as after a write
+    // timed out. Any other has the write timeout for it, as for any write,
+    // and closes without it once that has passed.
+    if writable {
+      watchdog.writing(@async.now())
+      stream.shutdown()
+    }
   })
-  guard stream is Some(Some(stream)) else { return }
-  // ALPN chose the protocol: HTTP/2, whose loop reads the preface itself, or
-  // HTTP/1.1, which never looks for it.
-  let writable = if stream.is_http2() {
-    self.serve_http2(stream, connection, b"")
-  } else {
-    self.serve(stream, conn, connection, h2c=false)
-  }
-  // A reset sends no close_notify: the RST alone ends the connection. Nor
-  // does a connection whose client takes nothing more, as after a write
-  // timed out: the write would wait.
-  if writable {
-    stream.shutdown()
-  }
 }

@@ -203,7 +203,8 @@ async fn TlsStream::fill(self : TlsStream) -> Bool {
 
 ///|
 /// Ends the TLS connection with a close_notify alert, if the client is
-/// still there to receive it.
+/// still there to receive it. The write waits while the client takes
+/// nothing: the caller bounds it (`MockPorts::serve_tls`).
 async fn TlsStream::shutdown(self : TlsStream) -> Unit {
   self.tls.shutdown()
   self.try_flush()
