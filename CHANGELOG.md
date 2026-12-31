@@ -42,6 +42,12 @@ of each GitHub release include its section
   ([Structured
   templates](docs/definition-files/templates.md#structured-templates),
   [smock#553](https://github.com/hirunefu/smock/issues/553)).
+- Every `actual` value of a Journal entry's Near miss counts 32 bytes toward
+  `--journal-max-bytes` besides its text, whatever its condition: also the
+  value of a query parameter, a header field or a cookie. Only the values of
+  form fields and XML paths did, so the same bound may hold somewhat fewer
+  entries of unmatched requests
+  ([The Journal](docs/admin-api.md#the-journal)).
 
 ### Removed
 

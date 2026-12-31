@@ -401,15 +401,17 @@ curl -H "Authorization: Bearer change-me" -H "baggage: smock-session=checkout-42
   byte it leaves out is from 0x80 to 0xBF, so a body that is not UTF-8 may
   keep up to three bytes fewer than the limit. The Near miss of an entry
   keeps the values of form fields and XML paths up to the same limit in
-  total, each counting 32 bytes more, so that many small values cannot
-  outgrow the bound. When the Journal is full, the oldest entries are
-  evicted, and smock counts the evicted entries of each Session: `evicted`
-  in the query's result says how many of the calling Session's entries may
-  be missing. Requests without a Session have their own count. A Session's
-  count is kept until that Session, or everything, is reset (a reset of one
-  Mock keeps it), so the counts grow with the number of Sessions whose
-  entries were evicted. Apart from those counts, smock keeps nothing of an
-  entry once it is evicted or a reset removes it.
+  total, each counting 32 bytes more. Every `actual` value of a Near miss,
+  whatever its condition, also counts 32 bytes toward `--journal-max-bytes`
+  besides its text, so that many small values cannot outgrow the bound. When
+  the Journal is full, the oldest entries are evicted, and smock counts the
+  evicted entries of each Session: `evicted` in the query's result says how
+  many of the calling Session's entries may be missing. Requests without a
+  Session have their own count. A Session's count is kept until that
+  Session, or everything, is reset (a reset of one Mock keeps it), so the
+  counts grow with the number of Sessions whose entries were evicted. Apart
+  from those counts, smock keeps nothing of an entry once it is evicted or a
+  reset removes it.
 - `--journal off` records nothing, and a Mock with `"journal": false`
   ([Turning the Journal off for a
   Mock](definition-files/matching.md#turning-the-journal-off-for-a-mock))

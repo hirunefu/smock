@@ -295,7 +295,7 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
       #|--
       #|more: false, evicted: 0
       #|--
-      #|3 entries, 996 bytes, 3 evicted
+      #|3 entries, 1092 bytes, 3 evicted
       #|--
       #|GET /a/3 (test-a)
       #|GET /a/4 (test-a)
@@ -306,7 +306,7 @@ test "when the entry bound is reached, the oldest entries are evicted and each S
       #|--
       #|more: false, evicted: 2
       #|--
-      #|3 entries, 996 bytes, 6 evicted
+      #|3 entries, 1092 bytes, 6 evicted
       #|--
       #|10000 entries, 3200000 bytes, 0 evicted
       #|--
@@ -387,7 +387,7 @@ fn Harness::kept_values(self : Harness) -> String raise {
 }
 
 ///|
-test "an entry keeps form and XML values up to the body limit in total, each counting its bytes and 32 more, so that many values, even empty ones, cannot take it past the limit" {
+test "an entry keeps form and XML values up to the body limit in total, each counting its bytes and 32 more, so that many values, even empty ones, cannot take it past the limit; every actual value counts 32 bytes toward the entry's, whatever its condition" {
   let form = harness(
     [
       (
@@ -589,6 +589,47 @@ test "an entry keeps form and XML values up to the body limit in total, each cou
       #|U+10000 under 4: form:a: 1 kept [1]
     ),
   )
+  // The actual values of the other conditions count 32 bytes each toward the
+  // entry's too (JournalSettings' max_bytes: "32 for each actual value of
+  // its Near miss"), and nothing toward the body limit, here 0. The entry
+  // counts 256; two for each of the 62 code units of POST, /?q&q&q,
+  // HTTP/1.1, the header fields, 26, the Mock m, the Stub s, the values, 12,
+  // and the Scenario n with its required state On; no byte of body; and 32
+  // for each of the 13 values: 256 + 124 + 416 = 796.
+  let others = harness(
+    [
+      (
+        "m.json",
+        (
+          #|{ "mocks": [{ "name": "m" }],
+          #|  "stubs": [{ "id": "s", "mock": "m",
+          #|    "request": { "method": "PUT", "path": "/p", "query": { "q": "x" },
+          #|      "headers": { "X-K": "x" }, "cookies": { "c": "x" }, "body": "x" },
+          #|    "scenario": { "name": "n", "requires": "On" },
+          #|    "response": { "status": 200 } }] }
+        ),
+      ),
+    ],
+    journal=@engine.JournalSettings(body_limit=0),
+  )
+  let _ = others.record("POST", "/?q&q&q", headers=[
+    ("X-K", ""),
+    ("X-K", ""),
+    ("Cookie", "c=; c=; c=; c="),
+  ])
+  inspect(
+    "\{others.kept_values()}\n\{others.stats()}",
+    content=(
+      #|method: 1 kept [4]
+      #|path: 1 kept [1]
+      #|query:q: 3 kept [0, 0, 0]
+      #|header:x-k: 2 kept [0, 0]
+      #|cookie:c: 4 kept [0, 0, 0, 0]
+      #|body: 1 kept [0]
+      #|scenario:n: 1 kept [7]
+      #|1 entries, 796 bytes, 0 evicted
+    ),
+  )
 }
 
 ///|
@@ -681,7 +722,7 @@ test "an entry over the whole byte bound is evicted alone: the older entries, of
   )
   let _ = h.record("GET", "/users/1", session="test-a")
   let _ = h.record("GET", "/users/2", session="test-a")
-  // The two entries take 332 and 348 bytes; the third, over 3000.
+  // The two entries take 332 and 380 bytes; the third, over 3000.
   let _ = h.record("POST", "/users/3", body="x".repeat(3000), session="test-b")
   inspect(
     [h.listed(Some("test-a")), h.listed(Some("test-b")), h.stats()].join(
@@ -694,7 +735,7 @@ test "an entry over the whole byte bound is evicted alone: the older entries, of
       #|--
       #|more: false, evicted: 1
       #|--
-      #|2 entries, 680 bytes, 1 evicted
+      #|2 entries, 712 bytes, 1 evicted
     ),
   )
 }
@@ -1696,12 +1737,13 @@ test "an entry counts two bytes for each UTF-16 code unit of its Scenario move, 
   // Host payments.svc, the Mock payments and the Stub pay: 69 code units,
   // and its move checkout, Started, Paid: 19 more. The second has no Stub,
   // 66 code units, and its Near miss pay, with checkout, Started and Paid:
-  // 22 more. Each takes 256 + 2 * 88 bytes.
+  // 22 more. Each takes 256 + 2 * 88 bytes, and the second 32 more for the
+  // one actual value of its Near miss, Paid.
   inspect(
     "\{first}\n\{h.stats()}",
     content=(
       #|1 entries, 432 bytes, 0 evicted
-      #|2 entries, 864 bytes, 0 evicted
+      #|2 entries, 896 bytes, 0 evicted
     ),
   )
 }
