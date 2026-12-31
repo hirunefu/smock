@@ -178,10 +178,10 @@ Four kinds of change have a list after the table:
   `request_members`, with why it makes no sense on a gRPC Stub, or `None`, and
   `File::read_conditions`.
 - `definitions/warnings.mbt`: `request_shadows`.
-- `engine/match.mbt`: `Incoming::meets`, which also gives a Near miss the
-  conditions that failed.
+- `engine/match.mbt`: `Incoming::meets`.
 - `engine/near_miss.mbt`: `Condition`, `Condition::parts`,
-  `Condition::from_body`, `Failed` and `Incoming::explain`.
+  `Condition::from_body`, `Failed`, `Incoming::failed` and
+  `Incoming::explain`.
 - Tests: `definitions/stub_fields_test.mbt` and `warnings_test.mbt`;
   `engine/conditions_test.mbt` and `near_miss_test.mbt`.
 - Documents and contracts: `matching.md` and, for gRPC Stubs, `grpc.md`;

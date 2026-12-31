@@ -696,7 +696,7 @@ fn JournalFilter::passes(self : JournalFilter, entry : JournalEntry) -> Bool {
   if self.until is Some(until) && entry.received_at >= until {
     return false
   }
-  Incoming::new(entry.request).meets(self.conditions, None)
+  Incoming::new(entry.request).meets(self.conditions)
 }
 
 ///|

@@ -125,7 +125,7 @@ fn Incoming::scenario_state(self : Incoming, name : String) -> String {
 fn Incoming::matches(self : Incoming, stub : @definitions.Stub) -> Bool {
   match stub.serves {
     Http({ request, scenario, .. }) | Grpc({ request, scenario, .. }, ..) =>
-      self.meets(request, None) &&
+      self.meets(request) &&
       (match scenario {
         Some({ requires: Some(required), name, .. }) =>
           self.scenario_state(name) == required
@@ -174,43 +174,40 @@ fn Incoming::first_ephemeral(
 }
 
 ///|
-/// Whether the request meets every one of `conditions`, checked in the order
-/// method, path, query parameters, headers, cookies, body. It stops at the
-/// first that fails. Given `failed`, for a Near miss, it checks them all: one
-/// that fails is added to `failed`, and passes.
+/// Whether the request meets every one of `conditions`.
 fn Incoming::meets(
   self : Incoming,
   conditions : @definitions.Conditions,
-  failed : Array[Failed]?,
 ) -> Bool {
   // Plain loops, with no closure or iterator per Stub, since a request may
   // be matched against many.
-  let { meth, path, query, headers, cookies, body, } = conditions
-  if meth is Some(meth) && meth != self.request.meth {
-    guard failed is Some(failed) else { return false }
-    failed.push(Method(meth))
+  if conditions.meth is Some(meth) && meth != self.request.meth {
+    return false
   }
-  if path is Some(path) && !path.meets(self.path) {
-    guard failed is Some(failed) else { return false }
-    failed.push(Path(path))
+  if conditions.path is Some(path) && !path.meets(self.path) {
+    return false
   }
-  for i in 0..<query.length() {
-    if !self.query_meets(query[i], failed) {
+  for i in 0..<conditions.query.length() {
+    if !self.query_meets(conditions.query[i]) {
       return false
     }
   }
-  for i in 0..<headers.length() {
-    if !self.header_meets(headers[i], failed) {
+  for i in 0..<conditions.headers.length() {
+    if !self.header_meets(conditions.headers[i]) {
       return false
     }
   }
-  for i in 0..<cookies.length() {
-    if !self.cookie_meets(cookies[i], failed) {
+  for i in 0..<conditions.cookies.length() {
+    if !self.cookie_meets(conditions.cookies[i]) {
       return false
     }
   }
+  // The last read names every field, so that a new condition is not forgotten
+  // here. Named before the first check, they would all be read for each Stub,
+  // most of which fail at the method or the path.
+  let { meth: _, path: _, query: _, headers: _, cookies: _, body, } = conditions
   match body {
-    Some(condition) => self.body_meets(condition, failed)
+    Some(condition) => self.body_meets(condition)
     None => true
   }
 }
@@ -220,11 +217,9 @@ fn Incoming::meets(
 /// exact value or a pattern holds when one of the parameter's decoded
 /// values meets it, so a repeated parameter matches when any of its values
 /// does; an operator is about all of them (see `ValueCondition::holds`).
-/// Given `failed`, one that fails is added to it, and passes, as for `meets`.
 fn Incoming::query_meets(
   self : Incoming,
   condition : (String, @definitions.ValueCondition),
-  failed : Array[Failed]?,
 ) -> Bool {
   let (name, value) = condition
   let wanted = value.value_test()
@@ -237,11 +232,7 @@ fn Incoming::query_meets(
       break
     }
   }
-  if !value.holds(found~) {
-    guard failed is Some(failed) else { return false }
-    failed.push(Query(name, value))
-  }
-  true
+  value.holds(found~)
 }
 
 ///|
@@ -265,7 +256,6 @@ fn Incoming::query_parameters(self : Incoming) -> Array[(String, String)] {
 fn Incoming::header_meets(
   self : Incoming,
   condition : (String, @definitions.ValueCondition),
-  failed : Array[Failed]?,
 ) -> Bool {
   let (lower_name, value) = condition
   let wanted = value.value_test()
@@ -278,11 +268,7 @@ fn Incoming::header_meets(
       break
     }
   }
-  if !value.holds(found~) {
-    guard failed is Some(failed) else { return false }
-    failed.push(Header(lower_name, value))
-  }
-  true
+  value.holds(found~)
 }
 
 ///|
@@ -303,16 +289,12 @@ fn is_name(name : StringView, lower_name : String) -> Bool {
 }
 
 ///|
-/// Whether the request body meets `condition`. Given `failed`, one that
-/// fails is added to it, and passes, as for `meets`: the fields of a `form`
-/// condition and the paths of an `xml` condition one by one, in the Stub's
-/// order, and any other condition, or one with no field or path, as the body.
+/// Whether the request body meets `condition`.
 fn Incoming::body_meets(
   self : Incoming,
   condition : @definitions.BodyCondition,
-  failed : Array[Failed]?,
 ) -> Bool {
-  let met = match condition {
+  match condition {
     Exact(body) => body == self.request.body
     Pattern(pattern) => pattern.matches(self.request.body)
     Json(expected) =>
@@ -320,32 +302,32 @@ fn Incoming::body_meets(
         Some(body) => expected.matches(body)
         None => false
       }
-    // A body that is not a form, or not XML, fails even a condition with no
-    // field or path, as a body that is not JSON fails `json: {}`.
-    Form([]) => self.form_fields() is Some(_)
     Form(fields) => {
+      // A body that is not a form fails even a condition with no field, as
+      // a body that is not JSON fails `json: {}`.
+      if self.form_fields() is None {
+        return false
+      }
       for i in 0..<fields.length() {
-        if !self.form_meets(fields[i], failed) {
+        if !self.form_meets(fields[i]) {
           return false
         }
       }
       true
     }
-    Xml([]) => self.body_xml() is Some(_)
-    Xml(paths) => {
-      for i in 0..<paths.length() {
-        if !self.xml_meets(paths[i], failed) {
+    Xml(conditions) => {
+      // A body that is not XML fails even a condition with no path.
+      if self.body_xml() is None {
+        return false
+      }
+      for i in 0..<conditions.length() {
+        if !self.xml_meets(conditions[i]) {
           return false
         }
       }
       true
     }
   }
-  if !met {
-    guard failed is Some(failed) else { return false }
-    failed.push(Body(condition))
-  }
-  true
 }
 
 ///|
@@ -355,31 +337,23 @@ fn Incoming::body_meets(
 fn Incoming::form_meets(
   self : Incoming,
   condition : (String, @definitions.ValueCondition),
-  failed : Array[Failed]?,
 ) -> Bool {
+  guard self.form_fields() is Some(starts) else { return false }
+  let body = self.request.body
   let (name, value) = condition
-  let mut met = false
-  if self.form_fields() is Some(starts) {
-    let body = self.request.body
-    let wanted = value.value_test()
-    let mut found = false
-    for i in 0..<starts.length() {
-      let start = starts[i]
-      let end = piece_end(body, start)
-      let equals = name_end(body, start, end)
-      if form_text_is(body[start:equals], name) &&
-        form_value_meets(field_value(body, equals, end), wanted) {
-        found = true
-        break
-      }
+  let wanted = value.value_test()
+  let mut found = false
+  for i in 0..<starts.length() {
+    let start = starts[i]
+    let end = piece_end(body, start)
+    let equals = name_end(body, start, end)
+    if form_text_is(body[start:equals], name) &&
+      form_value_meets(field_value(body, equals, end), wanted) {
+      found = true
+      break
     }
-    met = value.holds(found~)
   }
-  if !met {
-    guard failed is Some(failed) else { return false }
-    failed.push(Form(name, value))
-  }
-  true
+  value.holds(found~)
 }
 
 ///|
@@ -477,36 +451,28 @@ fn Incoming::body_json(self : Incoming) -> Json? {
 fn Incoming::xml_meets(
   self : Incoming,
   condition : (@xml.Path, @definitions.ValueCondition),
-  failed : Array[Failed]?,
 ) -> Bool {
+  guard self.body_xml() is Some(document) else { return false }
   let (path, value) = condition
-  let mut met = false
-  if self.body_xml() is Some(document) {
-    let wanted = value.value_test()
-    // The selected nodes are walked one at a time, with no list of them or
-    // of their values: `$exists` reads no value, an exact value is compared
-    // in place, and only a pattern may need a value decoded.
-    let mut found = false
-    let mut node = document.first_node(path)
-    while node >= 0 {
-      let meets = match wanted {
-        Any => true
-        Exact(text) => document.value_is(path, node, text)
-        Pattern(pattern) => pattern.matches(document.utf8_value(path, node))
-      }
-      if meets {
-        found = true
-        break
-      }
-      node = document.next_node(path, node)
+  let wanted = value.value_test()
+  // The selected nodes are walked one at a time, with no list of them or of
+  // their values: `$exists` reads no value, an exact value is compared in
+  // place, and only a pattern may need a value decoded.
+  let mut found = false
+  let mut node = document.first_node(path)
+  while node >= 0 {
+    let meets = match wanted {
+      Any => true
+      Exact(text) => document.value_is(path, node, text)
+      Pattern(pattern) => pattern.matches(document.utf8_value(path, node))
     }
-    met = value.holds(found~)
+    if meets {
+      found = true
+      break
+    }
+    node = document.next_node(path, node)
   }
-  if !met {
-    guard failed is Some(failed) else { return false }
-    failed.push(Xml(path, value))
-  }
-  true
+  value.holds(found~)
 }
 
 ///|

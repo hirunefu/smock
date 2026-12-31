@@ -313,16 +313,54 @@ fn Incoming::nearer(
 
 ///|
 /// The conditions among `conditions` that the request fails, each counted
-/// once, as `meets` checks them.
+/// once, in the order method, path, query parameters, headers, cookies,
+/// body. The fields of a `form` condition and the paths of an `xml`
+/// condition count one by one, in the Stub's order; such a condition with
+/// no field or path counts as the body.
 fn Incoming::failed(
   self : Incoming,
   conditions : @definitions.Conditions,
 ) -> Array[Failed] {
-  let failed = []
-  guard self.meets(conditions, Some(failed)) else {
-    abort("a condition that fails is added, and passes")
+  let { meth, path, query, headers, cookies, body, } = conditions
+  let out = []
+  if meth is Some(meth) && meth != self.request.meth {
+    out.push(Failed::Method(meth))
   }
-  failed
+  if path is Some(path) && !path.meets(self.path) {
+    out.push(Failed::Path(path))
+  }
+  for condition in query {
+    if !self.query_meets(condition) {
+      out.push(Failed::Query(condition.0, condition.1))
+    }
+  }
+  for condition in headers {
+    if !self.header_meets(condition) {
+      out.push(Failed::Header(condition.0, condition.1))
+    }
+  }
+  for condition in cookies {
+    if !self.cookie_meets(condition) {
+      out.push(Failed::Cookie(condition.0, condition.1))
+    }
+  }
+  match body {
+    Some(Form(fields)) if fields.length() > 0 =>
+      for condition in fields {
+        if !self.form_meets(condition) {
+          out.push(Failed::Form(condition.0, condition.1))
+        }
+      }
+    Some(Xml(paths)) if paths.length() > 0 =>
+      for condition in paths {
+        if !self.xml_meets(condition) {
+          out.push(Failed::Xml(condition.0, condition.1))
+        }
+      }
+    Some(body) if !self.body_meets(body) => out.push(Failed::Body(body))
+    _ => ()
+  }
+  out
 }
 
 ///|
