@@ -332,11 +332,11 @@ every update of the GitHub Actions that the workflows and the composite
 actions under `.github/actions/` use, and one with the update of the
 image's distroless base in `Dockerfile`.
 
-- An action pinned by commit SHA, such as `sigstore/cosign-installer`,
-  stays pinned by SHA, and its `# v<version>` comment moves with it, so
-  the pull request names the version it moves to. An action pinned by its
-  major tag, such as `actions/checkout@v5`, moves to the next major tag
-  once there is one.
+- Every action of another repository is pinned by commit SHA, since a tag
+  can be moved to another commit, and its version stands in a comment
+  after it: `actions/checkout@<commit SHA> # v<version>`. Dependabot moves
+  both, so the pull request names the version it moves to. Pin an action
+  that you add to a workflow in the same way.
 - The base stays pinned by the digest of its multi-architecture index,
   under its tag `nonroot`, and only the digest moves. Dependabot never
   moves to another image, such as the base of the next Debian release:

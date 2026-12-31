@@ -47,7 +47,7 @@ jobs:
     env:
       SMOCK_VERSION: 0.0.0-benchmark.${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The runner check, OpenSSL (the benchmark also makes its TLS
       # certificate with the openssl command line tool), the pinned MoonBit
@@ -102,7 +102,7 @@ jobs:
           summary=$RUNNER_TEMP/benchmark/summary.md
           if [ -f "$summary" ]; then cat "$summary" >>"$GITHUB_STEP_SUMMARY"; fi
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: benchmark-linux-${{ matrix.arch }}

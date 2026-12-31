@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # --- The workflows ----------------------------------------------------
 
@@ -193,7 +193,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install MoonBit (pinned)
         run: scripts/install-moonbit.sh pinned
@@ -219,7 +219,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The runner check, OpenSSL, MoonBit and moon update.
       - uses: ./.github/actions/native-setup
@@ -255,7 +255,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Keep the amd64 binary as smock-linux-amd64
-        uses: actions/upload-artifact/merge@v7
+        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smock-linux-amd64
           pattern: release-linux-amd64
@@ -263,7 +263,7 @@ jobs:
           delete-merged: true
 
       - name: Keep the arm64 binary as smock-linux-arm64
-        uses: actions/upload-artifact/merge@v7
+        uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smock-linux-arm64
           pattern: release-linux-arm64
