@@ -329,11 +329,12 @@ syntax of the file that declares it. It raises `DecodeError` when the
 input is not protobuf, a proto3 string is not UTF-8, a group's end tag
 does not match, a message lacks a proto2 required field, or messages nest
 deeper than 100, a map entry and a group counting as a message. It does
-not decode message types of editions files, extensions declared in one,
-and MessageSets, and raises its error for a message that is or has one.
-It takes an enum of an editions file for an open one, though its features
-may close it, and so does `encode_json`. The well-known types print in
-their ProtoJSON forms ([below](#well-known-types)).
+not decode message types of editions files, types that an extension
+declared in one extends, and MessageSets, and raises its error for a
+message that is or holds one. It takes an enum of an editions file for an
+open one, though its features may close it, and so does `encode_json`. The
+well-known types print in their ProtoJSON forms
+([below](#well-known-types)).
 
 The JSON is bounded by `limit`, in octets. It is counted as it is
 printed, and `decode_json` raises `TooLarge` as soon as it passes the
@@ -389,7 +390,9 @@ fault, for JSON that is not a message of the type, a message that lacks a
 proto2 required field and a number that a closed enum does not define
 included, a key in brackets that names no extension of the set that
 extends the message, and for what it does not encode: message types and
-extensions of editions files, not yet, and MessageSets.
+extensions of editions files, not yet, and MessageSets. A message of a type
+that such an extension extends is encoded without the extension, though
+`decode_json` refuses it.
 `@protobuf.is_well_known(full_name)` tells the well-known types.
 
 ```mbt check

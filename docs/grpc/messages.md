@@ -712,5 +712,9 @@ expression gives. There:
 - An enum of an editions file is served, in calls and in replies, as an
   open enum. A closed one, with the feature `enum_type = CLOSED`, is served
   so too: smock takes and prints a number that it does not define.
+- A reply or a detail may hold a message of a type that an extension
+  declared in an editions file extends, without that extension. smock
+  encodes it but does not decode it, so a call whose message holds one gets
+  INTERNAL, and no call meets a `json` condition on one.
 - A message of a type of an editions file, or a MessageSet, is neither
   encoded nor decoded.

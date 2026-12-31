@@ -311,7 +311,8 @@ that no Stub uses:
 smock then checks neither the Stub's `json` condition, nor its replies, nor
 its details against that type: their own problems show once the type is
 served. This check does not look into an `Any`, where an enum of an editions
-file is served ([What is not
+file is served, and where a reply may hold a message of a type that such an
+extension extends ([What is not
 served](../grpc/messages.md#what-is-not-served)).
 
 Every other type is served on both sides, with fields of every type:

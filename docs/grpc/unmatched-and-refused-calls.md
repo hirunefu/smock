@@ -294,7 +294,8 @@ smock cannot print:
 - A Value that holds no value, NaN or an infinity ([JSON
   values](messages.md#json-values-struct-value-listvalue-and-nullvalue)).
 - An Any whose type the set lacks ([Any](messages.md#any)).
-- A message of a type of an editions file, or a MessageSet ([What is not
+- A message of a type of an editions file, or of a type that an extension
+  declared in one extends, or a MessageSet ([What is not
   served](messages.md#what-is-not-served)).
 
 A refused call never reaches the Stubs. It is not in the Journal, it

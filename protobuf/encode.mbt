@@ -82,11 +82,13 @@ let no_oneofs : FixedArray[Int32] = []
 /// than 100, a map entry counting as a message. It also raises for a type
 /// it does not encode: a message type of an editions file, not yet, and a
 /// MessageSet, at the value of that type, or at the `@type` of an Any that
-/// holds one. It takes an enum of an editions file for an open one, though
-/// its features may close it. A type named `google.protobuf.Value` that has
-/// no member for the kind of a JSON value, which only a set that gives it
-/// another shape than protobuf's has, refuses that value as a value of the
-/// wrong type.
+/// holds one; and, at its key, for an extension declared in an editions
+/// file. Without such an extension it encodes a message of the type that
+/// the extension extends, which `decode_json` refuses. It takes an enum of
+/// an editions file for an open one, though its features may close it. A
+/// type named `google.protobuf.Value` that has no member for the kind of a
+/// JSON value, which only a set that gives it another shape than protobuf's
+/// has, refuses that value as a value of the wrong type.
 pub fn DescriptorSet::encode_json(
   self : DescriptorSet,
   message : MessageDescriptor,
