@@ -36,7 +36,7 @@ fn write_sorted(out : StringBuilder, value : Json) -> Unit {
   match value {
     Object(members) => {
       let members = members.to_array()
-      members.sort_by((a, b) => code_unit_order(a.0, b.0))
+      members.sort_by((a, b) => a.0.lexical_compare(b.0))
       out.write_char('{')
       for i, pair in members {
         if i > 0 {
@@ -62,21 +62,4 @@ fn write_sorted(out : StringBuilder, value : Json) -> Unit {
     String(s) => write_json_string(out, s, 0, s.length())
     _ => out.write_string(value.stringify())
   }
-}
-
-///|
-/// How `a` and `b` compare in UTF-16 code-unit order, as JavaScript
-/// compares strings: by their first differing code unit, or, when one is
-/// the start of the other, the shorter first. Upper-case ASCII letters
-/// sort before lower-case ones.
-fn code_unit_order(a : String, b : String) -> Int32 {
-  let length = if a.length() < b.length() { a.length() } else { b.length() }
-  for i in 0..<length {
-    let x = a[i]
-    let y = b[i]
-    if x != y {
-      return x.compare(y)
-    }
-  }
-  a.length().compare(b.length())
 }
