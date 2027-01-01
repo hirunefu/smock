@@ -54,23 +54,13 @@ fn File::read_mock(self : File, pointer : String, json : Json) -> MockDecl? {
     match key {
       "name" => name = self.name(field, value)
       "hosts" => hosts = self.read_hosts(field, value)
-      "default" =>
-        match value {
-          True => default = Some(field)
-          False => ()
-          _ => self.error(field, "must be true or false")
-        }
+      "default" => if self.flag(field, value) { default = Some(field) }
       "noMatch" => {
         let (status, headers) = self.read_no_match(field, value)
         no_match_status = status
         no_match_headers = headers
       }
-      "journal" =>
-        match value {
-          True => journal = true
-          False => journal = false
-          _ => self.error(field, "must be true or false")
-        }
+      "journal" => journal = self.flag(field, value)
       "grpc" => grpc = self.read_grpc(field, value)
       _ => self.unknown_field(field)
     }

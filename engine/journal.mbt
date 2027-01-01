@@ -805,13 +805,7 @@ fn every_entry() -> JournalFilter {
 }
 
 ///|
-/// Conditions that every request meets.
-fn no_conditions() -> @definitions.Conditions {
-  match @definitions.request_conditions(Json::object(Map([]))) {
-    Ok(conditions) => conditions
-    Err(_) => abort("no conditions are valid conditions")
-  }
-}
+using @definitions {no_conditions}
 
 ///|
 /// A Journal query: the filter, the most entries to return, and the

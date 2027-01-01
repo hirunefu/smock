@@ -186,7 +186,7 @@ pub enum BodyCondition {
 ///|
 /// The conditions of a Stub without `request`: none, so it matches every
 /// request.
-fn no_conditions() -> Conditions {
+pub fn no_conditions() -> Conditions {
   {
     meth: None,
     path: None,
