@@ -149,7 +149,7 @@ pub fn memory_max_file(proc_self_cgroup : String) -> String? {
 /// decimal number of bytes, or `max` for none, followed by a newline.
 /// `None` when it is neither.
 pub fn MemoryLimit::parse(text : String) -> MemoryLimit? {
-  let value = text.trim_end(chars="\n").to_owned()
+  let value = text.trim_end(chars="\n")
   if value == "max" {
     return Some(Unlimited)
   }

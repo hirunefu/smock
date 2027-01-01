@@ -23,9 +23,9 @@ fn to_engine_request(
 ///|
 /// The header fields of the requests of one connection, HTTP/1.1's
 /// (`DecodedHeaders`) or HTTP/2's (`DecodedFields`), decoded. A field that
-/// a request sends as the request before it did keeps its decoded name and
-/// value: a field a client sends with every request is decoded once per
-/// connection.
+/// a request sends as the request before it did keeps what was decoded,
+/// HTTP/1.1's value or HTTP/2's name and value: a field a client sends
+/// with every request is decoded once per connection.
 priv struct DecodeCache[F] {
   /// The fields of the request decoded last, by their place in it.
   fields : Array[F]

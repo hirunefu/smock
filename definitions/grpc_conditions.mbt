@@ -16,6 +16,9 @@
 // `pattern` or one that starts with `$`. So matching a call costs nothing
 // more than matching a JSON body.
 //
+// An HTTP Stub's `json` condition is read by the same walk, with every
+// value at `Place::Untyped`: checked against no type, and kept as written.
+//
 // Their exact `headers` conditions on binary metadata, whose name ends with
 // `-bin`, lose their base64 padding at load, as a call's values do when it
 // arrives, so that a condition written padded or not meets padded and
@@ -70,8 +73,9 @@ fn unpadded_condition(
 }
 
 ///|
-/// Where a value of a gRPC Stub's `json` condition is, in the input type,
-/// which says what the value is checked against.
+/// Where a value of a `json` condition is, which says what the value is
+/// checked against: a place in the input type of a gRPC Stub's method, or
+/// `Untyped`, as every value of an HTTP Stub's condition is.
 priv enum Place {
   /// The whole message, of this type.
   Whole(@protobuf.MessageDescriptor)
@@ -251,13 +255,13 @@ pub fn sample_message(
 }
 
 ///|
-/// `json`, the value at `pointer` of a gRPC Stub's `json` condition, which
-/// is at `place` in a type of the set, checked and normalised. A pattern
-/// object is a pattern, wherever it is, and its pattern is compiled. An
-/// operator's operand is at the same place, but that of `$includes` and
-/// `$last` on a repeated field, which is one of its elements. An object
-/// that `names_field` says is a condition on fields is neither. `None` when
-/// it has a problem, each reported.
+/// `json`, the value at `pointer` of a `json` condition, a gRPC Stub's at
+/// `place` in a type of the set or an HTTP Stub's at `Untyped`, checked
+/// and normalised. A pattern object is a pattern, wherever it is, and its
+/// pattern is compiled. An operator's operand is at the same place, but
+/// that of `$includes` and `$last` on a repeated field, which is one of
+/// its elements. An object that `names_field` says is a condition on
+/// fields is neither. `None` when it has a problem, each reported.
 fn ConditionCheck::grpc_condition(
   self : ConditionCheck,
   pointer : String,
