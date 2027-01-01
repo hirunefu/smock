@@ -220,17 +220,23 @@ pub impl Debug for JsonCondition with fn to_repr(self) {
 
 ///|
 /// A copy of `json` that shares no object or array with it.
-fn deep_copy(json : Json) -> Json {
+pub fn deep_copy(json : Json) -> Json {
   match json {
-    Object(members) => {
-      let out = Map([])
-      for key, value in members {
-        out[key] = deep_copy(value)
+    Array(items) => {
+      let copy : Array[Json] = Array(capacity=items.length())
+      for item in items {
+        copy.push(deep_copy(item))
       }
-      Json::object(out)
+      Json::array(copy)
     }
-    Array(items) => Json::array(items.map(deep_copy))
-    other => other
+    Object(members) => {
+      let copy = Map([])
+      for name, member_value in members {
+        copy[name] = deep_copy(member_value)
+      }
+      Json::object(copy)
+    }
+    _ => json
   }
 }
 
