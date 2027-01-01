@@ -178,7 +178,7 @@ impl @debug.Debug for Garbage with fn to_repr(self) {
 fn Garbage::stream(self : Garbage) -> Bytes {
   let out = @buffer.Buffer()
   for part in self.parts {
-    out.write_bytes(part)
+    out.write_bytesview(part)
   }
   out.to_bytes()
 }

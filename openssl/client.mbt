@@ -37,8 +37,8 @@ extern "C" fn ssl_alert_ffi(ssl : Ssl) -> Int32 = "smock_openssl_ssl_alert"
 
 ///|
 /// What a TLS client trusts and offers.
-pub struct ClientConfig {
-  priv ctx : Ctx
+struct ClientConfig {
+  ctx : Ctx
 }
 
 ///|

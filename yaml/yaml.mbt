@@ -30,6 +30,9 @@ pub impl Show for ParseError with fn output(self, logger) {
 }
 
 ///|
+pub extend ParseError with Show::{to_string}
+
+///|
 /// Parses one YAML document written in a safe subset of YAML into the tree
 /// `@json.parse` gives for the equivalent JSON. The subset keeps a
 /// document's meaning the same in every YAML version and parser.
@@ -69,7 +72,7 @@ pub impl Show for ParseError with fn output(self, logger) {
 /// reads them as null; write `null`), tabs in indentation (the white space
 /// between a `-` and a mapping or a sequence that starts on its line is
 /// indentation too), control characters, and nesting deeper than 1024
-/// collections, the limit of `@json.parse`.
+/// collections.
 ///
 /// Rejected too, on purpose, though YAML allows them: a text with no
 /// document, such as an empty one or one of comments only; a key that is a
@@ -256,6 +259,9 @@ pub impl Show for WriteError with fn output(self, logger) {
   }
   logger.write_string(message)
 }
+
+///|
+pub extend WriteError with Show::{to_string}
 
 ///|
 /// Writes `value` as one YAML document, in UTF-8, that `parse` reads back

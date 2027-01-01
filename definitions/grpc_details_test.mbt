@@ -48,7 +48,7 @@ fn grpc_details(
                   {
                     grpc: Some({ details, encoded_status: Some(status), .. }),
                     ..
-                  }
+                  },
                 ) => "\{details.length()} \{@utf8.decode(status.value)}"
                 Templated({ grpc: Some({ details, .. }), .. }) =>
                   "\{details.length()} template"

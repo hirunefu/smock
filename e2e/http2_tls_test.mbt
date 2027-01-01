@@ -700,9 +700,9 @@ async fn Relay::shown_from_alert(
 /// The connection preface, then `frames`, as s_client gets them typed.
 fn preface_and(frames : Array[@http2.Frame]) -> Bytes {
   let out = @buffer.Buffer()
-  out.write_bytes(@http2.preface)
+  out.write_bytesview(@http2.preface)
   for frame in frames {
-    out.write_bytes(frame.encode())
+    out.write_bytesview(frame.encode())
   }
   out.to_bytes()
 }
@@ -972,7 +972,7 @@ async test "h2 over TLS 1.3: a client that updates its keys twice while it reads
         @async.sleep(settle_ms)
         tls.update_keys(times=2)
         @async.sleep(settle_ms)
-        let body = @buffer.Buffer(size_hint=big_size)
+        let body = @buffer.Buffer(capacity=big_size)
         let others = []
         for ;; {
           guard raw.read_frame() is Some(frame) else {
@@ -980,7 +980,7 @@ async test "h2 over TLS 1.3: a client that updates its keys twice while it reads
             break
           }
           if frame is Data(stream_id=1, data~, ..) {
-            body.write_bytes(data)
+            body.write_bytesview(data)
           } else {
             others.push(raw.render_frame(frame))
           }

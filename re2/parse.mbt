@@ -19,7 +19,7 @@ priv enum Node {
     max~ : Int32?,
     greedy~ : Bool,
     nullable~ : Bool,
-    product~ : Int32
+    product~ : Int32,
   )
 }
 

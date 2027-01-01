@@ -42,7 +42,7 @@ fn sized(schema : String, schemas~ : String = "{}") -> String raise {
   let json = @yaml.parse(text) catch { _ => fail("the file is not YAML") }
   match json {
     Object(
-      { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+      { "stubs": Array([Object({ "response": Object(response), .. })]), .. },
     ) =>
       match response.get("json") {
         Some(json) => {

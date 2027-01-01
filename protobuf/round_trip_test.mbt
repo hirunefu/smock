@@ -819,7 +819,7 @@ fn put_tag(out : @buffer.Buffer, number : Int32, wire_type : Int32) -> Unit {
 /// Writes `octets` after their length ("Length-Delimited Records").
 fn put_octets(out : @buffer.Buffer, octets : BytesView) -> Unit {
   put_varint(out, octets.length().to_uint64())
-  out.write_bytes(octets)
+  out.write_bytesview(octets)
 }
 
 ///|
@@ -1112,7 +1112,7 @@ fn Sending::payload(
       put_varint(out, number.to_int64().reinterpret_as_uint64())
     Nulled(_) => out.write_byte(b'\x00')
     Message(message) if field.type_ is Group => {
-      out.write_bytes(self.message(message))
+      out.write_bytesview(self.message(message))
       put_tag(out, field.number, 4)
     }
     Message(message) => put_octets(out, self.message(message))
@@ -1141,7 +1141,7 @@ fn Sending::assembled(
   let out = @buffer.Buffer()
   if !self.as_input {
     for record in records {
-      out.write_bytes(record.octets)
+      out.write_bytesview(record.octets)
     }
     return out.to_bytes()
   }
@@ -1153,7 +1153,7 @@ fn Sending::assembled(
   }
   if self.order.is_empty() {
     for record in records {
-      out.write_bytes(record.octets)
+      out.write_bytesview(record.octets)
     }
     return out.to_bytes()
   }
@@ -1174,9 +1174,9 @@ fn Sending::assembled(
         is Some(next) else {
         abort("a list has as many places as records")
       }
-      out.write_bytes(waiting.remove(next).octets)
+      out.write_bytesview(waiting.remove(next).octets)
     } else {
-      out.write_bytes(record.octets)
+      out.write_bytesview(record.octets)
     }
   }
   out.to_bytes()
@@ -1214,7 +1214,7 @@ fn Extra::record(
     }
     let out = @buffer.Buffer()
     put_tag(out, number, wire_type)
-    out.write_bytes(payload)
+    out.write_bytesview(payload)
     if wire_type == 3 {
       put_tag(out, number, 4)
     }

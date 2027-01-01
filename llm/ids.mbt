@@ -88,7 +88,7 @@ let id_length : Int32 = 24
 /// every one of `id_alphabet` equally likely.
 fn draw_id(ids : @prng.Generator, prefix : String) -> String {
   let alphabet = id_alphabet.length().to_uint64()
-  let out = StringBuilder(size_hint=prefix.length() + id_length)
+  let out = StringBuilder(capacity=prefix.length() + id_length)
   out.write_string(prefix)
   for _ in 0..<id_length {
     out.write_char(id_alphabet[ids.below(alphabet).to_int()])

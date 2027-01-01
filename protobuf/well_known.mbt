@@ -871,7 +871,7 @@ fn write_field_mask_of(writer : Writer, text : String) -> Unit raise Unfit {
   if length == 0 {
     return
   }
-  let path = @buffer.Buffer(size_hint=length + 8)
+  let path = @buffer.Buffer(capacity=length + 8)
   for i in 0..<=length {
     if i == length || text[i] == ',' {
       writer.tag(1, Len)

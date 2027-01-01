@@ -10,10 +10,10 @@
 /// The logger does no I/O itself: it hands each line to `write_line` and asks
 /// `now` for the time, so the caller decides where lines go and which clock
 /// they carry.
-pub struct Logger {
-  priv format : Format
-  priv write_line : (String) -> Unit
-  priv now : () -> Int64
+struct Logger {
+  format : Format
+  write_line : (String) -> Unit
+  now : () -> Int64
 }
 
 ///|
@@ -128,7 +128,7 @@ fn add_fields(
 /// for times the Admin API shows. RFC 3339 has no form for a year outside
 /// them.
 pub fn format_time(ms : Int64) -> String {
-  let out = StringBuilder(size_hint=24)
+  let out = StringBuilder(capacity=24)
   write_time(out, ms)
   out.to_string()
 }

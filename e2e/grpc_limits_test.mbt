@@ -10,9 +10,9 @@
 ///|
 /// `count` copies of `record`, joined.
 fn copies(record : Bytes, count : Int32) -> Bytes {
-  let out = @buffer.Buffer(size_hint=record.length() * count)
+  let out = @buffer.Buffer(capacity=record.length() * count)
   for _ in 0..<count {
-    out.write_bytes(record)
+    out.write_bytesview(record)
   }
   out.to_bytes()
 }
@@ -170,7 +170,7 @@ async fn with_burrows(f : async (String) -> Unit) -> Unit {
 /// A length-delimited record of field `field` that holds `value`: its tag,
 /// then its length as a varint.
 fn length_delimited(field : Int32, value : Bytes) -> Bytes {
-  let out = @buffer.Buffer(size_hint=value.length() + 10)
+  let out = @buffer.Buffer(capacity=value.length() + 10)
   out.write_byte(((field << 3) | 2).to_byte())
   let mut length = value.length()
   while length >= 0x80 {
@@ -178,7 +178,7 @@ fn length_delimited(field : Int32, value : Bytes) -> Bytes {
     length = length >> 7
   }
   out.write_byte(length.to_byte())
-  out.write_bytes(value)
+  out.write_bytesview(value)
   out.to_bytes()
 }
 

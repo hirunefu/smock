@@ -178,7 +178,7 @@ async test "h2c: a 400 sent while the request still arrives is followed by RST_S
       let shown = entries.map(entry => {
         guard entry
           is Object(
-            { "request": Object({ "method": meth, "target": target, .. }), .. }
+            { "request": Object({ "method": meth, "target": target, .. }), .. },
           ) else {
           return entry.stringify()
         }
@@ -245,7 +245,7 @@ async test "h2c: a stream refused with 400 counts as rejected traffic, with mock
       let shown = entries.map(entry => {
         guard entry
           is Object(
-            { "request": Object({ "method": meth, "target": target, .. }), .. }
+            { "request": Object({ "method": meth, "target": target, .. }), .. },
           ) else {
           return entry.stringify()
         }

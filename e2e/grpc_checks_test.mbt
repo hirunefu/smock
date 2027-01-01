@@ -37,11 +37,11 @@ async fn checked_journaled(smock : Smock) -> String {
       is Object(
         {
           "request": Object(
-            { "target": String(target), "headers": Array(headers), .. }
+            { "target": String(target), "headers": Array(headers), .. },
           ),
           "grpcStatus": grpc_status,
           ..
-        }
+        },
       ) else {
       fail("not a gRPC call's entry: \{entry.stringify()}")
     }
@@ -49,7 +49,7 @@ async fn checked_journaled(smock : Smock) -> String {
     for header in headers {
       if header
         is Object(
-          { "name": String("grpc-timeout"), "value": String(value), .. }
+          { "name": String("grpc-timeout"), "value": String(value), .. },
         ) {
         timeout = value
       }

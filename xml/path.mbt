@@ -2,14 +2,14 @@
 /// A compiled path: element names from the root element down, then
 /// optionally an attribute name. Compile it once with `compile_path`, then
 /// select it in any number of documents with `Document::select`.
-pub struct Path {
+struct Path {
   /// The path as written.
-  priv source : String
+  source : String
   /// The local names of the elements, the root element's first, in UTF-8,
   /// as selection compares them with a document.
-  priv elements : Array[Bytes]
+  elements : Array[Bytes]
   /// The local name of the attribute in UTF-8, when the path ends in one.
-  priv attribute : Bytes?
+  attribute : Bytes?
 }
 
 ///|
@@ -29,6 +29,9 @@ pub impl Show for Path with fn output(self, logger) {
 pub impl Show for Path with fn to_string(self) {
   self.source
 }
+
+///|
+pub extend Path with Show::{to_string}
 
 ///|
 /// Shows the path as it is written.
@@ -51,6 +54,9 @@ pub impl Show for PathError with fn output(self, logger) {
   let PathError(position~, message~) = self
   logger.write_string("position \{position}: \{message}")
 }
+
+///|
+pub extend PathError with Show::{to_string}
 
 ///|
 /// Compiles `source`, a path such as `/order/item/@sku`: `/` and one or

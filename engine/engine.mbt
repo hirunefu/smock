@@ -2,41 +2,41 @@
 /// The engine decides the response to each request from the current
 /// snapshot. It does no I/O: the caller gives it the request, the Session
 /// key, the time and a random source, and carries out the plan it returns.
-pub struct Engine {
+struct Engine {
   /// The snapshot served. A reload replaces it whole, between two calls.
-  priv mut snapshot : @definitions.Snapshot
+  mut snapshot : @definitions.Snapshot
   /// The generators of the Stubs of the snapshot that have a seed, by Stub
   /// ID. A reload that swaps the snapshot creates them anew.
-  priv mut generators : Map[String, @prng.Generator]
+  mut generators : Map[String, @prng.Generator]
   /// Whether Stubs are found through the snapshot's match index, rather
   /// than by trying every Stub of the Mock in matching order.
-  priv match_index : Bool
+  match_index : Bool
   /// The result of the last reload, if there was one.
-  priv mut last_reload : ReloadResult?
+  mut last_reload : ReloadResult?
   /// The Ephemeral Stubs, by Mock and Session.
-  priv ephemeral : EphemeralStubs
+  ephemeral : EphemeralStubs
   /// The state of each Scenario, by Mock and Session.
-  priv scenarios : ScenarioStates
+  scenarios : ScenarioStates
   /// The per-Session store: the Variables and the copies of Data buckets,
   /// by Mock and Session.
-  priv store : SessionStore
+  store : SessionStore
   /// The bound on per-Session state: the count of what the Variables and
   /// the copies take, which `store` keeps up to date, and the writes it
   /// refused.
-  priv state : StateBound
+  state : StateBound
   /// The Journal: the entries committed, oldest first, within its bound.
-  priv journal : Journal
+  journal : Journal
   /// The environment variables templates may read, with the values read
   /// at startup: every reload and Ephemeral Stub is read with them.
-  priv env : @template.Env
+  env : @template.Env
   /// `--header-size-limit`, the most octets each block of a static gRPC
   /// reply's metadata may take: every reload and Ephemeral Stub is read
   /// with it.
-  priv header_size_limit : Int32
+  header_size_limit : Int32
   /// `--body-limit`, the most octets the message of a gRPC call may take as
   /// JSON, once decoded: a call that arrives, and the one a sample request
   /// that renders a gRPC Stub stands for.
-  priv body_limit : Int32
+  body_limit : Int32
 }
 
 ///|

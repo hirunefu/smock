@@ -30,7 +30,7 @@ fn sample_of(schema : String, openapi~ : String = "3.1.0") -> String raise {
   }
   match json {
     Object(
-      { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+      { "stubs": Array([Object({ "response": Object(response), .. })]), .. },
     ) =>
       match response.get("json") {
         Some(json) => out.write_string(json.stringify())

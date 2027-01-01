@@ -202,12 +202,12 @@ async fn Smock::journal_endings(self : Smock) -> String {
       is Object(
         {
           "request": Object(
-            { "method": String(meth), "target": String(target), .. }
+            { "method": String(meth), "target": String(target), .. },
           ),
           "status": status,
           "fault": fault,
           ..
-        }
+        },
       ) else {
       fail("unexpected entry: \{entry.stringify()}")
     }

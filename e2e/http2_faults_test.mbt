@@ -18,12 +18,12 @@ async fn fault_journal(smock : Smock) -> String {
       is Object(
         {
           "request": Object(
-            { "method": String(meth), "target": String(target), .. }
+            { "method": String(meth), "target": String(target), .. },
           ),
           "status": status,
           "fault": fault,
           ..
-        }
+        },
       ) else {
       return entry.stringify()
     }
@@ -414,7 +414,7 @@ async fn h2_fault_outcome(raw : RawH2, stream : Int32, path : String) -> String 
     match frame {
       Headers(stream_id~, ..) if stream_id == stream => headers = true
       Data(stream_id~, data~, end_stream~, ..) if stream_id == stream => {
-        body.write_bytes(data)
+        body.write_bytesview(data)
         if end_stream {
           return @utf8.decode_lossy(body.to_bytes())
         }

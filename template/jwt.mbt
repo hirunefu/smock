@@ -116,7 +116,7 @@ fn jwt_object(part : StringView) -> Json? {
   let text = @utf8.decode(base64_decoded(part, true, length)) catch {
     _ => return None
   }
-  try @json.parse(text) catch {
+  try parse_json(text) catch {
     _ => None
   } noraise {
     Object(_) as object => Some(object)

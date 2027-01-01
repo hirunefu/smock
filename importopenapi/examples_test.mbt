@@ -211,7 +211,7 @@ fn selectors_of(
           "request": Object(request),
           "response": Object({ "status": Number(status, ..), .. } as response),
           ..
-        }
+        },
       ) else {
       fail("unexpected Stub: \{stub.stringify()}")
     }

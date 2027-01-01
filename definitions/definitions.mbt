@@ -274,10 +274,10 @@ pub fn validate(
 
 ///|
 /// A definition set that `validate` found valid, not yet a snapshot.
-pub struct ValidSet {
+struct ValidSet {
   /// What validating the set's files gathered: its Mocks, Stubs, Hosts and
   /// Data buckets.
-  priv reader : Reader
+  reader : Reader
 }
 
 ///|
@@ -400,18 +400,18 @@ pub fn DefinitionSet::digest(self : DefinitionSet) -> String {
 /// time: each step hashes a bounded number of bytes. A caller that serves
 /// requests meanwhile, such as a reload, can then let them be answered
 /// between steps, however large the files are.
-pub struct Digester {
+struct Digester {
   /// The SHA-256 of what was hashed so far.
-  priv hasher : Sha256
+  hasher : Sha256
   /// What there is to hash, in order: for each file, the head of its frame
   /// (its kind, its name and the length of its bytes), then its bytes,
   /// which are hashed where they are, not copied.
-  priv pieces : Array[BytesView]
+  pieces : Array[BytesView]
   /// The piece being hashed, and how many of its bytes are hashed.
-  priv mut piece : Int32
-  priv mut offset : Int32
+  mut piece : Int32
+  mut offset : Int32
   /// The digest, once every piece is hashed.
-  priv mut digest : String?
+  mut digest : String?
 }
 
 ///|
@@ -432,7 +432,7 @@ pub fn DefinitionSet::digester(self : DefinitionSet) -> Digester {
       let head = @buffer.Buffer()
       head.write_byte(kind.0)
       head.write_uint64_be(entry.0.length().to_uint64())
-      head.write_bytes(entry.0)
+      head.write_bytesview(entry.0)
       head.write_uint64_be(entry.1.length().to_uint64())
       pieces.push(head.to_bytes())
       pieces.push(entry.1)

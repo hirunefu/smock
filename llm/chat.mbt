@@ -231,7 +231,7 @@ fn ChatChunks::chunk(
   // The head and the delta can be long; the rest takes at most 84 code
   // units.
   let out = StringBuilder(
-    size_hint=room(
+    capacity=room(
       self.head.length(),
       more=delta.length(),
       fixed=choice.length() +

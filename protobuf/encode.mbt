@@ -30,6 +30,9 @@ pub impl Show for EncodeError with fn output(self, logger) {
 }
 
 ///|
+pub extend EncodeError with Show::{to_string}
+
+///|
 /// A JSON value that is not a value of the type it is encoded as. The
 /// caller says why, since it knows where the value is.
 priv suberror Unfit
@@ -401,7 +404,7 @@ fn DescriptorSet::write_value(
       if field.type_ is Group {
         // A group is delimited by its start and end tags, not a length.
         writer.tag(field.number, StartGroup)
-        writer.out.write_bytes(message)
+        writer.out.write_bytesview(message)
         writer.tag(field.number, EndGroup)
       } else {
         writer.tag(field.number, Len)
@@ -1231,7 +1234,8 @@ fn base64_octets(text : String) -> Bytes raise Unfit {
   if length % 4 == 1 {
     raise Unfit
   }
-  let out = @buffer.Buffer(size_hint=length * 3 / 4)
+  // Three octets for each four characters. `length * 3` could overflow.
+  let out = @buffer.Buffer(capacity=length - (length + 3) / 4)
   let mut bits = 0
   let mut held = 0
   for i in 0..<length {

@@ -5,11 +5,11 @@
 /// Matching never backtracks: it runs every possible way through the pattern
 /// in lockstep, one input character at a time, so its time grows linearly
 /// with the length of the input whatever the pattern is.
-pub struct Regex {
+struct Regex {
   /// The compiled program.
-  priv insts : FixedArray[Inst]
+  insts : FixedArray[Inst]
   /// The DFA that `full_match` builds from the program as inputs need it.
-  priv mut dfa : DfaSlot
+  mut dfa : DfaSlot
 }
 
 ///|
@@ -54,6 +54,9 @@ pub impl Show for CompileError with fn output(self, logger) {
   let CompileError(position~, message~) = self
   logger.write_string("position \{position}: \{message}")
 }
+
+///|
+pub extend CompileError with Show::{to_string}
 
 ///|
 /// Compiles `pattern`, written in smock's RE2 subset (see the module's

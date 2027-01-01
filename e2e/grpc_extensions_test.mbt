@@ -103,7 +103,7 @@ async test "the ticket's example: an Order with shop.priority set to 3 is journa
       let (_, journal) = smock.journal()
       guard journal
         is Object(
-          { "entries": [_, _, Object({ "nearMiss": near_miss, .. })], .. }
+          { "entries": [_, _, Object({ "nearMiss": near_miss, .. })], .. },
         ) else {
         fail("not three entries: \{journal.stringify()}")
       }

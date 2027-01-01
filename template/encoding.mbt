@@ -180,7 +180,7 @@ fn base64_encoded(
   let length = if url { (n * 4L + 2L) / 3L } else { (n + 2L) / 3L * 4L }
   check_result(name, length, at)
   let alphabet = if url { base64url_alphabet } else { base64_alphabet }
-  let out = StringBuilder(size_hint=length.to_int())
+  let out = StringBuilder(capacity=length.to_int())
   let mut i = 0
   while i + 2 < bytes.length() {
     let group = (bytes[i].to_int() << 16) |
@@ -295,7 +295,7 @@ fn base64_length(text : StringView, url : Bool) -> Int32 raise NotDecodable {
 /// The `length` bytes that `text`, which `base64_length` has checked,
 /// decodes to, in base64, or in base64url.
 fn base64_decoded(text : StringView, url : Bool, length : Int32) -> Bytes {
-  let out = @buffer.Buffer(size_hint=length)
+  let out = @buffer.Buffer(capacity=length)
   let mut group = 0
   let mut count = 0
   for c in text {
@@ -349,7 +349,7 @@ fn percent_encoded(
     length += if is_unreserved(b) { 1L } else { 3L }
   }
   check_result(name, length, at)
-  let out = StringBuilder(size_hint=length.to_int())
+  let out = StringBuilder(capacity=length.to_int())
   write_percent_encoded(out, bytes)
   out.to_string()
 }
@@ -430,7 +430,7 @@ fn percent_length(text : StringView) -> Int32 raise NotDecodable {
 /// The `length` bytes that `text`, which `percent_length` has checked,
 /// decodes to.
 fn percent_decoded(text : StringView, length : Int32) -> Bytes {
-  let out = @buffer.Buffer(size_hint=length)
+  let out = @buffer.Buffer(capacity=length)
   let mut pending = 0
   let mut value = 0
   for c in text {

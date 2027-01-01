@@ -100,7 +100,7 @@ async fn Smock::statuses(self : Smock, count : Int32) -> String {
       for entry in entries {
         guard entry
           is Object(
-            { "stub": stub, "status": status, "grpcStatus": grpc_status, .. }
+            { "stub": stub, "status": status, "grpcStatus": grpc_status, .. },
           ) else {
           fail("not a gRPC call's entry: \{entry.stringify()}")
         }

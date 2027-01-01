@@ -73,7 +73,7 @@ pub fn first_duplicate_key(text : String) -> String? {
         if names.contains(name) {
           return Some(pointer)
         }
-        names.add(name)
+        names.insert(name)
         object.next_value = pointer
       }
       i = end + 1

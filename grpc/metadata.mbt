@@ -92,7 +92,7 @@ pub fn unpadded_elements(value : String) -> String {
     }
   }
   guard padded else { return value }
-  let out = StringBuilder(size_hint=n)
+  let out = StringBuilder(capacity=n)
   // The start of the element being read, and the end of its characters
   // before any padding.
   let mut start = 0

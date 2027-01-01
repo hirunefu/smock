@@ -92,10 +92,10 @@ async fn read_mix(file~ : String = "bench/requests.json") -> Array[MixRequest] {
               "stub": String(stub),
               "viaDefault": via_default,
               ..
-            } as expect
+            } as expect,
           ),
           ..
-        }
+        },
       ) else {
       fail("a request of the mix lacks a field: \{request.stringify()}")
     }
@@ -202,7 +202,7 @@ fn without_version(entry : Json) -> Json {
               for header in headers {
                 guard header
                   is Object(
-                    { "name": String(header_name), "value": header_value, .. }
+                    { "name": String(header_name), "value": header_value, .. },
                   ) else {
                   lowered.push(header)
                   continue
@@ -288,7 +288,7 @@ async test "bench/each request of the mix gets its status from the Stub and the 
                   "status": status,
                   "viaDefault": via_default,
                   ..
-                }
+                },
               ) else {
               return Json::string("an entry without mock, stub or status")
             }
@@ -505,10 +505,10 @@ async test "bench/in the Scenario variant, each request of the mix gets its stat
                         "from": String(from),
                         "to": String(to),
                         ..
-                      }
+                      },
                     ),
                     ..
-                  }
+                  },
                 ) else {
                 return Json::string("no move: \{entry.stringify()}")
               }
@@ -612,7 +612,7 @@ async test "bench/in the CRUD variant, each request of its mix gets its status f
                   "crud": crud,
                   "dataWritten": Array(written),
                   ..
-                }
+                },
               ) else {
               return Json::string(
                 "an entry without a member: \{entry.stringify()}",
@@ -785,13 +785,13 @@ async test "bench/in the gRPC variant, each call of its mix gets its gRPC status
             "request": Object(
               {
                 "body": Object(
-                  { "data": String(data), "size": size, "truncated": False, .. }
+                  { "data": String(data), "size": size, "truncated": False, .. },
                 ),
                 ..
-              }
+              },
             ),
             ..
-          }
+          },
         ) else {
         fail("\{request.name}: an entry without a member: \{entry.stringify()}")
       }

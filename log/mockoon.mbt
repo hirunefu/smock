@@ -13,7 +13,7 @@
 /// `{"app":"smock",`. The server builds it once per Mock, when a definition
 /// set loads, and every line about the Mock starts with it.
 pub fn mockoon_prefix(mock : String?) -> String {
-  let out = StringBuilder(size_hint=40)
+  let out = StringBuilder(capacity=40)
   out.write_string("{\"app\":")
   write_json_string(out, app_name, 0, app_name.length())
   out.write_char(',')
@@ -160,9 +160,7 @@ pub fn serving_error_line(
 /// is `line_hint` of the two, added in Int64, so that no sum of lengths
 /// wraps.
 fn line_start(prefix : String, room : Int64) -> StringBuilder {
-  let out = StringBuilder(
-    size_hint=line_hint(prefix.length().to_int64() + room),
-  )
+  let out = StringBuilder(capacity=line_hint(prefix.length().to_int64() + room))
   out.write_string(prefix)
   out
 }

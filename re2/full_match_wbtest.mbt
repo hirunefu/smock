@@ -399,7 +399,7 @@ fn Case::text(self : Case) -> String {
 fn joined(input : Array[Bytes]) -> Bytes {
   let out = @buffer.Buffer()
   for piece in input {
-    out.write_bytes(piece)
+    out.write_bytesview(piece)
   }
   out.to_bytes()
 }
@@ -1273,8 +1273,8 @@ fn small_inputs(length : Int32) -> Array[Bytes] {
     for i in from..<to {
       for character in small_characters {
         let out = @buffer.Buffer()
-        out.write_bytes(inputs[i])
-        out.write_bytes(character)
+        out.write_bytesview(inputs[i])
+        out.write_bytesview(character)
         inputs.push(out.to_bytes())
       }
     }

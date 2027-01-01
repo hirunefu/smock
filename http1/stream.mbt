@@ -46,9 +46,9 @@
 ///     request~,
 ///   )
 ///   let out = @buffer.Buffer()
-///   out.write_bytes(response.head())
-///   out.write_bytes(response.part(@http1.encode_sse_event("hi")))
-///   out.write_bytes(response.end())
+///   out.write_bytesview(response.head())
+///   out.write_bytesview(response.part(@http1.encode_sse_event("hi")))
+///   out.write_bytesview(response.end())
 ///   inspect(
 ///     @utf8.decode_lossy(out.to_bytes()),
 ///     content="HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\na\r\ndata: hi\n\n\r\n0\r\n\r\n",
@@ -56,11 +56,11 @@
 ///   inspect(response.keeps_open(), content="true")
 /// }
 /// ```
-pub struct ResponseStream {
-  priv head : Bytes
+struct ResponseStream {
+  head : Bytes
   /// How the parts of the body are written.
-  priv body : BodyEnd
-  priv keep_open : Bool
+  body : BodyEnd
+  keep_open : Bool
 }
 
 ///|
@@ -98,18 +98,18 @@ pub fn ResponseStream::ResponseStream(
     Chunked
   }
   let keep_open = keeps_open(request?, close=close || framing is UntilClose)
-  let out = @buffer.Buffer(size_hint=128)
+  let out = @buffer.Buffer(capacity=128)
   write_status_and_headers(out, status, headers)
   if date is Some(date) && !gives_date(headers) {
-    out.write_bytes(b"Date: ")
+    out.write_bytesview(b"Date: ")
     out.write_string_utf8(date)
-    out.write_bytes(b"\r\n")
+    out.write_bytesview(b"\r\n")
   }
   write_connection(out, keep_open, request)
   if framing is Chunked {
-    out.write_bytes(b"Transfer-Encoding: chunked\r\n")
+    out.write_bytesview(b"Transfer-Encoding: chunked\r\n")
   }
-  out.write_bytes(b"\r\n")
+  out.write_bytesview(b"\r\n")
   let body = if writes_body(status, request) { framing } else { NoBody }
   { head: out.to_bytes(), body, keep_open, }
 }
@@ -148,11 +148,11 @@ pub fn ResponseStream::part(self : ResponseStream, data : BytesView) -> Bytes {
     _ if data.is_empty() => b""
     NoBody => b""
     Chunked => {
-      let out = @buffer.Buffer(size_hint=data.length() + 12)
+      let out = @buffer.Buffer(capacity=data.length() + 12)
       out.write_string_utf8(data.length().to_string(radix=16))
-      out.write_bytes(b"\r\n")
-      out.write_bytes(data)
-      out.write_bytes(b"\r\n")
+      out.write_bytesview(b"\r\n")
+      out.write_bytesview(data)
+      out.write_bytesview(b"\r\n")
       out.to_bytes()
     }
     UntilClose => data.to_owned()

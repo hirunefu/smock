@@ -27,7 +27,7 @@
 /// }
 /// ```
 pub fn encode_sse_event(data : String, event? : String, id? : String) -> Bytes {
-  let out = @buffer.Buffer(size_hint=data.length() + 16)
+  let out = @buffer.Buffer(capacity=data.length() + 16)
   if event is Some(event) {
     write_field(out, "event", event)
   }
@@ -37,7 +37,7 @@ pub fn encode_sse_event(data : String, event? : String, id? : String) -> Bytes {
   for line in lines(data) {
     write_field(out, "data", line)
   }
-  out.write_bytes(b"\n")
+  out.write_bytesview(b"\n")
   out.to_bytes()
 }
 

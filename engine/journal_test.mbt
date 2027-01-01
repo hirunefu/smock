@@ -769,7 +769,7 @@ test "a body over the body limit is truncated, at the start of a UTF-8 sequence 
   for entry in entries {
     guard entry
       is Object(
-        { "request": Object({ "version": version, "body": body, .. }), .. }
+        { "request": Object({ "version": version, "body": body, .. }), .. },
       ) else {
       fail("no request")
     }
@@ -1535,7 +1535,7 @@ test "an entry and its Near miss say whether the Stub comes from a Definition fi
               "request": Object({ "target": target, .. }),
               "nearMiss": near_miss,
               ..
-            } as members
+            } as members,
           ) else {
           return entry
         }
@@ -1596,7 +1596,7 @@ fn paged(fetch : (Int64?) -> Json raise) -> String raise {
             "seq": Number(seq, ..),
             "request": Object({ "target": String(target), .. }),
             ..
-          }
+          },
         ) else {
         fail("an entry without a sequence number: \{entry.stringify()}")
       }
@@ -1694,11 +1694,11 @@ fn Harness::moves(self : Harness, session : String?) -> String raise {
       is Object(
         {
           "request": Object(
-            { "method": String(meth), "target": String(target), .. }
+            { "method": String(meth), "target": String(target), .. },
           ),
           "scenario": scenario,
           ..
-        }
+        },
       ) else {
       fail("an entry has a request and a scenario member")
     }

@@ -165,7 +165,7 @@ fn Chunks::decode(
       }
       Data => {
         let take = if self.size < end - i { self.size } else { end - i }
-        self.body.write_bytes(buf.unsafe_reinterpret_as_bytes()[i:i + take])
+        self.body.write_bytesview(buf.unsafe_reinterpret_as_bytes()[i:i + take])
         self.size -= take
         i += take
         if self.size == 0 {

@@ -212,7 +212,7 @@ fn Conversion::referenced_document(
     return Some((None, Json::object(self.document.top)))
   }
   guard self.documents.numbers.get(name) is Some(number) else {
-    self.needed.add(name)
+    self.needed.insert(name)
     return None
   }
   let given = self.documents.others[number]

@@ -16,7 +16,6 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/int",
   "moonbitlang/core/int64",
-  "moonbitlang/core/json",
   "moonbitlang/core/math",
 }
 
@@ -26,10 +25,12 @@ import {
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/json",
   "moonbitlang/core/random",
 } for "test"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonbitlang/core/random",
 } for "wbtest"

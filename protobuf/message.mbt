@@ -1438,15 +1438,15 @@ fn repaired_length(octets : BytesView) -> Int32 {
 /// `octets`, which are not UTF-8, as UTF-8, with U+FFFD for each maximal
 /// subpart that is not, as smock reads header values.
 fn repaired(octets : BytesView) -> BytesView {
-  let out = @buffer.Buffer(size_hint=repaired_length(octets))
+  let out = @buffer.Buffer(capacity=repaired_length(octets))
   let mut i = 0
   while i < octets.length() {
     let sequence = utf8_sequence(octets, i)
     if sequence > 0 {
-      out.write_bytes(octets[i:i + sequence])
+      out.write_bytesview(octets[i:i + sequence])
       i += sequence
     } else {
-      out.write_bytes(b"\xef\xbf\xbd")
+      out.write_bytesview(b"\xef\xbf\xbd")
       i -= sequence
     }
   }

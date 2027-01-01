@@ -57,7 +57,8 @@ A `json` condition is a subset match:
   number with the same exponent. Any other number with a fraction or an
   exponent is compared as closely as a 64-bit float holds it.
 
-A body that does not parse as JSON never meets a `json` condition.
+A body that does not parse as JSON never meets a `json` condition, nor
+does one whose arrays and objects nest deeper than 1024 levels.
 
 In a gRPC Stub's `json` condition, a key that names a field of the message
 is that field, even `pattern` or a key that starts with `$`: it never makes

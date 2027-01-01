@@ -314,11 +314,15 @@ async fn Admin::handle(self : Admin, request : @http1.Request) -> Reply {
     return self.not_started()
   }
   let body = if route.takes_body && request.body.length() > 0 {
-    let parsed = try @json.parse(@utf8.decode(request.body)) catch {
-      @utf8.Malformed(_) => Err("it is not UTF-8")
-      err => Err(err.to_string())
+    let parsed = try @utf8.decode(request.body) catch {
+      _ => Err("it is not UTF-8")
     } noraise {
-      json => Ok(json)
+      text =>
+        try @template.parse_json(text) catch {
+          err => Err(err.to_string())
+        } noraise {
+          json => Ok(json)
+        }
     }
     match parsed {
       Ok(json) => Some(json)

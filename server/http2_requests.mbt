@@ -287,12 +287,12 @@ fn H2Request::received(self : H2Request) -> Int32 {
 /// Adds `data`, the next DATA octets of the stream, to the body.
 fn H2Request::receive(self : H2Request, data : Bytes) -> Unit {
   match self.parts {
-    Some(parts) => parts.write_bytes(data)
+    Some(parts) => parts.write_bytesview(data)
     None if self.body.length() == 0 => self.body = data
     None => {
-      let parts = @buffer.Buffer(size_hint=self.body.length() + data.length())
-      parts.write_bytes(self.body)
-      parts.write_bytes(data)
+      let parts = @buffer.Buffer(capacity=self.body.length() + data.length())
+      parts.write_bytesview(self.body)
+      parts.write_bytesview(data)
       self.parts = Some(parts)
       self.body = b""
     }

@@ -32,10 +32,11 @@ async fn read_admin_token(
       )
     (None, Some(token)) => Some(token)
     (Some(file), None) => {
-      let text = @fs.read_file(file).text() catch {
-        err =>
+      let text = match read_text_file(file) {
+        Ok(text) => text
+        Err(reason) =>
           return refuse(
-            "cannot read the token file \{file.escape()}: \{read_failure(err)}",
+            "cannot read the token file \{file.escape()}: \{reason}",
           )
       }
       match text.trim() {

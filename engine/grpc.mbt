@@ -330,7 +330,7 @@ fn CalledMethod::reply(
 ///
 /// Raises `EncodeError`, at the JSON Pointer of the value at fault, when the
 /// message does not fit the type, and at the whole message when it nests
-/// deeper than 1024 levels, the most the JSON parser reads: smock wrote the
+/// deeper than 1024 levels, the most `parse_json` reads: smock wrote the
 /// JSON, so nothing else keeps it from being read.
 fn CalledMethod::encode_message(
   self : CalledMethod,
@@ -344,7 +344,7 @@ fn CalledMethod::encode_message(
   if json.length() == 0 {
     return b""
   }
-  let value = @json.parse(@utf8.decode(json)) catch {
+  let value = @template.parse_json(@utf8.decode(json)) catch {
     _ =>
       raise EncodeError(
         pointer="",
@@ -490,7 +490,7 @@ fn SampleRequest::call_request(
   let json = if self.body == "" {
     Json::object(Map([]))
   } else {
-    @json.parse(self.body) catch {
+    @template.parse_json(self.body) catch {
       _ => raise refused("", "is not JSON")
     }
   }

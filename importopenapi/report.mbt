@@ -60,7 +60,9 @@ fn Report::warning(
 ///|
 /// Adds `problem`, and returns whether it was not reported already.
 fn Report::add(self : Report, problem : Problem) -> Bool {
-  guard self.reported.add_and_check(problem.to_string()) else { return false }
+  guard self.reported.insert_and_check(problem.to_string()) else {
+    return false
+  }
   self.problems.push(problem)
   true
 }
@@ -131,7 +133,7 @@ fn Report::document_error(
   message : String,
 ) -> Unit {
   let problem = Error({ file, pointer, message, })
-  guard self.reported.add_and_check(problem.to_string()) else { return }
+  guard self.reported.insert_and_check(problem.to_string()) else { return }
   self.problems.insert(self.document_end, problem)
   self.document_end += 1
   self.errors += 1

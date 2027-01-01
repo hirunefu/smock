@@ -115,7 +115,7 @@ fn form_decode(bytes : BytesView) -> String {
   if plain {
     return @utf8.decode_lossy(bytes)
   }
-  let decoded = StringBuilder(size_hint=bytes.length())
+  let decoded = StringBuilder(capacity=bytes.length())
   let mut i = 0
   while i < bytes.length() {
     let c = form_char(bytes, i)
@@ -141,7 +141,7 @@ fn form_utf8(bytes : BytesView) -> BytesView {
   if plain {
     return bytes
   }
-  let decoded = @buffer.Buffer(size_hint=bytes.length())
+  let decoded = @buffer.Buffer(capacity=bytes.length())
   let mut i = 0
   while i < bytes.length() {
     let c = form_char(bytes, i)

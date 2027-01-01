@@ -18,10 +18,10 @@ priv struct Writer {
 fn Writer::Writer(item_comments : Map[String, Array[String]]) -> Writer {
   let commented = @set.Set([])
   for pointer, _ in item_comments {
-    commented.add(pointer)
+    commented.insert(pointer)
     for i in 1..<pointer.length() {
       if pointer.unsafe_get(i) == '/' {
-        commented.add(pointer[:i].to_owned())
+        commented.insert(pointer[:i].to_owned())
       }
     }
   }
@@ -236,7 +236,7 @@ fn Writer::item(
 ) -> Unit raise WriteError {
   if self.item_comment(pointer) is Some(lines) {
     self.comment(lines, indent)
-    self.used.add(pointer.unwrap())
+    self.used.insert(pointer.unwrap())
   }
   if !inline {
     self.indent(indent)

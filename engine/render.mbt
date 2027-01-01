@@ -287,6 +287,9 @@ pub impl ToJson for RenderedWrite with fn to_json(self) {
 }
 
 ///|
+pub extend RenderedWrite with ToJson::{to_json}
+
+///|
 /// Why a Stub cannot be rendered.
 #derive(Debug)
 pub suberror RenderFailure {
@@ -304,7 +307,7 @@ pub suberror RenderFailure {
   InvalidSampleData(
     bucket~ : String,
     key~ : String,
-    problems~ : Array[@definitions.KeyedProblem]
+    problems~ : Array[@definitions.KeyedProblem],
   )
   /// The sample request, with the method `meth` and the path `path`, asks
   /// nothing of the CRUD Stub `stub`, whose path is `crud_path`: it fits
@@ -313,7 +316,7 @@ pub suberror RenderFailure {
     stub~ : String,
     crud_path~ : String,
     meth~ : String,
-    path~ : String
+    path~ : String,
   )
   /// The sample request's body is not a message of `input`, the full name
   /// of the input type of the method of the gRPC Stub `stub`, as JSON, in
@@ -322,7 +325,7 @@ pub suberror RenderFailure {
   InvalidSampleMessage(
     stub~ : String,
     input~ : String,
-    problems~ : Array[@definitions.Diagnostic]
+    problems~ : Array[@definitions.Diagnostic],
   )
 }
 
@@ -665,6 +668,9 @@ pub impl ToJson for Rendering with fn to_json(self) {
     "failed": Json::array(self.failed.map(failed => ToJson::to_json(failed))),
   }
 }
+
+///|
+pub extend Rendering with ToJson::{to_json}
 
 ///|
 /// `fields`, header fields or metadata, as the Admin API document writes

@@ -4,9 +4,9 @@
 
 ///|
 /// A set of metrics, rendered together in the Prometheus text format.
-pub struct Registry {
+struct Registry {
   /// The metrics, in the order they were registered.
-  priv families : Array[Family]
+  families : Array[Family]
 }
 
 ///|
@@ -50,14 +50,14 @@ pub fn Registry::Registry() -> Registry {
 
 ///|
 /// A counter: a value that only goes up, such as a number of requests.
-pub struct Counter {
-  priv family : Family
+struct Counter {
+  family : Family
 }
 
 ///|
 /// The series of a counter for one set of label values.
-pub struct CounterSeries {
-  priv series : Series
+struct CounterSeries {
+  series : Series
 }
 
 ///|
@@ -106,14 +106,14 @@ pub fn CounterSeries::advance_to(self : CounterSeries, total : Double) -> Unit {
 ///|
 /// A gauge: a value that goes up and down, such as a number of entries
 /// held.
-pub struct Gauge {
-  priv family : Family
+struct Gauge {
+  family : Family
 }
 
 ///|
 /// The series of a gauge for one set of label values.
-pub struct GaugeSeries {
-  priv series : Series
+struct GaugeSeries {
+  series : Series
 }
 
 ///|
@@ -150,16 +150,16 @@ pub fn GaugeSeries::add(self : GaugeSeries, delta : Double) -> Unit {
 ///|
 /// A histogram: observations, such as durations, counted in buckets, with
 /// their sum and their count.
-pub struct Histogram {
-  priv family : Family
-  priv bounds : Array[Double]
+struct Histogram {
+  family : Family
+  bounds : Array[Double]
 }
 
 ///|
 /// The series of a histogram for one set of label values.
-pub struct HistogramSeries {
-  priv series : Series
-  priv bounds : Array[Double]
+struct HistogramSeries {
+  series : Series
+  bounds : Array[Double]
 }
 
 ///|

@@ -15,7 +15,9 @@
 async fn collections_message(names : Array[String]) -> Bytes {
   let out = @buffer.Buffer()
   for name in names {
-    out.write_bytes(@fs.read_file("\{collections_dir}/\{name}.binpb").binary())
+    out.write_bytesview(
+      @fs.read_file("\{collections_dir}/\{name}.binpb").binary(),
+    )
   }
   framed(out.to_bytes())
 }

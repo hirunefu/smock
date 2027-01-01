@@ -11,10 +11,10 @@
 ///   inspect(dates.at(784111777000L), content="Sun, 06 Nov 1994 08:49:37 GMT")
 /// }
 /// ```
-pub struct DateCache {
+struct DateCache {
   /// The second of `value`, in seconds since the epoch.
-  priv mut second : Int64
-  priv mut value : String
+  mut second : Int64
+  mut value : String
 }
 
 ///|
@@ -60,7 +60,7 @@ fn http_date(seconds : Int64) -> String {
   let year = yoe + era * 400L + (if month <= 2L { 1L } else { 0L })
   // 1970-01-01 was a Thursday.
   let weekday = (days + 4L - floor_div(days + 4L, 7L) * 7L).to_int()
-  let out = StringBuilder(size_hint=29)
+  let out = StringBuilder(capacity=29)
   out.write_string(weekday_names[weekday])
   out.write_string(", ")
   write_padded(out, day, 2)

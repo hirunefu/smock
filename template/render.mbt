@@ -43,40 +43,40 @@ priv enum ParsedBody {
 /// Variable: the request, the time, the random source of the helpers, the
 /// Variables it reads, and what the rendering has used of its bounds so
 /// far.
-pub struct Context {
-  priv input : Input
+struct Context {
+  input : Input
   /// The time of the request, in milliseconds since the Unix epoch.
-  priv now : Int64
+  now : Int64
   /// The delays of the events rendered so far, in milliseconds.
-  priv mut elapsed : Int64
+  mut elapsed : Int64
   /// What the helpers draw from: the request's helper generator, which
   /// every rendering for the request shares.
-  priv rand : @prng.Generator
+  rand : @prng.Generator
   /// The loop iterations run so far.
-  priv mut iterations : Int32
+  mut iterations : Int32
   /// The bytes of body or events rendered so far.
-  priv mut output : Int32
-  priv mut body : ParsedBody
+  mut output : Int32
+  mut body : ParsedBody
   /// The request's cookies, by name, once a template has read one.
-  priv mut cookies : Map[String, Array[String]]?
+  mut cookies : Map[String, Array[String]]?
   /// The Variables of the request's Mock and Session that `vars.NAME`
   /// reads, by name, or `None` when there are none. The rendering never
   /// changes them.
-  priv vars : Map[String, Json]?
+  vars : Map[String, Json]?
   /// The initial values of the Data buckets of the Stub's Mock that
   /// `data.NAME` reads, by name, or `None` when there are none. The
   /// rendering never changes them.
-  priv data : Map[String, Json]?
+  data : Map[String, Json]?
   /// The copies of those buckets that the request's Session holds, by name,
   /// which `data.NAME` reads in place of their initial values, or `None`
   /// when it holds none. A copy of a bucket that `data` does not name is
   /// never read. The rendering never changes them.
-  priv copies : Map[String, Json]?
+  copies : Map[String, Json]?
   /// Whether the rendering is of a Variable's value rather than of a
   /// response, as the messages about its bounds say.
-  priv mut of_value : Bool
+  mut of_value : Bool
   /// Whether the output is bounded: that of values as written is not.
-  priv bounded : Bool
+  bounded : Bool
 }
 
 ///|
@@ -507,7 +507,7 @@ fn Context::parsed_body(self : Context) -> Json? {
     NotJson => return None
     NotParsed => ()
   }
-  self.body = try @json.parse(@utf8.decode(self.input.body)) catch {
+  self.body = try parse_json(@utf8.decode(self.input.body)) catch {
     _ => NotJson
   } noraise {
     json => Parsed(json)

@@ -12,10 +12,10 @@ test "a connection's header fields decode as each request's would alone, fields 
     "GET /b HTTP/1.1\r\nhost: a.example\r\nAccept: */*\r\n\r\n"
   let bytes = @buffer.Buffer()
   bytes.write_string_utf8(stream)
-  bytes.write_bytes(
+  bytes.write_bytesview(
     b"GET /c HTTP/1.1\r\nHost: a.example\r\nX-Raw: \xff\xfe\r\n\r\n",
   )
-  bytes.write_bytes(
+  bytes.write_bytesview(
     b"GET /c HTTP/1.1\r\nHost: a.example\r\nX-Raw: \xff\xfe\r\n\r\n",
   )
   let parser = @http1.Parser()
@@ -135,13 +135,13 @@ test "a connection holds at most one request's worth of header fields, however i
   let mut most = 0
   for k = 98; k >= 0; k = k - 1 {
     let head = @buffer.Buffer()
-    head.write_bytes(b"GET / HTTP/1.1\r\nHost: a\r\n")
+    head.write_bytesview(b"GET / HTTP/1.1\r\nHost: a\r\n")
     for _ in 0..<k {
-      head.write_bytes(b"A:\r\n")
+      head.write_bytesview(b"A:\r\n")
     }
-    head.write_bytes(b"B:")
-    head.write_bytes(Bytes::make(16353 - 4 * k, b'x'))
-    head.write_bytes(b"\r\n\r\n")
+    head.write_bytesview(b"B:")
+    head.write_bytesview(Bytes::make(16353 - 4 * k, b'x'))
+    head.write_bytesview(b"\r\n\r\n")
     let _ = headers.of(parsed(head.to_bytes()))
     if k == 98 {
       fields = headers.fields[:]

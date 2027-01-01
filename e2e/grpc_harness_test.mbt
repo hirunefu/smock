@@ -18,13 +18,13 @@ let hello_reply_path : String = "fixtures/protobuf/helloworld/hello-reply.binpb"
 /// length in 4 octets, big-endian, then its octets.
 fn framed(message : Bytes) -> Bytes {
   let n = message.length()
-  let out = @buffer.Buffer(size_hint=n + 5)
+  let out = @buffer.Buffer(capacity=n + 5)
   out.write_byte(b'\x00')
   out.write_byte((n >> 24).to_byte())
   out.write_byte((n >> 16).to_byte())
   out.write_byte((n >> 8).to_byte())
   out.write_byte(n.to_byte())
-  out.write_bytes(message)
+  out.write_bytesview(message)
   out.to_bytes()
 }
 
@@ -428,13 +428,13 @@ async fn calls_journaled(smock : Smock) -> String {
               "target": String(target),
               "body": Object({ "data": data, "size": size, .. }),
               ..
-            }
+            },
           ),
           "status": status,
           "grpcStatus": grpc_status,
           "nearMiss": near_miss,
           ..
-        }
+        },
       ) else {
       fail("not a gRPC call's entry: \{entry.stringify()}")
     }
@@ -502,10 +502,10 @@ async fn Smock::bodies(self : Smock) -> String {
         {
           "stub": stub,
           "request": Object(
-            { "body": Object({ "data": String(data), .. }), .. }
+            { "body": Object({ "data": String(data), .. }), .. },
           ),
           ..
-        }
+        },
       ) else {
       fail("not an entry: \{entry.stringify()}")
     }
@@ -535,10 +535,10 @@ async fn answered_by(smock : Smock) -> String {
           "stub": stub,
           "grpcStatus": grpc_status,
           "request": Object(
-            { "body": Object({ "data": data, "size": size, .. }), .. }
+            { "body": Object({ "data": data, "size": size, .. }), .. },
           ),
           ..
-        }
+        },
       ) else {
       fail("not an entry: \{entry.stringify()}")
     }

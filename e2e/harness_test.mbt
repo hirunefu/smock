@@ -1062,7 +1062,7 @@ async fn received_until_end(
       let more = conn.read_some() catch { _ => None }
       guard more is Some(bytes) else { break }
       last = @async.now() - since
-      received.write_bytes(bytes)
+      received.write_bytesview(bytes)
     }
   })
   guard result is Some(_) else { fail("the connection stayed open") }
@@ -1374,7 +1374,7 @@ async fn read_to_end(conn : Conn) -> String {
   let received = @buffer.Buffer()
   let result = @async.with_timeout_opt(patience_ms, () => {
     while conn.read_some() is Some(bytes) {
-      received.write_bytes(bytes)
+      received.write_bytesview(bytes)
     }
   })
   guard result is Some(_) else { fail("the connection stayed open") }
@@ -1412,7 +1412,7 @@ async fn sent_until_end(conn : Conn, within~ : Int32) -> (Bytes, String) {
         err => break "an error: \{err}"
       }
       guard bytes is Some(bytes) else { break "a FIN" }
-      received.write_bytes(bytes)
+      received.write_bytesview(bytes)
     }
   })
   (received.to_bytes(), ending.unwrap_or("nothing yet: it is still open"))

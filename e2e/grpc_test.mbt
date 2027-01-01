@@ -132,11 +132,11 @@ async test "a gRPC Stub whose template fails gets Trailers-Only INTERNAL templat
           {
             "entries": [
               Object(
-                { "stub": stub, "status": status, "templateError": error, .. }
+                { "stub": stub, "status": status, "templateError": error, .. },
               ),
             ],
             ..
-          }
+          },
         ) else {
         fail("not one entry: \{journal.stringify()}")
       }
@@ -250,7 +250,7 @@ async test "a reply larger than the windows is sent as the client widens them, t
       let reply = client.call("/helloworld.Greeter/SayHello")
       let data = @buffer.Buffer()
       for octets in reply.data {
-        data.write_bytes(octets)
+        data.write_bytesview(octets)
       }
       let data = data.to_bytes()
       // The prefix announces 100,004 octets: the tag of field 1, the
@@ -278,7 +278,7 @@ async test "a reply larger than the windows is sent as the client widens them, t
       let late = @async.now() - start >= 200L
       let same = @buffer.Buffer()
       for octets in delayed.data {
-        same.write_bytes(octets)
+        same.write_bytesview(octets)
       }
       inspect(
         "after its delay: \{late}, the same octets: \{same.to_bytes() == data}, \{delayed.ended}",

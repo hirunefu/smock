@@ -254,7 +254,7 @@ test "each Stub's comment gives the method, the path as written, the response ke
           #|  "/pets": {
           #|    "get": { "summary": "List all pets\nwith paging\nand more", "responses": { "200": {} } },
           #|    "put": { "summary": "\r\nStarts with a line break", "responses": { "204": {} } },
-          #|    "post": { "summary": "  Tab\there, DEL\u007f, NEL\u0085, LS PS , NUL\u0000end\t ", "responses": { "201": {} } },
+          #|    "post": { "summary": "  Tab\there, DEL\u007f, NEL\u0085, LS\u2028PS\u2029, NUL\u0000end\t ", "responses": { "201": {} } },
           #|    "delete": { "summary": "Delete all pets", "deprecated": true, "responses": { "default": {} } },
           #|    "patch": { "summary": "", "deprecated": false, "responses": { "2XX": {} } },
           #|    "options": { "deprecated": true },

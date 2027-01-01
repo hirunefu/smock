@@ -61,7 +61,7 @@ async fn Smock::received_at(self : Smock, path : String) -> Int64 {
     is (
       200,
       Object(
-        { "entries": Array([Object({ "receivedAt": String(at), .. })]), .. }
+        { "entries": Array([Object({ "receivedAt": String(at), .. })]), .. },
       ),
     ) &&
     @log.parse_time(at) is Some(at) else {

@@ -300,7 +300,7 @@ async test "h2c: an HPACK bomb, a block that names a large table entry over and 
         let (block, size) = if fields.length() > 1000 {
           let once = raw.block([..hello, bomb])
           let block = @buffer.Buffer()
-          block.write_bytes(once)
+          block.write_bytesview(once)
           for _ in 1..<(fields.length() - hello.length()) {
             block.write_byte(once[once.length() - 1])
           }

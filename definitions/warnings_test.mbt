@@ -539,7 +539,7 @@ test "a warning is one line, whatever the Stub IDs and file names hold" {
           #|{ "mocks": [{ "name": "m" }],
           #|  "stubs": [
           #|    { "id": "a\nb", "mock": "m", "response": { "status": 200 } },
-          #|    { "id": "c d", "mock": "m", "response": { "status": 200 } } ] }
+          #|    { "id": "c\u2028d", "mock": "m", "response": { "status": 200 } } ] }
         ),
       ),
     ]),
@@ -782,7 +782,7 @@ test "a shadowed Stub that also requires a state no Stub moves to gets both warn
           #|  "stubs": [
           #|    { "id": "any", "mock": "m", "response": { "status": 200 } },
           #|    { "id": "paid", "mock": "m", "request": { "path": "/a" },
-          #|      "scenario": { "name": "check\nout", "requires": "Pa id" },
+          #|      "scenario": { "name": "check\nout", "requires": "Pa\u2028id" },
           #|      "response": { "status": 200 } } ] }
         ),
       ),

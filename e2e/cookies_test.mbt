@@ -77,7 +77,7 @@ async test "over HTTP, cookies from two Cookie lines decide which Stub answers, 
               Object({ "nearMiss": of_parameter, .. }),
             ],
             ..
-          }
+          },
         ) else {
         fail("not two entries with a Near miss: \{unmatched.body}")
       }

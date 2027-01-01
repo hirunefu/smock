@@ -11,7 +11,7 @@
 /// U+FFFD.
 pub fn percent_encode(text : StringView) -> Bytes {
   let n = text.length()
-  let out = @buffer.Buffer(size_hint=n)
+  let out = @buffer.Buffer(capacity=n)
   let mut i = 0
   while i < n {
     let start = i

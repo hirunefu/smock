@@ -739,7 +739,7 @@ test "references in parts the converter does not read are not followed, and a br
     }
     guard json
       is Object(
-        { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+        { "stubs": Array([Object({ "response": Object(response), .. })]), .. },
       ) else {
       return "\{kinds}unexpected file: \{json.stringify()}\n"
     }

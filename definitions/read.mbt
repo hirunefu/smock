@@ -44,7 +44,7 @@ fn parse_file(
       ParseError(pointer~, message~) => return problem(pointer, message)
     }
   } else {
-    let json = @json.parse(text) catch {
+    let json = @template.parse_json(text) catch {
       err => return problem("", "not valid JSON: \{err}")
     }
     if first_duplicate_key(text) is Some(pointer) {
@@ -71,7 +71,7 @@ fn declared_mocks(
     }
     for mock in mocks {
       if mock is Object(mock) && mock.get("name") is Some(String(name)) {
-        names.add(name)
+        names.insert(name)
       }
     }
   }

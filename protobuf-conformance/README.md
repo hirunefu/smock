@@ -27,9 +27,10 @@ answers the runner's requests, each a `ConformanceRequest` of protobuf's
 - A message in protobuf's binary encoding is decoded with
   `decode_canonical_json`. It is answered as that JSON, or encoded again
   with `encode_json`.
-- A message in JSON is read with `@json.parse`, as smock reads the JSON of
-  a gRPC Stub's reply, and encoded with `encode_json`. It is answered in
-  that encoding, or decoded again with `decode_canonical_json`.
+- A message in JSON is read with `@json.parse` and encoded with
+  `encode_json`, as smock does with the JSON of a gRPC Stub's reply, whose
+  nesting it bounds first. It is answered in that encoding, or decoded
+  again with `decode_canonical_json`.
 - A request that gives or asks for JSPB or protobuf's text format, which
   smock does not have, is skipped, and so is a message of a type of an
   editions file, which smock/protobuf does not decode or encode yet.

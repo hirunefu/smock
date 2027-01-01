@@ -88,7 +88,7 @@ priv enum Place {
   Value(
     @protobuf.MessageDescriptor,
     @protobuf.FieldDescriptor,
-    @protobuf.FieldDescriptor
+    @protobuf.FieldDescriptor,
   )
   /// A value that a google.protobuf.Value holds, as a Struct's members
   /// and a ListValue's elements are: any JSON value, whose numbers are

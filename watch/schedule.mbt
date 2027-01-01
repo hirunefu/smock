@@ -18,9 +18,9 @@
 /// (`noted`), with the time `due` was given. That tells whether to check.
 /// At a poll, a glance that notes the same as the one before it can do in
 /// place of the stamp, as `Watch` has it: it tells the schedule `Same`.
-pub struct Schedule {
+struct Schedule {
   /// Whether a change settles, and when the next stamp is due.
-  priv mut phase : Phase
+  mut phase : Phase
 }
 
 ///|

@@ -58,7 +58,7 @@ priv enum Body {
     chunks~ : Array[Chunk],
     last_zeros~ : Int32,
     last_exts~ : Array[Bytes],
-    trailers~ : Array[Field]
+    trailers~ : Array[Field],
   )
 }
 
@@ -108,7 +108,7 @@ fn Written::value(self : Written, field : Field) -> Bytes {
 /// Writes a field line.
 fn write_field(out : @buffer.Buffer, field : Field, value : Bytes) -> Unit {
   out.write_string_utf8("\{field.name}:\{field.before}")
-  out.write_bytes(value)
+  out.write_bytesview(value)
   out.write_string_utf8("\{field.after}\r\n")
 }
 
@@ -119,7 +119,7 @@ fn write_field(out : @buffer.Buffer, field : Field, value : Bytes) -> Unit {
 fn Written::head(self : Written) -> Bytes {
   let out = @buffer.Buffer()
   for _ in 0..<self.empty_lines {
-    out.write_bytes(b"\r\n")
+    out.write_bytesview(b"\r\n")
   }
   let version = match self.version {
     Http10 => "HTTP/1.0"
@@ -129,7 +129,7 @@ fn Written::head(self : Written) -> Bytes {
   for field in self.fields {
     write_field(out, field, self.value(field))
   }
-  out.write_bytes(b"\r\n")
+  out.write_bytesview(b"\r\n")
   out.to_bytes()
 }
 
@@ -139,31 +139,31 @@ fn Written::head(self : Written) -> Bytes {
 /// lines, with a chunked body as section 7.1 writes it.
 fn Written::bytes(self : Written) -> Bytes {
   let out = @buffer.Buffer()
-  out.write_bytes(self.head())
+  out.write_bytesview(self.head())
   match self.body {
     NoBody => ()
-    Length(..) => out.write_bytes(self.content())
+    Length(..) => out.write_bytesview(self.content())
     Chunked(chunks~, last_zeros~, last_exts~, trailers~) => {
       for chunk in chunks {
         let size = chunk.data.length().to_string(radix=16)
         let size = if chunk.upper { size.to_upper() } else { size }
         out.write_string_utf8("0".repeat(chunk.zeros) + size)
         for ext in chunk.exts {
-          out.write_bytes(ext)
+          out.write_bytesview(ext)
         }
-        out.write_bytes(b"\r\n")
-        out.write_bytes(chunk.data)
-        out.write_bytes(b"\r\n")
+        out.write_bytesview(b"\r\n")
+        out.write_bytesview(chunk.data)
+        out.write_bytesview(b"\r\n")
       }
       out.write_string_utf8("0".repeat(last_zeros))
       for ext in last_exts {
-        out.write_bytes(ext)
+        out.write_bytesview(ext)
       }
-      out.write_bytes(b"\r\n")
+      out.write_bytesview(b"\r\n")
       for field in trailers {
         write_field(out, field, field.value)
       }
-      out.write_bytes(b"\r\n")
+      out.write_bytesview(b"\r\n")
     }
   }
   out.to_bytes()
@@ -189,14 +189,14 @@ fn Written::content(self : Written) -> Bytes {
     NoBody => b""
     Length(data~, padding~, ..) => {
       let out = @buffer.Buffer()
-      out.write_bytes(data)
-      out.write_bytes(padding_octets(padding))
+      out.write_bytesview(data)
+      out.write_bytesview(padding_octets(padding))
       out.to_bytes()
     }
     Chunked(chunks~, ..) => {
       let out = @buffer.Buffer()
       for chunk in chunks {
-        out.write_bytes(chunk.data)
+        out.write_bytesview(chunk.data)
       }
       out.to_bytes()
     }
@@ -310,7 +310,7 @@ priv struct Requests {
 fn Requests::stream(self : Requests) -> Bytes {
   let out = @buffer.Buffer()
   for request in self.requests {
-    out.write_bytes(request.bytes())
+    out.write_bytesview(request.bytes())
   }
   out.to_bytes()
 }
@@ -444,9 +444,9 @@ fn shown_read(read : Read) -> String {
     Took(request) if request.body.length() > 1024 => {
       let body = request.body
       let brief = @buffer.Buffer()
-      brief.write_bytes(body[:32])
-      brief.write_bytes(b"...")
-      brief.write_bytes(body[body.length() - 32:])
+      brief.write_bytesview(body[:32])
+      brief.write_bytesview(b"...")
+      brief.write_bytesview(body[body.length() - 32:])
       let shown = render(Complete({ ..request, body: brief.to_bytes(), }))
       "\{shown} (a body of \{body.length()} octets)"
     }
@@ -764,9 +764,9 @@ fn body_data(state : @quickcheck.RandomState, longest : Int32) -> Bytes {
   let out = @buffer.Buffer()
   while out.length() < longest && pick(state, 6) != 0 {
     match pick(state, 5) {
-      0 => out.write_bytes(b"\r\n\r\n")
-      1 => out.write_bytes(b"0\r\n\r\n")
-      2 => out.write_bytes(b"GET / HTTP/1.1\r\nHost: a\r\n\r\n")
+      0 => out.write_bytesview(b"\r\n\r\n")
+      1 => out.write_bytesview(b"0\r\n\r\n")
+      2 => out.write_bytesview(b"GET / HTTP/1.1\r\nHost: a\r\n\r\n")
       _ =>
         for _ in 0..<(1 + pick(state, 16)) {
           out.write_byte(pick(state, 256).to_byte())
@@ -822,7 +822,7 @@ fn chunk_ext(state : @quickcheck.RandomState) -> Bytes {
     1 => out.write_string_utf8("\{bws()}=\{bws()}\{token(state, 8)}")
     _ => {
       out.write_string_utf8("\{bws()}=\{bws()}")
-      out.write_bytes(quoted_string(state))
+      out.write_bytesview(quoted_string(state))
     }
   }
   out.to_bytes()

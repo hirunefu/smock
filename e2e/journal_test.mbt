@@ -242,10 +242,10 @@ async test "a request ended by a close or partial connection Fault is in the Jou
           is Object(
             {
               "entries": Array(
-                [.., Object({ "status": status, "fault": fault, .. })] as entries
+                [.., Object({ "status": status, "fault": fault, .. })] as entries,
               ),
               ..
-            }
+            },
           ) else {
           fail("no entry for \{target}: \{answer} \{journal.stringify()}")
         }
@@ -432,10 +432,10 @@ async test "the Journal bound and body truncation are settings: the oldest entri
             is Object(
               {
                 "request": Object(
-                  { "target": String(target), "body": body, .. }
+                  { "target": String(target), "body": body, .. },
                 ),
                 ..
-              }
+              },
             ) else {
             return "?"
           }

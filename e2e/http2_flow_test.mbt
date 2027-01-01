@@ -96,7 +96,7 @@ async test "h2c: a client that grants window one octet at a time, on the stream 
       while raw.read_frame() is Some(frame) {
         if frame is Data(data~, end_stream~, ..) {
           frames += 1
-          body.write_bytes(data)
+          body.write_bytesview(data)
           out.push(raw.render_frame(frame))
           if end_stream {
             break
@@ -122,7 +122,7 @@ async test "h2c: a client that grants window one octet at a time, on the stream 
       let granted = []
       while raw.read_frame() is Some(frame) {
         if frame is Data(data~, end_stream~, ..) {
-          body.write_bytes(data)
+          body.write_bytesview(data)
           if body.length() > 65535 {
             granted.push(raw.render_frame(frame))
           }

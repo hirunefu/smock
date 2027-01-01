@@ -253,7 +253,7 @@ fn reader_chunked(bytes : Bytes, at : Int32) -> Result[(Bytes, Int32), String] {
       bytes[at + size + 1] == b'\n' else {
       return Err("chunk data that is not as long as its size")
     }
-    out.write_bytes(bytes[at:at + size])
+    out.write_bytesview(bytes[at:at + size])
     at += size + 2
   }
   Err("unreachable")
@@ -379,7 +379,7 @@ fn Response::parsed(self : Response) -> @http1.Request? {
 fn Response::body(self : Response) -> Bytes {
   let out = @buffer.Buffer()
   for part in self.parts {
-    out.write_bytes(part)
+    out.write_bytesview(part)
   }
   out.to_bytes()
 }
@@ -398,11 +398,11 @@ fn Response::written(self : Response) -> (Bytes, Bool) {
       date?=self.date,
     )
     let out = @buffer.Buffer()
-    out.write_bytes(stream.head())
+    out.write_bytesview(stream.head())
     for part in self.parts {
-      out.write_bytes(stream.part(part))
+      out.write_bytesview(stream.part(part))
     }
-    out.write_bytes(stream.end())
+    out.write_bytesview(stream.end())
     (out.to_bytes(), stream.keeps_open())
   } else {
     let bytes = @http1.encode_response(

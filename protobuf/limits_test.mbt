@@ -26,9 +26,9 @@ fn bounded(
 ///|
 /// `count` copies of `record`, joined.
 fn repeated(record : Bytes, count : Int32) -> Bytes {
-  let out = @buffer.Buffer(size_hint=record.length() * count)
+  let out = @buffer.Buffer(capacity=record.length() * count)
   for _ in 0..<count {
-    out.write_bytes(record)
+    out.write_bytesview(record)
   }
   out.to_bytes()
 }
@@ -102,9 +102,9 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // A map of 100 entries, from 0 to 99, each with the value 1.
   let entries = @buffer.Buffer()
   for key in 0..<100 {
-    entries.write_bytes(b"\x12\x04\x08")
+    entries.write_bytesview(b"\x12\x04\x08")
     entries.write_byte(key.to_byte())
-    entries.write_bytes(b"\x10\x01")
+    entries.write_bytesview(b"\x10\x01")
   }
   let counts = (limit : Int32) => {
     let text = bounded(
@@ -201,12 +201,12 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   let by_id = @buffer.Buffer()
   let by_name = @buffer.Buffer()
   for n in 0..<10 {
-    by_id.write_bytes(b"\x0a\x04\x08")
+    by_id.write_bytesview(b"\x0a\x04\x08")
     by_id.write_byte((n + 1).to_byte())
-    by_id.write_bytes(b"\x12\x00")
-    by_name.write_bytes(b"\x2a\x05\x0a\x01")
+    by_id.write_bytesview(b"\x12\x00")
+    by_name.write_bytesview(b"\x2a\x05\x0a\x01")
     by_name.write_byte((0x61 + n).to_byte())
-    by_name.write_bytes(b"\x12\x00")
+    by_name.write_bytesview(b"\x12\x00")
   }
   let mapped = (input : @buffer.Buffer, limit : Int32) => {
     let text = bounded(
@@ -248,9 +248,9 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // two empty records merged, prints as by_name's above: 440 octets.
   let sent_twice = @buffer.Buffer()
   for n in 0..<10 {
-    sent_twice.write_bytes(b"\x2a\x07\x0a\x01")
+    sent_twice.write_bytesview(b"\x2a\x07\x0a\x01")
     sent_twice.write_byte((0x61 + n).to_byte())
-    sent_twice.write_bytes(b"\x12\x00\x12\x00")
+    sent_twice.write_bytesview(b"\x12\x00\x12\x00")
   }
   inspect(
     [mapped(sent_twice, 1168), mapped(sent_twice, 1167)].join("\n"),
@@ -268,8 +268,8 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // by_name's 1,120, and not one below. Its JSON is the two texts above,
   // 131 and 440 octets, less the 61 of an empty Maps that both hold: 510.
   let both = @buffer.Buffer()
-  both.write_bytes(by_id.to_bytes())
-  both.write_bytes(by_name.to_bytes())
+  both.write_bytesview(by_id.to_bytes())
+  both.write_bytesview(by_name.to_bytes())
   inspect(
     [mapped(both, 1120), mapped(both, 1119)].join("\n"),
     content=(
@@ -292,11 +292,11 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // 640 are fewer. The JSON is the one above, 510 octets.
   let alternating = @buffer.Buffer()
   for n in 0..<10 {
-    alternating.write_bytes(b"\x0a\x04\x08")
+    alternating.write_bytesview(b"\x0a\x04\x08")
     alternating.write_byte((n + 1).to_byte())
-    alternating.write_bytes(b"\x12\x00\x2a\x05\x0a\x01")
+    alternating.write_bytesview(b"\x12\x00\x2a\x05\x0a\x01")
     alternating.write_byte((0x61 + n).to_byte())
-    alternating.write_bytes(b"\x12\x00")
+    alternating.write_bytesview(b"\x12\x00")
   }
   inspect(
     [mapped(alternating, 1984), mapped(alternating, 1983)].join("\n"),
@@ -315,9 +315,9 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // and the letter each: 1,160. Each key prints as U+FFFD and its letter.
   let unrepaired = @buffer.Buffer()
   for n in 0..<10 {
-    unrepaired.write_bytes(b"\x52\x06\x0a\x02\xff")
+    unrepaired.write_bytesview(b"\x52\x06\x0a\x02\xff")
     unrepaired.write_byte((0x61 + n).to_byte())
-    unrepaired.write_bytes(b"\x12\x00")
+    unrepaired.write_bytesview(b"\x12\x00")
   }
   let parcel = (input : @buffer.Buffer, limit : Int32) => {
     bounded(shipping_set, "shipping.Parcel", input.to_bytes(), limit~)
@@ -340,14 +340,14 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // printed the states, so it prints at the notes' 1,120, and not one below.
   let left_out = @buffer.Buffer()
   for n in 0..<10 {
-    left_out.write_bytes(b"\x3a\x05\x0a\x01")
+    left_out.write_bytesview(b"\x3a\x05\x0a\x01")
     left_out.write_byte((0x61 + n).to_byte())
-    left_out.write_bytes(b"\x10\x09")
+    left_out.write_bytesview(b"\x10\x09")
   }
   for n in 0..<10 {
-    left_out.write_bytes(b"\x52\x05\x0a\x01")
+    left_out.write_bytesview(b"\x52\x05\x0a\x01")
     left_out.write_byte((0x61 + n).to_byte())
-    left_out.write_bytes(b"\x12\x00")
+    left_out.write_bytesview(b"\x12\x00")
   }
   let parcel_length = (limit : Int32) => {
     let text = parcel(left_out, limit)
@@ -375,9 +375,9 @@ test "what the decoder holds to print a message is bounded by the limit too: the
   // an empty Parcel, 93 octets, at that limit and not one below.
   let with_delete = @buffer.Buffer()
   for n in 0..<10 {
-    with_delete.write_bytes(b"\x3a\x07\x0a\x03\x7f\xff")
+    with_delete.write_bytesview(b"\x3a\x07\x0a\x03\x7f\xff")
     with_delete.write_byte((0x61 + n).to_byte())
-    with_delete.write_bytes(b"\x10\x09")
+    with_delete.write_bytesview(b"\x10\x09")
   }
   let delete_length = (limit : Int32) => {
     let text = parcel(with_delete, limit)

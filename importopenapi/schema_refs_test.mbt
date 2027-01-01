@@ -49,7 +49,7 @@ fn body_of(document : String) -> String raise {
   }
   match json {
     Object(
-      { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+      { "stubs": Array([Object({ "response": Object(response), .. })]), .. },
     ) =>
       match response.get("json") {
         Some(json) => out.write_string(json.stringify())
@@ -197,7 +197,7 @@ fn referenced_kinds(
     }
     match json {
       Object(
-        { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+        { "stubs": Array([Object({ "response": Object(response), .. })]), .. },
       ) =>
         match response.get("json") {
           Some(json) => out.write_string("\{json.stringify()}\n")
@@ -222,7 +222,7 @@ fn kinds_and_body(conversion : @importopenapi.Outcome) -> String {
   }
   guard json
     is Object(
-      { "stubs": Array([Object({ "response": Object(response), .. })]), .. }
+      { "stubs": Array([Object({ "response": Object(response), .. })]), .. },
     ) else {
     return "\{kinds}unexpected file: \{json.stringify()}\n"
   }

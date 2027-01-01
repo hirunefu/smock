@@ -28,7 +28,7 @@ fn metadata_journaled(page : Json) -> String raise {
           "stub": stub,
           "request": Object({ "headers": Array(headers), .. }),
           ..
-        } as members
+        } as members,
       ) else {
       fail("not an entry: \{entry.stringify()}")
     }
@@ -187,7 +187,7 @@ async test "every field of a call's metadata is a header, content-type, te, grpc
               Object({ "request": Object({ "headers": headers, .. }), .. }),
             ],
             ..
-          }
+          },
         ) else {
         fail("not one entry: \{journal.stringify()}")
       }

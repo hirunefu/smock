@@ -68,7 +68,7 @@ fn envelope_problem(line : String) -> String? {
         "message": String(_),
         "timestamp": String(timestamp),
         ..
-      }
+      },
     ) else {
     return Some("no envelope")
   }

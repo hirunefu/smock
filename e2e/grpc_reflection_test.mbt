@@ -438,7 +438,7 @@ async fn list_past_window(
   let data = @buffer.Buffer()
   let collect = (frame : @http2.Frame) => {
     if frame is Data(stream_id=1, data=octets, ..) {
-      data.write_bytes(octets)
+      data.write_bytesview(octets)
     }
   }
   let out = raw.frames_until(start, frame => {

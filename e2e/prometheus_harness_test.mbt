@@ -82,7 +82,7 @@ fn parse_prometheus(text : String) -> Array[Sample] raise {
         fail("the lines of \{metric} are not together")
       }
       if current != "" {
-        done.add(current)
+        done.insert(current)
       }
       current = metric
     }
@@ -103,7 +103,7 @@ fn parse_prometheus(text : String) -> Array[Sample] raise {
         if helps.contains(metric) {
           fail("a second HELP for \{metric}")
         }
-        helps.add(metric)
+        helps.insert(metric)
         check_escapes(line, quote=false)
       } else if words.length() >= 3 && words[0] == "#" && words[1] == "TYPE" {
         let metric = words[2]
@@ -135,7 +135,7 @@ fn parse_prometheus(text : String) -> Array[Sample] raise {
     if series.contains(key) {
       fail("the same series twice: \{line}")
     }
-    series.add(key)
+    series.insert(key)
     samples.push(sample)
   }
   check_histograms(samples, types)
@@ -309,7 +309,7 @@ fn check_histograms(
       }
       buckets[key] = (bound, sample.value)
     } else if sample.name == "\{metric}_sum" {
-      sums.add(key)
+      sums.insert(key)
     } else if sample.name == "\{metric}_count" {
       counts[key] = sample.value
     } else {

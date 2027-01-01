@@ -21,11 +21,11 @@ fn streamed(
 ) -> String {
   let stream = @http1.ResponseStream(status, headers, request?, close~, date?)
   let out = @buffer.Buffer()
-  out.write_bytes(stream.head())
+  out.write_bytesview(stream.head())
   for part in parts {
-    out.write_bytes(stream.part(@utf8.encode(part)))
+    out.write_bytesview(stream.part(@utf8.encode(part)))
   }
-  out.write_bytes(stream.end())
+  out.write_bytesview(stream.end())
   let after = if stream.keeps_open() { "open" } else { "closed" }
   @utf8.decode_lossy(out.to_bytes()).replace_all(old="\r\n", new="\\r\\n\n") +
   "[\{after}]"

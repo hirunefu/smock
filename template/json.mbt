@@ -147,7 +147,7 @@ fn write_indented_json(
         first = false
         write_line_start(out, depth + 1)
         write_json(out, Json::string(key))
-        out.write_bytes(b": ")
+        out.write_bytesview(b": ")
         write_indented_json(out, value, depth + 1)
       }
       write_line_start(out, depth)
@@ -162,7 +162,7 @@ fn write_indented_json(
 fn write_line_start(out : @buffer.Buffer, depth : Int32) -> Unit {
   out.write_byte(b'\n')
   for _ in 0..<depth {
-    out.write_bytes(b"  ")
+    out.write_bytesview(b"  ")
   }
 }
 

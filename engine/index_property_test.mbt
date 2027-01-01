@@ -415,16 +415,16 @@ fn gen_definition_set(rand : @random.Rand) -> GeneratedSet {
       stubs.push(stub)
       kinds[id] = kind
       if stub.stringify().contains("\"$") {
-        with_operators.add(id)
+        with_operators.insert(id)
       }
       if stub.stringify().contains("\"cookies\"") {
-        with_cookies.add(id)
+        with_cookies.insert(id)
       }
       if stub.stringify().contains("\"form\"") {
-        with_form.add(id)
+        with_form.insert(id)
       }
       if stub.stringify().contains("\"xml\"") {
-        with_xml.add(id)
+        with_xml.insert(id)
       }
     }
     let file : Json = { "stubs": Json::array(stubs) }

@@ -65,9 +65,9 @@ fn scenarios_of(
 /// states that the `requires` and `moveTo` of a Mock's Stubs name. Every
 /// Scenario has `initial_state`, so it is never gathered, and a Scenario
 /// gathered without a state has only that one.
-pub struct StatesByScenario {
+struct StatesByScenario {
   /// The states gathered, other than `initial_state`, by Scenario name.
-  priv states : Map[String, Set[String]]
+  states : Map[String, Set[String]]
 }
 
 ///|
@@ -93,7 +93,7 @@ pub fn StatesByScenario::add(
     }
   }
   if state is Some(state) && state != initial_state {
-    states.add(state)
+    states.insert(state)
   }
 }
 

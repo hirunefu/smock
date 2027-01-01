@@ -124,8 +124,9 @@ fn read_request(input : BytesView) -> Request raise @protobuf.DecodeError {
 /// - Binary to JSON: `decode_canonical_json`. Its error is a parse error,
 ///   since smock/protobuf raises one error for bytes that are not the
 ///   message and for a value that ProtoJSON cannot print.
-/// - JSON to binary: `@json.parse`, as smock reads a gRPC reply's JSON, then
-///   `encode_json`. Their errors are parse errors.
+/// - JSON to binary: `@json.parse`, then `encode_json`, as smock does with a
+///   gRPC reply's JSON, whose nesting it bounds first. Their errors are parse
+///   errors.
 /// - Binary to binary: binary to JSON, then JSON to binary, where an error of
 ///   `encode_json` is a serialize error: a message can be decoded to JSON that
 ///   `encode_json` refuses, such as one whose map entry at level 100 leaves out

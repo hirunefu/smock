@@ -6,14 +6,14 @@
 /// where each element's local name starts and how deep the element is:
 /// five bytes per element. Values are read from the input when a path
 /// selects them.
-pub struct Document {
+struct Document {
   /// The input, a well-formed document.
-  priv input : BytesView
+  input : BytesView
   /// Where the local name of each element starts in `input`, in document
   /// order: the order of their start tags, the root element's first.
-  priv name_starts : Array[Int32]
+  name_starts : Array[Int32]
   /// How deep each of them is, less one: 0 for the root element.
-  priv depths : Array[Byte]
+  depths : Array[Byte]
 }
 
 ///|
@@ -31,6 +31,9 @@ pub impl Show for ParseError with fn output(self, logger) {
   let ParseError(position~, message~) = self
   logger.write_string("position \{position}: \{message}")
 }
+
+///|
+pub extend ParseError with Show::{to_string}
 
 ///|
 /// Parses `input`, an XML 1.0 document in UTF-8, into a document whose

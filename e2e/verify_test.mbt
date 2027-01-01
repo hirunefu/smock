@@ -274,7 +274,7 @@ async test "the unmatched requests come at most limit at a time; a limit that is
             let targets = entries.map(entry => {
               guard entry
                 is Object(
-                  { "request": Object({ "target": String(target), .. }), .. }
+                  { "request": Object({ "target": String(target), .. }), .. },
                 ) else {
                 return "?"
               }
@@ -320,7 +320,7 @@ fn page_of(status : Int32, body : Json) -> String {
           "seq": Number(seq, ..),
           "request": Object({ "target": String(target), .. }),
           ..
-        }
+        },
       ) else {
       return "?"
     }

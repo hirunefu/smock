@@ -33,41 +33,41 @@
 ///   inspect(parser.next() is NeedMore, content="true")
 /// }
 /// ```
-pub struct Parser {
+struct Parser {
   /// Bytes fed and not consumed yet are `buf[start:end]`.
-  priv mut buf : FixedArray[Byte]
-  priv mut start : Int32
-  priv mut end : Int32
+  mut buf : FixedArray[Byte]
+  mut start : Int32
+  mut end : Int32
   /// How many bytes after `start` the head scan has looked at, and where in
   /// the head they leave it, so the scan resumes there: the part of the
   /// head (in the method or the target, whether a byte of it has been
   /// seen), how many bytes of the version it has seen, and where in the
   /// header section it is.
-  priv mut scanned : Int32
-  priv mut scan : HeadScan
-  priv mut scan_count : Int32
-  priv mut section : Section
+  mut scanned : Int32
+  mut scan : HeadScan
+  mut scan_count : Int32
+  mut section : Section
   /// Where each line of the head being scanned ends, as the index of its
   /// CR counted from `start`: the request line, then each field line.
-  priv line_ends : Array[Int32]
+  line_ends : Array[Int32]
   /// How many header fields the head scan has seen begin.
-  priv mut fields : Int32
+  mut fields : Int32
   /// The head of the next request, once parsed. Its bytes are consumed.
-  priv mut head : Head?
+  mut head : Head?
   /// The head parsed last. A client tends to send the same method, target
   /// and header fields on a connection again and again, so the next head
   /// reuses its strings and fields where they are the same.
-  priv mut previous : Head?
+  mut previous : Head?
   /// How far the chunked body of the next request is decoded.
-  priv chunks : Chunks
+  chunks : Chunks
   /// The status of the error that stopped the parser.
-  priv mut invalid : Int32?
+  mut invalid : Int32?
   /// The most bytes a request head may take.
-  priv header_size_limit : Int32
+  header_size_limit : Int32
   /// The most header fields a request may have.
-  priv header_count_limit : Int32
+  header_count_limit : Int32
   /// The longest body a request may have, in bytes.
-  priv body_limit : Int32
+  body_limit : Int32
 }
 
 ///|

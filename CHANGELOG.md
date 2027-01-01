@@ -8,6 +8,17 @@ of each GitHub release include its section
 
 ## [Unreleased]
 
+### Changed
+
+- smock is built with the MoonBit toolchain moonc v1.0.0-rc3+59b6157b9, a
+  release candidate of MoonBit 1.0.0, up from v0.10.20+65efd5b93. `smock
+  --version`, the startup log entry, `smock_build_info` and the Admin API
+  status operation name it. NOTICE follows its core library. mimalloc is
+  still 2.1.7.
+- JSON that nests deeper than 1024 levels of arrays and objects is refused
+  as before, and the reason smock gives now reads `nesting is deeper than
+  1024 levels`, as for YAML.
+
 ## [0.5.2] - 2026-12-31
 
 **Upgrading from 0.5.1.** This release adds `host` to the templates and

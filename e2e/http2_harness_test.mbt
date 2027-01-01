@@ -168,7 +168,7 @@ async fn TlsClient::read_all(self : TlsClient) -> Bytes {
       if n == 0 {
         break
       }
-      out.write_bytes(buf.unsafe_reinterpret_as_bytes()[:n])
+      out.write_bytesview(buf.unsafe_reinterpret_as_bytes()[:n])
     }
   })
   guard result is Some(_) else { fail("the TLS connection stayed open") }
@@ -518,7 +518,7 @@ async fn H2Client::response(self : H2Client, stream : Int32) -> H2Response {
             headers.push((name, value))
           }
         }
-      Data(data~, ..) => body.write_bytes(data)
+      Data(data~, ..) => body.write_bytesview(data)
       End(_) => return { status, headers, body: body.to_bytes(), ended: "end", }
       Reset(code~, ..) =>
         return {
@@ -658,7 +658,7 @@ fn RawH2::close(self : RawH2) -> Unit {
 async fn RawH2::send(self : RawH2, frames : Array[@http2.Frame]) -> Unit {
   let out = @buffer.Buffer()
   for frame in frames {
-    out.write_bytes(frame.encode())
+    out.write_bytesview(frame.encode())
   }
   self.wire.write(out.to_bytes())
 }
@@ -861,11 +861,11 @@ async fn uploads_journaled(smock : Smock) -> String {
               "target": String(target),
               "body": Object({ "data": String(body), .. }),
               ..
-            }
+            },
           ),
           "status": status,
           ..
-        }
+        },
       ) else {
       fail("an entry without a request: \{entry.stringify()}")
     }
@@ -904,10 +904,10 @@ fn connect_entry(entry : Json) -> String {
             "version": String(version),
             "body": Object({ "size": size, .. }),
             ..
-          }
+          },
         ),
         ..
-      }
+      },
     ) else {
     return entry.stringify()
   }
@@ -1137,7 +1137,7 @@ async fn Smock::journal_durations(
               "status": status,
               "durationMs": Number(duration, ..),
               ..
-            }
+            },
           ) else {
           return entry.stringify()
         }
@@ -1602,10 +1602,10 @@ async fn journaled(smock : Smock) -> String {
       is Object(
         {
           "request": Object(
-            { "method": String(meth), "target": String(target), .. }
+            { "method": String(meth), "target": String(target), .. },
           ),
           ..
-        }
+        },
       ) else {
       fail("an entry without a request: \{entry.stringify()}")
     }
@@ -1828,7 +1828,7 @@ async fn Smock::journal_once(
               "stub": stub,
               "status": status,
               ..
-            }
+            },
           ) else {
           return entry.stringify()
         }

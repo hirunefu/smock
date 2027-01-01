@@ -68,7 +68,7 @@ fn tool_use_input(call : ToolCall) -> Json {
   if call.object is Some(object) {
     return object
   }
-  let parsed = @json.parse(call.arguments) catch { _ => Json::null() }
+  let parsed = @template.parse_json(call.arguments) catch { _ => Json::null() }
   match parsed {
     Object(_) => parsed
     _ => Json::string(call.arguments)

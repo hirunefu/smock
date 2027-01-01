@@ -151,7 +151,7 @@ fn moves_of(stubs : ReadOnlyArray[Stub]) -> Map[String, Set[String]] {
       continue
     }
     match moves.get(name) {
-      Some(states) => states.add(state)
+      Some(states) => states.insert(state)
       None => moves[name] = Set([state])
     }
   }

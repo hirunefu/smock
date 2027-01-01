@@ -69,7 +69,7 @@ test "read the one message of a call's body as it arrives" {
     is Prefix(flag~, length~, body_length~, rest~) else {
     fail("no prefix")
   }
-  inspect(flag, content="b'\\x00'")
+  inspect(flag, content="0")
   inspect(length, content="5")
   inspect(body_length, content="10")
   inspect(deframer.whole_messages(), content="0")

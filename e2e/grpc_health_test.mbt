@@ -521,7 +521,7 @@ async test "health: a reply larger than the stream's window is sent as the clien
       let list = client.call(list_path, body=framed(b""))
       let whole = @buffer.Buffer()
       for octets in list.data {
-        whole.write_bytes(octets)
+        whole.write_bytesview(octets)
       }
       inspect(
         [

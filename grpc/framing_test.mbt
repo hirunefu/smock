@@ -285,7 +285,7 @@ fn below(state : @quickcheck.RandomState, n : Int32) -> Int32 {
 /// repeats one random octet.
 fn random_message(state : @quickcheck.RandomState) -> Bytes {
   match below(state, 8) {
-    0 | 1 => Bytes::new(0)
+    0 | 1 => b""
     2 | 3 | 4 =>
       Bytes::makei(1 + below(state, 16), _ => below(state, 256).to_byte())
     5 | 6 =>
@@ -299,7 +299,7 @@ fn random_message(state : @quickcheck.RandomState) -> Bytes {
 fn Body::framed(self : Body) -> Bytes {
   let out = @buffer.Buffer()
   for message in self.messages {
-    out.write_bytes(@grpc.frame(message[:]))
+    out.write_bytesview(@grpc.frame(message[:]))
   }
   out.to_bytes()
 }

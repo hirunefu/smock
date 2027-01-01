@@ -60,12 +60,12 @@ async fn routes_journaled(smock : Smock) -> String {
       is Object(
         {
           "request": Object(
-            { "version": String(version), "headers": Array(headers), .. }
+            { "version": String(version), "headers": Array(headers), .. },
           ),
           "stub": stub,
           "status": status,
           ..
-        } as members
+        } as members,
       ) else {
       fail("not an entry: \{entry.stringify()}")
     }

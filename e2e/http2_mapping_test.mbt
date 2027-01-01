@@ -133,10 +133,10 @@ fn mapped(entry : Json) -> String {
         "mock": mock,
         "viaDefault": via_default,
         "request": Object(
-          { "target": target, "version": version, "headers": headers, .. }
+          { "target": target, "version": version, "headers": headers, .. },
         ),
         ..
-      }
+      },
     ) else {
     return entry.stringify()
   }

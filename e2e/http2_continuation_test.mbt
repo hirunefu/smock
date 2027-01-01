@@ -163,14 +163,14 @@ fn exact_block(size : Int32) -> Bytes {
   let out = @buffer.Buffer()
   // `:method: GET`, `:scheme: http` and `:path: /`, then `:authority`, the
   // name of static entry 1, then `x-pad`, a new name.
-  out.write_bytes(b"\x82\x86\x84\x01\x09localhost\x00\x05x-pad")
+  out.write_bytesview(b"\x82\x86\x84\x01\x09localhost\x00\x05x-pad")
   let named = out.length()
   for octets = 1; ; octets = octets + 1 {
     let n = size - named - octets
     let length = hpack_length(n)
     if length.length() == octets {
-      out.write_bytes(length)
-      out.write_bytes(Bytes::make(n, b'a'))
+      out.write_bytesview(length)
+      out.write_bytesview(Bytes::make(n, b'a'))
       return out.to_bytes()
     }
   }
