@@ -160,8 +160,6 @@ priv struct LogMetrics {
   dropped : @metrics.CounterSeries
   /// The writer of the mockoon log format, or `None` in the json format.
   stdout : StdoutLines?
-  /// The dropped lines the counter has counted so far.
-  mut counted : Int64
 }
 
 ///|
@@ -178,15 +176,13 @@ fn LogMetrics::register(
     )
     .labels([])
   dropped.inc(by=0)
-  { dropped, stdout, counted: 0L, }
+  { dropped, stdout, }
 }
 
 ///|
 /// Brings the metric up to date with the lines dropped so far.
 fn LogMetrics::update(self : LogMetrics) -> Unit {
-  guard self.stdout is Some(stdout) && stdout.dropped > self.counted else {
-    return
+  if self.stdout is Some(stdout) {
+    self.dropped.advance_to(stdout.dropped.to_double())
   }
-  self.dropped.inc(by=(stdout.dropped - self.counted).to_double())
-  self.counted = stdout.dropped
 }

@@ -13,8 +13,6 @@ priv struct JournalMetrics {
   bytes : @metrics.GaugeSeries
   /// `smock_journal_evictions_total`.
   evictions : @metrics.CounterSeries
-  /// The evictions the counter has counted so far.
-  mut counted : Int64
 }
 
 ///|
@@ -38,7 +36,7 @@ fn JournalMetrics::register(metrics : @metrics.Registry) -> JournalMetrics {
     )
     .labels([])
   evictions.inc(by=0)
-  { entries, bytes, evictions, counted: 0L, }
+  { entries, bytes, evictions, }
 }
 
 ///|
@@ -49,10 +47,7 @@ fn JournalMetrics::update(
 ) -> Unit {
   self.entries.set(stats.entries.to_double())
   self.bytes.set(stats.bytes.to_double())
-  if stats.evictions > self.counted {
-    self.evictions.inc(by=(stats.evictions - self.counted).to_double())
-    self.counted = stats.evictions
-  }
+  self.evictions.advance_to(stats.evictions.to_double())
 }
 
 ///|
