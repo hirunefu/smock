@@ -41,18 +41,28 @@ pub fn indented_json_bytes(json : Json) -> Bytes {
 /// The bytes of UTF-8 that compact JSON of `json` takes, as smock writes
 /// it, counted without writing them, plus `per_value` for each JSON value
 /// in it: each object, array, string, number, boolean and null. The bound
-/// on per-Session state counts a value this way.
-pub fn compact_length(json : Json, per_value~ : Int64 = 0L) -> Int64 {
+/// on per-Session state counts a value this way. Once the count passes
+/// `limit`, it stops there, above `limit`, so that a large value is not
+/// walked to its end: the OpenAPI import bounds its samples so.
+pub fn compact_length(
+  json : Json,
+  per_value~ : Int64 = 0L,
+  limit~ : Int64 = 0x7FFF_FFFF_FFFF_FFFFL,
+) -> Int64 {
   per_value +
   (match json {
     Null | True => 4L
     False => 5L
     Number(n, repr~) => number_text(n, repr).length().to_int64()
-    String(s) => json_string_content_length(s).to_int64() + 2L
+    String(s) => json_string_content_length(s, limit~).to_int64() + 2L
     Array(items) => {
       let mut n = 2L
       for i, item in items {
-        n += compact_length(item, per_value~) + (if i > 0 { 1L } else { 0L })
+        if n > limit {
+          break
+        }
+        n += compact_length(item, per_value~, limit=limit - n) +
+          (if i > 0 { 1L } else { 0L })
       }
       n
     }
@@ -60,9 +70,12 @@ pub fn compact_length(json : Json, per_value~ : Int64 = 0L) -> Int64 {
       let mut n = 2L
       let mut first = true
       for key, value in members {
-        n += json_string_content_length(key).to_int64() +
+        if n > limit {
+          break
+        }
+        n += json_string_content_length(key, limit=limit - n).to_int64() +
           3L +
-          compact_length(value, per_value~) +
+          compact_length(value, per_value~, limit=limit - n) +
           (if first { 0L } else { 1L })
         first = false
       }
@@ -179,26 +192,17 @@ pub fn number_text(n : Double, repr : String?) -> String {
 }
 
 ///|
-/// The length of `s` as a JSON string in UTF-8, its quotes included, as
-/// compact JSON writes it with `@log.write_json_escaped`, or a length
-/// above `limit` as soon as it passes it, so that a long string is not
-/// walked to its end. The OpenAPI import bounds its samples with it.
-pub fn json_string_bytes(s : String, limit~ : Int32) -> Int32 {
-  let mut size = 2
-  for c in s {
-    if size > limit {
-      break
-    }
-    size += json_char_length(c)
-  }
-  size
-}
-
-///|
-/// The bytes of UTF-8 that `@log.write_json_escaped` writes for `s`.
-fn json_string_content_length(s : StringView) -> Int32 {
+/// The bytes of UTF-8 that `@log.write_json_escaped` writes for `s`, or a
+/// count above `limit` as soon as it passes it.
+fn json_string_content_length(
+  s : StringView,
+  limit~ : Int64 = 0x7FFF_FFFF_FFFF_FFFFL,
+) -> Int32 {
   let mut n = 0
   for c in s {
+    if n.to_int64() > limit {
+      break
+    }
     n += json_char_length(c)
   }
   n
