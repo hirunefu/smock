@@ -621,18 +621,7 @@ fn WorkingCopies::own(self : WorkingCopies, i : Int32, bucket : String) -> Json 
 using @definitions {deep_copy}
 
 ///|
-/// What kind of JSON value `json` is, as messages name it, such as `an
-/// object` or `a number`.
-fn kind_of(json : Json) -> String {
-  match json {
-    Null => "null"
-    True | False => "a boolean"
-    Number(_, ..) => "a number"
-    String(_) => "a string"
-    Array(_) => "an array"
-    Object(_) => "an object"
-  }
-}
+using @template {kind_of}
 
 ///|
 /// Undoes every change made in place to the space's copies, last first,

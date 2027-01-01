@@ -545,8 +545,10 @@ fn described(json : Json) -> String {
 }
 
 ///|
-/// What kind of JSON value `json` is, for a message.
-fn kind_of(json : Json) -> String {
+/// What kind of JSON value `json` is, for a message, such as `an object`
+/// or `a number`. It is public so that other packages name a kind the
+/// same way.
+pub fn kind_of(json : Json) -> String {
   match json {
     Object(_) => "an object"
     Array(_) => "an array"
