@@ -7,6 +7,14 @@ fn exit(code : Int32) -> Unit {
 }
 
 ///|
+/// Prints the usage error `err` of `smock <command>` to stderr, and returns
+/// the exit status 2.
+fn usage_error(command : String, err : @settings.InvalidSetting) -> Int32 {
+  eprintln("smock \{command}: \{err.message()}")
+  2
+}
+
+///|
 async fn main {
   let cli = @argparse.Command(
     "smock",
@@ -31,41 +39,25 @@ async fn main {
   match matches.subcommand {
     Some(("serve", matches)) => {
       let settings = @settings.ServeSettings::from_matches(matches) catch {
-        err => {
-          eprintln("smock serve: \{err.message()}")
-          exit(2)
-          return
-        }
+        err => return exit(usage_error("serve", err))
       }
       exit(serve(settings))
     }
     Some(("check", matches)) => {
       let settings = @settings.CheckSettings::from_matches(matches) catch {
-        err => {
-          eprintln("smock check: \{err.message()}")
-          exit(2)
-          return
-        }
+        err => return exit(usage_error("check", err))
       }
       exit(check(settings))
     }
     Some(("render", matches)) => {
       let settings = @settings.RenderSettings::from_matches(matches) catch {
-        err => {
-          eprintln("smock render: \{err.message()}")
-          exit(2)
-          return
-        }
+        err => return exit(usage_error("render", err))
       }
       exit(render(settings))
     }
     Some(("import-openapi", matches)) => {
       let settings = @settings.ImportOpenapiSettings::from_matches(matches) catch {
-        err => {
-          eprintln("smock import-openapi: \{err.message()}")
-          exit(2)
-          return
-        }
+        err => return exit(usage_error("import-openapi", err))
       }
       exit(import_openapi(settings))
     }

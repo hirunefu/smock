@@ -28,7 +28,7 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
   // in a directory that does not exist, is reported as that.
   let read_first = document_dir is None && inside is Ok(_)
   if named is Err(err) && !read_first {
-    return usage_error(err)
+    return usage_error("import-openapi", err)
   }
   let output = settings.output
   let document = settings.document
@@ -51,7 +51,7 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
   }
   let name = match named {
     Ok(name) => name
-    Err(err) => return usage_error(err)
+    Err(err) => return usage_error("import-openapi", err)
   }
   let options = @importopenapi.Options(
     root=name,
@@ -99,13 +99,6 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
     "\{stubs} Stubs from \{operations} operations, \{problems.length()} warnings",
   )
   0
-}
-
-///|
-/// Prints the usage error `err` to stderr, and returns the exit status 2.
-fn usage_error(err : @settings.InvalidSetting) -> Int32 {
-  eprintln("smock import-openapi: \{err.message()}")
-  2
 }
 
 ///|
