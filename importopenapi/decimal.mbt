@@ -30,78 +30,18 @@ priv struct Decimal {
 /// `@template.number_text` writes it, such as `-1.50` or `2.5e-3`. Leading
 /// and trailing zeros do not count.
 fn Decimal::parse(text : String) -> Decimal? {
-  let n = text.length()
-  let mut i = 0
-  let negative = text[0] == '-'
-  if negative {
-    i = 1
-  }
-  // The digits, without the point, and how many of them come after it.
-  let digits = StringBuilder()
-  let mut fraction = 0
-  while i < n && is_digit(text[i]) {
-    digits.write_char(text[i].unsafe_to_char())
-    i += 1
-  }
-  if i < n && text[i] == '.' {
-    i += 1
-    while i < n && is_digit(text[i]) {
-      digits.write_char(text[i].unsafe_to_char())
-      fraction += 1
-      i += 1
-    }
-  }
-  // The exponent stops growing at 10^12: a digit that it moves that far
-  // from the point is beyond the bounds anyway.
-  let mut exponent = 0L
-  if i < n && (text[i] == 'e' || text[i] == 'E') {
-    i += 1
-    let exponent_negative = text[i] == '-'
-    if text[i] == '-' || text[i] == '+' {
-      i += 1
-    }
-    while i < n && is_digit(text[i]) {
-      if exponent < 1_000_000_000_000L {
-        exponent = exponent * 10L + (text[i] - '0').to_int64()
-      }
-      i += 1
-    }
-    if exponent_negative {
-      exponent = -exponent
-    }
-  }
-  // The number is `digits` times 10^`last`: `last` is the power of ten of
-  // the last digit.
-  let digits = digits.to_string()
-  let mut first = 0
-  while first < digits.length() && digits[first] == '0' {
-    first += 1
-  }
-  let mut end = digits.length()
-  let mut last = exponent - fraction.to_int64()
-  while end > first && digits[end - 1] == '0' {
-    end -= 1
-    last += 1L
-  }
-  if end == first {
+  let (negative, digits, last) = @template.decimal_digits(text)
+  if digits == "" {
     return Some({ units: 0N, })
   }
-  let before = (end - first).to_int64() + last
-  if before > max_places.to_int64() || -last > max_places.to_int64() {
+  if last + digits.length().to_int64() > max_places.to_int64() ||
+    -last > max_places.to_int64() {
     return None
   }
-  // Only digits, which always parse.
-  let units = try! @string.parse_bigint(
-    digits.exact_view(start=first, end~).to_owned() +
-    "0".repeat(places + last.to_int()),
-  )
+  let units = @string.parse_bigint(digits + "0".repeat(places + last.to_int())) catch {
+    _ => return None
+  }
   Some({ units: if negative { -units } else { units }, })
-}
-
-///|
-/// Whether the UTF-16 code unit `c` is an ASCII digit.
-fn is_digit(c : UInt16) -> Bool {
-  c >= '0' && c <= '9'
 }
 
 ///|
