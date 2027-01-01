@@ -402,7 +402,7 @@ pub fn DefinitionSet::digest(self : DefinitionSet) -> String {
 /// between steps, however large the files are.
 struct Digester {
   /// The SHA-256 of what was hashed so far.
-  hasher : Sha256
+  hasher : @sha256.Sha256
   /// What there is to hash, in order: for each file, the head of its frame
   /// (its kind, its name and the length of its bytes), then its bytes,
   /// which are hashed where they are, not copied.
@@ -438,7 +438,7 @@ pub fn DefinitionSet::digester(self : DefinitionSet) -> Digester {
       pieces.push(entry.1)
     }
   }
-  { hasher: Sha256::new(), pieces, piece: 0, offset: 0, digest: None, }
+  { hasher: @sha256.Sha256(), pieces, piece: 0, offset: 0, digest: None, }
 }
 
 ///|
