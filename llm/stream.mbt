@@ -56,7 +56,7 @@ fn Stream::push(
   data : String,
 ) -> Unit {
   // `data: `, the line feed after it and the blank line.
-  let mut bytes = 8 + utf8_length(data)
+  let mut bytes = 8 + @template.utf8_length(data)
   if event is Some(name) {
     // `event: ` and the line feed after it.
     bytes += 8 + name.length()
@@ -101,25 +101,6 @@ fn Stream::reply(self : Stream, request_id : (String, String)) -> Reply {
     closing: self.closing,
     over: self.over(),
   }
-}
-
-///|
-/// The bytes of UTF-8 that `text` takes, valid UTF-16 as compact JSON
-/// gives it: 1 for a code unit below U+0080, 2 below U+0800, 2 for each
-/// surrogate of a pair, and 3 for any other.
-fn utf8_length(text : String) -> Int32 {
-  let mut length = text.length()
-  for i in 0..<text.length() {
-    let unit = text[i].to_int()
-    if unit >= 0x80 {
-      length += if unit < 0x800 || (unit >= 0xD800 && unit < 0xE000) {
-        1
-      } else {
-        2
-      }
-    }
-  }
-  length
 }
 
 ///|

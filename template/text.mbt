@@ -410,8 +410,9 @@ fn markup_escaped(s : String) -> String {
 }
 
 ///|
-/// The length of `s` in UTF-8, in bytes.
-fn utf8_length(s : StringView) -> Int32 {
+/// The length of `s` in UTF-8, in bytes. It is public so that other
+/// packages count the bytes of a text the same way.
+pub fn utf8_length(s : StringView) -> Int32 {
   let mut n = 0
   for c in s {
     n += char_utf8_length(c)
