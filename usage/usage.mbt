@@ -4,8 +4,8 @@
 // /proc/self/cgroup and /proc/stat, and of cpu.stat and memory.peak of a
 // cgroup v2. This package does no I/O: the native server reads the files
 // and hands their text here, so the formats are tested on every target.
-// `decimal`, which reads their numbers, is public: `settings` reads the
-// number of a cgroup's `memory.max` with it.
+// `decimal`, which reads their numbers, is public: `settings` reads its
+// integers with it, and the number of a cgroup's `memory.max`.
 
 ///|
 /// The clock ticks a second of the CPU times in `/proc/<pid>/stat`:

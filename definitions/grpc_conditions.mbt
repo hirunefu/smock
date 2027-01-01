@@ -16,13 +16,13 @@
 // `pattern` or one that starts with `$`. So matching a call costs nothing
 // more than matching a JSON body.
 //
-// An HTTP Stub's `json` condition is read by the same walk, with every
-// value at `Place::Untyped`: checked against no type, and kept as written.
-//
 // Their exact `headers` conditions on binary metadata, whose name ends with
 // `-bin`, lose their base64 padding at load, as a call's values do when it
 // arrives, so that a condition written padded or not meets padded and
 // unpadded clients alike.
+//
+// An HTTP Stub's `json` condition is read by the same walk, with every
+// value at `Place::Untyped`: checked against no type, and kept as written.
 
 ///|
 /// `request`, the conditions of a gRPC Stub, with each exact `headers`
@@ -73,9 +73,8 @@ fn unpadded_condition(
 }
 
 ///|
-/// Where a value of a `json` condition is, which says what the value is
-/// checked against: a place in the input type of a gRPC Stub's method, or
-/// `Untyped`, as every value of an HTTP Stub's condition is.
+/// Where a value of a `json` condition is, which says what it is checked
+/// against: a place in a gRPC Stub's input type, or `Untyped`.
 priv enum Place {
   /// The whole message, of this type.
   Whole(@protobuf.MessageDescriptor)
