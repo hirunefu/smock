@@ -21,19 +21,6 @@ priv enum EncodingHelper {
 }
 
 ///|
-/// The helper's name, for messages.
-fn EncodingHelper::name(self : EncodingHelper) -> String {
-  match self {
-    Base64 => "base64"
-    Base64Url => "base64url"
-    Base64Decode => "base64Decode"
-    Base64UrlDecode => "base64urlDecode"
-    UrlEncode => "urlEncode"
-    UrlDecode => "urlDecode"
-  }
-}
-
-///|
 /// The encoding helper that `site` calls, checked. `None` when it calls a
 /// helper of another family.
 fn encoding_helper(site : CallSite) -> Helper? raise Syntax {
@@ -51,14 +38,14 @@ fn encoding_helper(site : CallSite) -> Helper? raise Syntax {
 }
 
 ///|
-/// What the encoding helper `helper` gives for the values of its
-/// arguments, `values`, inserted at `at`.
+/// What the encoding helper `helper`, called as `name`, gives for the
+/// values of its arguments, `values`, inserted at `at`.
 fn encoding_value(
   helper : EncodingHelper,
+  name : String,
   values : Array[Json],
   at : String,
 ) -> Json raise RenderError {
-  let name = helper.name()
   match helper {
     Base64 | Base64Url => {
       let url = helper is Base64Url

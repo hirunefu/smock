@@ -31,23 +31,6 @@ priv enum Operation {
 }
 
 ///|
-/// The helper's name, for messages.
-fn ArithmeticHelper::name(self : ArithmeticHelper) -> String {
-  match self {
-    Operation(Add) => "add"
-    Operation(Subtract) => "subtract"
-    Operation(Multiply) => "multiply"
-    Operation(Divide) => "divide"
-    Operation(Modulo) => "modulo"
-    Integral(Ceiling) => "ceil"
-    Integral(Floor) => "floor"
-    Integral(HalfAwayFromZero) => "round"
-    Integral(TowardZero) => "parseInt"
-    ToFixed(_) => "toFixed"
-  }
-}
-
-///|
 /// The arithmetic helper that `site` calls, checked. `None` when it calls
 /// a helper of another family.
 fn arithmetic_helper(site : CallSite) -> Helper? raise Syntax {
@@ -168,14 +151,14 @@ fn result_beyond(name : String, beyond : Beyond, at : String) -> RenderError {
 }
 
 ///|
-/// What the arithmetic helper `helper` gives for the values of its
-/// arguments, `values`, inserted at `at`.
+/// What the arithmetic helper `helper`, called as `name`, gives for the
+/// values of its arguments, `values`, inserted at `at`.
 fn arithmetic_value(
   helper : ArithmeticHelper,
+  name : String,
   values : Array[Json],
   at : String,
 ) -> Json raise RenderError {
-  let name = helper.name()
   let x = decimal_argument(name, 0, values[0], at)
   let text = match helper {
     Operation(operation) => {

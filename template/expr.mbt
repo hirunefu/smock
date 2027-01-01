@@ -25,9 +25,9 @@ priv enum Expr {
   /// Variable, a Data bucket, `loop.index` or a loop variable, with its
   /// source text.
   Ref(Root, Array[Step], String)
-  /// A call of a helper, with its arguments and its source text, which
-  /// names it when it gives a missing value.
-  Call(Helper, Array[Expr], String)
+  /// A call of a helper, with the name it is called by, its arguments and
+  /// its source text, which names it when it gives a missing value.
+  Call(Helper, String, Array[Expr], String)
   /// A call followed by steps into what it gives, with the source text of
   /// the whole.
   Walk(Expr, Array[Step], String)
@@ -667,6 +667,7 @@ fn Parser::call(
     if family(site) is Some(helper) {
       return Call(
         helper,
+        name,
         args.map(arg => arg.1),
         String::from_array(self.chars[start:self.i]),
       )

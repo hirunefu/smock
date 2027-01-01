@@ -41,27 +41,6 @@ priv enum StringHelper {
 }
 
 ///|
-/// The helper's name, for messages.
-fn StringHelper::name(self : StringHelper) -> String {
-  match self {
-    Len => "len"
-    Concat => "concat"
-    PadStart => "padStart"
-    PadEnd => "padEnd"
-    Substr => "substr"
-    IndexOf => "indexOf"
-    Includes => "includes"
-    Replace => "replace"
-    ReplaceAll => "replaceAll"
-    Split => "split"
-    Join => "join"
-    Uppercase => "uppercase"
-    Lowercase => "lowercase"
-    Trim => "trim"
-  }
-}
-
-///|
 /// The string helper that `site` calls, checked. `None` when it calls a
 /// helper of another family.
 fn string_helper(site : CallSite) -> Helper? raise Syntax {
@@ -128,14 +107,14 @@ fn string_helper(site : CallSite) -> Helper? raise Syntax {
 }
 
 ///|
-/// What the string helper `helper` gives for the values of its arguments,
-/// `values`, inserted at `at`.
+/// What the string helper `helper`, called as `name`, gives for the values
+/// of its arguments, `values`, inserted at `at`.
 fn string_value(
   helper : StringHelper,
+  name : String,
   values : Array[Json],
   at : String,
 ) -> Json raise RenderError {
-  let name = helper.name()
   match helper {
     Len =>
       match values[0] {
