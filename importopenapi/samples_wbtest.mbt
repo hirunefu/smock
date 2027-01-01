@@ -184,6 +184,12 @@ test "compact_length gives the length of the compact JSON smock writes, and stop
   let long : Json = { "a": ["x".repeat(1000000), "y".repeat(1000000)] }
   let size = @template.compact_length(long, limit=1000)
   assert_true(size > 1000 && size < 1010)
+  // Nor is a member's value walked once its key has passed the limit.
+  let keyed = Json::object(
+    Map([("k".repeat(1000000), Json::string("v".repeat(1000000)))]),
+  )
+  let size = @template.compact_length(keyed, limit=1000)
+  assert_true(size > 1000 && size < 1010)
 }
 
 ///|

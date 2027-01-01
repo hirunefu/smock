@@ -75,8 +75,8 @@ pub fn compact_length(
         }
         n += json_string_content_length(key, limit=limit - n).to_int64() +
           3L +
-          compact_length(value, per_value~, limit=limit - n) +
           (if first { 0L } else { 1L })
+        n += compact_length(value, per_value~, limit=limit - n)
         first = false
       }
       n
