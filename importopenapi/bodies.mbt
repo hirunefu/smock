@@ -379,14 +379,7 @@ fn scalar_text(json : Json) -> String? {
 }
 
 ///|
-/// What `json`, an object, an array or null, is, as messages name it.
-fn kind_of(json : Json) -> String {
-  match json {
-    Object(_) => "an object"
-    Array(_) => "an array"
-    _ => "null"
-  }
-}
+using @template {kind_of}
 
 ///|
 /// The length of `body` as smock sends it, in bytes: the compact JSON of a
