@@ -68,6 +68,15 @@ let statuses : FixedArray[Status] = [
 ]
 
 ///|
+/// Every status's name, by its code: `names[n]` names the code `n`.
+let names : FixedArray[String] = [
+  "OK", "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND",
+  "ALREADY_EXISTS", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION",
+  "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS",
+  "UNAUTHENTICATED",
+]
+
+///|
 /// The status's code, from 0 for `OK` to 16 for `UNAUTHENTICATED`, which
 /// `grpc-status` carries in decimal.
 pub fn Status::code(self : Status) -> Int32 {
@@ -96,25 +105,7 @@ pub fn Status::code(self : Status) -> Int32 {
 /// The status's name, as gRPC's documentation writes it, such as
 /// `NOT_FOUND`.
 pub fn Status::name(self : Status) -> String {
-  match self {
-    Ok => "OK"
-    Cancelled => "CANCELLED"
-    Unknown => "UNKNOWN"
-    InvalidArgument => "INVALID_ARGUMENT"
-    DeadlineExceeded => "DEADLINE_EXCEEDED"
-    NotFound => "NOT_FOUND"
-    AlreadyExists => "ALREADY_EXISTS"
-    PermissionDenied => "PERMISSION_DENIED"
-    ResourceExhausted => "RESOURCE_EXHAUSTED"
-    FailedPrecondition => "FAILED_PRECONDITION"
-    Aborted => "ABORTED"
-    OutOfRange => "OUT_OF_RANGE"
-    Unimplemented => "UNIMPLEMENTED"
-    Internal => "INTERNAL"
-    Unavailable => "UNAVAILABLE"
-    DataLoss => "DATA_LOSS"
-    Unauthenticated => "UNAUTHENTICATED"
-  }
+  names[self.code()]
 }
 
 ///|
