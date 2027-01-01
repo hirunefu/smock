@@ -523,11 +523,9 @@ fn H2Connection::refuse_call(
 
 ///|
 /// The HEADERS of a gRPC reply: `:status` 200, `content-type:
-/// application/grpc`, then each of `headers` with its name in lower case
-/// and its value trimmed of spaces and tabs, then `date` with the value
-/// `date`, unless `headers` give one. None of `headers` is a field that
-/// HTTP/2 forbids: a gRPC Stub that gives one does not load. A gRPC reply
-/// has no `content-length`.
+/// application/grpc`, then each of `headers`, as `push_metadata` sends it,
+/// then `date` with the value `date`, unless `headers` give one. A gRPC
+/// reply has no `content-length`.
 fn reply_head(
   headers : ArrayView[(String, String)],
   date~ : String,
@@ -535,15 +533,7 @@ fn reply_head(
   let fields = Array(capacity=headers.length() + 3)
   fields.push(@header.Header::{ name: b":status", value: b"200", })
   fields.push({ name: b"content-type", value: grpc_content_type, })
-  let mut has_date = false
-  for header in headers {
-    let name = lower_case(header.0)
-    if name == b"date" {
-      has_date = true
-    }
-    fields.push({ name, value: @http1.field_octets(trimmed(header.1)), })
-  }
-  if !has_date {
+  if !push_metadata(fields, headers) {
     fields.push({ name: b"date", value: @http1.field_octets(date), })
   }
   fields
@@ -598,7 +588,7 @@ fn status_trailers(
 /// one does not load. Returns whether one of them is `date`.
 fn push_metadata(
   fields : Array[@header.Header],
-  metadata : ReadOnlyArray[(String, String)],
+  metadata : ArrayView[(String, String)],
 ) -> Bool {
   let mut has_date = false
   for i in 0..<metadata.length() {
