@@ -44,7 +44,7 @@ fn parse_file(
       ParseError(pointer~, message~) => return problem(pointer, message)
     }
   } else {
-    let json = @json.parse(text) catch {
+    let json = @template.parse_json(text) catch {
       err => return problem("", "not valid JSON: \{err}")
     }
     if first_duplicate_key(text) is Some(pointer) {

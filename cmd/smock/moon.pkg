@@ -6,7 +6,6 @@ import {
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
-  "moonbitlang/core/json",
   "moonbitlang/x/sys",
   "smock/smock/buildinfo",
   "smock/smock/defdir",
@@ -16,6 +15,7 @@ import {
   "smock/smock/log",
   "smock/smock/server",
   "smock/smock/settings",
+  "smock/smock/template",
 }
 
 supported_targets = "native"

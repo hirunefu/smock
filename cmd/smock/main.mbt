@@ -144,7 +144,7 @@ async fn render(settings : @settings.RenderSettings) -> Int32 {
       return 1
     }
   }
-  let json = @json.parse(text) catch {
+  let json = @template.parse_json(text) catch {
     err => {
       eprintln(
         "smock render: the sample request \{file} is not valid JSON: \{err}",

@@ -332,7 +332,7 @@ fn File::read_json_file(self : File, pointer : String, json : Json) -> Json? {
   let text = @utf8.decode(bytes) catch {
     _ => return problem("", "not valid UTF-8")
   }
-  let value = @json.parse(text) catch {
+  let value = @template.parse_json(text) catch {
     err => return problem("", "not valid JSON: \{err}")
   }
   if first_duplicate_key(text) is Some(at) {

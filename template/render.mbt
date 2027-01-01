@@ -507,7 +507,7 @@ fn Context::parsed_body(self : Context) -> Json? {
     NotJson => return None
     NotParsed => ()
   }
-  self.body = try @json.parse(@utf8.decode(self.input.body)) catch {
+  self.body = try parse_json(@utf8.decode(self.input.body)) catch {
     _ => NotJson
   } noraise {
     json => Parsed(json)

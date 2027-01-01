@@ -20,8 +20,7 @@ priv struct Parser {
 }
 
 ///|
-/// How deeply collections may nest: as deeply as `@json.parse` allows by
-/// default, so that every accepted document has a JSON equivalent.
+/// How deeply collections may nest.
 const MAX_DEPTH : Int32 = 1024
 
 ///|

@@ -746,6 +746,13 @@ test "a json condition fails on a body that does not parse as JSON" {
   }
   // Not UTF-8: not JSON.
   debug_inspect(send(b"{\"a\":\"\xff\"}"), content="None")
+  // An object that holds arrays, `levels` in all: 1024 is the most.
+  let nested = (levels : Int32) => {
+    let arrays = levels - 1
+    @utf8.encode("{\"any\":" + "[".repeat(arrays) + "]".repeat(arrays) + "}")
+  }
+  debug_inspect(send(nested(1024)), content="Some(\"object\")")
+  debug_inspect(send(nested(1025)), content="None")
 }
 
 ///|

@@ -439,7 +439,7 @@ fn Incoming::body_json(self : Incoming) -> Json? {
     NotJson => return None
     NotParsed => ()
   }
-  let parsed = try @json.parse(@utf8.decode(self.request.body)) catch {
+  let parsed = try @template.parse_json(@utf8.decode(self.request.body)) catch {
     _ => NotJson
   } noraise {
     json => Parsed(json)

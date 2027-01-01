@@ -15,6 +15,9 @@ of each GitHub release include its section
   --version`, the startup log entry, `smock_build_info` and the Admin API
   status operation name it. NOTICE follows its core library. mimalloc is
   still 2.1.7.
+- JSON that nests deeper than 1024 levels of arrays and objects is refused
+  as before, and the reason smock gives now reads `nesting is deeper than
+  1024 levels`, as for YAML.
 
 ## [0.5.2] - 2026-12-31
 

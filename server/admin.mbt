@@ -318,7 +318,7 @@ async fn Admin::handle(self : Admin, request : @http1.Request) -> Reply {
       _ => Err("it is not UTF-8")
     } noraise {
       text =>
-        try @json.parse(text) catch {
+        try @template.parse_json(text) catch {
           err => Err(err.to_string())
         } noraise {
           json => Ok(json)

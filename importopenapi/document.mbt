@@ -93,7 +93,7 @@ fn parse(name : String, bytes : Bytes) -> Content {
     }
     return Parsed(json)
   }
-  let json = @json.parse(text) catch {
+  let json = @template.parse_json(text) catch {
     err => return Invalid(pointer="", message="not valid JSON: \{err}")
   }
   if @definitions.first_duplicate_key(text) is Some(pointer) {
