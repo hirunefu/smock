@@ -48,14 +48,10 @@ fn MatchIndex::new(stubs : ReadOnlyArray[Stub]) -> MatchIndex {
       Http(ordinary) =>
         match (ordinary.request.path, ordinary.request.meth) {
           (Some(Has(Exact(path))), meth) => {
-            let stubs = match index.by_path.get(path) {
-              Some(stubs) => stubs
-              None => {
-                let stubs = { by_method: Map([]), any_method: [], }
-                index.by_path[path] = stubs
-                stubs
-              }
-            }
+            let stubs = index.by_path.get_or_init(path, () => {
+              by_method: Map([]),
+              any_method: [],
+            })
             match meth {
               Some(meth) => add_position(stubs.by_method, meth, position)
               None => stubs.any_method.push(position)

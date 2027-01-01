@@ -92,22 +92,8 @@ fn ScenarioStates::set(
     }
     return
   }
-  let by_session = match self.by_mock.get(mock) {
-    Some(by_session) => by_session
-    None => {
-      let by_session = Map([])
-      self.by_mock[mock] = by_session
-      by_session
-    }
-  }
-  let states = match by_session.get(session) {
-    Some(states) => states
-    None => {
-      let states = Map([])
-      by_session[session] = states
-      states
-    }
-  }
+  let by_session = self.by_mock.get_or_init(mock, () => Map([]))
+  let states = by_session.get_or_init(session, () => Map([]))
   states[name] = state
 }
 

@@ -51,14 +51,7 @@ fn declared_sets(
         body_files.get(path) is Some(bytes) else {
         continue
       }
-      let decoded = match sets.by_path.get(path) {
-        Some(decoded) => decoded
-        None => {
-          let decoded = decode_set(bytes)
-          sets.by_path[path] = decoded
-          decoded
-        }
-      }
+      let decoded = sets.by_path.get_or_init(path, () => decode_set(bytes))
       if decoded is Decoded(set) && !sets.by_mock.contains(name) {
         sets.by_mock[name] = set
       }

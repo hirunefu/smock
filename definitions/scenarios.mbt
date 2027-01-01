@@ -84,14 +84,7 @@ pub fn StatesByScenario::add(
   name : String,
   state : String?,
 ) -> Unit {
-  let states = match self.states.get(name) {
-    Some(states) => states
-    None => {
-      let states = Set([])
-      self.states[name] = states
-      states
-    }
-  }
+  let states = self.states.get_or_init(name, () => Set([]))
   if state is Some(state) && state != initial_state {
     states.insert(state)
   }

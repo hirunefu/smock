@@ -210,22 +210,8 @@ fn SessionStore::write_variables(
     return
   }
   self.state.add(growth)
-  let by_session = match self.variables.get(mock) {
-    Some(by_session) => by_session
-    None => {
-      let by_session = Map([])
-      self.variables[mock] = by_session
-      by_session
-    }
-  }
-  let variables = match by_session.get(session) {
-    Some(variables) => variables
-    None => {
-      let variables = Map([])
-      by_session[session] = variables
-      variables
-    }
-  }
+  let by_session = self.variables.get_or_init(mock, () => Map([]))
+  let variables = by_session.get_or_init(session, () => Map([]))
   for i in 0..<names.length() {
     variables[names[i]] = values[i]
   }
@@ -343,22 +329,11 @@ fn SessionStore::write_copy(
   growth~ : Int64,
 ) -> Unit {
   self.state.add(growth)
-  let by_session = match self.copies.get(mock) {
-    Some(by_session) => by_session
-    None => {
-      let by_session = Map([])
-      self.copies[mock] = by_session
-      by_session
-    }
-  }
-  let copies = match by_session.get(session) {
-    Some(copies) => copies
-    None => {
-      let copies = { values: Map([]), bytes: Map([]), }
-      by_session[session] = copies
-      copies
-    }
-  }
+  let by_session = self.copies.get_or_init(mock, () => Map([]))
+  let copies = by_session.get_or_init(session, () => {
+    values: Map([]),
+    bytes: Map([]),
+  })
   copies.values[bucket] = value
   copies.bytes[bucket] = bytes
 }
@@ -411,14 +386,7 @@ fn SessionStore::drop_copies_where(
     let judged : Map[String, Bool] = Map([])
     for session, copies in by_session {
       for bucket in copies.values.keys() {
-        let drops = match judged.get(bucket) {
-          Some(drops) => drops
-          None => {
-            let drops = drop(mock, bucket)
-            judged[bucket] = drops
-            drops
-          }
-        }
+        let drops = judged.get_or_init(bucket, () => drop(mock, bucket))
         if drops {
           dropped.push((mock, session, bucket))
         }
