@@ -156,7 +156,7 @@ test "a value nested so deep that the file would pass the parsers' limit of 1024
 }
 
 ///|
-test "compact_size gives the length of the compact JSON smock writes, and stops past its limit" {
+test "compact_length gives the length of the compact JSON smock writes, and stops past its limit" {
   let values : Array[Json] = [
     Json::null(),
     true,
@@ -173,16 +173,22 @@ test "compact_size gives the length of the compact JSON smock writes, and stops 
     { "k\"ey": "v", "é": [true, null], "": { "x": -0.25 } },
   ]
   for value in values {
-    let bytes = @template.compact_json_bytes(value).length()
-    assert_eq(compact_size(value, 1000), bytes)
-    assert_true(compact_size(value, bytes) == bytes)
+    let bytes = @template.compact_json_bytes(value).length().to_int64()
+    assert_eq(@template.compact_length(value, limit=1000), bytes)
+    assert_true(@template.compact_length(value, limit=bytes) == bytes)
     if bytes > 4 {
-      assert_true(compact_size(value, bytes - 2) > bytes - 2)
+      assert_true(@template.compact_length(value, limit=bytes - 2) > bytes - 2)
     }
   }
   // A long value is not walked to its end.
   let long : Json = { "a": ["x".repeat(1000000), "y".repeat(1000000)] }
-  let size = compact_size(long, 1000)
+  let size = @template.compact_length(long, limit=1000)
+  assert_true(size > 1000 && size < 1010)
+  // Nor is a member's value walked once its key has passed the limit.
+  let keyed = Json::object(
+    Map([("k".repeat(1000000), Json::string("v".repeat(1000000)))]),
+  )
+  let size = @template.compact_length(keyed, limit=1000)
   assert_true(size > 1000 && size < 1010)
 }
 

@@ -211,7 +211,9 @@ fn Sampler::charge(self : Sampler, bytes : Int32) -> Unit raise Passed {
 /// `json`, after taking its compact JSON from what the sample may still
 /// take.
 fn Sampler::charged(self : Sampler, json : Json) -> Json raise Passed {
-  self.charge(compact_size(json, self.left))
+  self.charge(
+    @template.compact_length(json, limit=self.left.to_int64()).to_int(),
+  )
   json
 }
 
@@ -571,7 +573,7 @@ fn Sampler::merged_sample(
   if self.value(merged) is Some((at, value)) {
     // Its size counts before its depth is checked, so that a large value
     // stops the sample before it is walked.
-    let bytes = compact_size(value, self.left)
+    let bytes = @template.compact_length(value, limit=self.left.to_int64()).to_int()
     self.charge(bytes)
     guard self.conversion.copied(at, value, body_nesting - depth) is Some(value) else {
       self.left += bytes
@@ -1032,7 +1034,7 @@ fn Sampler::object(
     guard value is Some(value) else { continue }
     // The name, the colon, and the comma before them.
     self.charge(
-      compact_size(Json::string(name), self.left) +
+      @template.compact_length(Json::string(name), limit=self.left.to_int64()).to_int() +
       (if members.is_empty() { 1 } else { 2 }),
     )
     members[name] = value
@@ -1066,38 +1068,4 @@ fn Sampler::write_only(self : Sampler, merged : Merged) -> Bool {
     }
   }
   false
-}
-
-///|
-/// The length of `json` as compact JSON in UTF-8, as smock writes it, or a
-/// length above `limit` as soon as it passes it, so that a large value is
-/// not walked to its end.
-fn compact_size(json : Json, limit : Int32) -> Int32 {
-  match json {
-    Null | True => 4
-    False => 5
-    Number(n, repr~) => @template.number_text(n, repr).length()
-    String(s) => @template.json_string_bytes(s, limit~)
-    Array(items) => {
-      let mut size = if items.is_empty() { 2 } else { 1 + items.length() }
-      for item in items {
-        if size > limit {
-          break
-        }
-        size += compact_size(item, limit - size)
-      }
-      size
-    }
-    Object(members) => {
-      let mut size = if members.is_empty() { 2 } else { 1 + members.length() }
-      for name, value in members {
-        if size > limit {
-          break
-        }
-        size += @template.json_string_bytes(name, limit=limit - size) + 1
-        size += compact_size(value, limit - size)
-      }
-      size
-    }
-  }
 }

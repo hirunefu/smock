@@ -315,7 +315,7 @@ fn Context::eval(
           }
         missing => missing
       }
-    Call(helper, args, text) => {
+    Call(helper, name, args, text) => {
       // The arguments, evaluated in order; a missing one makes the call's
       // value missing too.
       let values = []
@@ -333,15 +333,16 @@ fn Context::eval(
             None => Missing(text)
           }
         Conversion(conversion) => Present(convert(conversion, values, at))
-        Strings(string) => present(string_value(string, values, at))
-        Encoding(encoding) => present(encoding_value(encoding, values, at))
+        Strings(string) => present(string_value(string, name, values, at))
+        Encoding(encoding) =>
+          present(encoding_value(encoding, name, values, at))
         Jwt(jwt) =>
-          match jwt_value(jwt, values, at) {
+          match jwt_value(jwt, name, values, at) {
             Some(json) => present(json)
             None => Missing(text)
           }
         Arithmetic(arithmetic) =>
-          present(arithmetic_value(arithmetic, values, at))
+          present(arithmetic_value(arithmetic, name, values, at))
         Find =>
           match find_value(values, at) {
             Some(json) => present(json)
@@ -523,15 +524,7 @@ fn number_of(text : String) -> Json? {
   let parser = {
     chars,
     i: 0,
-    scope: {
-      vars: [],
-      in_loop: false,
-      text: false,
-      env: no_env,
-      buckets: no_buckets,
-      reads_vars: Ref(false),
-      reads_data: Ref(false),
-    },
+    scope: Scope::new(text=false, env=no_env, buckets=no_buckets),
   }
   let number = parser.number() catch { _ => return None }
   if parser.i == chars.length() {

@@ -12,15 +12,6 @@ priv enum JwtHelper {
 }
 
 ///|
-/// The helper's name, for messages.
-fn JwtHelper::name(self : JwtHelper) -> String {
-  match self {
-    Payload => "jwtPayload"
-    Header => "jwtHeader"
-  }
-}
-
-///|
 /// The JWT helper that `site` calls, checked. `None` when it calls a
 /// helper of another family.
 fn jwt_helper(site : CallSite) -> Helper? raise Syntax {
@@ -34,12 +25,13 @@ fn jwt_helper(site : CallSite) -> Helper? raise Syntax {
 }
 
 ///|
-/// What the JWT helper `helper` gives for the values of its arguments,
-/// `values`, inserted at `at`: the payload or the header of the token, as
-/// a JSON object, or `None` when the value is not a token. Only a part
-/// that takes more than 1 MiB as compact JSON is an error.
+/// What the JWT helper `helper`, called as `name`, gives for the values of
+/// its arguments, `values`, inserted at `at`: the payload or the header of
+/// the token, as a JSON object, or `None` when the value is not a token.
+/// Only a part that takes more than 1 MiB as compact JSON is an error.
 fn jwt_value(
   helper : JwtHelper,
+  name : String,
   values : Array[Json],
   at : String,
 ) -> Json? raise RenderError {
@@ -72,7 +64,7 @@ fn jwt_value(
   let part = if helper is Payload { payload } else { header }
   // A part is measured once parsed: as compact JSON, it can take more or
   // fewer bytes than the text it was parsed from.
-  check_result(helper.name(), compact_length(part), at)
+  check_result(name, compact_length(part), at)
   Some(part)
 }
 
