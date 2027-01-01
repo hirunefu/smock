@@ -153,9 +153,5 @@ pub fn MemoryLimit::parse(text : String) -> MemoryLimit? {
   if value == "max" {
     return Some(Unlimited)
   }
-  match decimal(value) {
-    Some(bytes) if bytes <= 0x7fffffffffffffffUL =>
-      Some(Limited(bytes.reinterpret_as_int64()))
-    _ => None
-  }
+  @usage.decimal(value).map(bytes => Limited(bytes))
 }
