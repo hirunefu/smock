@@ -99,18 +99,14 @@ fn EphemeralStubs::remove_where(
   remove : (String, String?) -> Bool,
 ) -> Int32 {
   let mut count = 0
-  for mock in self.by_mock.keys().collect() {
-    let by_session = self.by_mock[mock]
-    for session in by_session.keys().collect() {
-      if remove(mock, session) {
-        count += by_session[session].length()
-        by_session.remove(session)
-      }
-    }
-    if by_session.is_empty() {
-      self.by_mock.remove(mock)
-    }
-  }
+  self.by_mock.retain((mock, by_session) => {
+    by_session.retain((session, list) => {
+      guard remove(mock, session) else { return true }
+      count += list.length()
+      false
+    })
+    !by_session.is_empty()
+  })
   count
 }
 

@@ -417,48 +417,38 @@ fn SessionStore::remove_where(
   remove : (String, String?) -> Bool,
 ) -> Cleared {
   let mut variable_count = 0
-  for mock in self.variables.keys().collect() {
-    let by_session = self.variables[mock]
-    for session in by_session.keys().collect() {
-      if remove(mock, session) {
-        let variables = by_session[session]
-        let mut bytes = 0L
-        for name, value in variables {
-          bytes += variable_name_bytes(name) + value_bytes(value)
-        }
-        // A space that holds copies too gives its bytes back with them.
-        if self.copies_of(mock, session) is None {
-          bytes += space_bytes(mock, session)
-        }
-        self.state.add(-bytes)
-        variable_count += variables.length()
-        by_session.remove(session)
+  self.variables.retain((mock, by_session) => {
+    by_session.retain((session, variables) => {
+      guard remove(mock, session) else { return true }
+      let mut bytes = 0L
+      for name, value in variables {
+        bytes += variable_name_bytes(name) + value_bytes(value)
       }
-    }
-    if by_session.is_empty() {
-      self.variables.remove(mock)
-    }
-  }
+      // A space that holds copies too gives its bytes back with them.
+      if self.copies_of(mock, session) is None {
+        bytes += space_bytes(mock, session)
+      }
+      self.state.add(-bytes)
+      variable_count += variables.length()
+      false
+    })
+    !by_session.is_empty()
+  })
   // The Variables of every space cleared here are gone already, so each
   // space gives its bytes back with its copies.
   let mut copy_count = 0
-  for mock in self.copies.keys().collect() {
-    let by_session = self.copies[mock]
-    for session in by_session.keys().collect() {
-      if remove(mock, session) {
-        let copies = by_session[session]
-        let mut bytes = space_bytes(mock, session)
-        for _, counted in copies.bytes {
-          bytes += counted
-        }
-        self.state.add(-bytes)
-        copy_count += copies.bytes.length()
-        by_session.remove(session)
+  self.copies.retain((mock, by_session) => {
+    by_session.retain((session, copies) => {
+      guard remove(mock, session) else { return true }
+      let mut bytes = space_bytes(mock, session)
+      for _, counted in copies.bytes {
+        bytes += counted
       }
-    }
-    if by_session.is_empty() {
-      self.copies.remove(mock)
-    }
-  }
+      self.state.add(-bytes)
+      copy_count += copies.bytes.length()
+      false
+    })
+    !by_session.is_empty()
+  })
   { variables: variable_count, copies: copy_count, }
 }
