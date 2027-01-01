@@ -18,7 +18,7 @@ let hello_reply_path : String = "fixtures/protobuf/helloworld/hello-reply.binpb"
 /// length in 4 octets, big-endian, then its octets.
 fn framed(message : Bytes) -> Bytes {
   let n = message.length()
-  let out = @buffer.Buffer(size_hint=n + 5)
+  let out = @buffer.Buffer(capacity=n + 5)
   out.write_byte(b'\x00')
   out.write_byte((n >> 24).to_byte())
   out.write_byte((n >> 16).to_byte())

@@ -70,7 +70,7 @@ pub fn DescriptorSet::encode_status(
 /// which UTF-8 cannot hold, as U+FFFD.
 fn lossy_utf8(text : String) -> Bytes {
   let n = text.length()
-  let out = @buffer.Buffer(size_hint=n)
+  let out = @buffer.Buffer(capacity=n)
   let mut i = 0
   while i < n {
     let unit = text.unsafe_get(i).to_int()

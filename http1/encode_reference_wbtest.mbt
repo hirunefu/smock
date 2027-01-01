@@ -11,7 +11,7 @@ fn reference_encode_response(
   request? : Request,
   close~ : Bool = false,
 ) -> Bytes {
-  let out = @buffer.Buffer(size_hint=128 + body.length())
+  let out = @buffer.Buffer(capacity=128 + body.length())
   out.write_string_utf8("HTTP/1.1 \{status} \{reason_phrase(status)}\r\n")
   for header in headers {
     let (name, value) = header

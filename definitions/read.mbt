@@ -71,7 +71,7 @@ fn declared_mocks(
     }
     for mock in mocks {
       if mock is Object(mock) && mock.get("name") is Some(String(name)) {
-        names.add(name)
+        names.insert(name)
       }
     }
   }

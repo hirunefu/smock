@@ -259,7 +259,7 @@ fn Document::element_utf8(self : Document, element : Int32) -> BytesView {
   if i == end {
     return trimmed(input, content, end)
   }
-  let value = @buffer.Buffer(size_hint=end - content)
+  let value = @buffer.Buffer(capacity=end - content)
   let mut cursor = content
   while true {
     let c = text_char(input, cursor, end)
@@ -436,7 +436,7 @@ fn attribute_utf8(input : BytesView, quote : Int32) -> BytesView {
   if plain {
     return input[quote + 1:end]
   }
-  let value = @buffer.Buffer(size_hint=end - quote)
+  let value = @buffer.Buffer(capacity=end - quote)
   let mut i = quote + 1
   while i < end {
     let c = attribute_char(input, i)

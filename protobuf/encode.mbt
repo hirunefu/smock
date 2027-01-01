@@ -1234,7 +1234,7 @@ fn base64_octets(text : String) -> Bytes raise Unfit {
   if length % 4 == 1 {
     raise Unfit
   }
-  let out = @buffer.Buffer(size_hint=length * 3 / 4)
+  let out = @buffer.Buffer(capacity=length * 3 / 4)
   let mut bits = 0
   let mut held = 0
   for i in 0..<length {

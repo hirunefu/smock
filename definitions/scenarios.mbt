@@ -93,7 +93,7 @@ pub fn StatesByScenario::add(
     }
   }
   if state is Some(state) && state != initial_state {
-    states.add(state)
+    states.insert(state)
   }
 }
 

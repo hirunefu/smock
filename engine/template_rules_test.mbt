@@ -817,7 +817,7 @@ test "every helper gives its documented form, and a seeded Stub gives the same s
   // brackets and commas.
   let texts : Set[String] = Set([])
   for text in draws[1:draws.length() - 1].split(",") {
-    texts.add(text.to_owned())
+    texts.insert(text.to_owned())
   }
   let others = texts.iter().filter(text => !steps.contains(text)).collect()
   inspect(

@@ -50,7 +50,7 @@ fn pieces(text : String, size : Int32) -> Array[String] {
   let out = []
   // A piece holds no more than the text, whatever the size.
   let piece = StringBuilder(
-    size_hint=if size < text.length() { size } else { text.length() },
+    capacity=if size < text.length() { size } else { text.length() },
   )
   let mut count = 0
   for c in text {

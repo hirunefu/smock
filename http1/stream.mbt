@@ -98,7 +98,7 @@ pub fn ResponseStream::ResponseStream(
     Chunked
   }
   let keep_open = keeps_open(request?, close=close || framing is UntilClose)
-  let out = @buffer.Buffer(size_hint=128)
+  let out = @buffer.Buffer(capacity=128)
   write_status_and_headers(out, status, headers)
   if date is Some(date) && !gives_date(headers) {
     out.write_bytesview(b"Date: ")
@@ -148,7 +148,7 @@ pub fn ResponseStream::part(self : ResponseStream, data : BytesView) -> Bytes {
     _ if data.is_empty() => b""
     NoBody => b""
     Chunked => {
-      let out = @buffer.Buffer(size_hint=data.length() + 12)
+      let out = @buffer.Buffer(capacity=data.length() + 12)
       out.write_string_utf8(data.length().to_string(radix=16))
       out.write_bytesview(b"\r\n")
       out.write_bytesview(data)

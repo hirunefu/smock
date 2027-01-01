@@ -35,7 +35,7 @@ fn verdict(reply : @llm.Reply) -> String {
 ///|
 /// `count` copies of `text`.
 fn repeated(text : String, count : Int32) -> String {
-  let out = StringBuilder(size_hint=text.length() * count)
+  let out = StringBuilder(capacity=text.length() * count)
   for _ in 0..<count {
     out.write_string(text)
   }

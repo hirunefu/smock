@@ -285,7 +285,7 @@ fn new_key(
           }
           Some(String(text)) if @definitions.key_text_integer(text) is Some(_) =>
             match taken {
-              Some(texts) => texts.add(text)
+              Some(texts) => texts.insert(text)
               None => taken = Some(Set::from_array([text]))
             }
           _ => ()

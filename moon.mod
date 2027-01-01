@@ -6,8 +6,6 @@ license = "Apache-2.0"
 
 preferred_target = "native"
 
-warnings = "-implicit_impl_as_method"
-
 import {
   "smock/grpc@0.1.0",
   "smock/http1@0.1.0",

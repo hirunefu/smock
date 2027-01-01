@@ -972,7 +972,7 @@ async test "h2 over TLS 1.3: a client that updates its keys twice while it reads
         @async.sleep(settle_ms)
         tls.update_keys(times=2)
         @async.sleep(settle_ms)
-        let body = @buffer.Buffer(size_hint=big_size)
+        let body = @buffer.Buffer(capacity=big_size)
         let others = []
         for ;; {
           guard raw.read_frame() is Some(frame) else {

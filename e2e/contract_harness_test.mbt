@@ -530,18 +530,18 @@ fn Contract::evaluated_by(
     ("properties", Object(properties)) =>
       for name, _ in object {
         if properties.contains(name) {
-          seen.add(name)
+          seen.insert(name)
         }
       }
     ("patternProperties", Object(patterns)) =>
       for name, _ in object {
         if matches_any(patterns, name, file) {
-          seen.add(name)
+          seen.insert(name)
         }
       }
     ("additionalProperties" | "unevaluatedProperties", _) =>
       for name, _ in object {
-        seen.add(name)
+        seen.insert(name)
       }
     ("$ref", String(reference)) => in_place(self.resolve(file, reference))
     ("allOf", Array(schemas)) =>

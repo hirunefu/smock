@@ -82,7 +82,7 @@ fn StdoutLines::writing_to(sink : async (Bytes) -> Unit noraise) -> StdoutLines 
         if own.pop_front() is Some(true) {
           own_queued.val -= 1
         }
-        let bytes = @buffer.Buffer(size_hint=line.length() + 1)
+        let bytes = @buffer.Buffer(capacity=line.length() + 1)
         bytes.write_string_utf8(line)
         bytes.write_byte(b'\n')
         sink(bytes.to_bytes())

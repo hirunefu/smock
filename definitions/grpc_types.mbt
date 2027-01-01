@@ -47,7 +47,7 @@ fn File::check_reaching(
       }
       if set.message_of(value_of(set, field)) is Some(type_) &&
         !seen.contains(type_.full_name) {
-        seen.add(type_.full_name)
+        seen.insert(type_.full_name)
         reached_types.push(type_)
       }
     }
@@ -140,7 +140,7 @@ fn File::check_field(
     return true
   }
   if !seen.contains(type_.full_name) {
-    seen.add(type_.full_name)
+    seen.insert(type_.full_name)
     self.error(
       pointer,
       "the \{side} type \{top.full_name} is not served yet: \{type_.file_name}, which defines \{type_.full_name}, a type it reaches, is an editions file, and editions come in a later spec",

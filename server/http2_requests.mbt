@@ -290,7 +290,7 @@ fn H2Request::receive(self : H2Request, data : Bytes) -> Unit {
     Some(parts) => parts.write_bytesview(data)
     None if self.body.length() == 0 => self.body = data
     None => {
-      let parts = @buffer.Buffer(size_hint=self.body.length() + data.length())
+      let parts = @buffer.Buffer(capacity=self.body.length() + data.length())
       parts.write_bytesview(self.body)
       parts.write_bytesview(data)
       self.parts = Some(parts)

@@ -240,7 +240,7 @@ async test "write timeout: on the TLS port, a client that stops reading once smo
           // The client reads until smock has written the whole response,
           // which is when smock counts the request (docs/admin-api.md). The
           // sockets hold the rest of it, a few MiB.
-          let body = @buffer.Buffer(size_hint=big_size)
+          let body = @buffer.Buffer(capacity=big_size)
           let chunk = 256 * 1024
           while body.length() < big_size &&
                 !smock.metric("smock_requests_total").contains("stub=\"big\"") {

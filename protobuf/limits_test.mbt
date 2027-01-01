@@ -26,7 +26,7 @@ fn bounded(
 ///|
 /// `count` copies of `record`, joined.
 fn repeated(record : Bytes, count : Int32) -> Bytes {
-  let out = @buffer.Buffer(size_hint=record.length() * count)
+  let out = @buffer.Buffer(capacity=record.length() * count)
   for _ in 0..<count {
     out.write_bytesview(record)
   }
