@@ -133,10 +133,7 @@ fn File::read_scenario(
   pointer : String,
   json : Json,
 ) -> ScenarioClause? {
-  guard json is Object(clause) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(clause) else { return None }
   let mut name = None
   let mut requires = None
   let mut move_to = None

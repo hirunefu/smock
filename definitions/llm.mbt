@@ -176,8 +176,7 @@ fn File::read_llm(
   json : Json,
   templated~ : Bool,
 ) -> (TemplateReader) -> BodyTemplate {
-  guard json is Object(fields) else {
-    self.error(pointer, "must be an object")
+  guard self.object(pointer, json) is Some(fields) else {
     return TemplateReader::no_body
   }
   let mut api = None
@@ -370,10 +369,7 @@ fn File::read_llm_error(
   json : Json,
   text : String?,
 ) -> (@llm.MidStreamError, String)? {
-  guard json is Object(fields) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(fields) else { return None }
   let kind_member = @llm.error_kind_member(api)
   let mut after = Some(0)
   let mut kind = None
@@ -467,10 +463,7 @@ fn File::read_tool_calls(
   let tool_calls : Array[(TemplateReader) -> ToolCallTemplate] = []
   for i, item in items {
     let call_pointer = child_pointer(pointer, i.to_string())
-    guard item is Object(fields) else {
-      self.error(call_pointer, "must be an object")
-      continue
-    }
+    guard self.object(call_pointer, item) is Some(fields) else { continue }
     let mut name = None
     let mut arguments = None
     let mut id = None
@@ -518,8 +511,7 @@ fn File::read_tool_calls(
 /// Reads the `usage` of an `llm`: `input` and `output`, each a token count
 /// from 0 to `@llm.max_token_count`, 0 when left out or not one.
 fn File::read_usage(self : File, pointer : String, json : Json) -> @llm.Usage {
-  guard json is Object(fields) else {
-    self.error(pointer, "must be an object")
+  guard self.object(pointer, json) is Some(fields) else {
     return @llm.Usage(input=0, output=0)
   }
   let mut input = 0L
@@ -575,8 +567,7 @@ fn File::read_llm_timing(
 ) -> LlmTiming {
   let mut first = None
   let mut interval = None
-  guard json is Object(timing) else {
-    self.error(pointer, "must be an object")
+  guard self.object(pointer, json) is Some(timing) else {
     return { first, interval, }
   }
   for key, value in timing {

@@ -97,10 +97,7 @@ fn connection_kind(name : String) -> ConnectionKind? {
 ///|
 /// Reads the Faults of a Stub.
 fn File::read_fault(self : File, pointer : String, json : Json) -> Fault? {
-  guard json is Object(fault) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(fault) else { return None }
   let mut delay = None
   let mut connection = None
   let mut seed = None
@@ -149,10 +146,7 @@ fn File::read_distribution(
   json : Json,
   other : (String, String, Json) -> Unit,
 ) -> Distribution? {
-  guard json is Object(fields) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(fields) else { return None }
   let mut distribution = None
   for key, value in fields {
     let field = child_pointer(pointer, key)
@@ -192,10 +186,7 @@ fn File::read_uniform(
   pointer : String,
   json : Json,
 ) -> Distribution? {
-  guard json is Object(uniform) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(uniform) else { return None }
   let mut min = None
   let mut max = None
   for key, value in uniform {
@@ -223,10 +214,7 @@ fn File::read_lognormal(
   pointer : String,
   json : Json,
 ) -> Distribution? {
-  guard json is Object(lognormal) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(lognormal) else { return None }
   let mut median = None
   let mut sigma = None
   for key, value in lognormal {
@@ -254,10 +242,7 @@ fn File::read_connection_fault(
   pointer : String,
   json : Json,
 ) -> ConnectionFault? {
-  guard json is Object(connection) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(connection) else { return None }
   let mut kind = None
   let mut probability = 1.0
   for key, value in connection {

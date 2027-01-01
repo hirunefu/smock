@@ -41,10 +41,7 @@ let undeclared_mock : MockDecl = {
 ///|
 /// Reads a Mock. It has none when it has no usable name.
 fn File::read_mock(self : File, pointer : String, json : Json) -> MockDecl? {
-  guard json is Object(mock) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(mock) else { return None }
   let mut name = None
   let mut hosts = []
   let mut default = None
@@ -125,10 +122,7 @@ let no_grpc : GrpcFields = {
 /// With reflection on, the Mock also keeps the set's files as reflection
 /// sends them.
 fn File::read_grpc(self : File, pointer : String, json : Json) -> GrpcFields {
-  guard json is Object(grpc) else {
-    self.error(pointer, "must be an object")
-    return no_grpc
-  }
+  guard self.object(pointer, json) is Some(grpc) else { return no_grpc }
   let mut read = None
   let mut health = false
   let mut reflection = false
@@ -259,8 +253,7 @@ fn File::read_no_match(
 ) -> (Int32, Array[(String, String)]) {
   let mut status = 404
   let mut headers = []
-  guard json is Object(fields) else {
-    self.error(pointer, "must be an object")
+  guard self.object(pointer, json) is Some(fields) else {
     return (status, headers)
   }
   for key, value in fields {

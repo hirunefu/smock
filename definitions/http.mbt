@@ -105,10 +105,7 @@ fn WrittenStub::read_http_response(
   json : Json,
 ) -> HttpResponse? {
   let file = self.file
-  guard json is Object(response) else {
-    file.error(pointer, "must be an object")
-    return None
-  }
+  guard file.object(pointer, json) is Some(response) else { return None }
   let fields = ResponseFields::new(
     response,
     http_fields(response_names_set_by_smock),

@@ -71,10 +71,7 @@ fn File::read_headers(
   rules : FieldRules,
 ) -> Array[(String, String, String)] {
   let out = []
-  guard json is Object(headers) else {
-    self.error(pointer, "must be an object")
-    return out
-  }
+  guard self.object(pointer, json) is Some(headers) else { return out }
   // Each header name so far, as given, by its lower case.
   let names : Map[String, String] = Map([])
   for name, value in headers {

@@ -222,8 +222,7 @@ fn File::read_conditions(
   json : Json,
   read_json : (String, Json) -> JsonCondition?,
 ) -> Conditions {
-  guard json is Object(request) else {
-    self.error(pointer, "must be an object")
+  guard self.object(pointer, json) is Some(request) else {
     return no_conditions()
   }
   let mut meth = None
@@ -351,10 +350,7 @@ fn File::read_xml_conditions(
   pointer : String,
   json : Json,
 ) -> ReadOnlyArray[(@xml.Path, ValueCondition)]? {
-  guard json is Object(members) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(members) else { return None }
   let out = []
   for source, value in members {
     let field = child_pointer(pointer, source)
@@ -387,10 +383,7 @@ fn File::read_value_conditions(
   header_names~ : Bool = false,
 ) -> Array[(String, ValueCondition)] {
   let out = []
-  guard json is Object(conditions) else {
-    self.error(pointer, "must be an object")
-    return out
-  }
+  guard self.object(pointer, json) is Some(conditions) else { return out }
   for name, value in conditions {
     let field = child_pointer(pointer, name)
     if header_names && !@http1.is_token(name) {

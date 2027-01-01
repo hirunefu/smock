@@ -246,10 +246,7 @@ fn File::read_bucket(
   pointer : String,
   json : Json,
 ) -> (String, DataBucket)? {
-  guard json is Object(entry) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(entry) else { return None }
   let mut mock = None
   let mut name = None
   let mut initial = None
