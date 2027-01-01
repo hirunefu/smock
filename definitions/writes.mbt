@@ -159,10 +159,7 @@ fn File::read_data_write(
   json : Json,
   buckets~ : MockBuckets,
 ) -> DataWrite? {
-  guard json is Object(members) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(members) else { return None }
   // Whether the write has a problem: whether any is reported from here on.
   let reported = self.diagnostics.length()
   let reader = self.template_reader(

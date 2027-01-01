@@ -618,26 +618,7 @@ fn WorkingCopies::own(self : WorkingCopies, i : Int32, bucket : String) -> Json 
 }
 
 ///|
-/// A copy of `json` that shares no object or array with it.
-fn deep_copy(json : Json) -> Json {
-  match json {
-    Array(items) => {
-      let copy = Array(capacity=items.length())
-      for item in items {
-        copy.push(deep_copy(item))
-      }
-      Json::array(copy)
-    }
-    Object(members) => {
-      let copy = Map([])
-      for name, member_value in members {
-        copy[name] = deep_copy(member_value)
-      }
-      Json::object(copy)
-    }
-    _ => json
-  }
-}
+using @definitions {deep_copy}
 
 ///|
 /// What kind of JSON value `json` is, as messages name it, such as `an

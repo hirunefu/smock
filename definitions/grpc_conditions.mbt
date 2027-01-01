@@ -94,6 +94,10 @@ priv enum Place {
   /// and a ListValue's elements are: any JSON value, whose numbers are
   /// printed as doubles. An object's keys are data.
   Data
+  /// A value checked against no type, as in an HTTP Stub's condition or
+  /// an Any's `@type` that is a pattern or an operator: any JSON value,
+  /// kept as written. An object's keys are data.
+  Untyped
 }
 
 ///|
@@ -104,7 +108,7 @@ priv struct ConditionCheck {
   /// The file that each problem is reported in.
   file : File
   /// The set whose types the values are checked against: that of the
-  /// Stub's Mock.
+  /// Stub's Mock, or `no_types` for a value at `Untyped`.
   set : @protobuf.DescriptorSet
   /// Whether the values are a condition's, whose patterns and operators
   /// are read as any `json` condition's are, or a sample request's
@@ -302,7 +306,7 @@ fn ConditionCheck::grpc_condition(
         json,
         "the values of the map field \{field.name} of \{message.full_name} have the type \{type_text(value_field)}",
       )
-    Data => self.data_condition(pointer, json)
+    Data | Untyped => self.data_condition(pointer, place, json)
   }
 }
 
@@ -415,16 +419,18 @@ fn ConditionCheck::field_condition(
 }
 
 ///|
-/// `json`, the value at `pointer` that a google.protobuf.Value holds,
-/// checked and normalised, as `Place::Data` says.
+/// `json`, the value at `pointer` at `place`, `Data` or `Untyped`, checked
+/// and normalised as the place says.
 fn ConditionCheck::data_condition(
   self : ConditionCheck,
   pointer : String,
+  place : Place,
   json : Json,
 ) -> Normalised? {
   match json {
-    Object(members) => self.data_object(pointer, members)
-    Array(items) => self.data_array(pointer, items)
+    Object(members) => self.data_object(pointer, place, members)
+    Array(items) => self.data_array(pointer, place, items)
+    _ if place is Untyped => Some(literal(json))
     _ =>
       try @protobuf.printed_json_value(json) catch {
         error => {
@@ -456,27 +462,29 @@ fn ConditionCheck::form_condition(
   match (message.json_form(), printed) {
     (Fields, Object(members)) =>
       self.message_condition(pointer, message, members).map(object)
-    (Struct | Value, Object(members)) => self.data_object(pointer, members)
-    (ListValue | Value, Array(items)) => self.data_array(pointer, items)
+    (Struct | Value, Object(members)) =>
+      self.data_object(pointer, Data, members)
+    (ListValue | Value, Array(items)) => self.data_array(pointer, Data, items)
     (Any, Object(members)) => self.any_condition(pointer, members)
     (_, value) => Some(literal(value))
   }
 }
 
 ///|
-/// `members`, the object at `pointer` that is a condition on a Struct, a
-/// type of the set, with each value checked and normalised as a value that a
-/// Value holds. Its keys are data and are kept as written, `$$` included,
-/// and matching reads them as `data_key` says.
+/// `members`, the object at `pointer` whose keys are data, such as a
+/// condition on a Struct, with each value checked and normalised at
+/// `place`, `Data` or `Untyped`. Its keys are kept as written, `$$`
+/// included, and matching reads them as `data_key` says.
 fn ConditionCheck::data_object(
   self : ConditionCheck,
   pointer : String,
+  place : Place,
   members : Map[String, Json],
 ) -> Normalised? {
   let out = []
   let mut valid = true
   for key, value in members {
-    match self.grpc_condition(child_pointer(pointer, key), Data, value) {
+    match self.grpc_condition(child_pointer(pointer, key), place, value) {
       Some(value) => out.push((key, data_key(key), value))
       None => valid = false
     }
@@ -489,17 +497,18 @@ fn ConditionCheck::data_object(
 }
 
 ///|
-/// `items`, the array at `pointer` that is a condition on a ListValue, a
-/// type of the set, with each element checked and normalised as a value that
-/// a Value holds.
+/// `items`, the array at `pointer` whose elements are at `place`, `Data` or
+/// `Untyped`, such as a condition on a ListValue, with each element checked
+/// and normalised there.
 fn ConditionCheck::data_array(
   self : ConditionCheck,
   pointer : String,
+  place : Place,
   items : Array[Json],
 ) -> Normalised? {
   let out = []
   for i, item in items {
-    if self.grpc_condition(child_pointer(pointer, i.to_string()), Data, item)
+    if self.grpc_condition(child_pointer(pointer, i.to_string()), place, item)
       is Some(item) {
       out.push(item)
     }
@@ -546,13 +555,13 @@ fn ConditionCheck::any_condition(
       // A pattern or an operator.
       let json = Json::object(members)
       guard self.reads else { return Some(literal(json)) }
-      return self.file
-        .read_json_condition_value(at_type, type_url)
-        .map(expected => {
+      return self
+        .grpc_condition(at_type, Untyped, type_url)
+        .map(normalised => {
           json,
           expected: Object(
             FixedArray::from_array(["@type"]),
-            FixedArray::from_array([expected]),
+            FixedArray::from_array([normalised.expected]),
           ),
         })
     }
@@ -727,7 +736,7 @@ fn ConditionCheck::listed_type(
         Some(message) => message
         None => return None
       }
-    Data => return None
+    Data | Untyped => return None
   }
   guard message.json_form() is Any else { return Some(message) }
   guard members.get("@type") is Some(String(url)) &&
@@ -922,12 +931,7 @@ fn map_fields(
 /// enum type, without its leading dot.
 fn type_text(field : @protobuf.FieldDescriptor) -> String {
   match field.type_ {
-    Message | Group | Enum =>
-      if field.type_name.has_prefix(".") {
-        field.type_name[1:].to_owned()
-      } else {
-        field.type_name
-      }
+    Message | Group | Enum => without_dot(field.type_name)
     type_ => "\{type_}"
   }
 }

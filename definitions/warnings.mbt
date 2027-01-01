@@ -150,10 +150,7 @@ fn moves_of(stubs : ReadOnlyArray[Stub]) -> Map[String, Set[String]] {
     guard stub.scenario() is Some({ name, move_to: Some(state), .. }) else {
       continue
     }
-    match moves.get(name) {
-      Some(states) => states.insert(state)
-      None => moves[name] = Set([state])
-    }
+    moves.get_or_init(name, () => Set([])).insert(state)
   }
   moves
 }

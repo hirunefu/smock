@@ -504,6 +504,22 @@ fn File::array(self : File, pointer : String, json : Json) -> Array[Json] {
 }
 
 ///|
+/// The members of an object, or none when `json` is not an object.
+fn File::object(
+  self : File,
+  pointer : String,
+  json : Json,
+) -> Map[String, Json]? {
+  match json {
+    Object(members) => Some(members)
+    _ => {
+      self.error(pointer, "must be an object")
+      None
+    }
+  }
+}
+
+///|
 /// The JSON Pointer (RFC 6901) to member or element `key` of the value at
 /// `pointer`, with `key` escaped: `~` as `~0` and `/` as `~1`. The
 /// pointers of Diagnostics are built with it, so a pointer built with it

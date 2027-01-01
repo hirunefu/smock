@@ -131,10 +131,7 @@ fn ResponseFields::read(
   match key {
     "status" => self.status = file.read_status(at, value)
     "headers" => self.headers.append(file.read_headers(at, value, self.rules))
-    "template" =>
-      if !(value is (True | False)) {
-        file.error(at, "must be true or false")
-      }
+    "template" => file.flag(at, value) |> ignore
     _ =>
       match file.read_body(key, value, at, templated=self.templated) {
         Some(body) => self.body = body

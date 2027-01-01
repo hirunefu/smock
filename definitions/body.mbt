@@ -132,10 +132,7 @@ fn File::read_events(
   let events : Array[(TemplateReader) -> EventTemplate] = []
   for i, event in self.array(pointer, json) {
     let event_pointer = child_pointer(pointer, i.to_string())
-    guard event is Object(fields) else {
-      self.error(event_pointer, "must be an object")
-      continue
-    }
+    guard self.object(event_pointer, event) is Some(fields) else { continue }
     let mut delay_ms = 0
     let mut event_type = None
     let mut id = None

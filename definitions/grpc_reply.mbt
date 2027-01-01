@@ -220,10 +220,7 @@ fn WrittenStub::read_grpc_response(
   set : @protobuf.DescriptorSet,
 ) -> ((@protobuf.MessageDescriptor?) -> GrpcResponse)? {
   let file = self.file
-  guard json is Object(response) else {
-    file.error(pointer, "must be an object")
-    return None
-  }
+  guard file.object(pointer, json) is Some(response) else { return None }
   let templated = response.get("template") is Some(True)
   let fields = ResponseFields::new(response, metadata_fields(templated~))
   let mut ending : EndingReader? = None
@@ -359,10 +356,7 @@ fn File::read_ending(
   set : @protobuf.DescriptorSet,
   templated~ : Bool,
 ) -> EndingReader? {
-  guard json is Object(grpc) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(grpc) else { return None }
   let mut status : @grpc.Status = Ok
   let mut message = None
   let trailers = []

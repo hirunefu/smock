@@ -41,10 +41,7 @@ let undeclared_mock : MockDecl = {
 ///|
 /// Reads a Mock. It has none when it has no usable name.
 fn File::read_mock(self : File, pointer : String, json : Json) -> MockDecl? {
-  guard json is Object(mock) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(mock) else { return None }
   let mut name = None
   let mut hosts = []
   let mut default = None
@@ -57,23 +54,13 @@ fn File::read_mock(self : File, pointer : String, json : Json) -> MockDecl? {
     match key {
       "name" => name = self.name(field, value)
       "hosts" => hosts = self.read_hosts(field, value)
-      "default" =>
-        match value {
-          True => default = Some(field)
-          False => ()
-          _ => self.error(field, "must be true or false")
-        }
+      "default" => if self.flag(field, value) { default = Some(field) }
       "noMatch" => {
         let (status, headers) = self.read_no_match(field, value)
         no_match_status = status
         no_match_headers = headers
       }
-      "journal" =>
-        match value {
-          True => journal = true
-          False => journal = false
-          _ => self.error(field, "must be true or false")
-        }
+      "journal" => journal = self.flag(field, value)
       "grpc" => grpc = self.read_grpc(field, value)
       _ => self.unknown_field(field)
     }
@@ -125,10 +112,7 @@ let no_grpc : GrpcFields = {
 /// With reflection on, the Mock also keeps the set's files as reflection
 /// sends them.
 fn File::read_grpc(self : File, pointer : String, json : Json) -> GrpcFields {
-  guard json is Object(grpc) else {
-    self.error(pointer, "must be an object")
-    return no_grpc
-  }
+  guard self.object(pointer, json) is Some(grpc) else { return no_grpc }
   let mut read = None
   let mut health = false
   let mut reflection = false
@@ -259,8 +243,7 @@ fn File::read_no_match(
 ) -> (Int32, Array[(String, String)]) {
   let mut status = 404
   let mut headers = []
-  guard json is Object(fields) else {
-    self.error(pointer, "must be an object")
+  guard self.object(pointer, json) is Some(fields) else {
     return (status, headers)
   }
   for key, value in fields {
