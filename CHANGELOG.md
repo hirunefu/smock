@@ -19,7 +19,7 @@ of each GitHub release include its section
   as before, and the reason smock gives now reads `nesting is deeper than
   1024 levels`, as for YAML.
 - The release binaries and the binary in the image no longer carry a
-  symbol table or debugging information, so they are about a fifth
+  symbol table or debugging information, so they are about 18%
   smaller. smock never reads them; a debugger, a profiler or a core dump
   of these binaries no longer shows the names of smock's functions.
 
