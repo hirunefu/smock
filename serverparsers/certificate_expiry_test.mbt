@@ -314,7 +314,7 @@ fn der(tag : Int32, contents : Bytes) -> Bytes {
       out.write_byte(octets[i])
     }
   }
-  out.write_bytes(contents)
+  out.write_bytesview(contents)
   out.to_bytes()
 }
 

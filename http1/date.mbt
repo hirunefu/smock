@@ -11,10 +11,10 @@
 ///   inspect(dates.at(784111777000L), content="Sun, 06 Nov 1994 08:49:37 GMT")
 /// }
 /// ```
-pub struct DateCache {
+struct DateCache {
   /// The second of `value`, in seconds since the epoch.
-  priv mut second : Int64
-  priv mut value : String
+  mut second : Int64
+  mut value : String
 }
 
 ///|

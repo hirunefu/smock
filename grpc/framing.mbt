@@ -28,21 +28,21 @@ pub let prefix_length : Int32 = 5
 ///   debug_inspect(deframer.ending(), content="Whole(messages=1)")
 /// }
 /// ```
-pub struct Deframer {
+struct Deframer {
   /// The octets of the body taken so far.
-  priv mut taken : Int64
+  mut taken : Int64
   /// The octets of the prefix being read.
-  priv prefix : FixedArray[Byte]
+  prefix : FixedArray[Byte]
   /// How many octets of the prefix being read have been taken: 0 between
   /// messages and inside one.
-  priv mut in_prefix : Int32
+  mut in_prefix : Int32
   /// The length of the message being read, as its prefix announced.
-  priv mut length : UInt32
+  mut length : UInt32
   /// How many octets of the message being read are still to come: 0
   /// between messages.
-  priv mut left : Int64
+  mut left : Int64
   /// How many prefixes have been read whole.
-  priv mut messages : Int32
+  mut messages : Int32
 }
 
 ///|

@@ -12,7 +12,7 @@
 fn copies(record : Bytes, count : Int32) -> Bytes {
   let out = @buffer.Buffer(size_hint=record.length() * count)
   for _ in 0..<count {
-    out.write_bytes(record)
+    out.write_bytesview(record)
   }
   out.to_bytes()
 }
@@ -178,7 +178,7 @@ fn length_delimited(field : Int32, value : Bytes) -> Bytes {
     length = length >> 7
   }
   out.write_byte(length.to_byte())
-  out.write_bytes(value)
+  out.write_bytesview(value)
   out.to_bytes()
 }
 

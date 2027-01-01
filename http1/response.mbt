@@ -296,7 +296,7 @@ fn write_connection(
   keep_open : Bool,
   request : Request?,
 ) -> Unit {
-  out.write_bytes(connection_field(keep_open, request))
+  out.write_bytesview(connection_field(keep_open, request))
 }
 
 ///|
@@ -383,9 +383,9 @@ fn write_status_and_headers(
   for header in headers {
     let (name, value) = header
     out.write_string_utf8(name)
-    out.write_bytes(b": ")
+    out.write_bytesview(b": ")
     out.write_string_utf8(value)
-    out.write_bytes(b"\r\n")
+    out.write_bytesview(b"\r\n")
   }
 }
 

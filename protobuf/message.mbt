@@ -1443,10 +1443,10 @@ fn repaired(octets : BytesView) -> BytesView {
   while i < octets.length() {
     let sequence = utf8_sequence(octets, i)
     if sequence > 0 {
-      out.write_bytes(octets[i:i + sequence])
+      out.write_bytesview(octets[i:i + sequence])
       i += sequence
     } else {
-      out.write_bytes(b"\xef\xbf\xbd")
+      out.write_bytesview(b"\xef\xbf\xbd")
       i -= sequence
     }
   }

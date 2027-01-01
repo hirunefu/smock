@@ -30,6 +30,9 @@ pub impl Show for EncodeError with fn output(self, logger) {
 }
 
 ///|
+pub extend EncodeError with Show::{to_string}
+
+///|
 /// A JSON value that is not a value of the type it is encoded as. The
 /// caller says why, since it knows where the value is.
 priv suberror Unfit
@@ -401,7 +404,7 @@ fn DescriptorSet::write_value(
       if field.type_ is Group {
         // A group is delimited by its start and end tags, not a length.
         writer.tag(field.number, StartGroup)
-        writer.out.write_bytes(message)
+        writer.out.write_bytesview(message)
         writer.tag(field.number, EndGroup)
       } else {
         writer.tag(field.number, Len)

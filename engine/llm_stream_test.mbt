@@ -210,9 +210,9 @@ fn on_the_wire(outcome : @engine.Outcome, meth : String) -> String {
         date~,
       )
       let out = @buffer.Buffer()
-      out.write_bytes(stream.head())
+      out.write_bytesview(stream.head())
       for event in events {
-        out.write_bytes(
+        out.write_bytesview(
           stream.part(
             @http1.encode_sse_event(
               event.data,
@@ -222,7 +222,7 @@ fn on_the_wire(outcome : @engine.Outcome, meth : String) -> String {
           ),
         )
       }
-      out.write_bytes(stream.end())
+      out.write_bytesview(stream.end())
       out.to_bytes()
     }
     Grpc(_) => abort("an HTTP request gets no gRPC answer")

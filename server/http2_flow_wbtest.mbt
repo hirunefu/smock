@@ -211,9 +211,9 @@ fn PipeClient::send(
 ) -> Unit {
   let out = @buffer.Buffer()
   for frame in frames {
-    out.write_bytes(frame.encode())
+    out.write_bytesview(frame.encode())
   }
-  out.write_bytes(octets)
+  out.write_bytesview(octets)
   self.unsent.push(out.to_bytes())
   self.sent.signal()
 }
@@ -371,7 +371,7 @@ fn get_request(
     for text in [field.0, field.1] {
       let octets = @utf8.encode(text)
       block.write_byte(octets.length().to_byte())
-      block.write_bytes(octets)
+      block.write_bytesview(octets)
     }
   }
   Headers(

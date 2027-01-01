@@ -10,10 +10,10 @@
 /// The logger does no I/O itself: it hands each line to `write_line` and asks
 /// `now` for the time, so the caller decides where lines go and which clock
 /// they carry.
-pub struct Logger {
-  priv format : Format
-  priv write_line : (String) -> Unit
-  priv now : () -> Int64
+struct Logger {
+  format : Format
+  write_line : (String) -> Unit
+  now : () -> Int64
 }
 
 ///|

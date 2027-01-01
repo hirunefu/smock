@@ -532,7 +532,7 @@ fn ref_stream(rand : @random.Rand) -> Bytes {
   let mut last = None
   for _ in 0..<(1 + rand.int(limit=4)) {
     if last is Some(request) && rand.int(limit=2) == 0 {
-      out.write_bytes(request)
+      out.write_bytesview(request)
     } else if rand.int(limit=4) == 0 {
       // Loose pieces of heads, in any order.
       for _ in 0..<(1 + rand.int(limit=8)) {
@@ -555,7 +555,7 @@ fn ref_stream(rand : @random.Rand) -> Bytes {
       request.write_string_utf8("\r\n")
       request.write_string_utf8(pick(ref_bodies))
       last = Some(request.to_bytes())
-      out.write_bytes(request.to_bytes())
+      out.write_bytesview(request.to_bytes())
     }
   }
   let bytes = out.to_bytes().to_array()

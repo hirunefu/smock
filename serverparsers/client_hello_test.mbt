@@ -65,10 +65,10 @@ fn records(message : Bytes, ends~ : Array[Int32] = []) -> Bytes {
   let mut start = 0
   for end in [..ends, message.length()] {
     let length = end - start
-    out.write_bytes(b"\x16\x03\x01")
+    out.write_bytesview(b"\x16\x03\x01")
     out.write_byte((length >> 8).to_byte())
     out.write_byte((length & 0xff).to_byte())
-    out.write_bytes(message[start:end])
+    out.write_bytesview(message[start:end])
     start = end
   }
   out.to_bytes()
@@ -114,9 +114,9 @@ fn resized(
     fields = with_length(fields, at, size, length_at(fields, at, size) + change)
   }
   let out = Buffer()
-  out.write_bytes(fields[:start])
-  out.write_bytes(octets)
-  out.write_bytes(fields[end:])
+  out.write_bytesview(fields[:start])
+  out.write_bytesview(octets)
+  out.write_bytesview(fields[end:])
   out.to_bytes()
 }
 
@@ -559,10 +559,10 @@ fn grown(message : Bytes, extensions~ : Int32, received~ : Int32) -> Bytes {
   let size = received - 5 * count
   let padding_length = size - message.length() - 4
   let padding = Buffer()
-  padding.write_bytes(b"\x00\x15")
+  padding.write_bytesview(b"\x00\x15")
   padding.write_byte((padding_length >> 8).to_byte())
   padding.write_byte((padding_length & 0xff).to_byte())
-  padding.write_bytes(Bytes::make(padding_length, b'\x00'))
+  padding.write_bytesview(Bytes::make(padding_length, b'\x00'))
   let grown = resized(
     message,
     message.length(),

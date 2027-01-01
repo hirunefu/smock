@@ -266,7 +266,7 @@ fn Written::product(self : Written) -> @bigint.BigInt? {
     return None
   }
   Some(
-    @bigint.BigInt::from_string(self.digits) * @bigint.BigInt::from_int64(unit),
+    (try! @string.parse_bigint(self.digits)) * @bigint.BigInt::from_int64(unit),
   )
 }
 
@@ -422,7 +422,7 @@ test "a grpc-timeout written as PROTOCOL-HTTP2 defines it reads as its digits ti
         @quickcheck.classify(
           written.unit == 'H' &&
           written.well_formed() &&
-          @bigint.BigInt::from_string(written.digits) ==
+          (try! @string.parse_bigint(written.digits)) ==
           @bigint.BigInt::from_int64(edge_hours),
           "exactly the most hours an Int64 holds",
         ),

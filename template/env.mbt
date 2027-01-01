@@ -6,8 +6,8 @@
 /// The environment variables templates may read: the names that
 /// `--template-env` lists, each with its value, or `None` when it is unset.
 /// A template that reads any other name does not parse.
-pub struct Env {
-  priv values : Map[String, String?]
+struct Env {
+  values : Map[String, String?]
 }
 
 ///|

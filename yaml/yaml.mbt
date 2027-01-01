@@ -30,6 +30,9 @@ pub impl Show for ParseError with fn output(self, logger) {
 }
 
 ///|
+pub extend ParseError with Show::{to_string}
+
+///|
 /// Parses one YAML document written in a safe subset of YAML into the tree
 /// `@json.parse` gives for the equivalent JSON. The subset keeps a
 /// document's meaning the same in every YAML version and parser.
@@ -256,6 +259,9 @@ pub impl Show for WriteError with fn output(self, logger) {
   }
   logger.write_string(message)
 }
+
+///|
+pub extend WriteError with Show::{to_string}
 
 ///|
 /// Writes `value` as one YAML document, in UTF-8, that `parse` reads back

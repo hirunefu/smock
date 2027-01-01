@@ -31,24 +31,24 @@
 /// abort the process (moonbitlang/async#725), so a watch polls alone until
 /// a release of the runtime fixes that. Polling needs no C either (ADR
 /// 0001).
-pub struct Watch {
-  priv schedule : Schedule
+struct Watch {
+  schedule : Schedule
   /// Notes in a stamp what the caller reads.
-  priv stamp : async (Stamp) -> Unit
+  stamp : async (Stamp) -> Unit
   /// Takes a glance at what a stamp looked at, at a time in milliseconds
   /// since the epoch: `Stamp::glance`, or a test's script.
-  priv glance : async (Stamp, Int64) -> Stamp
+  glance : async (Stamp, Int64) -> Stamp
   /// The stamp taken last, which the next one is compared with, and whose
   /// paths the next glance looks at, or none after `forget`.
-  priv mut last : Stamp?
+  mut last : Stamp?
   /// The glance taken last, which the next one is compared with, or none
   /// before the first poll.
-  priv mut glanced : Stamp?
+  mut glanced : Stamp?
   /// Whether the last stamp noted a file time ahead of the clock, so that
   /// one that stays ahead is told once, not at every check.
-  priv mut ahead : Bool
+  mut ahead : Bool
   /// A file time ahead of the clock that `run` has not told yet.
-  priv mut untold_ahead : (String, Int64)?
+  mut untold_ahead : (String, Int64)?
 }
 
 ///|

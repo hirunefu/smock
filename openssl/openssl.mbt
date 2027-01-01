@@ -46,11 +46,11 @@ pub(all) enum ReadResult {
 
 ///|
 /// An OpenSSL `SSL_CTX`.
-type Ctx
+priv type Ctx
 
 ///|
 /// An OpenSSL `SSL` with its two memory BIOs.
-type Ssl
+priv type Ssl
 
 ///|
 extern "C" fn take_error_ffi() -> Bytes = "smock_openssl_take_error"
@@ -179,7 +179,7 @@ fn alpn_wire(protocols : Array[String]) -> Bytes raise TlsError {
       raise Failed("invalid ALPN protocol name \{protocol.escape()}")
     }
     out.write_byte(name.length().to_byte())
-    out.write_bytes(name)
+    out.write_bytesview(name)
   }
   out.to_bytes()
 }
@@ -215,8 +215,8 @@ fn new_ctx(server~ : Bool) -> Ctx raise TlsError {
 /// What a TLS server presents and accepts: one certificate chain and its
 /// private key, and the protocols it accepts by ALPN. One ServerConfig
 /// serves any number of connections.
-pub struct ServerConfig {
-  priv ctx : Ctx
+struct ServerConfig {
+  ctx : Ctx
 }
 
 ///|
@@ -288,8 +288,8 @@ pub fn ServerConfig::accept(self : ServerConfig) -> Connection raise TlsError {
 /// One TLS connection, client or server side, driven by bytes: hand it
 /// what arrives from the peer with `receive`, and send what `take_output`
 /// returns after every call.
-pub struct Connection {
-  priv ssl : Ssl
+struct Connection {
+  ssl : Ssl
 }
 
 ///|
@@ -449,7 +449,7 @@ pub fn SelfSigned::generate(
     if name == "" || name.contains_char('\u{0}') {
       raise Failed("invalid name \{name.escape()} for a certificate")
     }
-    list.write_bytes(@utf8.encode(name))
+    list.write_bytesview(@utf8.encode(name))
     list.write_byte(b'\x00')
   }
   let generated = self_signed_new_ffi(list.to_bytes(), days)

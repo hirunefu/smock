@@ -1071,3 +1071,6 @@ pub impl ToJson for JournalEntry with fn to_json(self) {
   })
   Json::object(members)
 }
+
+///|
+pub extend JournalEntry with ToJson::{to_json}

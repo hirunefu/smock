@@ -6,11 +6,11 @@
 /// sequence on every target, native and Wasm alike, and in every release:
 /// the sequence is part of what a seeded Fault replays. It is not suitable
 /// for cryptography.
-pub struct Generator {
-  priv mut s0 : UInt64
-  priv mut s1 : UInt64
-  priv mut s2 : UInt64
-  priv mut s3 : UInt64
+struct Generator {
+  mut s0 : UInt64
+  mut s1 : UInt64
+  mut s2 : UInt64
+  mut s3 : UInt64
 }
 
 ///|

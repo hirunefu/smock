@@ -46,6 +46,9 @@ pub impl Show for DecodeError with fn output(self, logger) {
 }
 
 ///|
+pub extend DecodeError with Show::{to_string}
+
+///|
 /// How a record's value is encoded, as its tag says.
 #derive(Eq, Debug)
 pub(all) enum WireType {
@@ -95,17 +98,17 @@ let max_field_number : Int32 = 536870911
 /// `skip` skips it. `wire_type`, `expect`, `group` and `skip` speak of the
 /// last tag read, so a caller reads a tag with `tag` first: what they give
 /// before a call of `tag` has returned is not promised.
-pub struct Reader {
+struct Reader {
   /// The bytes being read.
-  priv input : BytesView
+  input : BytesView
   /// Where the next value starts in `input`.
-  priv mut pos : Int32
+  mut pos : Int32
   /// Where the last tag read starts in `input`.
-  priv mut tag_at : Int32
+  mut tag_at : Int32
   /// The field number of the last tag read, or 0 before the first.
-  priv mut field : Int32
+  mut field : Int32
   /// The wire type of the last tag read.
-  priv mut wire_type : WireType
+  mut wire_type : WireType
 }
 
 ///|
@@ -350,9 +353,9 @@ fn Reader::skip_group(
 /// Writes protobuf's wire format, one record at a time: `tag`, then the
 /// value its wire type says, with one of `varint`, `fixed64`,
 /// `length_delimited` or `fixed32`.
-pub struct Writer {
+struct Writer {
   /// What has been written so far.
-  priv out : @buffer.Buffer
+  out : @buffer.Buffer
 }
 
 ///|

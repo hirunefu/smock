@@ -54,11 +54,11 @@ test "the visible-ASCII rule accepts the octets 0x21 to 0x7e alone, wherever the
 /// default, whose target is `target`, written as one byte per character.
 fn parses_target(target : String, meth~ : String = "GET") -> Bool {
   let head = @buffer.Buffer()
-  head.write_bytes(@utf8.encode("\{meth} "))
+  head.write_bytesview(@utf8.encode("\{meth} "))
   for i in 0..<target.length() {
     head.write_byte(target[i].to_byte())
   }
-  head.write_bytes(b" HTTP/1.1\r\nHost: a.example\r\n\r\n")
+  head.write_bytesview(b" HTTP/1.1\r\nHost: a.example\r\n\r\n")
   let parser = @http1.Parser()
   parser.feed(head.to_bytes())
   parser.next() is Complete(_)

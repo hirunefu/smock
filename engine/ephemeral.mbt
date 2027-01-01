@@ -73,6 +73,9 @@ pub impl ToJson for EphemeralStub with fn to_json(self) {
 }
 
 ///|
+pub extend EphemeralStub with ToJson::{to_json}
+
+///|
 /// Ephemeral Stubs, by Mock, then by Session (`None` for the no-Session
 /// space), each list in the order its Stubs are tried. No list is empty,
 /// and no Mock is without one, so that Sessions that come and go leave

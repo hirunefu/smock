@@ -365,7 +365,7 @@ async fn read_at_most(file : @fs.File, limit : Int32) -> Bytes {
   while buffer.length() < limit {
     let max_len = (limit - buffer.length()).min(1024 * 1024)
     guard file.read_some(max_len~) is Some(chunk) else { break }
-    buffer.write_bytes(chunk)
+    buffer.write_bytesview(chunk)
   }
   buffer.to_bytes()
 }

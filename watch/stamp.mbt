@@ -43,21 +43,21 @@
 /// as a stamp is. It sees less: it takes each change time by path, so on
 /// NFS from the client's attribute cache, and a symlink pointed at another
 /// file with the very same times does not show.
-pub struct Stamp {
+struct Stamp {
   /// When it was taken, in milliseconds since the epoch: before the caller
   /// notes anything.
-  priv taken_at : Int64
+  taken_at : Int64
   /// What the caller noted, in order.
-  priv notes : Array[String]
+  notes : Array[String]
   /// What a glance at it looks at, in order: each file noted, and each
   /// path given to `glance_at`.
-  priv looked_at : Array[String]
+  looked_at : Array[String]
   /// The newest file time noted that counts, in milliseconds since the
   /// epoch, rounded up, or 0 before any.
-  priv mut newest : Int64
+  mut newest : Int64
   /// The first file noted with a time ahead of the clock by more than
   /// `trust_ms`, and that time.
-  priv mut ahead : (String, Int64)?
+  mut ahead : (String, Int64)?
 }
 
 ///|

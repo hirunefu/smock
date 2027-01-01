@@ -22,8 +22,8 @@ pub struct JsonCondition {
 /// which nothing outside can change, so the snapshot stays as it was loaded.
 /// It is apart from the condition so that what only shows the value, such as
 /// a Journal entry, keeps no compiled pattern in memory.
-pub struct JsonConditionValue {
-  priv json : Json
+struct JsonConditionValue {
+  json : Json
 }
 
 ///|
@@ -189,6 +189,9 @@ pub impl ToJson for JsonConditionValue with fn to_json(self) {
 pub impl ToJson for JsonCondition with fn to_json(self) {
   ToJson::to_json(self.value)
 }
+
+///|
+pub extend JsonCondition with ToJson::{to_json}
 
 ///|
 /// Conditions are equal when their values are, with numbers compared as

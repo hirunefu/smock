@@ -15,15 +15,16 @@ let proc_self_cgroup : String = "/proc/self/cgroup"
 /// there is no cgroup v2 or when `memory.max` holds neither a number nor
 /// `max`.
 async fn read_memory_limit() -> @settings.MemoryLimit {
-  let cgroups = @fs.read_file(proc_self_cgroup).text() catch {
-    err =>
-      return Unknown("cannot read \{proc_self_cgroup}: \{read_failure(err)}")
+  let cgroups = match read_text_file(proc_self_cgroup) {
+    Ok(text) => text
+    Err(reason) => return Unknown("cannot read \{proc_self_cgroup}: \{reason}")
   }
   guard @settings.memory_max_file(cgroups) is Some(file) else {
     return Unknown("\{proc_self_cgroup} names no cgroup v2")
   }
-  let text = @fs.read_file(file).text() catch {
-    err => return Unknown("cannot read \{file}: \{read_failure(err)}")
+  let text = match read_text_file(file) {
+    Ok(text) => text
+    Err(reason) => return Unknown("cannot read \{file}: \{reason}")
   }
   match @settings.MemoryLimit::parse(text) {
     Some(limit) => limit

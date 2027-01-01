@@ -16,23 +16,23 @@ fn reference_encode_response(
   for header in headers {
     let (name, value) = header
     out.write_string_utf8(name)
-    out.write_bytes(b": ")
+    out.write_bytesview(b": ")
     out.write_string_utf8(value)
-    out.write_bytes(b"\r\n")
+    out.write_bytesview(b"\r\n")
   }
   let keep_open = !close && !(request is Some({ keep_alive: false, .. }))
   if !keep_open {
-    out.write_bytes(b"Connection: close\r\n")
+    out.write_bytesview(b"Connection: close\r\n")
   } else if request is Some({ version: Http10, .. }) {
-    out.write_bytes(b"Connection: keep-alive\r\n")
+    out.write_bytesview(b"Connection: keep-alive\r\n")
   }
   let content = !(status is (100..<=199 | 204 | 304))
   if content {
     out.write_string_utf8("Content-Length: \{body.length()}\r\n")
   }
-  out.write_bytes(b"\r\n")
+  out.write_bytesview(b"\r\n")
   if content && !(request is Some({ meth: "HEAD", .. })) {
-    out.write_bytes(body)
+    out.write_bytesview(body)
   }
   out.to_bytes()
 }

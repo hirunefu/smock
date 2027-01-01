@@ -166,7 +166,7 @@ impl @debug.Debug for Split with fn to_repr(self) {
 fn Split::stream(self : Split) -> Bytes {
   let out = @buffer.Buffer()
   for i in self.requests {
-    out.write_bytes(valid_requests[i])
+    out.write_bytesview(valid_requests[i])
   }
   out.to_bytes()
 }

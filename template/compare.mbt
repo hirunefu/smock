@@ -243,9 +243,9 @@ fn scan_number(text : String) -> NumberParts {
 /// compare them: a text, such as a query parameter's value, and the JSON
 /// number it is, if it is one, read once for every member compared with
 /// it.
-pub struct FilterValue {
-  priv text : String
-  priv number : Json?
+struct FilterValue {
+  text : String
+  number : Json?
 }
 
 ///|

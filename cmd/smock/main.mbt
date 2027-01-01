@@ -135,10 +135,11 @@ async fn render(settings : @settings.RenderSettings) -> Int32 {
     }
   }
   let file = settings.request_file
-  let text = @fs.read_file(file).text() catch {
-    err => {
+  let text = match @server.read_text_file(file) {
+    Ok(text) => text
+    Err(reason) => {
       eprintln(
-        "smock render: cannot read the sample request \{file}: \{@server.read_failure(err)}",
+        "smock render: cannot read the sample request \{file}: \{reason}",
       )
       return 1
     }

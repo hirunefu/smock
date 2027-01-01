@@ -6,8 +6,8 @@
 /// The Data buckets templates may read as `data.NAME`: the names of the
 /// buckets of the Stub's Mock. A template that reads any other name does
 /// not parse.
-pub struct Buckets {
-  priv names : Set[String]
+struct Buckets {
+  names : Set[String]
 }
 
 ///|

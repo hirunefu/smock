@@ -154,6 +154,9 @@ pub impl ToJson for NearMiss with fn to_json(self) {
 }
 
 ///|
+pub extend NearMiss with ToJson::{to_json}
+
+///|
 pub impl ToJson for FailedCondition with fn to_json(self) {
   {
     "condition": Json::string(self.condition.to_string()),
@@ -161,6 +164,9 @@ pub impl ToJson for FailedCondition with fn to_json(self) {
     "actual": Json::array(self.actual.map(Json::string)),
   }
 }
+
+///|
+pub extend FailedCondition with ToJson::{to_json}
 
 ///|
 /// An exact value is a string, a pattern `{"pattern": ...}`, a `json`

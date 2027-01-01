@@ -250,7 +250,7 @@ async test "write timeout: on the TLS port, a client that stops reading once smo
             guard bytes is Some(bytes) else {
               fail("no more of the body in time")
             }
-            body.write_bytes(bytes)
+            body.write_bytesview(bytes)
           }
           let since = @async.now()
           let closed = wait_for(patience_ms, () => {
@@ -264,7 +264,7 @@ async test "write timeout: on the TLS port, a client that stops reading once smo
             fail("smock kept the connection open")
           }
           let (_, _, rest) = received_until_end(conn, since)
-          body.write_bytes(rest)
+          body.write_bytesview(rest)
           inspect(
             (
               $|\{status_line(head)}

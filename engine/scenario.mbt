@@ -217,6 +217,9 @@ pub impl ToJson for Scenario with fn to_json(self) {
 }
 
 ///|
+pub extend Scenario with ToJson::{to_json}
+
+///|
 /// The Mock named `mock` in the snapshot served.
 ///
 /// Raises `UnknownMock` when no Mock has the name.

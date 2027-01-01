@@ -22,23 +22,23 @@
 /// A line that cannot be written, as when stdout is closed, is dropped: the
 /// library's event loop ignores SIGPIPE, so the write fails with EPIPE
 /// rather than ending smock.
-pub struct StdoutLines {
+struct StdoutLines {
   /// The lines given and not written yet, oldest first.
-  priv queued : @deque.Deque[String]
+  queued : @deque.Deque[String]
   /// Whether each line of `queued`, in the same order, is one of smock's
   /// own, which `push` gave.
-  priv own : @deque.Deque[Bool]
+  own : @deque.Deque[Bool]
   /// How many lines of `queued` are smock's own.
-  priv own_queued : Ref[Int32]
+  own_queued : Ref[Int32]
   /// How many of smock's own lines `push` dropped because `own_line_bound`
   /// of them were waiting.
-  priv mut dropped : Int64
+  mut dropped : Int64
   /// Wakes the task that writes the lines `push` queues (`run`).
-  priv pushed : @cond_var.Cond
+  pushed : @cond_var.Cond
   /// Writes every line queued, in its turn: `flush` runs it protected from
   /// cancellation. It is made once, with the writer, so that `flush` makes
   /// no closure for each line.
-  priv write_queued : async () -> Unit
+  write_queued : async () -> Unit
 }
 
 ///|

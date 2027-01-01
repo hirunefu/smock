@@ -24,7 +24,7 @@ fn framed(message : Bytes) -> Bytes {
   out.write_byte((n >> 16).to_byte())
   out.write_byte((n >> 8).to_byte())
   out.write_byte(n.to_byte())
-  out.write_bytes(message)
+  out.write_bytesview(message)
   out.to_bytes()
 }
 

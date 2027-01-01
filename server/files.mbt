@@ -4,13 +4,11 @@
 
 ///|
 /// Why a file could not be read, from the error reading it raised: `no such
-/// file`, `permission denied`, `it is not UTF-8 text` for a file read as
-/// text, or the OS error otherwise.
+/// file`, `permission denied`, or the OS error otherwise.
 pub fn read_failure(err : Error) -> String {
   match err {
     @os_error.OSError(_) as err if err.is_ENOENT() => "no such file"
     @os_error.OSError(_) as err if err.is_EACCES() => "permission denied"
-    @utf8.Malformed(_) => "it is not UTF-8 text"
     err => err.to_string()
   }
 }
@@ -32,5 +30,19 @@ async fn read_file(path : String) -> Result[Bytes, String] noraise {
     err => Err(read_failure(err))
   } noraise {
     bytes => Ok(bytes)
+  }
+}
+
+///|
+/// The text of the file at `path`, or why it cannot be read, such as `no
+/// such file`, or `it is not UTF-8 text`.
+pub async fn read_text_file(path : String) -> Result[String, String] noraise {
+  let bytes = @fs.read_file(path).binary() catch {
+    err => return Err(read_failure(err))
+  }
+  try @utf8.decode(bytes) catch {
+    _ => Err("it is not UTF-8 text")
+  } noraise {
+    text => Ok(text)
   }
 }

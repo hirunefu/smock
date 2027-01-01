@@ -15,9 +15,7 @@ let places : Int32 = max_places + 1
 
 ///|
 /// 10^19, the number 1 in units of 10^-19.
-let one_unit : @bigint.BigInt = @bigint.BigInt::from_string(
-  "1" + "0".repeat(places),
-)
+let one_unit : @bigint.BigInt = 10N.pow(@bigint.BigInt::from_int(places))
 
 ///|
 /// An exact decimal number.
@@ -92,7 +90,8 @@ fn Decimal::parse(text : String) -> Decimal? {
   if before > max_places.to_int64() || -last > max_places.to_int64() {
     return None
   }
-  let units = @bigint.BigInt::from_string(
+  // Only digits, which always parse.
+  let units = try! @string.parse_bigint(
     digits.exact_view(start=first, end~).to_owned() +
     "0".repeat(places + last.to_int()),
   )

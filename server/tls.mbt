@@ -109,7 +109,7 @@ async fn TlsStream::accept(
         if n == 0 {
           return None
         }
-        hello.write_bytes(input.unsafe_reinterpret_as_bytes()[:n])
+        hello.write_bytesview(input.unsafe_reinterpret_as_bytes()[:n])
       }
     }
   }

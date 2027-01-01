@@ -287,6 +287,9 @@ pub impl ToJson for RenderedWrite with fn to_json(self) {
 }
 
 ///|
+pub extend RenderedWrite with ToJson::{to_json}
+
+///|
 /// Why a Stub cannot be rendered.
 #derive(Debug)
 pub suberror RenderFailure {
@@ -665,6 +668,9 @@ pub impl ToJson for Rendering with fn to_json(self) {
     "failed": Json::array(self.failed.map(failed => ToJson::to_json(failed))),
   }
 }
+
+///|
+pub extend Rendering with ToJson::{to_json}
 
 ///|
 /// `fields`, header fields or metadata, as the Admin API document writes
