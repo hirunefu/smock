@@ -171,6 +171,21 @@ priv struct Scope {
 }
 
 ///|
+/// The scope of a template's top level: no loop variables, outside any
+/// `$each`.
+fn Scope::new(text~ : Bool, env~ : Env, buckets~ : Buckets) -> Scope {
+  {
+    vars: [],
+    in_loop: false,
+    text,
+    env,
+    buckets,
+    reads_vars: Ref(false),
+    reads_data: Ref(false),
+  }
+}
+
+///|
 /// Parses expressions in `chars`, from `i` on.
 priv struct Parser {
   chars : Array[Char]

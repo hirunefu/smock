@@ -524,15 +524,7 @@ fn number_of(text : String) -> Json? {
   let parser = {
     chars,
     i: 0,
-    scope: {
-      vars: [],
-      in_loop: false,
-      text: false,
-      env: no_env,
-      buckets: no_buckets,
-      reads_vars: Ref(false),
-      reads_data: Ref(false),
-    },
+    scope: Scope::new(text=false, env=no_env, buckets=no_buckets),
   }
   let number = parser.number() catch { _ => return None }
   if parser.i == chars.length() {

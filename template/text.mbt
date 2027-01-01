@@ -174,15 +174,7 @@ pub fn Text::parse(
   buckets~ : Buckets = no_buckets,
 ) -> Result[Text, Problem] {
   let chars = source.iter().collect()
-  let scope = {
-    vars: [],
-    in_loop: false,
-    text: true,
-    env,
-    buckets,
-    reads_vars: Ref(false),
-    reads_data: Ref(false),
-  }
+  let scope = Scope::new(text=true, env~, buckets~)
   try parse_parts(chars, scope) catch {
     Syntax(at, message) =>
       Err({ pointer, message: "template: \{position(chars, at)}\{message}", })
