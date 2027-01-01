@@ -39,7 +39,7 @@ fn entries(lines : Array[String]) -> String {
             "pointer": String(pointer),
             "message": String(message),
             ..
-          }
+          },
         ) else {
         return "  not an error: \{error.stringify()}"
       }

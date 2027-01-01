@@ -65,14 +65,14 @@ async test "h2c: a request body larger than the initial windows arrives in full,
               Object(
                 {
                   "request": Object(
-                    { "body": Object({ "size": size, .. }), .. }
+                    { "body": Object({ "size": size, .. }), .. },
                   ),
                   ..
-                }
+                },
               ),
             ],
             ..
-          }
+          },
         ) else {
         fail("not one entry: \{journal.stringify()}")
       }
@@ -389,7 +389,7 @@ async test "h2c: a stream the client resets after HEADERS and part of its body n
       let shown = entries.map(entry => {
         guard entry
           is Object(
-            { "request": Object({ "method": meth, "target": target, .. }), .. }
+            { "request": Object({ "method": meth, "target": target, .. }), .. },
           ) else {
           return entry.stringify()
         }

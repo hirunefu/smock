@@ -718,7 +718,7 @@ fn Harness::render_vars(
         "response": { "status": status, "body": { "data": body, .. }, .. },
         "templateError": error,
         ..
-      }
+      },
     ) else {
     fail("not a rendering")
   }

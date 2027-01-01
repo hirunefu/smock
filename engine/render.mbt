@@ -307,7 +307,7 @@ pub suberror RenderFailure {
   InvalidSampleData(
     bucket~ : String,
     key~ : String,
-    problems~ : Array[@definitions.KeyedProblem]
+    problems~ : Array[@definitions.KeyedProblem],
   )
   /// The sample request, with the method `meth` and the path `path`, asks
   /// nothing of the CRUD Stub `stub`, whose path is `crud_path`: it fits
@@ -316,7 +316,7 @@ pub suberror RenderFailure {
     stub~ : String,
     crud_path~ : String,
     meth~ : String,
-    path~ : String
+    path~ : String,
   )
   /// The sample request's body is not a message of `input`, the full name
   /// of the input type of the method of the gRPC Stub `stub`, as JSON, in
@@ -325,7 +325,7 @@ pub suberror RenderFailure {
   InvalidSampleMessage(
     stub~ : String,
     input~ : String,
-    problems~ : Array[@definitions.Diagnostic]
+    problems~ : Array[@definitions.Diagnostic],
   )
 }
 

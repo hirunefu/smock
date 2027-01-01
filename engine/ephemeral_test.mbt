@@ -895,10 +895,10 @@ test "changing the JSON an Ephemeral Stub was added from changes no later match"
       is Object(
         {
           "request": Object(
-            { "body": Object({ "json": Object(item), .. }), .. }
+            { "body": Object({ "json": Object(item), .. }), .. },
           ),
           ..
-        }
+        },
       ) else {
       fail("the Stub has no json condition")
     }

@@ -334,7 +334,7 @@ fn stubs_of(document : String, base_path? : String) -> String raise {
           "request": Object({ "method": String(meth), "path": path, .. }),
           "response": Object({ "status": Number(status, ..), .. }),
           ..
-        }
+        },
       ) else {
       fail("unexpected Stub: \{stub.stringify()}")
     }

@@ -94,7 +94,7 @@ fn selected(responses : String) -> String raise {
           "request": Object(request),
           "response": Object({ "status": Number(status, ..), .. }),
           ..
-        }
+        },
       ) else {
       fail("unexpected Stub: \{stub.stringify()}")
     }

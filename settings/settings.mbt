@@ -6,7 +6,7 @@ pub suberror InvalidSetting {
     flag~ : String,
     env~ : String,
     value~ : String,
-    reason~ : String
+    reason~ : String,
   )
   InvalidArgument(name~ : String, value~ : String, reason~ : String)
   /// A flag without a variable.

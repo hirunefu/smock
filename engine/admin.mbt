@@ -21,7 +21,7 @@ pub suberror AdminError {
     mock~ : String,
     scenario~ : String,
     state~ : String,
-    known~ : Array[String]
+    known~ : Array[String],
   )
   /// The name cannot name a Variable: it is not 1 to
   /// `@definitions.max_variable_name` ASCII letters, digits, `_` and `-`.
@@ -36,7 +36,7 @@ pub suberror AdminError {
   InvalidData(
     bucket~ : String,
     key~ : String,
-    problems~ : Array[@definitions.KeyedProblem]
+    problems~ : Array[@definitions.KeyedProblem],
   )
   /// The value to set the Variable `name` to takes `bytes` bytes of compact
   /// JSON, more than `max_variable_value`, so nothing was written.

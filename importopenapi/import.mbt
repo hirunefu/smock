@@ -169,7 +169,7 @@ pub(all) enum Outcome {
     file~ : Bytes,
     problems~ : Array[Problem],
     stubs~ : Int32,
-    operations~ : Int32
+    operations~ : Int32,
   )
   /// No file: every problem, errors and warnings, in the order the document
   /// writes what they are about. At least one is an error.

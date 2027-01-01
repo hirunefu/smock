@@ -168,7 +168,7 @@ async fn register_cgroup(
         nr_throttled: Some(_),
         throttled_usec: Some(_),
         ..
-      }
+      },
     )
   let periods = counter_if(
     metrics,

@@ -52,7 +52,7 @@ async test "a call without the metadata a Stub requires gets Trailers-Only UNIMP
           {
             "entries": [Object({ "seq": seq, "grpcStatus": grpc_status, .. })],
             ..
-          }
+          },
         ) else {
         fail("not one unmatched entry: \{unmatched.json().stringify()}")
       }

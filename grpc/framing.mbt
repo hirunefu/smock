@@ -75,7 +75,7 @@ pub(all) enum Taken {
     flag~ : Byte,
     length~ : UInt32,
     body_length~ : Int64,
-    rest~ : BytesView
+    rest~ : BytesView,
   )
 }
 

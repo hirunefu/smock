@@ -146,7 +146,7 @@ async test "the spec's example over real sockets: a Session creates an order, li
                 "dataWritten": written,
                 "dataError": error,
                 ..
-              }
+              },
             ) else {
             fail("an entry lacks a member: \{entry.stringify()}")
           }

@@ -160,9 +160,7 @@ pub fn serving_error_line(
 /// is `line_hint` of the two, added in Int64, so that no sum of lengths
 /// wraps.
 fn line_start(prefix : String, room : Int64) -> StringBuilder {
-  let out = StringBuilder(
-    capacity=line_hint(prefix.length().to_int64() + room),
-  )
+  let out = StringBuilder(capacity=line_hint(prefix.length().to_int64() + room))
   out.write_string(prefix)
   out
 }

@@ -132,11 +132,11 @@ async test "a gRPC Stub whose template fails gets Trailers-Only INTERNAL templat
           {
             "entries": [
               Object(
-                { "stub": stub, "status": status, "templateError": error, .. }
+                { "stub": stub, "status": status, "templateError": error, .. },
               ),
             ],
             ..
-          }
+          },
         ) else {
         fail("not one entry: \{journal.stringify()}")
       }

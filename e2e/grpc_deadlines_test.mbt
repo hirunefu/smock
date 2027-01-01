@@ -101,7 +101,7 @@ async fn by_timeout(smock : Smock) -> String {
           "status": status,
           "grpcStatus": grpc_status,
           ..
-        }
+        },
       ) else {
       fail("not a gRPC call's entry: \{entry.stringify()}")
     }
@@ -109,7 +109,7 @@ async fn by_timeout(smock : Smock) -> String {
     for header in headers {
       if header
         is Object(
-          { "name": String("grpc-timeout"), "value": String(value), .. }
+          { "name": String("grpc-timeout"), "value": String(value), .. },
         ) {
         timeout = value
       }

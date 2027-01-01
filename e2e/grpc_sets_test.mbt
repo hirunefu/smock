@@ -241,14 +241,14 @@ async test "a set swapped by reloads while calls run: each call is decoded and a
                         "stub": stub,
                         "grpcStatus": grpc_status,
                         "request": Object(
-                          { "body": Object({ "data": data, .. }), .. }
+                          { "body": Object({ "data": data, .. }), .. },
                         ),
                         ..
-                      }
+                      },
                     ),
                   ],
                   ..
-                }
+                },
               ) else {
               fail("call \{n} is not journaled once: \{page.stringify()}")
             }

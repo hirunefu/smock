@@ -18,12 +18,12 @@ async fn fault_journal(smock : Smock) -> String {
       is Object(
         {
           "request": Object(
-            { "method": String(meth), "target": String(target), .. }
+            { "method": String(meth), "target": String(target), .. },
           ),
           "status": status,
           "fault": fault,
           ..
-        }
+        },
       ) else {
       return entry.stringify()
     }

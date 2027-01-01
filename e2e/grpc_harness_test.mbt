@@ -428,13 +428,13 @@ async fn calls_journaled(smock : Smock) -> String {
               "target": String(target),
               "body": Object({ "data": data, "size": size, .. }),
               ..
-            }
+            },
           ),
           "status": status,
           "grpcStatus": grpc_status,
           "nearMiss": near_miss,
           ..
-        }
+        },
       ) else {
       fail("not a gRPC call's entry: \{entry.stringify()}")
     }
@@ -502,10 +502,10 @@ async fn Smock::bodies(self : Smock) -> String {
         {
           "stub": stub,
           "request": Object(
-            { "body": Object({ "data": String(data), .. }), .. }
+            { "body": Object({ "data": String(data), .. }), .. },
           ),
           ..
-        }
+        },
       ) else {
       fail("not an entry: \{entry.stringify()}")
     }
@@ -535,10 +535,10 @@ async fn answered_by(smock : Smock) -> String {
           "stub": stub,
           "grpcStatus": grpc_status,
           "request": Object(
-            { "body": Object({ "data": data, "size": size, .. }), .. }
+            { "body": Object({ "data": data, "size": size, .. }), .. },
           ),
           ..
-        }
+        },
       ) else {
       fail("not an entry: \{entry.stringify()}")
     }

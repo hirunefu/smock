@@ -861,11 +861,11 @@ async fn uploads_journaled(smock : Smock) -> String {
               "target": String(target),
               "body": Object({ "data": String(body), .. }),
               ..
-            }
+            },
           ),
           "status": status,
           ..
-        }
+        },
       ) else {
       fail("an entry without a request: \{entry.stringify()}")
     }
@@ -904,10 +904,10 @@ fn connect_entry(entry : Json) -> String {
             "version": String(version),
             "body": Object({ "size": size, .. }),
             ..
-          }
+          },
         ),
         ..
-      }
+      },
     ) else {
     return entry.stringify()
   }
@@ -1137,7 +1137,7 @@ async fn Smock::journal_durations(
               "status": status,
               "durationMs": Number(duration, ..),
               ..
-            }
+            },
           ) else {
           return entry.stringify()
         }
@@ -1602,10 +1602,10 @@ async fn journaled(smock : Smock) -> String {
       is Object(
         {
           "request": Object(
-            { "method": String(meth), "target": String(target), .. }
+            { "method": String(meth), "target": String(target), .. },
           ),
           ..
-        }
+        },
       ) else {
       fail("an entry without a request: \{entry.stringify()}")
     }
@@ -1828,7 +1828,7 @@ async fn Smock::journal_once(
               "stub": stub,
               "status": status,
               ..
-            }
+            },
           ) else {
           return entry.stringify()
         }

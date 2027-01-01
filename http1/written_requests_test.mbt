@@ -58,7 +58,7 @@ priv enum Body {
     chunks~ : Array[Chunk],
     last_zeros~ : Int32,
     last_exts~ : Array[Bytes],
-    trailers~ : Array[Field]
+    trailers~ : Array[Field],
   )
 }
 
