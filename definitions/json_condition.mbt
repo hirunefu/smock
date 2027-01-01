@@ -243,94 +243,29 @@ pub fn deep_copy(json : Json) -> Json {
 ///|
 /// Reads a `json` condition, the value at `pointer`, with its operators,
 /// and compiles each pattern in it. It has none when it is malformed, and
-/// each problem is reported.
+/// each problem is reported. An object whose only member is `pattern`,
+/// with a string, is a pattern object. An object with a key that starts
+/// with `$` but not with `$$` is an operator object; a key that starts with
+/// `$$` writes the literal key without its first `$`.
 fn File::read_json_condition(
   self : File,
   pointer : String,
   json : Json,
 ) -> JsonCondition? {
-  self
-  .read_json_condition_value(pointer, json)
-  .map(expected => JsonCondition::{
+  let check : ConditionCheck = { file: self, set: no_types, reads: true, }
+  check
+  .grpc_condition(pointer, Untyped, json)
+  .map(normalised => JsonCondition::{
     value: { json: deep_copy(json), },
-    expected,
+    expected: normalised.expected,
   })
 }
 
 ///|
-/// Reads `json`, the value at `pointer` in a `json` condition, as matching
-/// expects it. An object whose only member is `pattern`, with a string, is
-/// a pattern object, and its pattern is compiled. An object with a key that
-/// starts with `$` but not with `$$` is an operator object; a key that
-/// starts with `$$` writes the literal key without its first `$`. It has
-/// none when it is malformed, and each problem is reported.
-fn File::read_json_condition_value(
-  self : File,
-  pointer : String,
-  json : Json,
-) -> Expected? {
-  match json {
-    Object(members) => {
-      if members.length() == 1 && members.get("pattern") is Some(String(source)) {
-        return self
-          .compile(child_pointer(pointer, "pattern"), source)
-          .map(pattern => Expected::Pattern(pattern))
-      }
-      if operator_key(members) is Some(_) {
-        return self.read_json_operator(pointer, members)
-      }
-      let keys = []
-      let values = []
-      for key, value in members {
-        if self.read_json_condition_value(child_pointer(pointer, key), value)
-          is Some(expected) {
-          keys.push(if key.has_prefix("$$") { key[1:].to_owned() } else { key })
-          values.push(expected)
-        }
-      }
-      guard values.length() == members.length() else { return None }
-      Some(Object(FixedArray::from_array(keys), FixedArray::from_array(values)))
-    }
-    Array(items) => {
-      let values = []
-      for i, item in items {
-        if self.read_json_condition_value(
-            child_pointer(pointer, i.to_string()),
-            item,
-          )
-          is Some(expected) {
-          values.push(expected)
-        }
-      }
-      guard values.length() == items.length() else { return None }
-      Some(Array(FixedArray::from_array(values)))
-    }
-    _ => Some(Scalar(json))
-  }
-}
-
-///|
-/// Reads `members`, the operator object at `pointer` in a `json` condition,
-/// with its operand read as a value of a `json` condition in turn. It has
-/// none when it is malformed.
-fn File::read_json_operator(
-  self : File,
-  pointer : String,
-  members : Map[String, Json],
-) -> Expected? {
-  guard self.read_operator(pointer, members, InJson)
-    is Some((operator, key, operand)) else {
-    return None
-  }
-  let at = child_pointer(pointer, key)
-  let expected : (Expected) -> Expected = match operator {
-    Exists =>
-      return self.read_exists(at, operand).map(present => Exists(present))
-    Not => inner => Not(inner)
-    Includes => inner => Includes(inner)
-    Last => inner => Last(inner)
-  }
-  self.read_json_condition_value(at, operand).map(expected)
+/// A Descriptor set with no types, for the values at `Place::Untyped`,
+/// which are checked against none.
+let no_types : @protobuf.DescriptorSet = @protobuf.read_descriptor_set(b"") catch {
+  _ => abort("no bytes are a Descriptor set with no files")
 }
 
 ///|
