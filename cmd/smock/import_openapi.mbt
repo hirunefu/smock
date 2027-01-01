@@ -28,7 +28,7 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
   // in a directory that does not exist, is reported as that.
   let read_first = document_dir is None && inside is Ok(_)
   if named is Err(err) && !read_first {
-    return usage_error(err)
+    return usage_error("import-openapi", err)
   }
   let output = settings.output
   let document = settings.document
@@ -40,7 +40,7 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
     return nothing_written(output, reason)
   }
   let bytes = match
-    read_document(document, limit=@importopenapi.max_read_bytes + 1) {
+    @server.read_file(document, limit=@importopenapi.max_read_bytes + 1) {
     Ok(bytes) => bytes
     Err(reason) if @importopenapi.has_scheme(document) =>
       return nothing_written(
@@ -51,7 +51,7 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
   }
   let name = match named {
     Ok(name) => name
-    Err(err) => return usage_error(err)
+    Err(err) => return usage_error("import-openapi", err)
   }
   let options = @importopenapi.Options(
     root=name,
@@ -99,13 +99,6 @@ async fn import_openapi(settings : @settings.ImportOpenapiSettings) -> Int32 {
     "\{stubs} Stubs from \{operations} operations, \{problems.length()} warnings",
   )
   0
-}
-
-///|
-/// Prints the usage error `err` to stderr, and returns the exit status 2.
-fn usage_error(err : @settings.InvalidSetting) -> Int32 {
-  eprintln("smock import-openapi: \{err.message()}")
-  2
 }
 
 ///|
@@ -229,7 +222,7 @@ async fn read_referenced(
     Ok(real) => real
     Err(reason) => return Err(reason)
   }
-  let bytes = read_at_most(file, limit) catch {
+  let bytes = @server.read_at_most(file, limit) catch {
     err => return Err(Other(@server.read_failure(err)))
   }
   Ok((bytes, real))
@@ -335,39 +328,6 @@ fn print_written(file : String, counts : String) -> Unit {
 /// errors.
 fn print_nothing_written(errors : Int32) -> Unit {
   println("nothing written: \{errors} errors")
-}
-
-///|
-/// The bytes of the document at `path`, at most `limit` of them, or why it
-/// cannot be read, such as `no such file`. It mirrors `server`'s
-/// `read_file`, with a limit.
-async fn read_document(path : String, limit~ : Int32) -> Result[Bytes, String] {
-  if is_directory(path) {
-    return Err("is a directory")
-  }
-  try {
-    let file = @fs.open(path, mode=ReadOnly)
-    defer file.close()
-    read_at_most(file, limit)
-  } catch {
-    err => Err(@server.read_failure(err))
-  } noraise {
-    bytes => Ok(bytes)
-  }
-}
-
-///|
-/// The first `limit` bytes of `file`, which has just been opened, or all of
-/// it when it is shorter, so that a document larger than the converter
-/// reads is never read whole.
-async fn read_at_most(file : @fs.File, limit : Int32) -> Bytes {
-  let buffer = @buffer.Buffer()
-  while buffer.length() < limit {
-    let max_len = (limit - buffer.length()).min(1024 * 1024)
-    guard file.read_some(max_len~) is Some(chunk) else { break }
-    buffer.write_bytesview(chunk)
-  }
-  buffer.to_bytes()
 }
 
 ///|

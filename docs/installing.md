@@ -88,9 +88,10 @@ chart and lists every value with its default.
 
 Each GitHub release has the binaries `smock-<version>-linux-amd64` and
 `smock-<version>-linux-arm64`, the same builds as in the image; smock runs
-on Linux only. They link glibc and OpenSSL 3 dynamically, so they need
-glibc 2.34 or later and OpenSSL 3 at run time: on Debian and Ubuntu, the
-`libssl3` package (`libssl3t64` on newer releases). Debian 12, Ubuntu 22.04,
+on Linux only. They carry no symbol table and no debugging information.
+They link glibc and OpenSSL 3 dynamically, so they need glibc 2.34 or
+later and OpenSSL 3 at run time: on Debian and Ubuntu, the `libssl3`
+package (`libssl3t64` on newer releases). Debian 12, Ubuntu 22.04,
 RHEL 9 and their successors have both. Make the downloaded file executable
 with `chmod +x`. The release notes name the MoonBit toolchain the release
 was built with, which `smock --version` also prints.

@@ -2,6 +2,19 @@
 // connections it accepts.
 
 ///|
+/// A connection's byte stream, plain TCP or TLS. The code that serves a
+/// connection is generic over its stream, and each type it is called with
+/// gets a copy of that code in the binary, so every port calls it with
+/// `&ByteStream`.
+priv trait ByteStream: @io.Reader + @io.Writer + ReadOutput {}
+
+///|
+impl ByteStream for @socket.Tcp
+
+///|
+impl ByteStream for TlsStream
+
+///|
 /// Listens on `port` of every IPv4 address, or logs why it cannot.
 async fn listen(
   logger : @log.Logger,
@@ -76,7 +89,7 @@ async fn[X] Startup::serve_admin(
     group.spawn_bg(no_wait=true, allow_failure=true, () => {
       defer conn.close()
       let _ = serve_connection(
-        conn,
+        (conn : &ByteStream),
         settings,
         respond=(stream, request, _, _) => {
           @io.Writer::write(stream, admin.respond(request))
@@ -107,7 +120,7 @@ async fn[X] MockPorts::accept(
       defer plain.close()
       accept_loop(plain, conn => {
         connections.serve(group, conn, connection => {
-          let _ = self.serve(conn, conn, connection, h2c=true)
+          let _ = self.serve((conn : &ByteStream), conn, connection, h2c=true)
         })
       })
     })
@@ -154,9 +167,9 @@ async fn MockPorts::serve_tls(
     // ALPN chose the protocol: HTTP/2, whose loop reads the preface itself,
     // or HTTP/1.1, which never looks for it.
     let writable = if stream.is_http2() {
-      self.serve_http2(stream, connection, b"")
+      self.serve_http2((stream : &ByteStream), connection, b"")
     } else {
-      self.serve(stream, conn, connection, h2c=false)
+      self.serve((stream : &ByteStream), conn, connection, h2c=false)
     }
     // A reset sends no close_notify: the RST alone ends the connection. Nor
     // does a connection whose client takes nothing more, as after a write

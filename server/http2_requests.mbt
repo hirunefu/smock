@@ -69,24 +69,12 @@ priv struct CallState {
 }
 
 ///|
-/// The fields of the requests of one HTTP/2 connection, decoded as
-/// `header_text` decodes them. moonhttp gives a field that the client sends
-/// again from its HPACK table the very octets it gave the time before, and
-/// a field sent again as a literal has the same octets, so such a field
-/// keeps its decoded name and value: a field a client sends with every
-/// request is decoded once per connection, as over HTTP/1.1
-/// (`DecodedHeaders`), and the Journal entries of its requests share it.
-priv struct DecodedFields {
-  /// The fields of the field section decoded last, by their place in it.
-  fields : Array[@header.Header]
-  /// Each of them, decoded.
-  decoded : Array[(String, String)]
-}
-
-///|
-fn DecodedFields::new() -> DecodedFields {
-  { fields: [], decoded: [], }
-}
+/// The fields of an HTTP/2 connection's requests, decoded as `header_text`
+/// decodes them. moonhttp gives a field that the client sends again from
+/// its HPACK table the very octets it gave the time before, and a field
+/// sent again as a literal has the same octets. The Journal entries of the
+/// requests share a field decoded once.
+type DecodedFields = DecodeCache[@header.Header]
 
 ///|
 /// The name and value of `field`, the field at `place` in its field
@@ -113,17 +101,6 @@ fn DecodedFields::field(
     self.decoded.push(decoded)
   }
   decoded
-}
-
-///|
-/// Keeps the fields of the field section decoded last, of `count` fields,
-/// and lets go of those past them, which a longer section before left:
-/// the connection holds one section's fields at most, which
-/// `--header-size-limit` bounds, rather than the last field each place
-/// ever held.
-fn DecodedFields::keep(self : DecodedFields, count : Int32) -> Unit {
-  drop_past(self.fields, count, placeholder=no_field)
-  drop_past(self.decoded, count, placeholder=no_text)
 }
 
 ///|
@@ -210,7 +187,7 @@ fn H2Request::new(
       headers.push(text)
     }
   }
-  decoded.keep(fields.length())
+  decoded.keep(fields.length(), placeholder=no_field)
   if cookies is Some(joined) {
     headers[cookie] = ("cookie", joined.to_string())
   }

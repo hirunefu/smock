@@ -21,20 +21,26 @@ fn to_engine_request(
 }
 
 ///|
-/// The header fields of the requests of one connection, decoded as
-/// `decoded_headers` decodes them. The parser gives a request the very
-/// field of the request before it when the field is sent again the same,
-/// so such a field keeps its decoded value: a field a client sends with
-/// every request is decoded once per connection.
-priv struct DecodedHeaders {
+/// The header fields of the requests of one connection, HTTP/1.1's
+/// (`DecodedHeaders`) or HTTP/2's (`DecodedFields`), decoded. A field that
+/// a request sends as the request before it did keeps its decoded name and
+/// value: a field a client sends with every request is decoded once per
+/// connection.
+priv struct DecodeCache[F] {
   /// The fields of the request decoded last, by their place in it.
-  fields : Array[@http1.Header]
+  fields : Array[F]
   /// Each of them, decoded.
   decoded : Array[(String, String)]
 }
 
 ///|
-fn DecodedHeaders::new() -> DecodedHeaders {
+/// The header fields of an HTTP/1.1 connection's requests, decoded as
+/// `decoded_headers` decodes them. The parser gives a request the very
+/// field of the request before it when the field is sent again the same.
+type DecodedHeaders = DecodeCache[@http1.Header]
+
+///|
+fn[F] DecodeCache::new() -> DecodeCache[F] {
   { fields: [], decoded: [], }
 }
 
@@ -62,18 +68,22 @@ fn DecodedHeaders::of(
     }
     out.push(field)
   }
-  self.keep(headers.length())
+  self.keep(headers.length(), placeholder=no_header)
   out
 }
 
 ///|
-/// Keeps the header fields of the request decoded last, of `count` fields,
-/// and lets go of those past them, which a longer request before left:
-/// the connection holds one request's fields at most, which
-/// `--header-size-limit` bounds, rather than the last field each place
-/// ever held.
-fn DecodedHeaders::keep(self : DecodedHeaders, count : Int32) -> Unit {
-  drop_past(self.fields, count, placeholder=no_header)
+/// Keeps the fields of the request decoded last, of `count` fields, and
+/// lets go of those past them, which a longer request before left, with
+/// `placeholder` in their places: the connection holds one request's
+/// fields at most, which `--header-size-limit` bounds, rather than the last
+/// field each place ever held.
+fn[F] DecodeCache::keep(
+  self : DecodeCache[F],
+  count : Int32,
+  placeholder~ : F,
+) -> Unit {
+  drop_past(self.fields, count, placeholder~)
   drop_past(self.decoded, count, placeholder=no_text)
 }
 

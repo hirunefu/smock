@@ -171,14 +171,17 @@ pub fn memory_peak(text : String) -> Int64? {
 }
 
 ///|
-/// The number `text` writes in decimal digits, when it is one an `Int64`
-/// holds: at most 19 digits, and no sign.
-fn decimal(text : StringView) -> Int64? {
-  if text.length() == 0 || text.length() > 19 {
+/// The number `text` writes in decimal digits, without a sign, prefix or
+/// separator, when it is one an `Int64` holds, or `None`. Leading zeros add
+/// nothing, so they are not counted. Past them, at most 19 digits are read,
+/// so that a longer number cannot wrap.
+pub fn decimal(text : StringView) -> Int64? {
+  let digits = text.trim_start(chars="0")
+  if text.length() == 0 || digits.length() > 19 {
     return None
   }
   let mut n = 0UL
-  for c in text {
+  for c in digits {
     guard c >= '0' && c <= '9' else { return None }
     n = n * 10UL + (c.to_int() - '0'.to_int()).to_uint64()
   }
