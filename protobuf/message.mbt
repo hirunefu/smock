@@ -505,7 +505,7 @@ fn DescriptorSet::print_message(
     }
     first = false
     if extension {
-      write_json_name(out, "[" + field.full_name + "]")
+      write_extension_name(out, field.full_name)
     } else {
       write_json_name(out, field.json_name)
     }
@@ -1320,10 +1320,10 @@ fn write_base64(out : Output, octets : BytesView) -> Unit raise DecodeError {
 }
 
 ///|
-/// Writes `name`, a field's JSON name, an extension's full name in brackets
-/// or an enum value's name, as a JSON string. Such a name is ASCII without
-/// quotes or controls, unless a `json_name` or a set makes it otherwise, so
-/// it is written one code unit at a time until a code unit needs more.
+/// Writes `name`, a field's JSON name or an enum value's name, as a JSON
+/// string. Such a name is ASCII without quotes or controls, unless a
+/// `json_name` makes it otherwise, so it is written one code unit at a time
+/// until a code unit needs more.
 fn write_json_name(out : Output, name : String) -> Unit raise DecodeError {
   for i in 0..<name.length() {
     let unit = name[i]
@@ -1337,6 +1337,31 @@ fn write_json_name(out : Output, name : String) -> Unit raise DecodeError {
     out.write_byte(name[i].to_byte())
   }
   out.write_byte(b'"')
+}
+
+///|
+/// Writes the key of an extension whose full name is `full_name`, as
+/// ProtoJSON writes it: the full name in brackets, as a JSON string, such
+/// as `"[shop.priority]"`.
+fn write_extension_name(
+  out : Output,
+  full_name : String,
+) -> Unit raise DecodeError {
+  // A full name is ASCII without quotes or controls, as protoc writes it,
+  // but a set may hold any, so it is written as `write_json_name` writes a
+  // name.
+  for i in 0..<full_name.length() {
+    let unit = full_name[i]
+    if unit < 0x20 || unit >= 0x7F || unit == '"' || unit == '\\' {
+      write_json_string(out, @utf8.encode("[" + full_name + "]"))
+      return
+    }
+  }
+  out.write_bytes(b"\"[")
+  for i in 0..<full_name.length() {
+    out.write_byte(full_name[i].to_byte())
+  }
+  out.write_bytes(b"]\"")
 }
 
 ///|
