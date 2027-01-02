@@ -192,7 +192,7 @@ Four kinds of change have a list after the table:
 ### An operator
 
 - `definitions/json_condition.mbt`: `Expected`, `Operator`, `json_operators`,
-  `contains` and `missing_meets`.
+  `read_json_operator`, `contains` and `missing_meets`.
 - `definitions/conditions.mbt`: `read_value_condition`; when it is also for
   values outside `json`, `ValueCondition`, `ValueTest` and `value_operators`
   too.
