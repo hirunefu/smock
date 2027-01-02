@@ -258,10 +258,7 @@ fn File::read_crud(
   json : Json,
   buckets~ : MockBuckets,
 ) -> Crud? {
-  guard json is Object(members) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(members) else { return None }
   let reported = self.diagnostics.length()
   let mut bucket = None
   let mut path = None

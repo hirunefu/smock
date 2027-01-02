@@ -379,14 +379,7 @@ fn scalar_text(json : Json) -> String? {
 }
 
 ///|
-/// What `json`, an object, an array or null, is, as messages name it.
-fn kind_of(json : Json) -> String {
-  match json {
-    Object(_) => "an object"
-    Array(_) => "an array"
-    _ => "null"
-  }
-}
+using @template {kind_of}
 
 ///|
 /// The length of `body` as smock sends it, in bytes: the compact JSON of a
@@ -395,31 +388,6 @@ fn body_bytes(body : Body) -> Int32 {
   match body {
     Empty => 0
     JsonValue(json) => @template.compact_json_bytes(json).length()
-    Text(text) => utf8_length(text)
-  }
-}
-
-///|
-/// The length of `s` in UTF-8, in bytes.
-fn utf8_length(s : String) -> Int32 {
-  let mut n = 0
-  for c in s {
-    n += char_bytes(c)
-  }
-  n
-}
-
-///|
-/// The length of `c` in UTF-8, in bytes.
-fn char_bytes(c : Char) -> Int32 {
-  let code = c.to_int()
-  if code < 0x80 {
-    1
-  } else if code < 0x800 {
-    2
-  } else if code < 0x10000 {
-    3
-  } else {
-    4
+    Text(text) => @template.utf8_length(text)
   }
 }

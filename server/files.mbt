@@ -14,9 +14,12 @@ pub fn read_failure(err : Error) -> String {
 }
 
 ///|
-/// The contents of a file, or why it cannot be read, such as
-/// `no such file`.
-async fn read_file(path : String) -> Result[Bytes, String] noraise {
+/// The contents of a file, at most `limit` bytes of them when given, or why
+/// it cannot be read, such as `no such file`.
+pub async fn read_file(
+  path : String,
+  limit? : Int32,
+) -> Result[Bytes, String] noraise {
   // Such as a Secret volume's directory given instead of a file in it.
   let is_dir = try @fs.kind(path) catch {
     _ => false
@@ -26,11 +29,30 @@ async fn read_file(path : String) -> Result[Bytes, String] noraise {
   if is_dir {
     return Err("is a directory")
   }
-  try @fs.read_file(path).binary() catch {
+  try {
+    guard limit is Some(limit) else { @fs.read_file(path).binary() }
+    let file = @fs.open(path, mode=ReadOnly)
+    defer file.close()
+    read_at_most(file, limit)
+  } catch {
     err => Err(read_failure(err))
   } noraise {
     bytes => Ok(bytes)
   }
+}
+
+///|
+/// The first `limit` bytes of `file`, which has just been opened, or all of
+/// it when it is shorter, so that a file larger than its reader takes is
+/// never read whole.
+pub async fn read_at_most(file : @fs.File, limit : Int32) -> Bytes {
+  let buffer = @buffer.Buffer()
+  while buffer.length() < limit {
+    let max_len = (limit - buffer.length()).min(1024 * 1024)
+    guard file.read_some(max_len~) is Some(chunk) else { break }
+    buffer.write_bytesview(chunk)
+  }
+  buffer.to_bytes()
 }
 
 ///|

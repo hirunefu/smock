@@ -174,15 +174,7 @@ pub fn Text::parse(
   buckets~ : Buckets = no_buckets,
 ) -> Result[Text, Problem] {
   let chars = source.iter().collect()
-  let scope = {
-    vars: [],
-    in_loop: false,
-    text: true,
-    env,
-    buckets,
-    reads_vars: Ref(false),
-    reads_data: Ref(false),
-  }
+  let scope = Scope::new(text=true, env~, buckets~)
   try parse_parts(chars, scope) catch {
     Syntax(at, message) =>
       Err({ pointer, message: "template: \{position(chars, at)}\{message}", })
@@ -418,8 +410,9 @@ fn markup_escaped(s : String) -> String {
 }
 
 ///|
-/// The length of `s` in UTF-8, in bytes.
-fn utf8_length(s : StringView) -> Int32 {
+/// The length of `s` in UTF-8, in bytes. It is public so that other
+/// packages count the bytes of a text the same way.
+pub fn utf8_length(s : StringView) -> Int32 {
   let mut n = 0
   for c in s {
     n += char_utf8_length(c)

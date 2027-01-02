@@ -10,8 +10,6 @@ priv struct StateMetrics {
   bytes : @metrics.GaugeSeries
   /// `smock_state_writes_refused_total`.
   refused : @metrics.CounterSeries
-  /// The refusals the counter has counted so far.
-  mut counted : Int64
 }
 
 ///|
@@ -32,7 +30,7 @@ fn StateMetrics::register(metrics : @metrics.Registry) -> StateMetrics {
     )
     .labels([])
   refused.inc(by=0)
-  { bytes, refused, counted: 0L, }
+  { bytes, refused, }
 }
 
 ///|
@@ -42,8 +40,5 @@ fn StateMetrics::update(
   stats : @engine.StateStats,
 ) -> Unit {
   self.bytes.set(stats.bytes.to_double())
-  if stats.writes_refused > self.counted {
-    self.refused.inc(by=(stats.writes_refused - self.counted).to_double())
-    self.counted = stats.writes_refused
-  }
+  self.refused.advance_to(stats.writes_refused.to_double())
 }

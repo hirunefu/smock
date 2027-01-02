@@ -92,22 +92,8 @@ fn ScenarioStates::set(
     }
     return
   }
-  let by_session = match self.by_mock.get(mock) {
-    Some(by_session) => by_session
-    None => {
-      let by_session = Map([])
-      self.by_mock[mock] = by_session
-      by_session
-    }
-  }
-  let states = match by_session.get(session) {
-    Some(states) => states
-    None => {
-      let states = Map([])
-      by_session[session] = states
-      states
-    }
-  }
+  let by_session = self.by_mock.get_or_init(mock, () => Map([]))
+  let states = by_session.get_or_init(session, () => Map([]))
   states[name] = state
 }
 
@@ -327,25 +313,16 @@ fn ScenarioStates::retain(
   keep : (String, String?) -> (String, String) -> Bool,
 ) -> Int32 {
   let mut cleared = 0
-  for mock in self.by_mock.keys().collect() {
-    let by_session = self.by_mock[mock]
-    for session in by_session.keys().collect() {
+  self.by_mock.retain((mock, by_session) => {
+    by_session.retain((session, states) => {
       let kept = keep(mock, session)
-      let states = by_session[session]
-      for name in states.keys().collect() {
-        if !kept(name, states[name]) {
-          states.remove(name)
-          cleared += 1
-        }
-      }
-      if states.is_empty() {
-        by_session.remove(session)
-      }
-    }
-    if by_session.is_empty() {
-      self.by_mock.remove(mock)
-    }
-  }
+      let before = states.length()
+      states.retain(kept)
+      cleared += before - states.length()
+      !states.is_empty()
+    })
+    !by_session.is_empty()
+  })
   cleared
 }
 

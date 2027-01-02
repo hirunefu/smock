@@ -84,20 +84,8 @@ fn ExactNumber::parse(text : String) -> ExactNumber {
   if parts.digits == "" {
     return { sign: 0, digits: "", power: 0L, }
   }
-  let mut exponent = 0L
-  if parts.exponent.length() > 18 {
-    exponent = 4_000_000_000_000_000_000L
-  } else {
-    for c in parts.exponent {
-      exponent = exponent * 10L + (c.to_int() - '0'.to_int()).to_int64()
-    }
-  }
-  if parts.exponent_negative {
-    exponent = -exponent
-  }
   // The first significant digit stands `digits.length() - 1` places before
-  // the last, whose power of ten is the exponent plus the shift.
-  let shift = parts.shift + parts.digits.length() - 1
+  // the last.
   {
     sign: if parts.negative {
       -1
@@ -105,7 +93,7 @@ fn ExactNumber::parse(text : String) -> ExactNumber {
       1
     },
     digits: parts.digits,
-    power: exponent + shift.to_int64(),
+    power: parts.last + (parts.digits.length() - 1).to_int64(),
   }
 }
 
@@ -151,14 +139,7 @@ fn canonical_number(text : String) -> String {
   // the length of `text` bounds. A longer one is kept as written, with the
   // shift apart: such numbers are equal only when written alike.
   if exponent.length() <= 18 {
-    let mut power = 0L
-    for c in exponent {
-      power = power * 10L + (c.to_int() - '0'.to_int()).to_int64()
-    }
-    if parts.exponent_negative {
-      power = -power
-    }
-    "\{sign}\{parts.digits}e\{power + parts.shift.to_int64()}"
+    "\{sign}\{parts.digits}e\{parts.last}"
   } else {
     let exponent_sign = if parts.exponent_negative { "-" } else { "" }
     "\{sign}\{parts.digits}e\{exponent_sign}\{exponent}+\{parts.shift}"
@@ -166,14 +147,19 @@ fn canonical_number(text : String) -> String {
 }
 
 ///|
-/// A JSON number's text, read into its parts, as `canonical_number` and
-/// `ExactNumber::parse` both read it.
+/// A JSON number's text, read into its parts, as `canonical_number`,
+/// `ExactNumber::parse` and `decimal_digits` read it.
 priv struct NumberParts {
   /// Whether it is written with `-`.
   negative : Bool
   /// The significant digits, without leading or trailing zeros: empty for
   /// zero.
   digits : String
+  /// The power of ten of the last significant digit, not of use for zero.
+  /// An exponent of more than 18 digits counts as one of 4 * 10^18, with
+  /// its sign, beyond what any shorter exponent and the length of a text
+  /// give.
+  last : Int64
   /// The power of ten of the last significant digit, less the exponent:
   /// the trailing zeros dropped, less the digits after the point.
   shift : Int32
@@ -185,8 +171,8 @@ priv struct NumberParts {
 }
 
 ///|
-/// The parts of `text`, a JSON number: its sign, significant digits, shift
-/// and exponent, read in one pass.
+/// The parts of `text`, a JSON number: its sign, significant digits, the
+/// power of ten of the last of them, shift and exponent, read in one pass.
 fn scan_number(text : String) -> NumberParts {
   let negative = text.has_prefix("-")
   let digits = StringBuilder()
@@ -222,20 +208,40 @@ fn scan_number(text : String) -> NumberParts {
   while start < digits.length() && digits[start] == '0' {
     start += 1
   }
-  if start == digits.length() {
-    return { negative, digits: "", shift: 0, exponent_negative, exponent, }
-  }
   let mut end = digits.length()
-  while digits[end - 1] == '0' {
+  while end > start && digits[end - 1] == '0' {
     end -= 1
+  }
+  let shift = digits.length() - end - fraction_digits
+  let mut power = 0L
+  if exponent.length() > 18 {
+    power = 4_000_000_000_000_000_000L
+  } else {
+    for c in exponent {
+      power = power * 10L + (c.to_int() - '0'.to_int()).to_int64()
+    }
+  }
+  if exponent_negative {
+    power = -power
   }
   {
     negative,
     digits: digits[start:end].to_owned(),
-    shift: digits.length() - end - fraction_digits,
+    last: power + shift.to_int64(),
+    shift,
     exponent_negative,
     exponent,
   }
+}
+
+///|
+/// The sign of `text`, a JSON number, its significant digits, without
+/// leading or trailing zeros, none for zero, and the power of ten of the
+/// last of them, as `NumberParts` holds them. It is public so that the
+/// OpenAPI import reads a number as `template` does.
+pub fn decimal_digits(text : String) -> (Bool, String, Int64) {
+  let parts = scan_number(text)
+  (parts.negative, parts.digits, parts.last)
 }
 
 ///|

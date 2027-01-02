@@ -112,8 +112,7 @@ fn Given::int(
   min~ : Int32,
   max~ : Int32,
 ) -> Int32 raise InvalidSetting {
-  // A number of 2^63 or more is negative as an Int64, and below every Int.
-  match decimal(self.text().unwrap_or("")).map(n => n.reinterpret_as_int64()) {
+  match @usage.decimal(self.text().unwrap_or("")) {
     Some(n) if n >= min.to_int64() && n <= max.to_int64() => n.to_int()
     _ => raise self.refused("must be an integer from \{min} to \{max}")
   }
@@ -204,7 +203,7 @@ fn seed_reason() -> String {
 /// The seed `text` gives: a decimal integer from 0 to 2^53 - 1, without a
 /// sign, prefix or separator. `None` when it is not one.
 pub fn parse_seed(text : String) -> UInt64? {
-  match decimal(text) {
+  match @usage.decimal(text).map(n => n.reinterpret_as_uint64()) {
     Some(n) if n <= max_seed => Some(n)
     _ => None
   }
@@ -218,27 +217,6 @@ pub fn random_seed() -> UInt64 {
   // Without entropy (wasm-gc has none), Rand() seeds ChaCha8 with its
   // fixed default seed. max_seed is 2^53 - 1, all ones in binary.
   @random.Rand().uint64() & max_seed
-}
-
-///|
-/// The number `text` writes in decimal digits, without a sign, prefix or
-/// separator, or `None` when it is not one. Leading zeros add nothing, so
-/// they are not counted. Past them, at most 19 digits are read, which a
-/// UInt64 always holds: a longer number is `None`, so that it cannot wrap
-/// into a caller's range.
-fn decimal(text : String) -> UInt64? {
-  if text == "" || !text.iter().all(c => c >= '0' && c <= '9') {
-    return None
-  }
-  let digits = text.trim_start(chars="0")
-  if digits.length() > 19 {
-    return None
-  }
-  Some(
-    digits.fold(init=0UL, (n, c) => {
-      n * 10UL + (c.to_int() - '0'.to_int()).to_uint64()
-    }),
-  )
 }
 
 ///|

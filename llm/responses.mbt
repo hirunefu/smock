@@ -509,7 +509,7 @@ fn response_bytes(
   let frame = event_data(kind, "\"response\":", sequence_number, "")
   // `event: `, the type and its line feed; `data: `, its line feed and the
   // blank line.
-  (16 + kind.length() + utf8_length(frame)).to_int64() + length
+  (16 + kind.length() + @template.utf8_length(frame)).to_int64() + length
 }
 
 ///|

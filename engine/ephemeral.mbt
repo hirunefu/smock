@@ -99,18 +99,14 @@ fn EphemeralStubs::remove_where(
   remove : (String, String?) -> Bool,
 ) -> Int32 {
   let mut count = 0
-  for mock in self.by_mock.keys().collect() {
-    let by_session = self.by_mock[mock]
-    for session in by_session.keys().collect() {
-      if remove(mock, session) {
-        count += by_session[session].length()
-        by_session.remove(session)
-      }
-    }
-    if by_session.is_empty() {
-      self.by_mock.remove(mock)
-    }
-  }
+  self.by_mock.retain((mock, by_session) => {
+    by_session.retain((session, list) => {
+      guard remove(mock, session) else { return true }
+      count += list.length()
+      false
+    })
+    !by_session.is_empty()
+  })
   count
 }
 
@@ -187,22 +183,8 @@ pub fn Engine::add_ephemeral_stub(
       HttpRequests
     },
   }
-  let by_session = match ephemeral.by_mock.get(mock) {
-    Some(by_session) => by_session
-    None => {
-      let by_session = Map([])
-      ephemeral.by_mock[mock] = by_session
-      by_session
-    }
-  }
-  let list = match by_session.get(session) {
-    Some(list) => list
-    None => {
-      let list = []
-      by_session[session] = list
-      list
-    }
-  }
+  let by_session = ephemeral.by_mock.get_or_init(mock, () => Map([]))
+  let list = by_session.get_or_init(session, () => [])
   // The newest is tried first among equal priorities: it goes before every
   // Stub whose priority is not lower.
   let at = list.search_by(other => other.stub.compare_priority(compiled) >= 0)

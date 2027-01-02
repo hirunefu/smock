@@ -82,8 +82,8 @@ pub fn render_command() -> @argparse.Command {
 /// prefix or separator. `None` when it is not one. Whether the Stub has a
 /// response at that index is the rendering's to say.
 pub fn parse_response_index(text : String) -> Int32? {
-  match decimal(text) {
-    Some(n) if n < @definitions.max_responses.to_uint64() => Some(n.to_int())
+  match @usage.decimal(text) {
+    Some(n) if n < @definitions.max_responses.to_int64() => Some(n.to_int())
     _ => None
   }
 }

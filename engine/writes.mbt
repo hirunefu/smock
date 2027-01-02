@@ -618,40 +618,10 @@ fn WorkingCopies::own(self : WorkingCopies, i : Int32, bucket : String) -> Json 
 }
 
 ///|
-/// A copy of `json` that shares no object or array with it.
-fn deep_copy(json : Json) -> Json {
-  match json {
-    Array(items) => {
-      let copy = Array(capacity=items.length())
-      for item in items {
-        copy.push(deep_copy(item))
-      }
-      Json::array(copy)
-    }
-    Object(members) => {
-      let copy = Map([])
-      for name, member_value in members {
-        copy[name] = deep_copy(member_value)
-      }
-      Json::object(copy)
-    }
-    _ => json
-  }
-}
+using @definitions {deep_copy}
 
 ///|
-/// What kind of JSON value `json` is, as messages name it, such as `an
-/// object` or `a number`.
-fn kind_of(json : Json) -> String {
-  match json {
-    Null => "null"
-    True | False => "a boolean"
-    Number(_, ..) => "a number"
-    String(_) => "a string"
-    Array(_) => "an array"
-    Object(_) => "an object"
-  }
-}
+using @template {kind_of}
 
 ///|
 /// Undoes every change made in place to the space's copies, last first,

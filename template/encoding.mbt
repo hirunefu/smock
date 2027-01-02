@@ -21,19 +21,6 @@ priv enum EncodingHelper {
 }
 
 ///|
-/// The helper's name, for messages.
-fn EncodingHelper::name(self : EncodingHelper) -> String {
-  match self {
-    Base64 => "base64"
-    Base64Url => "base64url"
-    Base64Decode => "base64Decode"
-    Base64UrlDecode => "base64urlDecode"
-    UrlEncode => "urlEncode"
-    UrlDecode => "urlDecode"
-  }
-}
-
-///|
 /// The encoding helper that `site` calls, checked. `None` when it calls a
 /// helper of another family.
 fn encoding_helper(site : CallSite) -> Helper? raise Syntax {
@@ -51,14 +38,14 @@ fn encoding_helper(site : CallSite) -> Helper? raise Syntax {
 }
 
 ///|
-/// What the encoding helper `helper` gives for the values of its
-/// arguments, `values`, inserted at `at`.
+/// What the encoding helper `helper`, called as `name`, gives for the
+/// values of its arguments, `values`, inserted at `at`.
 fn encoding_value(
   helper : EncodingHelper,
+  name : String,
   values : Array[Json],
   at : String,
 ) -> Json raise RenderError {
-  let name = helper.name()
   match helper {
     Base64 | Base64Url => {
       let url = helper is Base64Url
@@ -158,14 +145,6 @@ fn lossy_utf8_length(bytes : BytesView) -> Int64 {
 }
 
 ///|
-/// The base64 alphabet, RFC 4648 §4.
-let base64_alphabet : String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
-///|
-/// The base64url alphabet, RFC 4648 §5.
-let base64url_alphabet : String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-
-///|
 /// `bytes` in base64 with padding, or in base64url without, as the helper
 /// `name` inserted at `at` gives them, bounded before they are written.
 fn base64_encoded(
@@ -179,33 +158,7 @@ fn base64_encoded(
   // or two bytes, two or three characters, then padding to four.
   let length = if url { (n * 4L + 2L) / 3L } else { (n + 2L) / 3L * 4L }
   check_result(name, length, at)
-  let alphabet = if url { base64url_alphabet } else { base64_alphabet }
-  let out = StringBuilder(capacity=length.to_int())
-  let mut i = 0
-  while i + 2 < bytes.length() {
-    let group = (bytes[i].to_int() << 16) |
-      (bytes[i + 1].to_int() << 8) |
-      bytes[i + 2].to_int()
-    out.write_char(alphabet[(group >> 18) & 63].unsafe_to_char())
-    out.write_char(alphabet[(group >> 12) & 63].unsafe_to_char())
-    out.write_char(alphabet[(group >> 6) & 63].unsafe_to_char())
-    out.write_char(alphabet[group & 63].unsafe_to_char())
-    i += 3
-  }
-  let rest = bytes.length() - i
-  if rest > 0 {
-    let group = (bytes[i].to_int() << 16) |
-      (if rest == 2 { bytes[i + 1].to_int() << 8 } else { 0 })
-    out.write_char(alphabet[(group >> 18) & 63].unsafe_to_char())
-    out.write_char(alphabet[(group >> 12) & 63].unsafe_to_char())
-    if rest == 2 {
-      out.write_char(alphabet[(group >> 6) & 63].unsafe_to_char())
-    }
-    if !url {
-      out.write_string(if rest == 2 { "=" } else { "==" })
-    }
-  }
-  out.to_string()
+  @base64.encode(bytes, padding=!url, url_safe=url)
 }
 
 ///|
@@ -331,11 +284,6 @@ fn is_unreserved(b : Byte) -> Bool {
 }
 
 ///|
-/// The hex digits of percent-encoding, upper case as RFC 3986 §2.1
-/// recommends.
-let upper_hex_digits : String = "0123456789ABCDEF"
-
-///|
 /// `bytes` percent-encoded, each byte but the unreserved characters as `%`
 /// and two upper-case hex digits, as `urlEncode`, the helper `name`,
 /// inserted at `at` gives them, bounded before they are written.
@@ -349,24 +297,7 @@ fn percent_encoded(
     length += if is_unreserved(b) { 1L } else { 3L }
   }
   check_result(name, length, at)
-  let out = StringBuilder(capacity=length.to_int())
-  write_percent_encoded(out, bytes)
-  out.to_string()
-}
-
-///|
-/// Writes `bytes` to `out`, each byte but the unreserved characters as `%`
-/// and two upper-case hex digits.
-fn write_percent_encoded(out : StringBuilder, bytes : Bytes) -> Unit {
-  for b in bytes {
-    if is_unreserved(b) {
-      out.write_char(b.to_int().unsafe_to_char())
-    } else {
-      out.write_char('%')
-      out.write_char(upper_hex_digits[b.to_int() >> 4].unsafe_to_char())
-      out.write_char(upper_hex_digits[b.to_int() & 15].unsafe_to_char())
-    }
-  }
+  @percent.encode_bytes(bytes)
 }
 
 ///|
@@ -375,7 +306,7 @@ fn write_percent_encoded(out : StringBuilder, bytes : Bytes) -> Unit {
 /// upper-case hex digits. Its length is not bounded. The `Location` of a
 /// CRUD Stub's create encodes each segment of its path so.
 pub fn write_url_encoded(out : StringBuilder, text : StringView) -> Unit {
-  write_percent_encoded(out, @utf8.encode(text))
+  out.write_string(@percent.encode(text))
 }
 
 ///|

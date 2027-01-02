@@ -197,10 +197,7 @@ fn WrittenStub::kind(self : WrittenStub) -> &KindReader {
 ///|
 /// Reads a Stub. Its ID or its Mock name is `""` when it has no usable one.
 fn File::read_stub(self : File, pointer : String, json : Json) -> Stub? {
-  guard json is Object(members) else {
-    self.error(pointer, "must be an object")
-    return None
-  }
+  guard self.object(pointer, json) is Some(members) else { return None }
   let buckets = match members.get("mock") {
     Some(String(mock)) => self.buckets.get(mock).unwrap_or(no_mock_buckets)
     _ => no_mock_buckets
@@ -355,8 +352,7 @@ fn File::read_variables(
   json : Json,
   buckets~ : @template.Buckets,
 ) -> VariableWrites {
-  guard json is Object(members) else {
-    self.error(pointer, "must be an object")
+  guard self.object(pointer, json) is Some(members) else {
     return no_variable_writes
   }
   let reader = self.template_reader(stub_pointer, buckets, templated=true)

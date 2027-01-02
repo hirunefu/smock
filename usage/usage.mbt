@@ -4,6 +4,8 @@
 // /proc/self/cgroup and /proc/stat, and of cpu.stat and memory.peak of a
 // cgroup v2. This package does no I/O: the native server reads the files
 // and hands their text here, so the formats are tested on every target.
+// `decimal`, which reads their numbers, is public: `settings` reads its
+// integers with it, and the number of a cgroup's `memory.max`.
 
 ///|
 /// The clock ticks a second of the CPU times in `/proc/<pid>/stat`:
@@ -171,14 +173,17 @@ pub fn memory_peak(text : String) -> Int64? {
 }
 
 ///|
-/// The number `text` writes in decimal digits, when it is one an `Int64`
-/// holds: at most 19 digits, and no sign.
-fn decimal(text : StringView) -> Int64? {
-  if text.length() == 0 || text.length() > 19 {
+/// The number `text` writes in decimal digits, without a sign, prefix or
+/// separator, when it is one an `Int64` holds, or `None`. Leading zeros add
+/// nothing, so they are not counted. Past them, at most 19 digits are read,
+/// so that a longer number cannot wrap.
+pub fn decimal(text : StringView) -> Int64? {
+  let digits = text.trim_start(chars="0")
+  if text.length() == 0 || digits.length() > 19 {
     return None
   }
   let mut n = 0UL
-  for c in text {
+  for c in digits {
     guard c >= '0' && c <= '9' else { return None }
     n = n * 10UL + (c.to_int() - '0'.to_int()).to_uint64()
   }

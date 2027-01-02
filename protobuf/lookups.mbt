@@ -120,21 +120,9 @@ pub fn MessageDescriptor::find_field_by_number(
   self : MessageDescriptor,
   number : Int32,
 ) -> FieldDescriptor? {
-  let order = self.by_number
-  let mut low = 0
-  let mut high = order.length()
-  while low < high {
-    let middle = (low + high) / 2
-    if self.fields[order[middle]].number < number {
-      low = middle + 1
-    } else {
-      high = middle
-    }
-  }
-  if low < order.length() && self.fields[order[low]].number == number {
-    Some(self.fields[order[low]])
-  } else {
-    None
+  match self.field_index(number) {
+    -1 => None
+    index => Some(self.fields[index])
   }
 }
 

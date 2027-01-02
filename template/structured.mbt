@@ -147,15 +147,7 @@ pub fn Structured::parse(
     Some(role) => (role, "one value")
     None => ("json", "one response")
   }
-  let scope = {
-    vars: [],
-    in_loop: false,
-    text: false,
-    env,
-    buckets,
-    reads_vars: Ref(false),
-    reads_data: Ref(false),
-  }
+  let scope = Scope::new(text=false, env~, buckets~)
   let root = parse_node(source, pointer, scope, Some(root_name), problems)
   if problems.is_empty() {
     let least = least_iterations(root)
